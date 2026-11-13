@@ -24,7 +24,7 @@ from ..constants import (
     MessageDeliveryState,
     LinkDeliverySettleReason,
 )
-from ..error import AMQPException, ErrorCondition
+from ..error import AMQPException, AMQPLinkError, ErrorCondition
 from ..message import Properties, _MessageDelivery
 
 _LOGGER = logging.getLogger(__name__)
@@ -250,6 +250,27 @@ class ManagementLink(object):  # pylint:disable=too-many-instance-attributes
             self._pending_operations.remove(pending_operation)
         except ValueError:
             pass
+
+    def failure_cause(self) -> AMQPException:
+        """Return the error that explains why this link pair failed.
+
+        The errors are read here instead of in the state callbacks because a connection records
+        its Close error only after its links have changed state.
+
+        :return: The recorded request link, response link or connection error, preferring a specific
+         condition over the UnknownError that a detach without an error records. If none was
+         recorded, an UnknownError link error, which is retried like such a detach.
+        :rtype: ~pyamqp.error.AMQPException
+        """
+        # pylint: disable=protected-access
+        errors = [
+            error
+            for error in (self._request_link._error, self._response_link._error, self._session._connection._error)
+            if error
+        ]
+        if not errors:
+            return AMQPLinkError(condition=ErrorCondition.UnknownError, description="Link detached unexpectedly.")
+        return next((error for error in errors if error.condition != ErrorCondition.UnknownError), errors[0])
 
     async def close(self):
         if self.state != ManagementLinkState.IDLE:
