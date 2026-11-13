@@ -8,15 +8,17 @@
 The tests run real sessions and links over a stub connection and play the peer's Attach and Detach frames.
 """
 
+import asyncio
 import inspect
 import logging
+import threading
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from azure.servicebus._pyamqp import cbs, management_operation, session
-from azure.servicebus._pyamqp.aio import _cbs_async, _management_operation_async, _session_async
-from azure.servicebus._pyamqp.constants import SessionState
+from azure.servicebus._pyamqp import cbs, client, management_operation, session
+from azure.servicebus._pyamqp.aio import _cbs_async, _client_async, _management_operation_async, _session_async
+from azure.servicebus._pyamqp.constants import LinkState, SessionState
 from azure.servicebus._pyamqp.error import AMQPConnectionError, AMQPException, ErrorCondition
 from azure.servicebus._pyamqp.message import Message
 from azure.servicebus._transport._pyamqp_transport import PyamqpTransport
@@ -27,6 +29,7 @@ _LOGGER = logging.getLogger(__name__)
 # The error field of a Detach frame: condition, description, info.
 DETACH_FORCED = [b"amqp:link:detach-forced", b"The link was idle.", None]
 UNAUTHORIZED = [b"amqp:unauthorized-access", b"The token was revoked.", None]
+SERVER_BUSY = [b"com.microsoft:server-busy", b"The server is busy.", None]
 
 
 async def _resolve(value):
@@ -184,7 +187,9 @@ async def test_refused_management_link_raises_the_error_read_so_far(asynchronous
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_pending_request_raises_the_link_error(asynchronous):
+@pytest.mark.parametrize("closed_by_another_request", [False, True])
+async def test_pending_request_raises_the_link_error(asynchronous, closed_by_another_request):
+    """Closing a failed pair, as the request that replaces it does, completes its other requests generically."""
     amqp_session = _session(asynchronous)
     operation = _operation(amqp_session, asynchronous)
     request_link = operation._mgmt_link._request_link
@@ -197,11 +202,15 @@ async def test_pending_request_raises_the_link_error(asynchronous):
 
         async def listen(**_):
             await request_link._incoming_detach(detach)
+            if closed_by_another_request:
+                await operation.close()
 
     else:
 
         def listen(**_):
             request_link._incoming_detach(detach)
+            if closed_by_another_request:
+                operation.close()
 
     amqp_session._connection.listen = listen
     with pytest.raises(AMQPException) as raised:
@@ -231,3 +240,68 @@ async def test_failed_cbs_link_raises_instead_of_waiting_forever(asynchronous, o
         await _resolve(authenticator.handle_token())
 
     assert _classify(raised.value) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_next_request_replaces_a_failed_link_pair(asynchronous):
+    """A server-busy detach doesn't close the handler, so the next request must replace the dead pair.
+
+    The peer attaches the replacement but never answers a request, so each request fails with a read timeout after its
+    link setup succeeded. A timeout isn't a link failure, so the second request reuses the replacement.
+    """
+    amqp_session = _session(asynchronous)
+    client_cls = _client_async.AMQPClientAsync if asynchronous else client.AMQPClient
+    amqp_client = client_cls.__new__(client_cls)  # Only the state mgmt_request uses.
+    amqp_client._session = amqp_session
+    amqp_client._connection = amqp_session._connection
+
+    def unattached_pair():
+        pair = amqp_client._mgmt_links["$management"]._mgmt_link
+        return pair if pair._request_link.state == LinkState.ATTACH_SENT else None
+
+    if asynchronous:
+        amqp_client._mgmt_link_lock_async = asyncio.Lock()
+        amqp_client.auth_complete_async = AsyncMock(return_value=True)
+
+        async def listen(**_):
+            pair = unattached_pair()
+            if pair is None:
+                raise TimeoutError("no answer")
+            await _peer_attaches(pair)
+
+    else:
+        amqp_client._mgmt_link_lock = threading.Lock()
+        amqp_client.auth_complete = MagicMock(return_value=True)
+
+        def listen(**_):
+            pair = unattached_pair()
+            if pair is None:
+                raise TimeoutError("no answer")
+            for link in (pair._request_link, pair._response_link):
+                link._incoming_attach(_attach_frame(link))
+
+    amqp_session._connection.listen = listen
+    failed = _operation(amqp_session, asynchronous)
+    amqp_client._mgmt_links = {"$management": failed}
+    await _resolve(failed.open())
+    await _peer_attaches(failed._mgmt_link)
+    await _peer_detaches(failed._mgmt_link._request_link, SERVER_BUSY)
+
+    async def request():
+        message = Message(value=b"request", application_properties={})
+        if asynchronous:
+            return await amqp_client.mgmt_request_async(message, operation=b"READ", timeout=5)
+        return amqp_client.mgmt_request(message, operation=b"READ", timeout=5)
+
+    # Reusing the failed pair would raise its server-busy error instead of waiting for a response.
+    with pytest.raises(TimeoutError, match="no answer"):
+        await request()
+    replacement = amqp_client._mgmt_links["$management"]
+    assert replacement is not failed
+    assert not replacement.failed
+    assert failed._mgmt_link._response_link._is_closed
+
+    with pytest.raises(TimeoutError, match="no answer"):
+        await request()
+    assert amqp_client._mgmt_links["$management"] is replacement

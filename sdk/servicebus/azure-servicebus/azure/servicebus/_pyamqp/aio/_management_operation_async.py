@@ -36,6 +36,14 @@ class ManagementOperation(object):
         self._mgmt_error = None
         self._mgmt_link_failed = False
 
+    @property
+    def failed(self) -> bool:
+        """Whether the link pair failed to open or broke after opening. A failed operation can't recover.
+
+        :rtype: bool
+        """
+        return self._mgmt_link_failed
+
     async def _on_amqp_management_open_complete(self, result):
         """Callback run when the send/receive links are open and ready
         to process messages.
@@ -97,10 +105,12 @@ class ManagementOperation(object):
                         raise TimeoutError("Failed to receive mgmt response in {} seconds".format(timeout))
                 await self._connection.listen()
 
+            # Closing a failed link pair completes its pending operations with a generic LINK_CLOSED
+            # error, so check for the failure first.
+            if not self._responses[operation_id] and self._mgmt_link_failed:
+                raise self._mgmt_link.failure_cause()
             if self._mgmt_error:
                 raise self._mgmt_error
-            if not self._responses[operation_id]:
-                raise self._mgmt_link.failure_cause()
 
             return self._responses[operation_id]
         finally:
