@@ -14,7 +14,7 @@ from enum import Enum
 from typing import Any, List, Optional, Dict, Iterator, Union, TYPE_CHECKING, cast
 
 from .exceptions import MessageLockLostError, OperationTimeoutError
-from ._base_handler import BaseHandler
+from ._base_handler import BaseHandler, _attempt_handler
 from ._common.message import ServiceBusReceivedMessage
 from ._models import DeleteMessagesResult, PurgeMessagesResult
 from ._common.utils import (
@@ -407,10 +407,8 @@ class ServiceBusReceiver(
                 self._amqp_transport.enhanced_message_received, self
             )
 
-    def _open(self, timeout: Optional[float] = None) -> None:
+    def _open_handler(self, timeout: Optional[float] = None) -> None:
         # pylint: disable=protected-access
-        if self._running:
-            return
         deadline = get_link_ready_deadline(timeout)
         if self._handler and not self._handler._shutdown:
             check_link_ready_deadline(deadline)
@@ -654,18 +652,20 @@ class ServiceBusReceiver(
 
     def _close_handler(self):
         self._message_iter = None
-        if (
-            self._handler
-            and self._receive_mode == ServiceBusReceiveMode.PEEK_LOCK
-            and not self._session
-        ):
-            # Drain the link and release buffered/in-flight messages so they are not
-            # left locked at the broker until lock expiry (delaying redelivery,
-            # inflating delivery count). Non-session gate matches .NET; the PEEK_LOCK
-            # gate is Python-specific (a pre-settled RECEIVE_AND_DELETE delivery
-            # cannot be released-settled).
-            self._amqp_transport.drain_and_release_messages(self._handler)
         super(ServiceBusReceiver, self)._close_handler()
+
+    def _close_detached(self, handler: Any) -> None:
+        try:
+            if self._receive_mode == ServiceBusReceiveMode.PEEK_LOCK and not self._session:
+                # Drain the link and release buffered/in-flight messages so they are not
+                # left locked at the broker until lock expiry (delaying redelivery,
+                # inflating delivery count). Non-session gate matches .NET; the PEEK_LOCK
+                # gate is Python-specific (a pre-settled RECEIVE_AND_DELETE delivery
+                # cannot be released-settled).
+                self._amqp_transport.drain_and_release_messages(handler)
+        finally:
+            # The client is already detached, so nothing else would close it if the drain failed.
+            super(ServiceBusReceiver, self)._close_detached(handler)
 
     @property
     def session(self) -> ServiceBusSession:
@@ -940,6 +940,9 @@ class ServiceBusReceiver(
         if remaining_timeout is not None and remaining_timeout <= 0:
             raise OperationTimeoutError()
         self._populate_message_properties(message)
+        # Start from the running handler, so a failure cannot close one recorded by an earlier operation in this
+        # context. _open replaces it with the handler the request runs on.
+        token = _attempt_handler.set(self._handler if self._running else None)
         try:
             deleted_count = self._mgmt_request_response(
                 REQUEST_RESPONSE_BATCH_DELETE_MESSAGES_OPERATION,
@@ -950,7 +953,9 @@ class ServiceBusReceiver(
                 timeout=get_attempt_timeout(remaining_timeout, self._config.try_timeout),
             )
         except Exception as exception:  # pylint: disable=broad-except
-            raise self._handle_exception(exception) from exception
+            raise self._handle_exception(exception, _attempt_handler.get()) from exception
+        finally:
+            _attempt_handler.reset(token)
         return DeleteMessagesResult(cast(int, deleted_count))
 
     def purge_messages(

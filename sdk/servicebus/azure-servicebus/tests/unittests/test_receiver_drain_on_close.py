@@ -22,7 +22,7 @@ package untouched):
     twin) drains the link -- ``flow(link_credit=0, drain=True)`` + pumping the
     connection until quiescent, bounded by a timeout -- then releases every
     buffered message with the ``released`` disposition.
-  * ``ServiceBusReceiver._close_handler`` calls it, gated to non-session
+  * ``ServiceBusReceiver._close_detached`` calls it, gated to non-session
     PEEK_LOCK receivers. The non-session gate matches the .NET SDK (whose
     ``AmqpReceiver.CloseAsync`` drains when ``!isSessionReceiver && LinkCredit > 0``);
     the PEEK_LOCK gate is a Python-specific refinement -- a pre-settled
@@ -291,39 +291,41 @@ def _async_receiver(mode, session):
 class TestReceiverCloseGating:
     def test_peek_lock_non_session_drains(self):
         r = _sync_receiver(ServiceBusReceiveMode.PEEK_LOCK, session=None)
-        with patch.object(BaseHandler, "_close_handler"):
+        handler = r._handler
+        with patch.object(BaseHandler, "_close_detached"):
             r._close_handler()
-        r._amqp_transport.drain_and_release_messages.assert_called_once_with(r._handler)
+        r._amqp_transport.drain_and_release_messages.assert_called_once_with(handler)
 
     def test_receive_and_delete_does_not_drain(self):
         r = _sync_receiver(ServiceBusReceiveMode.RECEIVE_AND_DELETE, session=None)
-        with patch.object(BaseHandler, "_close_handler"):
+        with patch.object(BaseHandler, "_close_detached"):
             r._close_handler()
         r._amqp_transport.drain_and_release_messages.assert_not_called()
 
     def test_session_receiver_does_not_drain(self):
         r = _sync_receiver(ServiceBusReceiveMode.PEEK_LOCK, session=MagicMock(name="session"))
-        with patch.object(BaseHandler, "_close_handler"):
+        with patch.object(BaseHandler, "_close_detached"):
             r._close_handler()
         r._amqp_transport.drain_and_release_messages.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_peek_lock_non_session_drains_async(self):
         r = _async_receiver(ServiceBusReceiveMode.PEEK_LOCK, session=None)
-        with patch.object(BaseHandlerAsync, "_close_handler", new=AsyncMock()):
+        handler = r._handler
+        with patch.object(BaseHandlerAsync, "_close_detached", new=AsyncMock()):
             await r._close_handler()
-        r._amqp_transport.drain_and_release_messages_async.assert_awaited_once_with(r._handler)
+        r._amqp_transport.drain_and_release_messages_async.assert_awaited_once_with(handler)
 
     @pytest.mark.asyncio
     async def test_receive_and_delete_does_not_drain_async(self):
         r = _async_receiver(ServiceBusReceiveMode.RECEIVE_AND_DELETE, session=None)
-        with patch.object(BaseHandlerAsync, "_close_handler", new=AsyncMock()):
+        with patch.object(BaseHandlerAsync, "_close_detached", new=AsyncMock()):
             await r._close_handler()
         r._amqp_transport.drain_and_release_messages_async.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_session_receiver_does_not_drain_async(self):
         r = _async_receiver(ServiceBusReceiveMode.PEEK_LOCK, session=MagicMock(name="session"))
-        with patch.object(BaseHandlerAsync, "_close_handler", new=AsyncMock()):
+        with patch.object(BaseHandlerAsync, "_close_detached", new=AsyncMock()):
             await r._close_handler()
         r._amqp_transport.drain_and_release_messages_async.assert_not_called()
