@@ -282,6 +282,7 @@ async def test_batch_delete_failure_closes_only_the_handler_it_ran_on(is_async, 
     receiver._handle_exception = base._handle_exception.__get__(receiver)
     transport = PyamqpTransportAsync if is_async else PyamqpTransport
     receiver._amqp_transport.create_servicebus_exception = transport.create_servicebus_exception
+    receiver._amqp_transport.AMQP_ERROR = transport.AMQP_ERROR
     receiver._close_handler = AsyncMock() if is_async else MagicMock()
 
     def fail(*_args, **_kwargs):
@@ -716,7 +717,8 @@ class TestDeleteMessages:
         )
         receiver._container_id = "receiver"
         receiver._mgmt_target = "$management"
-        receiver._open_with_timeout = MagicMock()
+        opened = MagicMock()
+        receiver._open_with_timeout = MagicMock(return_value=opened)
         receiver._amqp_transport.mgmt_client_setup = MagicMock()
 
         with patch(
@@ -730,7 +732,7 @@ class TestDeleteMessages:
         assert 0 < receiver_timeout <= 2
         receiver._amqp_transport.mgmt_client_setup.assert_called_once()
         setup_args = receiver._amqp_transport.mgmt_client_setup.call_args
-        assert setup_args.args == (receiver._handler,)
+        assert setup_args.args == (opened,)
         assert setup_args.kwargs["node"] == receiver._mgmt_target.encode("UTF-8")
         assert setup_args.kwargs["timeout"] == pytest.approx(receiver_timeout - 0.5)
 
@@ -1193,9 +1195,11 @@ class TestDeleteMessagesAsync:
         receiver._container_id = "receiver"
         receiver._mgmt_target = "$management"
         clock = MagicMock(return_value=10.0)
+        opened = MagicMock()
 
         async def open_receiver(_timeout):
             clock.return_value = 10.5
+            return opened
 
         receiver._open_with_timeout = AsyncMock(side_effect=open_receiver)
         receiver._amqp_transport.mgmt_client_setup_async = AsyncMock()
@@ -1213,7 +1217,7 @@ class TestDeleteMessagesAsync:
         assert 0 < receiver_timeout <= 2
         receiver._amqp_transport.mgmt_client_setup_async.assert_awaited_once()
         setup_args = receiver._amqp_transport.mgmt_client_setup_async.await_args
-        assert setup_args.args == (receiver._handler,)
+        assert setup_args.args == (opened,)
         assert setup_args.kwargs["node"] == receiver._mgmt_target.encode("UTF-8")
         assert setup_args.kwargs["timeout"] == pytest.approx(receiver_timeout - 0.5)
 

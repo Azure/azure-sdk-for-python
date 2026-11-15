@@ -399,7 +399,7 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         """
         attempt_started = time.monotonic()
         deadline = (attempt_started + timeout) if timeout is not None else None
-        await self._open(timeout)
+        handler = await self._open(timeout)
         # Open and request share one attempt budget, so the request gets what is left.
         timeout = get_remaining_timeout(timeout, attempt_started)
 
@@ -408,7 +408,7 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         if keep_alive_associated_link:
             try:
                 application_properties = {
-                    ASSOCIATEDLINKPROPERTYNAME: self._amqp_transport.get_handler_link_name(self._handler)
+                    ASSOCIATEDLINKPROPERTYNAME: self._amqp_transport.get_handler_link_name(handler)
                 }
             except AttributeError:
                 pass
@@ -428,7 +428,7 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         try:
             return await await_with_deadline(
                 self._amqp_transport.mgmt_client_request_async(
-                    self._handler,
+                    handler,
                     mgmt_msg,
                     operation=mgmt_operation,
                     operation_type=MGMT_REQUEST_OP_TYPE_ENTITY_MGMT,
@@ -473,6 +473,7 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         :return: The AMQP client that the attempt runs on.
         :rtype: any
         :raises ~azure.servicebus.exceptions.OperationTimeoutError: If the reopen did not finish in time.
+        :raises ValueError: If the handler was closed.
         """
         # Read once: another operation may detach the handler right after the check.
         handler = self._handler
@@ -484,9 +485,9 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
         if not await acquire_with_timeout(lock, None if timeout is None else max(timeout, 0)):
             raise OperationTimeoutError(message="Timed out waiting for another operation to reopen the AMQP link.")
         try:
-            if not self._running or self._handler is None:
-                # _running stays set while a detached handler is closing; clear it before opening a new one.
-                self._running = False
+            # close() may have run while this operation waited.
+            self._check_live()
+            if not self._running:
                 if timeout is not None:
                     # Time spent waiting for another operation counts against this attempt.
                     timeout -= time.monotonic() - started
@@ -494,12 +495,19 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
                 _attempt_handler.set(None)
                 try:
                     await self._open_handler(timeout)
-                except BaseException:
+                except BaseException as exception:
                     # A failure after the link came up, such as registering the session with the lock renewer,
                     # must not leave it running.
                     if self._running:
                         await close_handler_for_cleanup(self._close_handler(), None)
+                    if isinstance(exception, Exception) and self._shutdown.is_set():
+                        # A close() during the open made it fail.
+                        self._check_live()
                     raise
+                if self._shutdown.is_set():
+                    # close() ran during the open, possibly before the new handler was set, so close that too.
+                    await self._close_handler()
+                    self._check_live()
             handler = self._handler
             _attempt_handler.set(handler)
             return handler
@@ -553,15 +561,15 @@ class BaseHandler:  # pylint:disable=too-many-instance-attributes
             start_time = time.monotonic()
             deadline = None if timeout is None else start_time + timeout
             if timeout is None:
-                await self._open()
+                handler = await self._open()
             else:
-                await self._open_with_timeout(timeout)
+                handler = await self._open_with_timeout(timeout)
                 timeout -= time.monotonic() - start_time
                 if timeout <= 0:
                     raise OperationTimeoutError()
             return await await_with_deadline(
                 self._amqp_transport.mgmt_client_setup_async(
-                    self._handler,
+                    handler,
                     node=self._mgmt_target.encode(self._config.encoding),
                     timeout=timeout,
                 ),

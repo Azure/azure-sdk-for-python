@@ -208,6 +208,7 @@ class PyamqpTransport(AmqpTransport):  # pylint: disable=too-many-public-methods
 
     # errors
     TIMEOUT_ERROR = TimeoutError
+    AMQP_ERROR = AMQPException
 
     @staticmethod
     def build_message(**kwargs: Any) -> "Message":

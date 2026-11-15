@@ -455,9 +455,7 @@ class ServiceBusReceiver(
 
             receive_started = time.monotonic()
             # Acquisition is capped by try_timeout when enabled, and never exceeds the budget.
-            self._open(get_attempt_timeout(wait_time, self._config.try_timeout))
-
-            amqp_receive_client = self._handler
+            amqp_receive_client = self._open(get_attempt_timeout(wait_time, self._config.try_timeout))
             received_messages_queue = amqp_receive_client._received_messages
             max_message_count = max_message_count or self._prefetch_count
             # Poll with what is left of the one budget, not a fresh copy of it.
