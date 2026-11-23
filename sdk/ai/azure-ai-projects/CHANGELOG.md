@@ -6,6 +6,7 @@
 
 * Fixed synchronous and asynchronous Realtime Voice Agents to accept read-only Python mappings for structured prompt inputs and raw events.
 * Fixed Realtime and GPT-Live event iteration for WebSocket close frames without a status code. A normal close ends iteration, while abnormal disconnects and failed close replies raise `ConnectionResetError`.
+* `.evaluators.create_version()` and `.evaluators.update_version()` now send the `Foundry-Features: Evaluations=V1Preview` header when the client is constructed with `allow_preview=True`. The service requires this header to create or update custom code-based evaluators, which are in preview.
 
 ## 2.12.1 (2026-12-16)
 
