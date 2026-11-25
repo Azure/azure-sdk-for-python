@@ -48,6 +48,9 @@
   port-changing, or untrusted routed redirects. Preserve the complete path of accepted
   routed redirects. Single-endpoint behavior is unchanged.
   ([#49875](https://github.com/Azure/azure-sdk-for-python/pull/49875))
+- Add offline multi-endpoint routing benchmarks for 1, 3, and 25 endpoints,
+  including disabled-feature baselines, cold-start timing, and peak traced memory.
+  ([#50143](https://github.com/Azure/azure-sdk-for-python/pull/50143))
 - Add automated multi-endpoint routing tests for logs, traces, and metrics,
   covering shared feature selection and provider flush through a mocked ingestion transport.
   ([#50036](https://github.com/Azure/azure-sdk-for-python/pull/50036))
