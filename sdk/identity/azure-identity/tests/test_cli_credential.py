@@ -474,6 +474,7 @@ def test_safe_which_ignores_cwd(tmpdir):
 
 
 def test_safe_which_resolves_absolute_path(tmpdir):
+    import os
     from azure.identity._internal import safe_which
 
     fake_az = tmpdir.join("az.cmd" if sys.platform.startswith("win") else "az")
@@ -481,4 +482,5 @@ def test_safe_which_resolves_absolute_path(tmpdir):
     fake_az.chmod(0o755)
 
     resolved = safe_which("az", path=str(tmpdir))
-    assert resolved == str(fake_az)
+    assert resolved is not None
+    assert os.path.normcase(resolved) == os.path.normcase(str(fake_az))
