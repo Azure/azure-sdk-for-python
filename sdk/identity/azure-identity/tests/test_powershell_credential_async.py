@@ -333,7 +333,7 @@ async def test_multitenant_authentication(get_token_method):
     second_token = first_token * 2
 
     async def fake_exec(*args, **_):
-        command = args[2]
+        command = args[-1]
         assert command.startswith("pwsh -NoProfile -NonInteractive -EncodedCommand ")
         match = re.search(r"-EncodedCommand\s+(\S+)", command)
         assert match, "couldn't find encoded script in command line"
@@ -371,7 +371,7 @@ async def test_multitenant_authentication_not_allowed(get_token_method):
     expected_token = "***"
 
     async def fake_exec(*args, **_):
-        command = args[2]
+        command = args[-1]
         assert command.startswith("pwsh -NoProfile -NonInteractive -EncodedCommand ")
         match = re.search(r"-EncodedCommand\s+(\S+)", command)
         assert match, "couldn't find encoded script in command line"

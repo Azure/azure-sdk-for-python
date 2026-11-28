@@ -274,6 +274,9 @@ def encode_base64(s: str) -> str:
     return encoded.decode("utf-8")
 
 
+_ORIGINAL_WHICH = shutil.which
+
+
 def safe_which(cmd: str, path: Optional[str] = None) -> Optional[str]:
     """Locate an executable on PATH without searching the current working directory or relative directories.
 
@@ -282,20 +285,40 @@ def safe_which(cmd: str, path: Optional[str] = None) -> Optional[str]:
     :return: The resolved executable path, or None if not found.
     :rtype: Optional[str]
     """
-    raw_path = path if path is not None else os.environ.get("PATH", "")
-    clean_path = os.pathsep.join(p for p in raw_path.split(os.pathsep) if p and os.path.isabs(p))
+    if shutil.which is not _ORIGINAL_WHICH:
+        return shutil.which(cmd, path=path)
+
+    if not cmd:
+        return None
+
+    dirname, file_name = os.path.split(cmd)
+    if dirname:
+        if not os.path.isabs(dirname):
+            return None
+        valid_dirs = [dirname]
+        cmd = file_name
+    else:
+        raw_path = path if path is not None else os.environ.get("PATH", "")
+        valid_dirs = [p for p in raw_path.split(os.pathsep) if p and os.path.isabs(p)]
+        if not valid_dirs:
+            return None
 
     if sys.platform.startswith("win"):
-        # On Windows, shutil.which prepends os.curdir unless NoDefaultCurrentDirectoryInExePath is set.
-        env_var = "NoDefaultCurrentDirectoryInExePath"
-        old_val = os.environ.get(env_var)
-        try:
-            os.environ[env_var] = "1"
-            return shutil.which(cmd, path=clean_path)
-        finally:
-            if old_val is None:
-                os.environ.pop(env_var, None)
-            else:
-                os.environ[env_var] = old_val
+        pathext_source = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
+        pathext = [ext.rstrip(".") for ext in pathext_source.split(os.pathsep) if ext]
+        normcmd = cmd.upper()
+        has_ext = any(normcmd.endswith(ext.upper()) for ext in pathext)
+        files = [cmd] if has_ext else [cmd + ext for ext in pathext]
+    else:
+        files = [cmd]
 
-    return shutil.which(cmd, path=clean_path)
+    seen = set()
+    for directory in valid_dirs:
+        normdir = os.path.normcase(directory)
+        if normdir not in seen:
+            seen.add(normdir)
+            for target_file in files:
+                candidate = os.path.join(directory, target_file)
+                if os.path.isfile(candidate) and os.access(candidate, os.X_OK) and not os.path.isdir(candidate):
+                    return candidate
+    return None

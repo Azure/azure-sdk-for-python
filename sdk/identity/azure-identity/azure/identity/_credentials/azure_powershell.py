@@ -273,8 +273,6 @@ def get_command_line(scopes: Tuple[str, ...], tenant_id: str) -> List[str]:
     if sys.platform.startswith("win"):
         system_root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or r"C:\Windows"
         cmd_path = os.path.join(system_root, "System32", "cmd.exe")
-        if not os.path.isfile(cmd_path):
-            cmd_path = "cmd"
         return [cmd_path, "/d", "/c", command + " & exit"]
     return ["/bin/sh", "-c", command]
 
