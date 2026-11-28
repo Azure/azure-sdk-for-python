@@ -7,7 +7,6 @@ import json
 import os
 import re
 import logging
-import shutil
 import subprocess
 import sys
 from typing import List, Optional, Any, Dict
@@ -20,6 +19,7 @@ from .._internal import (
     _scopes_to_resource,
     encode_base64,
     resolve_tenant,
+    safe_which,
     within_dac,
     validate_tenant_id,
     validate_scope,
@@ -259,9 +259,9 @@ def _run_command(command_args: List[str], timeout: int) -> str:
     # Ensure executable exists in PATH first. This avoids a subprocess call that would fail anyway.
     if sys.platform.startswith("win"):
         # On Windows, the expected executable is az.cmd, so we check for that first, falling back to 'az' in case.
-        az_path = shutil.which(EXECUTABLE_NAME + ".cmd") or shutil.which(EXECUTABLE_NAME)
+        az_path = safe_which(EXECUTABLE_NAME + ".cmd") or safe_which(EXECUTABLE_NAME)
     else:
-        az_path = shutil.which(EXECUTABLE_NAME)
+        az_path = safe_which(EXECUTABLE_NAME)
     if not az_path:
         raise CredentialUnavailableError(message=CLI_NOT_FOUND)
 

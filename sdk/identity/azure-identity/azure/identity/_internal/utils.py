@@ -3,9 +3,11 @@
 # Licensed under the MIT License.
 # ------------------------------------
 import base64
+import logging
 import os
 import platform
-import logging
+import shutil
+import sys
 import time
 from contextvars import ContextVar
 from string import ascii_letters, digits
@@ -270,3 +272,30 @@ def is_wsl() -> bool:
 def encode_base64(s: str) -> str:
     encoded = base64.b64encode(s.encode("utf-8"))
     return encoded.decode("utf-8")
+
+
+def safe_which(cmd: str, path: Optional[str] = None) -> Optional[str]:
+    """Locate an executable on PATH without searching the current working directory or relative directories.
+
+    :param str cmd: The executable name to locate.
+    :param Optional[str] path: Path to search. If omitted, uses the PATH environment variable.
+    :return: The resolved executable path, or None if not found.
+    :rtype: Optional[str]
+    """
+    raw_path = path if path is not None else os.environ.get("PATH", "")
+    clean_path = os.pathsep.join(p for p in raw_path.split(os.pathsep) if p and os.path.isabs(p))
+
+    if sys.platform.startswith("win"):
+        # On Windows, shutil.which prepends os.curdir unless NoDefaultCurrentDirectoryInExePath is set.
+        env_var = "NoDefaultCurrentDirectoryInExePath"
+        old_val = os.environ.get(env_var)
+        try:
+            os.environ[env_var] = "1"
+            return shutil.which(cmd, path=clean_path)
+        finally:
+            if old_val is None:
+                os.environ.pop(env_var, None)
+            else:
+                os.environ[env_var] = old_val
+
+    return shutil.which(cmd, path=clean_path)

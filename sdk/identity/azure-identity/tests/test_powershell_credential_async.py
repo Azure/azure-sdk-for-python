@@ -6,6 +6,7 @@ import asyncio
 import base64
 from itertools import product
 import logging
+import os
 import re
 import sys
 import time
@@ -299,7 +300,8 @@ async def test_windows_powershell_fallback(error_message, get_token_method):
     calls = 0
 
     async def mock_exec(*args, **kwargs):
-        assert args[:2] == ("cmd", "/c")
+        assert os.path.basename(args[0]).lower() in ("cmd.exe", "cmd")
+        assert args[1:3] == ("/d", "/c")
         nonlocal calls
         calls += 1
         if args[-1].startswith("pwsh"):

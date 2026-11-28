@@ -5,9 +5,9 @@
 import base64
 from itertools import product
 import logging
+import os
 import re
 import subprocess
-import sys
 import time
 from unittest.mock import Mock, patch
 
@@ -292,7 +292,8 @@ def test_windows_powershell_fallback(error_message, get_token_method):
         calls = 0
 
     def Popen(args, **kwargs):
-        assert args[:2] == ["cmd", "/c"]
+        assert os.path.basename(args[0]).lower() in ("cmd.exe", "cmd")
+        assert args[1:3] == ["/d", "/c"]
         Fake.calls += 1
         if args[-1].startswith("pwsh"):
             assert Fake.calls == 1, 'credential should invoke "pwsh" only once'
@@ -454,3 +455,16 @@ def test_claims_challenge_with_tenant(get_token_method):
         if get_token_method == "get_token_info":
             kwargs = {"options": kwargs}
         getattr(credential, get_token_method)("scope", **kwargs)
+
+
+def test_windows_command_line_uses_absolute_cmd_path():
+    from azure.identity._credentials.azure_powershell import get_command_line
+
+    with patch("sys.platform", "win32"):
+        with patch.dict("os.environ", {"SystemRoot": r"C:\Windows"}):
+            with patch("os.path.isfile", return_value=True):
+                cmd_line = get_command_line(("https://management.azure.com",), "")
+                assert cmd_line[0].replace("\\", "/") == "C:/Windows/System32/cmd.exe"
+                assert cmd_line[1] == "/d"
+                assert cmd_line[2] == "/c"
+                assert cmd_line[3].endswith(" & exit")

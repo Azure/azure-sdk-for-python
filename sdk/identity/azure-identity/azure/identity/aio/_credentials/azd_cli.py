@@ -5,7 +5,6 @@
 import asyncio  # pylint: disable=do-not-import-asyncio
 import logging
 import os
-import shutil
 import sys
 from typing import Any, List, Optional
 
@@ -26,7 +25,7 @@ from ..._credentials.azd_cli import (
     sanitize_output,
     extract_cli_error_message,
 )
-from ..._internal import encode_base64, resolve_tenant, within_dac, validate_tenant_id, validate_scope
+from ..._internal import encode_base64, resolve_tenant, safe_which, within_dac, validate_tenant_id, validate_scope
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -203,7 +202,7 @@ class AzureDeveloperCliCredential(AsyncContextManager):
 
 async def _run_command(command_args: List[str], timeout: int) -> str:
     # Ensure executable exists in PATH first. This avoids a subprocess call that would fail anyway.
-    azd_path = shutil.which(EXECUTABLE_NAME)
+    azd_path = safe_which(EXECUTABLE_NAME)
     if not azd_path:
         raise CredentialUnavailableError(message=CLI_NOT_FOUND)
 
