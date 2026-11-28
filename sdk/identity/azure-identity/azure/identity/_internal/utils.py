@@ -306,17 +306,17 @@ def safe_which(cmd: str, path: Optional[str] = None) -> Optional[str]:
     if sys.platform.startswith("win"):
         pathext_source = os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD"
         pathext = [ext.rstrip(".") for ext in pathext_source.split(os.pathsep) if ext]
-        normcmd = cmd.upper()
-        has_ext = any(normcmd.endswith(ext.upper()) for ext in pathext)
+        cmd_upper = cmd.upper()
+        has_ext = any(cmd_upper.endswith(ext.upper()) for ext in pathext)
         files = [cmd] if has_ext else [cmd + ext for ext in pathext]
     else:
         files = [cmd]
 
     seen = set()
     for directory in valid_dirs:
-        normdir = os.path.normcase(directory)
-        if normdir not in seen:
-            seen.add(normdir)
+        normalized_dir = os.path.normcase(directory)
+        if normalized_dir not in seen:
+            seen.add(normalized_dir)
             for target_file in files:
                 candidate = os.path.join(directory, target_file)
                 if os.path.isfile(candidate) and os.access(candidate, os.X_OK) and not os.path.isdir(candidate):
