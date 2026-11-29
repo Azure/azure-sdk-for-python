@@ -1,21 +1,16 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Unit coverage for turning a caller's partition key into the single typed form the rest
-of the code uses, and for keeping the Python and Rust views of it in step.
+"""Checks how a caller's partition key is turned into one typed record.
 
-A partition key used to become a piece of JSON text early on and stay text the rest of the
-way. Several distinct situations ended up looking alike once written down, and telling
-them apart again meant reading the text back. It is now a small record that says which
-situation it is, and the text is only produced where something outside actually needs it.
+The record keeps these cases apart, because each one reaches different items:
 
-The situations are: real values the caller gave; a container that has no partition key at
-all; an empty list, which is not the same thing; no key at all, meaning search every
-partition; and take the key out of the item body. Anything that flattened these together
-would change which items a request reaches.
+- real key values the caller gave; - a container with no partition key; - an empty
+list; - no key at all, which means search every partition; - take the key from the
+item body.
 
-Much of this file is about values that survive a round trip unchanged -- unusual text,
-numbers that must not be rounded or re-typed, and the exact text of a saved paging
-bookmark, which customers store and hand back later.
+Many tests also check that values come through unchanged: unusual text, numbers that
+must not be rounded or changed to another type, and the saved continuation text that
+callers store and pass back later.
 """
 
 from dataclasses import FrozenInstanceError, replace
@@ -58,18 +53,14 @@ from azure.cosmos.partition_key import _Empty, _Undefined, NonePartitionKeyValue
         (["tenant", _Undefined()], "components", ("tenant", None)),
     ],
 )
-def test_point_normalization_preserves_source_rust(value, kind, values):
-    """Each accepted input keeps its own meaning instead of collapsing into a shared one.
+def test_point_key_inputs_keep_their_meaning_rust(value, kind, values):
+    """Each accepted key input keeps its own meaning.
 
-    The cases worth reading carefully are the ones that used to look alike. A container
-    with no partition key and an empty list both used to arrive as something empty, but
-    they are different requests. Nothing-as-a-value stays a real value, distinct from
-    having no value at all.
+    A container with no partition key and an empty list are different requests, and
+    None is a real key value.
 
-    The last case is inherited oddness, kept on purpose: on its own, "the key path is
-    missing from the item" is recorded as such, but the same marker inside a list of
-    components becomes nothing. That is exactly what the old header rules did, so it is
-    preserved rather than tidied up.
+    The last case is kept on purpose for compatibility: a missing-path marker on its
+    own stays a missing path, but inside a list it becomes None.
     """
     assert normalize_partition_key(value) == BindingPartitionKey(kind, values)
 
@@ -86,7 +77,10 @@ def test_point_normalization_preserves_source_rust(value, kind, values):
     ],
 )
 def test_write_key_presence_not_truthiness_selects_extraction_rust(operation, options, expected):
-    """Only omission requests extraction; explicit falsey keys must survive preparation."""
+    """Writes take the key from the item body only when no key is given.
+
+    Falsy keys such as None, False, 0 and "" are real keys and are kept.
+    """
     arguments = {
         "container_link": "dbs/db/colls/orders",
         "body": {"id": "order-42", "customerId": "customer-17"},
@@ -119,18 +113,16 @@ def test_write_key_presence_not_truthiness_selects_extraction_rust(operation, op
     ],
 )
 def test_feed_range_normalization_preserves_missing_components_rust(value, expected):
+    """Feed range keys keep missing-path markers, including inside a list."""
     assert normalize_feed_range_partition_key(value) == expected
 
 
 def test_query_components_do_not_erase_undefined_rust():
-    """Queries keep "the path is missing" apart from "the value is nothing".
+    """Query keys keep "path is missing" apart from "value is None".
 
-    This is where the two differ. Point operations follow the old rule and turn a missing
-    path inside a list into nothing; queries keep it, because a query matches on what it
-    is given and the two select different items.
-
-    The saved bookmark text is checked alongside, since it is what customers store and
-    hand back: a missing path is written as an empty object, nothing is written as null.
+    Unlike point operations, a query keeps a missing-path marker inside a list,
+    because the two match different items. In continuation text a missing path is
+    written as {} and None as null.
     """
     key = query_partition_key_components(["tenant", _Undefined(), None])
     assert key.values == ("tenant", UNDEFINED_PARTITION_KEY, None)
@@ -138,15 +130,11 @@ def test_query_components_do_not_erase_undefined_rust():
 
 
 def test_component_snapshots_and_identity_are_immutable_and_type_sensitive_rust():
-    """The caller's list is copied, the result cannot be changed, and types stay distinct.
+    """The key copies the caller's list, cannot be changed, and keeps value types
+    apart.
 
-    The first part is the same reuse problem as elsewhere: the caller's list is edited
-    right after the key is built, and the key must not have moved.
-
-    The rest is about values that compare equal in Python but are different keys to the
-    service. True and one, zero and minus zero, and one as a whole number and one as a
-    fraction all land in different places. If any pair were treated as the same, a lookup
-    could be sent to the wrong partition and find nothing.
+    True and 1, 0.0 and -0.0, and 1 and 1.0 are equal in Python but are different
+    keys to the service.
     """
     values = ["tenant", 7]
     key = normalize_partition_key(values)
@@ -160,15 +148,10 @@ def test_component_snapshots_and_identity_are_immutable_and_type_sensitive_rust(
 
 
 def test_scalar_subclasses_keep_their_underlying_values_rust():
-    """A caller's own type based on text or a number is read for its value, not its behavior.
+    """Subclasses of str, int and float are read for their real value.
 
-    Each of the three classes here overrides the method Python would normally use to turn
-    it into text or a number, and each returns something deliberately wrong. The key that
-    comes out has to carry the real underlying value.
-
-    This is not far-fetched: wrappers built on top of text and numbers are common, and
-    they are often the thing being used as a key. Asking such an object how it prefers to
-    be displayed would send the request to a partition chosen by that answer.
+    Each class here overrides __str__, __int__ or __float__ to return a wrong value.
+    The key must use the real value instead.
     """
     class Text(str):
         def __str__(self):
@@ -202,20 +185,14 @@ def test_scalar_subclasses_keep_their_underlying_values_rust():
         ("\udc00\ud800", "\udc00\ud800"),
     ],
 )
-def test_unicode_normalization_preserves_key_shapes_and_bookmarks_rust(value, expected):
-    """Text arriving in either encoding form becomes one key, and saved bookmarks still match.
+def test_unicode_keys_and_continuation_text_are_stable_rust(value, expected):
+    """Unicode text gives one key however it arrived, and continuation text is
+    unchanged.
 
-    Characters outside the common range can reach Python as a single character or as the
-    two halves that encode it. Both must produce the same key, or the same customer id
-    would reach two different partitions depending on where the string came from.
-
-    Halves that are not part of a pair are left exactly as they are rather than repaired
-    or rejected, because they may be what the caller genuinely stored.
-
-    The bookmark check is the compatibility one: however the text arrived, the saved
-    paging text comes out identical to what the old code wrote, so a bookmark stored
-    before this change still works. The caller's list is checked afterwards to confirm it
-    was not altered along the way.
+    A character outside the basic range can arrive as one character or as a
+    surrogate pair; both give the same key. An unpaired surrogate is kept as is. The
+    continuation text matches json.dumps of the caller's list, so saved continuation
+    text still works. The caller's list is not changed.
     """
     assert normalize_partition_key(value).values == (expected,)
     components = ["tenant", value, None]
@@ -233,33 +210,29 @@ def test_unicode_normalization_preserves_key_shapes_and_bookmarks_rust(value, ex
 @pytest.mark.parametrize("key_shape", ["scalar", "hierarchical", "query"])
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.asyncio
-async def test_native_unicode_key_extraction_matches_core_python_rust(key_shape, async_mode):
-    """The Rust side accepts such a key, whether built directly or read back from old text.
+async def test_extension_accepts_unicode_key_from_value_and_old_header_rust(key_shape, async_mode):
+    """The compiled extension accepts a Unicode key built from the value or from old
+    header text.
 
-    Two keys are tried for each shape: one built from the value as the caller gave it, and
-    one built from the text the old code would have produced. Both have to get past the
-    Rust side's own reading of the key and fail when the string handle is extracted as
-    a typed driver handle, after the key has been accepted.
-
-    The specific "_DriverHandle" TypeError proves the key was read without complaint
-    and execution could not start. Single values,
-    multi-part keys and query keys are each checked, for both call styles.
+    The call uses a fake client handle. The extension reads the key before the
+    handle, so a TypeError about "_DriverHandle" shows the key was accepted. Single,
+    multi-part and query keys are checked, for sync and async.
     """
     from azure.cosmos._helpers._legacy_partition_key import legacy_partition_key_header
 
-    native = pytest.importorskip("azure.cosmos._rust")
+    extension = pytest.importorskip("azure.cosmos._rust")
     value = "\ud83d\ude00"
     components = ["tenant", value, None]
     if key_shape == "scalar":
         key = normalize_partition_key(value)
-        legacy_values = json.loads(legacy_partition_key_header(value))
+        old_header_values = json.loads(legacy_partition_key_header(value))
     else:
         key = (
             normalize_partition_key(components)
             if key_shape == "hierarchical"
             else query_partition_key_components(components)
         )
-        legacy_values = json.loads(legacy_partition_key_header(components))
+        old_header_values = json.loads(legacy_partition_key_header(components))
     request = build_read_item_request(
         container_link="dbs/d/colls/c",
         item_id="item",
@@ -267,9 +240,9 @@ async def test_native_unicode_key_extraction_matches_core_python_rust(key_shape,
         container_rid=None,
         request_options={},
     )
-    method = native.read_item_async if async_mode else native.read_item
-    # Both representations must pass key extraction before the invalid handle is rejected.
-    for typed_key in (key, normalize_partition_key(legacy_values)):
+    method = extension.read_item_async if async_mode else extension.read_item
+    # Both keys must be accepted before the fake handle is rejected.
+    for typed_key in (key, normalize_partition_key(old_header_values)):
         with pytest.raises(TypeError, match="_DriverHandle"):
             result = method(
                 "unicode-partition-key-test-unused-handle",
@@ -280,12 +253,9 @@ async def test_native_unicode_key_extraction_matches_core_python_rust(key_shape,
 
 
 def test_change_feed_does_not_turn_the_empty_sentinel_into_null_rust():
-    """Reading a change feed on a container with no partition key keeps that meaning.
+    """A change feed on a container with no partition key keeps that meaning.
 
-    This is the one place the distinction was most easily lost. Asking for changes in a
-    container that has no partition key, and asking for changes where the key is nothing,
-    are different requests; the first covers the whole container. Turning one into the
-    other would quietly return a different set of changes.
+    It must not become a key of None, which would read a different set of changes.
     """
     from azure.cosmos._helpers._change_feed import _normalize_change_feed_settings
 
@@ -310,16 +280,11 @@ def test_change_feed_does_not_turn_the_empty_sentinel_into_null_rust():
     ],
 )
 def test_invalid_public_components_fail_explicitly_rust(value):
-    """Values the service cannot store as a key are refused here, with a reason.
+    """Values that cannot be a partition key raise an error right away.
 
-    Three groups, each verified by running them. Numbers that are not a finite value the
-    service can hold: not-a-number, infinity, and a whole number too large to represent.
-    More than three parts, which is the most a key can have. And types that are not keys
-    at all: a mapping with something in it, raw bytes, a nested list, and a placeholder
-    object.
-
-    Refusing early means the caller sees the value they passed named in the error, rather
-    than a rejection from the service or an item written where they cannot find it.
+    This covers NaN, infinity, integers that are too large, more than three key
+    parts, and types that are not keys (a non-empty dict, bytes, a nested list, and
+    Ellipsis).
     """
     with pytest.raises((ValueError, TypeError)):
         normalize_partition_key(value)
@@ -337,17 +302,11 @@ def test_invalid_public_components_fail_explicitly_rust(value):
     ],
 )
 def test_invalid_private_shapes_are_rejected_rust(kind, values):
-    """The record refuses to exist in a state that does not make sense.
+    """The key record cannot be built in a state that makes no sense.
 
-    These are mistakes only SDK code could make, and each is checked by running it: a
-    situation name nobody knows; saying there are values but giving none; giving them in
-    a form that can still be changed afterwards; attaching values to a situation that by
-    definition has none, such as searching every partition or taking the key from the
-    item; and an empty mapping where the missing-path marker belongs, since the empty
-    mapping is how that case is written down on the wire, not how it is held here.
-
-    Checking at construction is what lets everything downstream trust the record without
-    re-checking it.
+    This covers an unknown kind, a values kind with no values, a list instead of a
+    tuple, values on a kind that has none, and an empty dict where the missing-path
+    marker belongs.
     """
     with pytest.raises((ValueError, TypeError)):
         BindingPartitionKey(kind, values)
@@ -360,16 +319,10 @@ def test_invalid_private_shapes_are_rejected_rust(kind, values):
 def test_read_preparation_does_not_encode_or_decode_partition_json_rust(
     monkeypatch, value, expected
 ):
-    """Preparing a read never writes the key out as text or reads it back.
+    """Preparing a read never converts the key to or from JSON text.
 
-    Both JSON functions are replaced with ones that fail the test if called, so this is
-    proof rather than inspection. The key goes straight from the caller's value into the
-    record, and the finished request has no text form of it at all.
-
-    Two things follow. Every read avoids work that used to happen on each call. And there
-    is no second copy that could disagree with the first, which is what made the old code
-    hard to follow: the text was written, passed on, and read back to recover what was
-    already known.
+    json.dumps and json.loads are replaced with functions that fail if called. The
+    finished request holds only the typed key, with no text copy of it.
     """
     def forbidden(*args, **kwargs):
         raise AssertionError("Internal partition-key JSON conversion")
@@ -388,14 +341,10 @@ def test_read_preparation_does_not_encode_or_decode_partition_json_rust(
 
 
 def test_customer_header_is_decoded_only_at_the_external_input_boundary_rust():
-    """Reading a key from text happens only where a customer actually supplied text.
+    """A partition key header set by the caller is read from JSON text.
 
-    A caller may set the partition key header themselves, and that text has to be read.
-    This is the only place reading is correct, and the three special values survive it:
-    nothing, true, and the missing-path marker written as an empty object.
-
-    An empty list here means search every partition, not a container without a key. That
-    is the reading that matches what a caller writing the header by hand means by it.
+    null, true and {} (missing path) are kept. An empty list means search every
+    partition.
     """
     assert parse_customer_partition_key_header("[null,true,{}]") == BindingPartitionKey(
         "components", (None, True, UNDEFINED_PARTITION_KEY)
@@ -416,14 +365,11 @@ def test_customer_header_is_decoded_only_at_the_external_input_boundary_rust():
     ],
 )
 def test_unused_raw_headers_are_not_parsed_rust(resource, options, expected):
-    """A leftover header that nobody needs is ignored rather than read and rejected.
+    """A partition key header that is not needed is ignored, even if it is invalid
+    JSON.
 
-    Each case carries a partition key header holding text that is not valid JSON. If the
-    code read headers on the chance that one mattered, every case here would fail.
-
-    Instead the key comes from where it should: the named option when there is one, and
-    otherwise no key at all, because listing databases or containers is not scoped to a
-    partition. Reading the header would turn a harmless leftover into an error.
+    The key comes from the partitionKey option when given. Listing databases or
+    containers uses no key.
     """
     from azure.cosmos._query_rust_routing import _build_prepared_page_request
 
@@ -451,19 +397,13 @@ def test_unused_raw_headers_are_not_parsed_rust(resource, options, expected):
     ],
 )
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_native_consumers_reject_untyped_components_before_io_rust(method, async_mode):
-    """Point and stateless-query bindings reject untyped key components before handles.
+def test_extension_rejects_untyped_key_parts_before_sending_rust(method, async_mode):
+    """The compiled extension rejects a key part it does not recognize.
 
-    The request here is deliberately not the real record -- it is a stand-in whose key
-    holds a bare empty mapping. That shape could only arrive from code that went around
-    the checked record, so this is the Rust side not trusting what it is handed.
-
-    It matters because the alternative is worse than an error: a component that cannot be
-    read could be skipped or guessed at, and the request would then go to a partition the
-    caller never asked for. The driver handle is not real, so anything reaching the point
-    of using it would fail differently.
+    The request is a stand-in whose key holds an empty dict. The extension must
+    raise a TypeError instead of guessing, before it uses the fake client handle.
     """
-    native = pytest.importorskip("azure.cosmos._rust")
+    extension = pytest.importorskip("azure.cosmos._rust")
     request = SimpleNamespace(
         protocol_version=3,
         op=method,
@@ -475,7 +415,7 @@ def test_native_consumers_reject_untyped_components_before_io_rust(method, async
         item_id="item",
     )
     with pytest.raises(TypeError, match="Unsupported partition-key component"):
-        getattr(native, method + ("_async" if async_mode else ""))(
+        getattr(extension, method + ("_async" if async_mode else ""))(
             "unused-handle", request
         )
 
@@ -490,20 +430,15 @@ def test_native_consumers_reject_untyped_components_before_io_rust(method, async
     ],
 )
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_old_request_envelope_fails_before_reading_its_core_python_header_rust(
+def test_old_request_version_is_rejected_before_reading_key_text_rust(
     method, async_mode
 ):
-    """An older request that still carries the key as text is refused on the version alone.
+    """A request with an older version number is rejected before its key text is read.
 
-    The stand-in here has the previous version number and a key in the old text form. The
-    Rust side must stop at the version and never look at that text, even though the text
-    is right there and readable.
-
-    If it read the text instead, a version that has moved on in other ways would appear
-    to work, and the mismatch would show up later as wrong behavior rather than a clear
-    error. Four entry points are checked, in both call styles.
+    The stand-in request carries an older version and a key as JSON text. The
+    extension must fail on the version alone, for sync and async.
     """
-    native = pytest.importorskip("azure.cosmos._rust")
+    extension = pytest.importorskip("azure.cosmos._rust")
     request = SimpleNamespace(
         protocol_version=2,
         container_link="dbs/d/colls/c",
@@ -513,18 +448,13 @@ def test_old_request_envelope_fails_before_reading_its_core_python_header_rust(
         item_id="item",
     )
     with pytest.raises(ValueError, match="protocol version"):
-        getattr(native, method + ("_async" if async_mode else ""))(
+        getattr(extension, method + ("_async" if async_mode else ""))(
             "unused-handle", request
         )
 
 
 def test_prepared_records_require_typed_keys_rust():
-    """A request cannot be built with the key as text, for either point calls or queries.
-
-    Passing the old text form is refused at construction. Without this the two forms
-    could coexist and every reader would have to handle both, which is the situation this
-    work set out to end.
-    """
+    """Prepared point and page requests refuse a partition key given as JSON text."""
     with pytest.raises(TypeError, match="BindingPartitionKey"):
         PreparedRequest("read_item", "dbs/d/colls/c", b"", '["tenant"]')
     with pytest.raises(TypeError, match="BindingPartitionKey"):
@@ -545,15 +475,15 @@ def test_prepared_records_require_typed_keys_rust():
     ],
 )
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_retained_native_readers_reject_string_handle_before_body_validation_rust(
+def test_feed_readers_check_client_handle_before_request_body_rust(
     op, payload, async_mode
 ):
-    """Typed handles are required before retained-feed request validation runs.
+    """Feed readers in the compiled extension check the client handle first.
 
-    Native binding unit tests separately check legacy query bodies and untyped
-    read-all keys through the shared validators, without a driver or I/O.
+    The request body holds a key as text, which is not allowed, but the call must
+    fail on the fake client handle before the body is checked.
     """
-    native = pytest.importorskip("azure.cosmos._rust")
+    extension = pytest.importorskip("azure.cosmos._rust")
     request = PreparedRequest(
         op,
         "dbs/d/colls/c",
@@ -561,10 +491,10 @@ def test_retained_native_readers_reject_string_handle_before_body_validation_rus
         BindingPartitionKey("cross_partition"),
     )
     method = (
-        native.fetch_page_with_cursor_async if async_mode else native.fetch_page_with_cursor
+        extension.fetch_page_with_cursor_async if async_mode else extension.fetch_page_with_cursor
     )
     with pytest.raises(TypeError, match="_DriverHandle"):
-        method("unused-handle", request, native._ItemFeedCursor())
+        method("unused-handle", request, extension._ItemFeedCursor())
 
 
 @pytest.mark.parametrize(
@@ -576,18 +506,11 @@ def test_retained_native_readers_reject_string_handle_before_body_validation_rus
         (None, "components"),
     ],
 )
-def test_feed_range_builder_keeps_source_provenance_rust(value, kind):
-    """Asking which range of the container a key belongs to keeps the inputs apart.
+def test_feed_range_request_keeps_key_kind_rust(value, kind):
+    """A feed range request keeps the kind of key the caller gave.
 
-    A container with no partition key and an empty list stay distinct from each other and
-    from a real value. Answering the wrong one hands back a range covering the wrong part
-    of the container, and a caller who then reads with that range quietly sees the wrong
-    items.
-
-    The last two cases -- a missing key path and nothing as a value -- both count as
-    having a value, so they agree here; what separates them is the value itself, which
-    this test does not look at. The empty body is checked because this asks a question
-    rather than sending anything.
+    A container with no partition key, an empty list and a real value stay apart. A
+    missing path and None are both real values here. The request has no body.
     """
     from azure.cosmos._feed_ranges_rust_routing import (
         build_partition_key_range_request,

@@ -69,7 +69,7 @@ async def test_one_container_per_page_returns_every_container_async_rust(populat
     """With ``max_item_count=1`` each page holds one container and the pages together hold all of them."""
     async with _rust_client() as client:
         database = client.get_database_client(populated_database_id)
-        snapshots = []
+        page_headers = []
 
         async def target():
             return [
@@ -78,13 +78,13 @@ async def test_one_container_per_page_returns_every_container_async_rust(populat
                     max_item_count=1,
                     timeout=10,
                     initial_headers={"x-company-trace": "list-containers"},
-                    response_hook=lambda headers, _results: snapshots.append(dict(headers)),
+                    response_hook=lambda headers, _results: page_headers.append(dict(headers)),
                 ).by_page()
             ]
 
         pages = await run_on_rust_async(client, target)
-    assert_live_page_headers(snapshots)
-    assert len(snapshots) == len(pages)
+    assert_live_page_headers(page_headers)
+    assert len(page_headers) == len(pages)
     assert len(pages) == CONTAINER_COUNT
     assert all(len(page) == 1 for page in pages)
     assert sorted(item["id"] for page in pages for item in page) == EXPECTED_IDS

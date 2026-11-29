@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Real SIGINT checks in isolated processes, with no external service traffic."""
+"""Checks that pressing Ctrl+C (SIGINT) stops a waiting sync call quickly.
+
+Each case runs in its own Python process against a small local HTTP server, so no
+real Cosmos DB account is needed.
+"""
 import json
 import os
 import signal
@@ -18,6 +22,12 @@ from common.sdk_subprocess import sdk_python_command
 
 @pytest.mark.parametrize("phase", ["setup-reuse", "setup-close", "read-item", "create-item", "metadata", "page", "offers"])
 def test_sync_wait_honors_sigint_rust(phase):
+    """Ctrl+C raises KeyboardInterrupt within 1.5 seconds while a sync call waits.
+
+    Covers waiting for client setup (then reusing or closing the client), reading
+    and creating an item, reading container details, reading a page of items, and
+    reading throughput. The response hook must not run.
+    """
     result = subprocess.run(
         sdk_python_command(
             "from common.test_sync_interrupt_unit import _interrupt_case; _interrupt_case(sys.argv[1])",
@@ -30,6 +40,11 @@ def test_sync_wait_honors_sigint_rust(phase):
 
 @pytest.mark.parametrize("phase", ["setup-reuse", "read-item", "create-item"])
 def test_sync_wait_preserves_returning_signal_handler_rust(phase):
+    """A custom Ctrl+C handler that returns normally does not stop the sync call.
+
+    The handler runs once and quickly, the call then finishes as usual, and the
+    request is not sent a second time.
+    """
     result = subprocess.run(
         sdk_python_command(
             "from common.test_sync_interrupt_unit import _interrupt_case; _interrupt_case(sys.argv[1], True)",
@@ -41,7 +56,12 @@ def test_sync_wait_preserves_returning_signal_handler_rust(phase):
 
 
 def _interrupt_case(phase, continue_after_signal=False):
-    # This local test server supports HTTP/1.x only, not the driver's HTTP/2 probe.
+    # The local test server only speaks HTTP/1.1, so turn off HTTP/2.
+    """Run one Ctrl+C case in this process.
+
+    When continue_after_signal is True, a custom handler is installed that returns
+    instead of raising KeyboardInterrupt.
+    """
     os.environ["AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED"] = "false"
     from azure.cosmos import CosmosClient, exceptions
     from azure.cosmos._backend import binding_adapter
@@ -97,15 +117,15 @@ def _interrupt_case(phase, continue_after_signal=False):
     server_thread.start()
     client = CosmosClient(endpoint, "ZmFrZQ==", _backend="rust")
     adapter = client._adapter
-    acquired = object()
+    handle = object()
     release = MagicMock()
     if phase.startswith("setup-"):
-        def initialize(*_args, **_kwargs):
+        def slow_setup(*_args, **_kwargs):
             started.set()
-            assert finish.wait(5), "acquisition worker was not released"
-            return acquired
+            assert finish.wait(5), "client setup was not allowed to finish"
+            return handle
 
-        adapter._initialize_driver = MagicMock(side_effect=initialize)
+        adapter._initialize_driver = MagicMock(side_effect=slow_setup)
         binding_adapter._rust_module.release_driver_handle = release
     else:
         adapter._ensure_driver_handle(deadline=time.monotonic() + 5)
@@ -149,7 +169,7 @@ def _interrupt_case(phase, continue_after_signal=False):
     try:
         if continue_after_signal:
             if phase == "setup-reuse":
-                assert invoke() is acquired
+                assert invoke() is handle
                 adapter._initialize_driver.assert_called_once()
             else:
                 with pytest.raises(exceptions.CosmosResourceNotFoundError):
@@ -175,11 +195,11 @@ def _interrupt_case(phase, continue_after_signal=False):
                     pending.result(timeout=3)
                 assert adapter._driver_handle is None
             else:
-                assert pending.result(timeout=3) is acquired
-                assert adapter._ensure_driver_handle() is acquired
+                assert pending.result(timeout=3) is handle
+                assert adapter._ensure_driver_handle() is handle
                 adapter._initialize_driver.assert_called_once()
             client.close()
-            release.assert_called_once_with(acquired)
+            release.assert_called_once_with(handle)
         else:
             finish.set()
             with pytest.raises(exceptions.CosmosResourceNotFoundError):

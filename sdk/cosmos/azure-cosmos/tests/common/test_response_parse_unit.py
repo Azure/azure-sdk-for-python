@@ -3,26 +3,22 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Offline tests of response parsing and header ownership using synthetic responses.
+"""Offline tests for turning a service response into the value returned to the caller.
 
-``process_backend_response`` turns a BackendResponse into a CosmosDict or
-raises an exception. The D-labels used below group these responsibilities:
+``process_backend_response`` reads a response and either returns a CosmosDict or
+raises an error. These tests use hand-built responses and check that:
 
-* **D1 build CosmosDict** -- decode a nonempty accepted body as JSON.
-* **D2 publish headers** -- update the supplied legacy client_connection
-  and/or shared response_state, independently of the result's headers.
-* **D3 empty body** -- return an empty CosmosDict for an accepted empty
-  response. Response-body suppression does not determine the status code.
-* **D4 response_hook** -- invoke the supplied hook once after successful
-  parsing and result construction. Callback exceptions propagate.
+* a successful response with a JSON body becomes a CosmosDict with that content;
+* a successful response with an empty body becomes an empty CosmosDict;
+* response headers are saved on the client, and each copy (the result, the client's
+  saved headers, and the response hook's headers) is independent, so changing one
+  does not change the others;
+* the response hook is called once after a success, and its errors reach the caller;
+* an error status raises the matching error after the headers are saved, and the
+  hook is not called.
 
-The parser accepts 2xx and conditional-read 304 responses. Other statuses
-raise mapped service errors after headers are published, without invoking
-the hook. JSON parsing errors also prevent hook invocation.
-
-Header publication and callbacks are optional side effects. These tests
-check isolation between incoming headers, shared state, hooks, and retained
-results; they do not establish service-backend response contents.
+Successful statuses are 2xx and 304 (not modified). A body that is not valid JSON
+raises an error and the hook is not called.
 """
 import json
 import threading
@@ -56,7 +52,10 @@ def _make_response(*, status_code=200, sub_status=0, headers=None, body=b"", dia
 
 @pytest.mark.parametrize("body", [b"", b'{"id":"order-42"}'])
 def test_completion_uses_retained_response_after_later_publication_rust(body):
-    """Simulate another response publishing headers before the first call completes."""
+    """The hook sees the first response's headers and body, even if a later response
+    has replaced the client's saved headers. The hook's return value is ignored and
+    the original result is returned.
+    """
     state = ClientLastResponseHeaders()
     result = process_backend_response(
         _make_response(status_code=201, body=body, headers={"x-ms-request-charge": "5"}),
@@ -82,6 +81,10 @@ def test_completion_uses_retained_response_after_later_publication_rust(body):
 @pytest.mark.parametrize("hook_fails", [False, True])
 @pytest.mark.parametrize("with_state", [False, True])
 def test_delete_hook_receives_none_after_headers_are_published_rust(with_state, hook_fails):
+    """A delete calls the hook with the headers and a body of None, after the client's
+    headers are saved. Changes the hook makes to its headers do not reach the
+    response or the saved headers, and an error from the hook reaches the caller.
+    """
     state = ClientLastResponseHeaders() if with_state else None
     response = _make_response(
         status_code=204, headers={"etag": "original", "x-ms-request-charge": "1"}, diagnostics="delete-diagnostics"
@@ -113,6 +116,9 @@ def test_delete_hook_receives_none_after_headers_are_published_rust(with_state, 
 
 
 def test_delete_failure_publishes_headers_without_calling_hook_rust():
+    """A failed delete raises the matching error and still saves the headers, but does
+    not call the hook.
+    """
     state = ClientLastResponseHeaders()
     response = _make_response(status_code=404, headers={"x-ms-request-charge": "1"}, diagnostics="delete-diagnostics")
     calls = []
@@ -124,6 +130,9 @@ def test_delete_failure_publishes_headers_without_calling_hook_rust():
 
 
 def test_wire_string_headers_do_not_need_deepcopy_rust(monkeypatch):
+    """Plain string header values are reused without a deep copy, and each saved copy
+    stays independent.
+    """
     from types import SimpleNamespace
     from azure.cosmos._helpers import _response_parse as parser
 
@@ -148,6 +157,9 @@ def test_wire_string_headers_do_not_need_deepcopy_rust(monkeypatch):
 
 
 def test_header_snapshot_does_not_build_an_intermediate_mapping_rust(monkeypatch):
+    """Copying headers creates one new mapping and fills it directly, with no extra
+    temporary mapping.
+    """
     from azure.cosmos._helpers import _response_parse as parser
 
     received = []
@@ -165,6 +177,9 @@ def test_header_snapshot_does_not_build_an_intermediate_mapping_rust(monkeypatch
 
 @pytest.mark.parametrize("mapping_type", [dict, CaseInsensitiveDict])
 def test_header_snapshot_preserves_case_collisions_and_nested_isolation_rust(mapping_type):
+    """When two header names differ only in case, the copy keeps the last value. Nested
+    values are deep-copied, so changes on either side do not affect the other.
+    """
     from azure.cosmos._helpers import _response_parse as parser
 
     incoming = mapping_type({"ETag": "first", "etag": "last", "Nested": {"values": [1]}})
@@ -177,6 +192,9 @@ def test_header_snapshot_preserves_case_collisions_and_nested_isolation_rust(map
 
 
 def test_header_snapshot_copies_string_subclass_state_rust():
+    """A value of a str subclass is copied too, because it can carry its own changeable
+    data.
+    """
     from azure.cosmos._helpers import _response_parse as parser
 
     class HeaderValue(str):
@@ -192,6 +210,9 @@ def test_header_snapshot_copies_string_subclass_state_rust():
 
 
 def test_header_snapshot_failure_does_not_publish_partial_headers_rust():
+    """If a header value cannot be copied, the error is raised and the client's saved
+    headers stay as they were.
+    """
     class Uncopyable:
         def __deepcopy__(self, memo):
             raise ValueError("header cannot be copied")
@@ -220,21 +241,19 @@ class _FakeClientConnection:
 
 
 # ---------------------------------------------------------------------------
-# Success path: 2xx with a JSON body (D1, D2, D4)
+# Success: 2xx with a JSON body
 # ---------------------------------------------------------------------------
 
 
 class TestSuccessWithBody(unittest.TestCase):
-    """Success path covering D1 (build CosmosDict), D2 (stash headers), D4 (response_hook).
-
-    These tests cover the common case: a 2xx response with a JSON
-    body. Together they cover the parsed-body shape, the headers
-    surfaced on the result, the legacy ``last_response_headers``
-    side effect on the connection, and the hook invocation contract.
+    """A 2xx response with a JSON body: the parsed result, its headers, the headers
+    saved on the client, and the response hook.
     """
 
     def test_returns_cosmos_dict_with_parsed_body_rust(self):
-        """2xx + JSON body -> ``CosmosDict`` whose dict content is the parsed body."""
+        """A 2xx response with a JSON body returns a CosmosDict holding the parsed
+        body.
+        """
         body = b'{"id":"order-42","total":99.5}'
         result = process_backend_response(
             _make_response(status_code=201, body=body),
@@ -243,7 +262,7 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(dict(result), {"id": "order-42", "total": 99.5})
 
     def test_response_headers_attached_to_cosmos_dict_rust(self):
-        """The per-call response headers are accessible via ``result.get_response_headers()``."""
+        """The response headers can be read with ``result.get_response_headers()``."""
         body = b'{"id":"x"}'
         result = process_backend_response(
             _make_response(
@@ -256,7 +275,9 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.0")
 
     def test_last_response_headers_updated_on_client_connection_rust(self):
-        """D2: response headers are stashed on ``client_connection.last_response_headers`` (legacy compat)."""
+        """The response headers are saved on
+        ``client_connection.last_response_headers``.
+        """
         cc = _FakeClientConnection()
         process_backend_response(
             _make_response(
@@ -269,7 +290,9 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(cc.last_response_headers["x-ms-request-charge"], "2.43")
 
     def test_response_hook_invoked_once_on_success_rust(self):
-        """D4: ``response_hook(headers, parsed)`` fires exactly once on success with the right arguments."""
+        """On success, ``response_hook(headers, parsed)`` is called exactly once with
+        the headers and parsed body.
+        """
         captured = []
 
         def hook(headers, parsed):
@@ -289,22 +312,25 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(captured_body, {"id": "x", "v": 1})
 
     def test_no_response_hook_supplied_does_not_raise_rust(self):
-        """The ``response_hook`` parameter is optional; omitting it must not raise."""
+        """The response hook is optional; leaving it out does not raise."""
         process_backend_response(_make_response(status_code=201, body=b'{"id":"x"}'))
 
     def test_concurrent_publication_and_hook_mutation_do_not_change_result_headers_rust(self):
+        """Another call saving new headers while the hook runs, and the hook changing
+        its own headers, do not change the result's headers or the incoming headers.
+        """
         state = ClientLastResponseHeaders()
         incoming = CaseInsensitiveDict({"etag": "first", "nested": {"value": "original"}})
 
         def hook(headers, body):
-            worker = threading.Thread(
+            other_call = threading.Thread(
                 target=process_backend_response,
                 args=(_make_response(headers={"etag": "second"}),),
                 kwargs={"response_state": state},
             )
-            worker.start()
-            worker.join(2)
-            self.assertFalse(worker.is_alive())
+            other_call.start()
+            other_call.join(2)
+            self.assertFalse(other_call.is_alive())
             self.assertEqual(headers["etag"], "first")
             headers["nested"]["value"] = "hook mutation"
             headers["etag"] = "hook mutation"
@@ -320,6 +346,9 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(incoming["nested"]["value"], "original")
 
     def test_diagnostic_header_mutation_does_not_change_retained_result_rust(self):
+        """Changing the client's saved headers afterwards does not change the result's
+        headers.
+        """
         state = ClientLastResponseHeaders()
         result = process_backend_response(
             _make_response(headers={"etag": "first", "nested": {"value": "original"}}),
@@ -330,13 +359,14 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(result.get_response_headers()["etag"], "first")
         self.assertEqual(result.get_response_headers()["nested"]["value"], "original")
 
-    def test_backend_diagnostics_are_exposed_via_response_headers_rust(self):
-        """Diagnostics payload from backend is surfaced via response headers and hooks."""
+    def test_diagnostics_are_exposed_via_response_headers_rust(self):
+        """Response diagnostics appear in the result's headers, the client's saved
+        headers and the hook's headers.
+        """
         cc = _FakeClientConnection()
         captured = []
         diagnostics = (
-            "activity=abc duration=8ms requests=2 charge=1RU status=200 "
-            "transports=[metadata/gateway,data_plane/gateway_v2]"
+            "activity=abc duration=8ms requests=2 charge=1RU status=200"
         )
 
         def hook(headers, parsed):
@@ -358,33 +388,33 @@ class TestSuccessWithBody(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Success path: accepted responses with empty bodies (D3)
+# Success: empty body
 # ---------------------------------------------------------------------------
 
 
 class TestSuccessWithEmptyBody(unittest.TestCase):
-    """Parse empty successful bodies without assuming a particular success status.
-
-    ``json.loads(b"")`` would raise ``JSONDecodeError``; the parser
-    must explicitly bypass the parse and return an empty
-    ``CosmosDict``. The hook still fires (callers using the hook for
-    telemetry still need the response headers). A malformed nonempty body
-    raises instead. These tests use constructed backend responses.
+    """A successful response with an empty body returns an empty CosmosDict instead of
+    trying to parse it as JSON. The hook is still called, so callers can read the
+    headers. A nonempty body that is not valid JSON raises.
     """
 
     def test_204_with_empty_body_returns_empty_cosmos_dict_rust(self):
-        """204 + empty body -> empty ``CosmosDict`` (never raises ``JSONDecodeError``, never returns ``None``)."""
+        """A 204 with an empty body returns an empty CosmosDict; it does not raise and
+        does not return None.
+        """
         result = process_backend_response(_make_response(status_code=204, body=b""))
         self.assertIsInstance(result, CosmosDict)
         self.assertEqual(dict(result), {})
 
     def test_200_with_empty_body_also_returns_empty_dict_rust(self):
-        """200 + empty body is treated the same as 204 -- empty ``CosmosDict``, no parse attempted."""
+        """A 200 with an empty body is treated like a 204 and returns an empty
+        CosmosDict.
+        """
         result = process_backend_response(_make_response(status_code=200, body=b""))
         self.assertEqual(dict(result), {})
 
     def test_201_with_empty_body_preserves_response_headers_rust(self):
-        """A suppressed create body still exposes the response's request charge."""
+        """A create response with no body still exposes the request charge."""
         result = process_backend_response(_make_response(
             status_code=201, body=b"", headers={"x-ms-request-charge": "5.0"},
         ))
@@ -393,7 +423,8 @@ class TestSuccessWithEmptyBody(unittest.TestCase):
         self.assertEqual(float(result.get_response_headers()["x-ms-request-charge"]), 5.0)
 
     def test_response_hook_receives_empty_dict_for_no_body_path_rust(self):
-        """Hook still fires on the 204 path; it sees an empty parsed body."""
+        """On a 204 with no body, the hook is still called and receives an empty body.
+        """
         captured = []
         process_backend_response(
             _make_response(status_code=204, body=b""),
@@ -402,7 +433,9 @@ class TestSuccessWithEmptyBody(unittest.TestCase):
         self.assertEqual(captured, [{}])
 
     def test_2xx_with_malformed_body_raises_jsondecodeerror_rust(self):
-        """2xx + non-JSON body -> raises ``JSONDecodeError`` (legacy parity); the hook is not invoked."""
+        """A 2xx with a body that is not valid JSON raises ``JSONDecodeError`` and the
+        hook is not called.
+        """
         captured = []
         with self.assertRaises(json.JSONDecodeError):
             process_backend_response(
@@ -413,23 +446,21 @@ class TestSuccessWithEmptyBody(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Failure path: non-2xx -> raise via the exception-mapping helper
+# Failure: error status codes
 # ---------------------------------------------------------------------------
 
 
 class TestFailurePath(unittest.TestCase):
-    """Non-2xx raises the right typed exception; hook is not called; headers are still stashed.
+    """An error status raises the matching error, saves the headers first, and does not
+    call the hook.
 
-    The status-code -> exception-class mapping itself is exhaustively
-    covered in ``test_exceptions_unit.py``; these tests cover only
-    the wiring through ``process_backend_response`` (the right
-    subclass is raised, the response adapter carries the metadata,
-    ``response_hook`` is suppressed, and ``last_response_headers``
-    is populated *before* the raise).
+    The full status-to-error mapping is tested in ``test_exceptions_unit.py``. These
+    tests check only that the parser raises the right error, the error carries the
+    response details, and the headers are saved before raising.
     """
 
     def test_409_raises_resource_exists_error_rust(self):
-        """409 -> ``CosmosResourceExistsError`` propagated by the parser."""
+        """A 409 raises ``CosmosResourceExistsError``."""
         with self.assertRaises(CosmosResourceExistsError):
             process_backend_response(
                 _make_response(
@@ -439,17 +470,17 @@ class TestFailurePath(unittest.TestCase):
             )
 
     def test_404_raises_resource_not_found_rust(self):
-        """404 -> ``CosmosResourceNotFoundError`` propagated by the parser."""
+        """A 404 raises ``CosmosResourceNotFoundError``."""
         with self.assertRaises(CosmosResourceNotFoundError):
             process_backend_response(_make_response(status_code=404))
 
     def test_500_raises_base_cosmos_http_response_error_rust(self):
-        """500 (unmapped status) -> base ``CosmosHttpResponseError`` propagated by the parser."""
+        """A 500 raises ``CosmosHttpResponseError``."""
         with self.assertRaises(CosmosHttpResponseError):
             process_backend_response(_make_response(status_code=500))
 
     def test_exception_carries_status_and_response_adapter_rust(self):
-        """The raised exception's ``response`` exposes ``status_code`` and ``headers`` from the underlying response."""
+        """The raised error's ``response`` carries the status code and headers."""
         try:
             process_backend_response(
                 _make_response(
@@ -466,7 +497,7 @@ class TestFailurePath(unittest.TestCase):
             self.fail("expected CosmosResourceExistsError")
 
     def test_failure_headers_and_typed_sub_status_survive_to_exception_rust(self):
-        """Failed-call headers and the typed ``sub_status`` field remain visible on the exception path."""
+        """The error keeps the response headers and the sub-status code."""
         try:
             process_backend_response(
                 _make_response(
@@ -489,7 +520,7 @@ class TestFailurePath(unittest.TestCase):
             self.fail("expected CosmosHttpResponseError")
 
     def test_response_hook_not_invoked_on_failure_rust(self):
-        """The response hook is *not* called when the parser raises (it runs only on success)."""
+        """The response hook is not called when the response is an error."""
         captured = []
 
         def hook(*_):
@@ -503,7 +534,9 @@ class TestFailurePath(unittest.TestCase):
         self.assertEqual(captured, [])
 
     def test_last_response_headers_updated_even_on_failure_rust(self):
-        """``last_response_headers`` is stashed on the connection *before* the raise, so ``except`` blocks can read it."""
+        """The headers are saved on the client before the error is raised, so
+        ``except`` blocks can read them.
+        """
         cc = _FakeClientConnection()
         with self.assertRaises(CosmosResourceExistsError):
             process_backend_response(
@@ -514,7 +547,9 @@ class TestFailurePath(unittest.TestCase):
         self.assertEqual(cc.last_response_headers["x-ms-x"], "1")
 
     def test_last_response_headers_keep_failed_call_metadata_rust(self):
-        """Failure-path headers like activity-id and retry-after are written before the raise."""
+        """Headers such as the activity id and retry-after time are saved before the
+        error is raised.
+        """
         cc = _FakeClientConnection()
         with self.assertRaises(CosmosHttpResponseError):
             process_backend_response(
@@ -531,8 +566,10 @@ class TestFailurePath(unittest.TestCase):
         self.assertEqual(cc.last_response_headers["x-ms-activity-id"], "act-429")
         self.assertEqual(cc.last_response_headers["x-ms-retry-after-ms"], "200")
 
-    def test_backend_diagnostics_are_available_on_failure_headers_rust(self):
-        """Failure responses keep diagnostics on both exception headers and last-response headers."""
+    def test_diagnostics_are_available_on_failure_headers_rust(self):
+        """On failure, diagnostics appear in both the error's headers and the client's
+        saved headers.
+        """
         cc = _FakeClientConnection()
         try:
             process_backend_response(
@@ -563,57 +600,52 @@ class TestFailurePath(unittest.TestCase):
 
 
 class TestHeaderNormalization(unittest.TestCase):
-    """The parser normalises headers regardless of the shape the backend handed back.
-
-    Different backends / test fixtures hand headers in different
-    shapes (``CaseInsensitiveDict``, plain ``dict``, ``None``,
-    numeric-typed values for things like RU charges). The parser
-    must produce a stable, customer-facing surface from any of
-    them: case-insensitive lookups always work, missing headers
-    give an empty map (not a crash), and numeric values are
-    coerced to strings so customer code that string-compares stays
-    stable.
+    """Response headers are always returned in the same form: names can be looked up in
+    any case, missing headers give an empty mapping, and a numeric request charge is
+    turned into a string.
     """
 
-    def test_plain_dict_input_becomes_case_insensitive_in_output_rust(self):
-        """A plain-dict (mixed-case) input -> output supports case-insensitive header lookups."""
-        backend_response = BackendResponse(
+    def test_mixed_case_header_name_can_be_read_in_any_case_rust(self):
+        """A header sent with a mixed-case name can be read with a lower-case name."""
+        response = BackendResponse(
             status_code=201,
             headers=CaseInsensitiveDict({"X-MS-Request-Charge": "1.0"}),
             body=b"{}",
         )
-        result = process_backend_response(backend_response)
+        result = process_backend_response(response)
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.0")
 
     def test_none_headers_input_does_not_crash_rust(self):
-        """A ``headers=None`` response (test fixture) -> empty headers map, no crash."""
-        backend_response = BackendResponse(status_code=201, headers=None, body=b"{}")
-        result = process_backend_response(backend_response)
+        """A response with no headers gives an empty header mapping."""
+        response = BackendResponse(status_code=201, headers=None, body=b"{}")
+        result = process_backend_response(response)
         self.assertEqual(dict(result.get_response_headers()), {})
 
     def test_numeric_request_charge_is_stringified_rust(self):
-        """A numeric-typed RU charge from the Rust path is coerced to a string for customer compatibility."""
-        backend_response = BackendResponse(
+        """A numeric request charge is turned into a string."""
+        response = BackendResponse(
             status_code=201,
             headers=CaseInsensitiveDict({"x-ms-request-charge": 1.43}),
             body=b"{}",
         )
-        result = process_backend_response(backend_response)
+        result = process_backend_response(response)
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.43")
 
     def test_string_request_charge_is_left_alone_rust(self):
-        """A string RU charge from the core-python path is preserved verbatim -- no round-trip drift."""
-        backend_response = BackendResponse(
+        """A request charge that is already a string is kept exactly as received."""
+        response = BackendResponse(
             status_code=201,
             headers=CaseInsensitiveDict({"x-ms-request-charge": "2.50"}),
             body=b"{}",
         )
-        result = process_backend_response(backend_response)
-        # Kept exactly as the request-byte string -- including any trailing zero.
+        result = process_backend_response(response)
+        # Kept exactly as received, including the trailing zero.
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "2.50")
 
     def test_case_insensitive_input_is_not_shared_with_client_diagnostics_rust(self):
-        """Client diagnostic mutations must not modify the binding's response."""
+        """The client's saved headers are a separate copy, so changing them does not
+        change the incoming headers.
+        """
         incoming = CaseInsensitiveDict({"x-ms-request-charge": "1.0"})
         cc = _FakeClientConnection()
         process_backend_response(
@@ -625,23 +657,18 @@ class TestHeaderNormalization(unittest.TestCase):
         self.assertEqual(incoming["x-ms-request-charge"], "1.0")
 
     def test_numeric_charge_fix_does_not_leak_into_a_plain_mapping_caller_rust(self):
-        """When headers arrive as a non-``CaseInsensitiveDict`` mapping, the
-        parser builds a fresh dict so the in-place request-charge fix cannot
-        mutate the caller's object.
-
-        Reuse is only safe for the throwaway ``CaseInsensitiveDict`` the
-        backend builds; any other shape is copied first.
+        """When headers arrive as a plain dict, turning the request charge into a
+        string does not change the caller's dict.
         """
         incoming = {"x-ms-request-charge": 1.43}
         result = process_backend_response(
-            # A plain mapping deliberately exercises the defensive non-CID
-            # branch; the field is typed CaseInsensitiveDict, so flag the
-            # intentional off-type value for the checker.
+            # The field expects a CaseInsensitiveDict; a plain dict is passed
+            # on purpose, so the type checker warning is silenced.
             BackendResponse(status_code=201, headers=incoming, body=b"{}"),  # type: ignore[arg-type]
         )
-        # Customer sees the stringified charge ...
+        # The result has the charge as a string ...
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.43")
-        # ... but the caller's original plain dict is left untouched.
+        # ... and the caller's dict is unchanged.
         self.assertEqual(incoming["x-ms-request-charge"], 1.43)
 
 

@@ -163,6 +163,12 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     It's recommended to maintain a single instance of CosmosClient per lifetime of the application which enables
         efficient connection management and performance.
 
+    Clients in the same process share internal state, such as account details
+    and the cached access token, only when they use the same account URL, the
+    same credential, the same settings and the same runtime. For a token
+    credential, "the same credential" means the same object: create the
+    credential once and pass it to each client.
+
     Rust-backed construction records configuration without acquiring a driver or
     fetching account information. Entering ``async with`` awaits driver acquisition,
     including account setup when a new driver is needed. Without ``async with``,

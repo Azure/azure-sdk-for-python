@@ -83,14 +83,16 @@ def arguments(operation, body):
         "literal \\ud800 and \u00e9",
     ],
 )
-def test_encoding_matches_core_python_rust(operation, compact, text):
-    """Compare prepared request bytes with the legacy encoder in both encoding modes.
+def test_encoding_matches_old_request_path_rust(operation, compact, text):
+    """The encoded body matches the old request path byte for byte, in both encoding
+    modes.
 
-    Byte equality catches spacing and escaping differences that decoded JSON
-    equality could miss. Cases include Unicode text, control characters,
-    paired and unpaired surrogates, and numeric edge cases.
+    Comparing bytes catches spacing and escaping differences that comparing the
+    decoded JSON would miss. The cases include Unicode text, control characters,
+    paired and unpaired surrogates, and edge-case numbers.
 
-    This checks local serialization, not how the service backend stores items.
+    This checks only how the SDK encodes the body, not how the service stores the
+    item.
     """
     body = {
         "id": "item",
@@ -115,10 +117,10 @@ def test_encoding_matches_core_python_rust(operation, compact, text):
         if operation == "patch_item"
         else body
     )
-    legacy = _synchronized_request._request_body_from_data(
+    old_encoding = _synchronized_request._request_body_from_data(
         payload, ensure_ascii=not compact
     )
-    expected = legacy.encode("utf-8") if isinstance(legacy, str) else legacy
+    expected = old_encoding.encode("utf-8") if isinstance(old_encoding, str) else old_encoding
     assert isinstance(request.body_bytes, bytes)
     assert request.body_bytes == expected
 
@@ -137,14 +139,12 @@ def test_encoding_matches_core_python_rust(operation, compact, text):
     ],
 )
 def test_encoding_has_independent_golden_bytes_rust(text, escaped, compact):
-    """Check exact encoded bytes against literal expectations in both encoding modes.
+    """The encoded bytes match fixed expected bytes, in both encoding modes.
 
-    Independent expectations catch request-byte changes even if the new and
-    legacy encoders change together. Valid surrogate pairs use UTF-8 in compact
-    mode; unpaired surrogates remain escaped in both modes.
-
-    Text resembling an escape sequence retains its literal backslash through
-    JSON escaping. No service storage behavior is exercised.
+    Fixed bytes catch a change even if the current and old encoders change together.
+    In compact mode, a valid surrogate pair is written as UTF-8; an unpaired
+    surrogate stays escaped in both modes. Text that only looks like an escape
+    sequence keeps its backslash.
     """
     body = {"id": "item", "value": text}
     for enabled, expected in ((False, escaped), (True, compact)):
@@ -210,11 +210,11 @@ def test_snapshot_once_before_execute_and_async_yield_rust(
     reached the sender must carry none of the later values, including a change added to
     the list of changes rather than to the body.
     """
-    backend = AsyncFakeSender() if async_mode else FakeSender()
-    helper = (AsyncItemHelper if async_mode else ItemHelper)(backend)
+    sender = AsyncFakeSender() if async_mode else FakeSender()
+    helper = (AsyncItemHelper if async_mode else ItemHelper)(sender)
     body = {"id": "before", "nested": {"pk": "before"}}
     call = arguments(operation, body)
-    original = backend.execute
+    original = sender.execute
     owner = _item_prep if operation == "patch_item" else _document
     serialize = MagicMock(wraps=owner.serialize_body_to_bytes)
     monkeypatch.setattr(owner, "serialize_body_to_bytes", serialize)
@@ -226,23 +226,23 @@ def test_snapshot_once_before_execute_and_async_yield_rust(
         if operation == "patch_item":
             call["patch_operations"].append({"op": "remove", "path": "/other"})
 
-    def run_sync(prepared, **kwargs):
+    def execute_sync(prepared, **kwargs):
         mutate()
         return original(prepared, **kwargs)
 
-    async def run_async(prepared, **kwargs):
+    async def execute_async(prepared, **kwargs):
         await asyncio.sleep(0)
         mutate()
         return await original(prepared, **kwargs)
 
     monkeypatch.setattr(
-        backend, "execute", run_async if async_mode else run_sync
+        sender, "execute", execute_async if async_mode else execute_sync
     )
     result = call_item_helper(helper, operation, **call)
     if async_mode:
         asyncio.run(result)
     serialize.assert_called_once()
-    request = backend.events[-1]
+    request = sender.events[-1]
     assert b"after" not in request.body_bytes
     assert b"other" not in request.body_bytes
     assert request.item_id == (
@@ -251,7 +251,7 @@ def test_snapshot_once_before_execute_and_async_yield_rust(
 
 
 @pytest.mark.parametrize("operation", WRITES)
-def test_wrapper_does_not_deepcopy_documents_or_call_core_python_rust(operation, monkeypatch):
+def test_writes_do_not_copy_body_or_use_old_preparation_rust(operation, monkeypatch):
     """Nothing copies the item body, and none of the older preparation code runs.
 
     Copying was the obvious way to stop the caller changing a body in flight, and it
@@ -270,15 +270,15 @@ def test_wrapper_does_not_deepcopy_documents_or_call_core_python_rust(operation,
         def __deepcopy__(self, memo):
             raise AssertionError("document was deep-copied")
 
-    forbidden = MagicMock(side_effect=AssertionError("legacy preparation was called"))
+    forbidden = MagicMock(side_effect=AssertionError("old preparation was called"))
     monkeypatch.setattr(_synchronized_request, "_request_body_from_data", forbidden)
     monkeypatch.setattr(
         _legacy_item_operations, "_prepare_legacy_create_item_body", forbidden
     )
     body = NoDeepcopy(id="item", value=NoDeepcopy(nested=[1, 2, 3]))
-    backend = FakeSender()
-    call_item_helper(ItemHelper(backend), operation, **arguments(operation, body))
-    assert len(backend.events) == 1
+    sender = FakeSender()
+    call_item_helper(ItemHelper(sender), operation, **arguments(operation, body))
+    assert len(sender.events) == 1
     forbidden.assert_not_called()
 
 
@@ -288,7 +288,7 @@ def test_generated_id_is_resolved_once_without_mutating_a_mapping_rust(monkeypat
 
     When the caller asks for an identifier to be made for them, the obvious approach is to
     write it into their dictionary. That fails outright if what they passed cannot be
-    written to, and it is rude even when it works. Here the body is passed as a read-only
+    written to, and changes their data even when it works. Here the body is passed as a read-only
     view and the original must come back unchanged.
 
     The generator is counted, so a second call cannot happen: building the request twice
@@ -420,8 +420,8 @@ def test_nonfinite_policy_is_not_silently_unified_rust(operation, value):
 
     Not a number and the two infinities have no JSON spelling. Two of the four refuse the
     call outright. The other two encode them the way the older path did, which produces
-    output that is not strictly valid JSON, because changing that would break customers
-    who are storing such values today.
+    output that is not strictly valid JSON, because changing that could break callers
+    who already store such values.
 
     So this does not assert the behavior is right. It asserts that nobody quietly makes
     the four agree, in either direction, without it being a deliberate decision: today
@@ -442,7 +442,7 @@ def test_nonfinite_policy_is_not_silently_unified_rust(operation, value):
 @pytest.mark.parametrize("operation", WRITES)
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("circular", [False, True])
-def test_invalid_json_fails_before_backend_dispatch_rust(operation, async_mode, circular):
+def test_invalid_json_fails_before_sending_rust(operation, async_mode, circular):
     """A body that cannot be encoded fails before anything is sent.
 
     Two ways to be unencodable: a body that contains itself, and a body holding an object
@@ -456,13 +456,13 @@ def test_invalid_json_fails_before_backend_dispatch_rust(operation, async_mode, 
     """
     body = {"id": "item"}
     body["value"] = body if circular else object()
-    backend = AsyncFakeSender() if async_mode else FakeSender()
-    helper = (AsyncItemHelper if async_mode else ItemHelper)(backend)
+    sender = AsyncFakeSender() if async_mode else FakeSender()
+    helper = (AsyncItemHelper if async_mode else ItemHelper)(sender)
     with pytest.raises(ValueError if circular else TypeError):
         result = call_item_helper(helper, operation, **arguments(operation, body))
         if async_mode:
             asyncio.run(result)
-    assert backend.events == []
+    assert sender.events == []
 
 
 @pytest.mark.parametrize(

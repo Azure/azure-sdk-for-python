@@ -3,14 +3,12 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Check the headers our request preparation builds from each option.
+"""Check the headers that request preparation builds from each option.
 
-The expected values below are written out. They were taken from the legacy
-``_base.GetHeaders`` output on November 5, 2026, so the customer-visible header
-contract is unchanged, but the test no longer runs legacy code to get them.
-
-Native serialization is covered separately by Rust reader tests and the
-Python/native schema agreement tests.
+Each option is run through the SDK's request preparation, and the result is read
+back as the headers the service would receive. The expected header names and values
+are written out in full rather than computed, so any change to them makes a test
+fail.
 """
 from __future__ import annotations
 
@@ -24,16 +22,17 @@ from common.typed_requests import flatten_options_to_headers
 
 # Option keys that are not checked as headers here, and why:
 #
-#   * ``sessionToken`` -- set from the session container and consistency level,
-#     not from this option table.
-#   * ``responsePayloadOnWriteDisabled`` -- the binding passes it to the driver's
-#     typed ContentResponseOnWrite field, not as a header.
-#   * ``excludedLocations`` / ``availabilityStrategy`` -- routing and hedging
-#     controls passed to typed driver fields; they are not wire headers.
-#   * ``timeout`` -- a client-side deadline, not a header.
-#   * ``utf8DecodingMode`` -- response decoding passed to a typed driver field,
-#     not a header sent to the service.
-#   * ``initialHeaders`` -- the customer's own headers, forwarded as they are.
+#   * ``sessionToken`` -- the SDK removes it from every request except item
+#     requests, so whether the header is sent depends on the operation.
+#   * ``responsePayloadOnWriteDisabled`` -- a request setting that tells the
+#     service not to return the item after a write; it has no header name in
+#     the option table.
+#   * ``excludedLocations`` / ``availabilityStrategy`` -- region routing
+#     settings used by the client; they are not headers.
+#   * ``timeout`` -- a client-side time limit, not a header.
+#   * ``utf8DecodingMode`` -- controls how the client decodes the response; it
+#     is not sent to the service.
+#   * ``initialHeaders`` -- the customer's own headers, sent as given.
 _STRUCTURALLY_EXCLUDED_KEYS = frozenset({
     "sessionToken",
     "responsePayloadOnWriteDisabled",
@@ -46,7 +45,7 @@ _STRUCTURALLY_EXCLUDED_KEYS = frozenset({
 
 
 def _option_headers(options: Mapping[str, Any]) -> Dict[str, str]:
-    """Return the prepared headers as strings, the form that reaches the wire."""
+    """Return the prepared headers as strings, the form sent to the service."""
     return {name: str(value) for name, value in flatten_options_to_headers(options).items()}
 
 
@@ -161,6 +160,9 @@ def test_no_options_send_no_headers_rust():
 
 @pytest.mark.parametrize("mode", ["Strict", "Lossy"])
 def test_utf8_decoding_mode_sends_no_header_rust(mode):
+    """The UTF-8 decoding mode controls how the client decodes the response, so it
+    sends no header.
+    """
     assert _option_headers({"utf8DecodingMode": mode}) == {}
 
 
@@ -234,7 +236,9 @@ def test_excluded_keys_are_still_real_keys_rust():
 
 
 def test_header_name_table_contains_required_entries_rust():
-    """The option-to-header table is complete and has no removed trigger headers."""
+    """The option-to-header table has the expected entries and none for the removed
+    trigger options.
+    """
     mapping = {key.lower(): value for key, value in OPTION_HEADER_NAMES.items()}
     assert len(mapping) > 20
     assert mapping["maxitemcount"] == "x-ms-max-item-count"

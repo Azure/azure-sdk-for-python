@@ -325,6 +325,8 @@ def build_identity(expected_driver):
         source = {
             path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in sorted(root.rglob("*.py"))
+            # The unit tests in tests/workloads check these tools but do not affect a measurement.
+            if not (label == "harness" and path.name.startswith("test_"))
         }
         sources[f"{label}_sha256"] = fingerprint(source)
     return {

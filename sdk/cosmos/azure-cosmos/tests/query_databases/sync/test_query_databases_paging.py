@@ -50,12 +50,13 @@ def test_continuation_token_replays_second_page_rust(database_ids):
     assert len(database_ids) == 3
     client = _rust_client()
     try:
-        snapshots = []
+        page_headers = []
 
         def consume(page):
             rows = list(page)
             assert (
-                snapshots[-1]["x-ms-activity-id"] == client.client_connection.last_response_headers["x-ms-activity-id"]
+                page_headers[-1]["x-ms-activity-id"]
+                == client.client_connection.last_response_headers["x-ms-activity-id"]
             )
             return rows
 
@@ -70,7 +71,7 @@ def test_continuation_token_replays_second_page_rust(database_ids):
                 timeout=10,
                 throughput_bucket=1,
                 initial_headers={"x-query-databases-test": "sync"},
-                response_hook=lambda headers: snapshots.append(dict(headers)),
+                response_hook=lambda headers: page_headers.append(dict(headers)),
             )
             pager = iterable.by_page()
             first_page = consume(next(pager))
@@ -79,8 +80,8 @@ def test_continuation_token_replays_second_page_rust(database_ids):
             remaining_pages = [consume(page) for page in pager]
             rows = first_page + second_page + [row for page in remaining_pages for row in page]
             assert sorted(row["id"] for row in rows) == sorted(database_ids)
-            assert len(snapshots) == 2 + len(remaining_pages) >= 3
-            assert_live_page_headers(snapshots)
+            assert len(page_headers) == 2 + len(remaining_pages) >= 3
+            assert_live_page_headers(page_headers)
             replay_page = list(next(iterable.by_page(continuation)))
             return first_page, continuation, second_page, replay_page
 

@@ -1,5 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+# cspell:ignore Michoac
 """Main's recreation assertions with warmed readers, not a restored Python cache.
 
 Two readers load the original container before it is recreated. Setup supplies

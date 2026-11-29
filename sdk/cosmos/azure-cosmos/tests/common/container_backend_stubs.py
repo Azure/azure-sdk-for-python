@@ -78,29 +78,29 @@ def make_container_create_case(is_async):
 
     Returns the setup for one test case:
     - ``database``: the database to call ``create_container`` on.
-    - ``backend``: the fake. ``backend.execute`` is a mock, so a test can check
+    - ``sender``: the fake. ``sender.execute`` is a mock, so a test can check
       how many requests were sent and what they contained.
     - ``connection``: ``CreateContainer`` and ``_set_container_properties_cache``
       are mocks, so a test can check whether they were called.
     - ``client_context``: the context the database uses to send requests.
     """
-    backend = _AsyncFakeBackend() if is_async else _FakeBackend()
+    sender = _AsyncFakeBackend() if is_async else _FakeBackend()
     mock_type = AsyncMock if is_async else MagicMock
-    backend.execute = mock_type(wraps=backend.execute)
+    sender.execute = mock_type(wraps=sender.execute)
     headers = CaseInsensitiveDict({"x-ms-request-charge": "5.25"})
     properties = CosmosDict({"id": "c1", "_rid": "rid1"}, response_headers=headers)
     connection = SimpleNamespace(
-        _backend=backend,
+        _backend=sender,
         last_response_headers={},
         CreateContainer=mock_type(return_value=properties),
         _set_container_properties_cache=MagicMock(),
     )
     proxy_type = AsyncDatabaseProxy if is_async else DatabaseProxy
-    client_context = CosmosClientContext(backend)
+    client_context = CosmosClientContext(sender)
     return SimpleNamespace(
         database=proxy_type(connection, "db1", _client_context=client_context),
         connection=connection,
-        backend=backend,
+        sender=sender,
         client_context=client_context,
     )
 
@@ -154,7 +154,7 @@ def make_container_get_or_create_case(case, missing):
         case.connection.ReadContainer = mock_type(
             side_effect=CosmosResourceNotFoundError(status_code=404, message="missing")
         )
-        case.backend.execute.side_effect = [
+        case.sender.execute.side_effect = [
             BackendResponse(
                 status_code=404,
                 headers=CaseInsensitiveDict(),
@@ -164,7 +164,7 @@ def make_container_get_or_create_case(case, missing):
         ]
     else:
         case.connection.ReadContainer = mock_type(return_value=case.existing_properties)
-        case.backend.execute.side_effect = [
+        case.sender.execute.side_effect = [
             BackendResponse(
                 status_code=200,
                 headers=case.existing_properties.get_response_headers(),

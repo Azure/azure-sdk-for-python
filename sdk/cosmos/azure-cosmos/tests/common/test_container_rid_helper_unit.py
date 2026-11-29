@@ -1,10 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Offline checks of resolved container-id option/header helpers.
+"""Offline tests for the helpers that put a known container resource ID (RID) on a
+request.
 
-These helpers are used where Python already has a resolved id. The tests
-check precedence and mutation rules; they do not establish that every
-Rust item request carries this header or test service-side enforcement.
+The tests check which value is used when several are given, and that the caller's
+options are not changed. They do not check what the service does with the ID.
 """
 from copy import deepcopy
 import inspect
@@ -18,32 +18,25 @@ RID_HEADER = "x-ms-cosmos-intended-collection-rid"
 
 
 @pytest.mark.parametrize("existing", [None, "", "customer-rid"])
-def test_existing_container_resource_id_is_preserved_even_when_falsey_rust(existing):
-    """A value the customer already set is never replaced, even when it is empty.
+def test_existing_container_rid_option_is_kept_even_when_empty_rust(existing):
+    """A container RID that is already in the options is never replaced, even when it
+    is empty.
 
-    All three existing values are left alone: a real id, an empty string, and
-    ``None``. The last two are the trap -- code that checks whether a value is
-    truthy would treat both as "nothing there" and overwrite them.
-
-    That matters because a customer setting the id explicitly is deliberately
-    overriding the client, and an empty value may be their way of saying "send
-    no id at all". Neighboring options are untouched too.
+    Three existing values are covered: a real RID, an empty string and ``None``. All
+    three are kept, because the helper checks whether the key is present, not
+    whether its value is empty. Other options are not changed.
     """
     options = {Constants.ContainerRID: existing, "other": "untouched"}
     assert stamp_container_rid(options, "resolved-rid") is None
     assert options == {Constants.ContainerRID: existing, "other": "untouched"}
 
 
-def test_container_resource_id_helper_requires_no_lookup_callback_rust():
-    """The helper is handed an already-resolved id; it never looks one up itself.
+def test_container_rid_helper_takes_the_id_and_does_not_overwrite_rust():
+    """The helper takes only two arguments: the options and a RID that is already
+    known. It does not look the RID up itself.
 
-    Its only two arguments are the options and the id. If it instead took a
-    callback, it could trigger a metadata request from deep inside request
-    building, at a point where the caller has no say over timeouts or retries.
-
-    Calling it a second time with a different id changes nothing, because the
-    first call already set the value and it does not overwrite. The first
-    resolution wins for the life of the request.
+    Calling it a second time with a different RID changes nothing, because the first
+    value is already set.
     """
     assert tuple(inspect.signature(stamp_container_rid).parameters) == ("options", "container_rid")
     options = {"other": "untouched"}
@@ -60,23 +53,20 @@ def test_container_resource_id_helper_requires_no_lookup_callback_rust():
     ({"initialHeaders": {RID_HEADER: "customer"}, "containerRID": "option"}, "option"),
     ({RID_HEADER: "wire", "containerRID": "option"}, "option"),
 ])
-def test_resolved_canonical_rid_wins_without_mutating_customer_options_rust(resolved, options, expected):
-    """When the client has resolved an id, it wins over anything in the options, and
-    the caller's options are never edited.
+def test_resolved_container_rid_wins_and_options_are_not_changed_rust(resolved, options, expected):
+    """A known container RID passed to the request builder is always used, and the
+    caller's options are not changed.
 
-    The id can arrive from three places: the resolved value passed in, an option,
-    or a header the customer set. Whenever a resolved value is passed it is used
-    and the others are ignored, because it is the only one the client knows is
-    current -- and that holds even when it is an empty string, which is treated
-    as a real answer rather than as nothing. Only when no resolved value is
-    passed at all does the call fall back to whatever the options carried.
+    Whenever a known RID is passed, it is used instead of any RID in the options or
+    headers, even when it is an empty string. Only when no RID is passed (``None``)
+    does the builder use the value from the options.
 
-    Two of the cases are the same two sources in opposite order, and they produce
-    different results, so which of the two wins depends on the order the keys
-    were added. That only applies in the fallback case.
+    In that case, when both the ``containerRID`` option and the header are set, the
+    one added last is used. When the header name is used as a plain option key next
+    to ``containerRID``, the ``containerRID`` value is used.
 
-    In every case the option spelling never leaks out as a request header, and
-    the caller's options, nested headers included, come back unchanged.
+    In every case, ``containerRID`` never appears as a request header, and the
+    caller's options, including nested headers, come back unchanged.
     """
     before = deepcopy(options)
     request = build_read_item_request(

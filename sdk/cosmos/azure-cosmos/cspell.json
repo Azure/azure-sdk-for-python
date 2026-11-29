@@ -113,7 +113,7 @@
       ]
     },
     {
-      "filename": ["tests/workloads/**", "tests/common/test_profiling_measurements_unit.py"],
+      "filename": ["tests/workloads/**"],
       "words": [
         "bcell",
         "cidx",
@@ -158,7 +158,7 @@
     },
     {
       "filename": [
-        "tests/common/test_profiling_native_experiments_unit.py",
+        "tests/workloads/test_profiling_native_experiments_unit.py",
         "tests/workloads/profiling_native_experiments.py",
         "tests/workloads/native_experiments/**"
       ],

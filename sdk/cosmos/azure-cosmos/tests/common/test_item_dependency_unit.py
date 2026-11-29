@@ -1,23 +1,18 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Unit coverage for who prepares an item call and what it is allowed to remember (no network).
+"""Unit tests for how item calls are prepared and what reused helpers keep (no
+network).
 
-Two concerns run through this file.
+Three things are checked:
 
-The first is that preparation happens exactly once, in one place. An item call
-passes through a public method, a helper, and a request builder, and each could
-plausibly normalize the arguments. Doing it twice is not harmless: deadlines get
-recomputed from a later start, defaults get applied to values that already have
-them, and the caller's own options risk being consumed along the way.
-
-The second is that string ids and resource addresses remain distinct. For a
-string id, the legacy path builds a link from the container address while the
-Rust path lets the driver resolve the id. For a mapping, both paths preserve
-the supplied resource address rather than rebuilding it from the item id.
-
-Around both sits a smaller theme: helpers are reused for speed, so the tests
-here check that a reused helper holds nothing belonging to a particular call and
-does not keep the container object alive after the customer drops it.
+* Each item call is prepared only once. Preparing twice could restart the timeout
+  from a later moment or apply defaults twice.
+* Items are addressed correctly. On the old request path, a string id is turned into
+  a link built from the container address. On the current request path, the id is
+  sent as is. For an item given as a mapping, both paths use the item's own `_self`
+  address.
+* A helper that is reused across calls keeps nothing from any one call and does not
+  keep the container alive.
 """
 
 import asyncio
@@ -46,18 +41,17 @@ from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
 from azure.cosmos.aio._helpers._legacy_item_operations import AsyncLegacyItemHelper
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
-from azure.cosmos._backend import binding_adapter as sync_rust
-from azure.cosmos.aio._backend import binding_adapter as async_rust
+from azure.cosmos._backend import binding_adapter as sync_adapter_module
+from azure.cosmos.aio._backend import binding_adapter as async_adapter_module
 from common.test_connection_free_items_unit import FakeSender, AsyncFakeSender
 from create_item.test_create_item_contract_unit import point_create
 from read_item.test_read_item_contract_unit import point_read
 
 
 def finish(value):
-    """Run a call to completion whether it is asynchronous or not.
+    """Run a call to completion whether it is async or not.
 
-    Lets a single test body cover both clients instead of being written twice
-    with the only difference being an await.
+    This lets one test body cover both the sync and async clients.
     """
     return asyncio.run(value) if inspect.isawaitable(value) else value
 
@@ -66,16 +60,11 @@ def finish(value):
 def test_create_prepares_once_even_without_a_timeout_rust(
     point_create, monkeypatch, timeout
 ):
-    """Working out the deadline happens exactly once per call, with and without a timeout.
+    """Create works out its deadline exactly once, with or without a timeout.
 
-    The step is counted, and it runs once either way. With no timeout there is
-    nothing to compute, which is precisely when it is tempting to skip the step
-    and then repeat it further down "just in case" -- leaving two answers for
-    when the call should give up.
-
-    It is told which operation it is preparing, since different operations get
-    different treatment, and it is not handed any leftover internal marker of an
-    earlier deadline. The caller's options come back unchanged.
+    The deadline step is counted and must run once. It is told the operation name,
+    it does not receive an internal deadline value left over from an earlier step,
+    and the caller's options are not changed.
     """
     prepare = MagicMock(wraps=_item_prep.prepare_item_deadline)
     monkeypatch.setattr(_item_prep, "prepare_item_deadline", prepare)
@@ -91,19 +80,13 @@ def test_create_prepares_once_even_without_a_timeout_rust(
     "helper_type",
     [ItemHelper, AsyncItemHelper, LegacyItemHelper, AsyncLegacyItemHelper],
 )
-def test_create_helper_requires_an_explicit_optional_budget_rust(helper_type):
-    """All four helpers insist on being told the deadline, by name, with no default.
+def test_create_helper_requires_the_deadline_by_name_rust(helper_type):
+    """Every item helper requires the deadline as a named argument with no default.
 
-    Both clients and both paths are covered. The deadline may be nothing, but it
-    has to be passed -- omitting it is an error.
-
-    A default would be the quiet bug. A caller who forgot to pass the remaining
-    time would get a call with no deadline at all rather than a failure, so the
-    customer's timeout would be honored on some routes and ignored on others,
-    depending only on which call site remembered.
-
-    Requiring it by name also stops it being confused with the other numbers in
-    these signatures.
+    All four helpers are covered: sync and async, on both request paths. The
+    deadline may be None, but it must be passed, and leaving it out raises
+    TypeError. Without this, a caller that forgot to pass the remaining time would
+    quietly send a request with no deadline.
     """
     parameter = inspect.signature(helper_type.create_item).parameters["deadline"]
     assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
@@ -118,8 +101,15 @@ def test_create_helper_requires_an_explicit_optional_budget_rust(helper_type):
     "normalize", [normalize_item_arguments, prepare_legacy_item_arguments]
 )
 @pytest.mark.parametrize("deadline", [None, 101.0])
-def test_create_budget_is_explicit_not_inferred_from_a_marker_rust(normalize, deadline):
-    """Rust rejects a stray deadline marker; legacy discards it. Neither adopts it."""
+def test_create_uses_the_given_deadline_not_a_leftover_value_rust(normalize, deadline):
+    """Create uses the deadline it is given, not an internal deadline value left in the
+    arguments.
+
+    On the current request path, a leftover `_item_operation_deadline` argument is
+    rejected with TypeError. On the old request path it is dropped. In both cases
+    the prepared request uses the deadline passed in, and the leftover value is not
+    kept in the options.
+    """
     arguments = {"container_link": "dbs/d/colls/c", "body": {"id": "item"}}
     if normalize is normalize_item_arguments:
         with pytest.raises(TypeError, match="_item_operation_deadline"):
@@ -138,62 +128,54 @@ def test_create_budget_is_explicit_not_inferred_from_a_marker_rust(normalize, de
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_rust_helper_never_repeats_public_create_preparation_rust(monkeypatch, async_mode):
-    """The helper does not redo the preparation the public method already did.
+def test_helper_does_not_repeat_public_create_preparation_rust(monkeypatch, async_mode):
+    """The helper does not redo the preparation that the public create method already
+    did.
 
-    The public preparation step is replaced with something that fails if called,
-    and a create through the helper succeeds without touching it, producing
-    exactly one call to the backend.
-
-    Repeating it would not usually raise -- that is what makes it worth a test.
-    It would apply defaults a second time, to values that already have them, and
-    restart the deadline from a later moment, so the customer's timeout would
-    quietly stretch.
+    The public preparation step is replaced with one that fails if called. A create
+    through the helper still succeeds and sends exactly one request. Repeating
+    preparation would usually not raise an error. Instead it would apply defaults
+    twice and restart the timeout from a later moment, so the call could run longer
+    than the customer asked.
     """
     forbidden = MagicMock(
         side_effect=AssertionError("helper repeated public preparation")
     )
     monkeypatch.setattr(_item_prep, "prepare_create_item_kwargs", forbidden)
-    backend = AsyncFakeSender() if async_mode else FakeSender()
-    helper = (AsyncItemHelper if async_mode else ItemHelper)(backend)
+    sender = AsyncFakeSender() if async_mode else FakeSender()
+    helper = (AsyncItemHelper if async_mode else ItemHelper)(sender)
     finish(
         helper.create_item(
             container_link="dbs/d/colls/c", body={"id": "item"}, deadline=None
         )
     )
     forbidden.assert_not_called()
-    assert len(backend.events) == 1
+    assert len(sender.events) == 1
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_rust_helper_reuse_is_context_scoped_and_does_not_retain_proxy_rust(async_mode, monkeypatch):
-    """A container reuses its helper until the context changes.
+def test_helper_is_reused_until_settings_change_and_does_not_keep_container_alive_rust(async_mode, monkeypatch):
+    """A container reuses one item helper until the client settings change, and the
+    helper does not keep the container alive.
 
-    The helper does not retain the container.
-
-    Two creates go through the same helper, constructed once for this context.
-    Count construction directly: per-call option validation also reads the
-    backend name, but that does not construct or replace a helper.
-
-    Replacing the internal context with different defaults rebuilds the helper
-    so it does not retain the old defaults.
-
-    Finally the container is dropped while the helpers remain referenced.
-    Confirming collection proves those helpers do not retain the container.
+    Two creates go through the same helper, which is built only once. Replacing the
+    client settings with different defaults builds a new helper that uses the new
+    defaults. Finally, the container is deleted while both helpers are still
+    referenced, and the test confirms the container is garbage collected.
     """
-    backend = AsyncFakeSender() if async_mode else FakeSender()
+    sender = AsyncFakeSender() if async_mode else FakeSender()
     proxy_type = AsyncContainerProxy if async_mode else ContainerProxy
     helper_type = AsyncItemHelper if async_mode else ItemHelper
     construct = MagicMock(wraps=helper_type)
     monkeypatch.setattr(inspect.getmodule(proxy_type), helper_type.__name__, construct)
-    context = CosmosClientContext(backend)
+    context = CosmosClientContext(sender)
     proxy = proxy_type(None, "dbs/d", "c", _client_context=context)
     helper = proxy._get_item_helper()
     finish(proxy.create_item({"id": "one"}))
     finish(proxy.create_item({"id": "two"}))
     assert proxy._get_item_helper() is helper
-    construct.assert_called_once_with(backend, context.defaults, context.response_state)
-    assert len(backend.events) == 2
+    construct.assert_called_once_with(sender, context.defaults, context.response_state)
+    assert len(sender.events) == 2
     assert not hasattr(proxy, "_create_item_helper")
 
     proxy._client_context = replace(
@@ -205,7 +187,7 @@ def test_rust_helper_reuse_is_context_scoped_and_does_not_retain_proxy_rust(asyn
     assert proxy._get_item_helper() is replacement
     assert construct.call_count == 2
     construct.assert_called_with(
-        backend, proxy._client_context.defaults, proxy._client_context.response_state
+        sender, proxy._client_context.defaults, proxy._client_context.response_state
     )
     reference = weakref.ref(proxy)
     del proxy
@@ -213,19 +195,15 @@ def test_rust_helper_reuse_is_context_scoped_and_does_not_retain_proxy_rust(asyn
     assert reference() is None
 
 
-def test_core_python_helpers_are_not_cached_with_a_container_bound_callback_rust(point_read):
-    """On the legacy path a fresh helper is built each time and nothing is cached.
+def test_old_request_path_helpers_are_not_cached_rust(point_read):
+    """On the old request path, a new helper is built for each call and nothing is
+    cached.
 
-    The legacy helper holds a callback tied to its container, so keeping one
-    would create the very loop the test above guards against. Building a new one
-    each call is cheap here because the legacy path has other per-call work
-    anyway.
-
-    The difference between the two paths is deliberate, so it is stated rather
-    than left to be discovered by someone adding caching to both for
-    consistency.
+    The old-path helper holds a callback tied to its container, so caching it on the
+    container would create a reference loop between them. On the current request
+    path this test checks nothing.
     """
-    if point_read.rust:
+    if point_read.current_path:
         return
     first = point_read.proxy._get_item_helper()
     second = point_read.proxy._get_item_helper()
@@ -235,23 +213,17 @@ def test_core_python_helpers_are_not_cached_with_a_container_bound_callback_rust
 
 @pytest.mark.parametrize("async_mode", [False, True])
 def test_cached_helper_keeps_concurrent_request_and_result_state_local_rust(async_mode):
-    """Two writes running at once through one shared helper do not mix up their bodies,
-    their results, or their headers.
+    """Two creates running at the same time through one shared helper keep their own
+    bodies, results and headers.
 
-    Both calls are made to overlap -- held at a barrier on threads, or
-    interleaved on the event loop -- and each gets back its own item and its own
-    headers. A callback that edits what it is given runs for both, and neither
-    sees the other's changes.
-
-    This is the risk that comes with reusing a helper. Anything kept on it
-    during a call would be shared by every caller, and the symptom would be one
-    customer's item returned to another's request. That is both a correctness
-    bug and a disclosure one, and it would only appear under load.
-
-    The helper is still the same object afterwards, so concurrency did not
-    quietly disable the reuse.
+    The two calls overlap: on threads they wait for each other at a barrier, and on
+    the event loop they take turns. Each call gets back its own item and its own
+    headers. A response hook that edits what it receives runs for both calls, and
+    neither call's result shows those edits. If the helper stored anything per call,
+    one customer's item could be returned for another customer's request under load.
+    The helper is still the same object afterwards, so reuse still works.
     """
-    backend = AsyncFakeSender() if async_mode else FakeSender()
+    sender = AsyncFakeSender() if async_mode else FakeSender()
     barrier = threading.Barrier(2)
 
     def reply(prepared):
@@ -265,9 +237,9 @@ def test_cached_helper_keeps_concurrent_request_and_result_state_local_rust(asyn
         await asyncio.sleep(0)
         return reply(prepared)
 
-    backend.execute = execute_async if async_mode else execute
+    sender.execute = execute_async if async_mode else execute
     proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(
-        None, "dbs/d", "c", _client_context=CosmosClientContext(backend)
+        None, "dbs/d", "c", _client_context=CosmosClientContext(sender)
     )
     helper = proxy._get_item_helper()
     documents = [{"id": name, "nested": [name]} for name in ("first", "second")]
@@ -299,11 +271,11 @@ def test_cached_helper_keeps_concurrent_request_and_result_state_local_rust(asyn
 
 
 def call_target(proxy, operation, item, **kwargs):
-    """Call an item operation with whatever extra arguments that operation needs.
+    """Call an item operation with the extra arguments that operation needs.
 
     Replace needs a new body and patch needs a list of changes, while read and
-    delete need neither. This keeps that difference in one place so the tests
-    below can loop over all four.
+    delete need neither. Keeping this in one place lets the tests below loop over
+    all four operations.
     """
     if operation == "replace_item":
         return finish(
@@ -324,26 +296,26 @@ def call_target(proxy, operation, item, **kwargs):
     for target_kind in ("id", "mapping", "address-only")
     if operation != "replace_item" or target_kind != "address-only"
 ])
-def test_links_are_built_only_for_core_python_and_mapping_fields_are_read_once_rust(
+def test_links_are_built_only_on_old_request_path_and_mapping_fields_are_read_once_rust(
     point_read, monkeypatch, operation, target_kind
 ):
-    """Only the legacy path builds an item link, and an item passed as a set of values has
-    its fields read exactly once.
+    """Only the old request path builds an item link, and the fields of an item given
+    as a mapping are read only once.
 
-    Four operations are covered, with the item given either as an id or as
-    something holding an id and its own address. On the legacy path a link is
-    built from the container address and the id, or taken from the item's own
-    address when it has one. Read, delete, and patch accept address-only mappings
-    without inspecting an id. Replace still requires both fields. String targets
-    retain the item id for the driver.
+    Four operations are covered. The item is given as a string id, as a mapping with
+    an `id` and a `_self` address, or as a mapping with only `_self` (not for
+    replace, which needs both).
 
-    The fields are counted as they are read, using stand-ins that record each
-    access. Reading them more than once is not free and not safe: these may be
-    computed values, and a second read could return something different, so the
-    request would be built from a mixture.
+    * On the old request path, a string id is turned into a link from the container
+      address and the id. A mapping's `_self` address is used as the link.
+    * On the current request path, no link is built. A string id is sent as the item
+      id, and a mapping's `_self` address is sent as is.
+    * Read, delete and patch read only `_self` from a mapping. Replace reads `_self`
+      and then `id`.
 
-    The method that used to build links is also confirmed gone from the
-    container, so there is nothing left to call by habit.
+    Field reads are counted because a mapping may compute its values, so reading a
+    field twice could give different answers. The test also checks that the
+    container no longer has its old link-building method.
     """
     context = point_read
     async_mode = inspect.iscoroutinefunction(context.proxy.read_item)
@@ -373,8 +345,8 @@ def test_links_are_built_only_for_core_python_and_mapping_fields_are_read_once_r
             return len(item_fields)
 
     capture = mock(return_value=(200, 0, {}, b"{}", None))
-    if context.rust:
-        module = async_rust if async_mode else sync_rust
+    if context.current_path:
+        module = async_adapter_module if async_mode else sync_adapter_module
         monkeypatch.setattr(
             module._rust_module,
             operation + ("_async" if async_mode else ""),
@@ -384,7 +356,7 @@ def test_links_are_built_only_for_core_python_and_mapping_fields_are_read_once_r
     else:
         capture = mock(return_value=CosmosDict({}, response_headers={}))
         monkeypatch.setattr(
-            context.cc,
+            context.connection,
             {
                 "read_item": "ReadItem",
                 "delete_item": "DeleteItem",
@@ -398,8 +370,8 @@ def test_links_are_built_only_for_core_python_and_mapping_fields_are_read_once_r
     assert not hasattr(context.proxy, "_get_document_link")
     if mapping:
         assert lookups == (["_self", "id"] if operation == "replace_item" else ["_self"])
-    assert len(formatted) == (0 if context.rust or mapping else 1)
-    if context.rust:
+    assert len(formatted) == (0 if context.current_path or mapping else 1)
+    if context.current_path:
         prepared = capture.call_args.args[1]
         assert prepared.item_id == (None if mapping and operation != "replace_item" else "target")
         assert prepared.item_self_link == (resource_address if mapping else None)
@@ -425,35 +397,25 @@ def test_links_are_built_only_for_core_python_and_mapping_fields_are_read_once_r
 def test_mapping_validation_still_precedes_item_io_rust(
     point_read, operation, item, missing
 ):
-    """An item missing a field the call needs is refused before anything is sent.
+    """An item mapping that is missing a required field is rejected before anything is
+    sent.
 
-    The error names the missing required field. Read, delete, and patch mappings
-    only require _self; replace still requires both fields. Nothing reached the
-    backend and no Rust call was made.
-
-    Checking first is what makes the message useful. Left until later, the same
-    mistake would surface as a request built around an empty address and come
-    back as a not-found from the service -- which reads as "your item is gone"
-    rather than "you passed the wrong thing".
+    The KeyError names the missing field. Read, delete and patch need only `_self`;
+    replace needs both `_self` and `id`. No request is sent on either request path.
     """
     with pytest.raises(KeyError) as raised:
         call_target(point_read.proxy, operation, item)
     assert raised.value.args == (missing,)
     assert point_read.events == []
-    assert point_read.native_calls == 0
+    assert point_read.compiled_calls == 0
 
 
-def test_rust_preparation_retains_no_core_python_address_rust():
-    """Preparation for the Rust path drops the legacy address entirely, even when one was
-    supplied.
+def test_current_request_path_does_not_build_an_item_link_rust():
+    """Preparing a read on the current request path does not build an old-style item
+    link.
 
-    Neither the built link nor the item's own address survives into what gets
-    sent. The Rust driver addresses items itself, so these are not merely
-    unused -- they are a second opinion about where the item lives.
-
-    Carrying them would invite exactly the wrong repair later: someone debugging
-    a routing problem finds an address sitting in the request and starts
-    trusting it, and now two parts of the system decide where writes go.
+    No `document_link` is created, and the `_item_self_link` value passed in is
+    taken out of the remaining options.
     """
     args, _ = normalize_item_arguments(
         "read_item",
@@ -473,16 +435,12 @@ def test_rust_preparation_retains_no_core_python_address_rust():
 )
 @pytest.mark.parametrize("key", ["document_link", "_item_self_link"])
 def test_keyword_arguments_cannot_override_the_item_target_rust(point_read, operation, key):
-    """Neither form of item address can be supplied as an extra argument to redirect a
-    call.
+    """An item address cannot be passed as an extra keyword argument to send a call to
+    a different item.
 
-    Both spellings are refused across four operations, with a message about
-    addressing, and nothing is sent.
-
-    These were internal values that once travelled this way. Still accepting
-    them would give callers a hidden way to point an operation at a different
-    item than the one they named -- a delete aimed at one item and addressed to
-    another, with nothing in the visible arguments to show it.
+    Both `document_link` and `_item_self_link` are rejected for read, delete,
+    replace and patch with a TypeError about item addressing, and nothing is sent.
+    Without this, a caller could name one item but have the call act on another.
     """
     with pytest.raises(TypeError, match="addressing"):
         call_target(
@@ -497,21 +455,14 @@ def test_keyword_arguments_cannot_override_the_item_target_rust(point_read, oper
 @pytest.mark.parametrize("has_hook", [False, True])
 @pytest.mark.parametrize("empty", [False, True])
 def test_completion_copies_only_nonempty_hook_bodies_rust(monkeypatch, has_hook, empty):
-    """The customer's callback gets its own copy of the result to play with, and the copy
-    is only made when there is something to copy.
+    """The response hook gets its own copy of the result, and the copy is made only
+    when the body is not empty.
 
-    The callback is handed a separate body and separate headers, and everything
-    it changes -- adding fields, editing nested values, replacing the tag -- is
-    discarded. What the caller receives is exactly what the service returned.
-
-    Otherwise a callback written for logging could quietly rewrite the item its
-    caller is about to use, which would be nearly impossible to trace back from
-    the symptom.
-
-    Copying is skipped when the body is empty, since there is nothing to protect
-    and this runs on every single item call. The empty result here is one that
-    reports itself as falsey while still being a real result, so the decision
-    cannot be made by simply testing the value's truth.
+    The hook receives a separate body and separate headers. Its edits (adding
+    fields, changing nested values, changing the etag) do not change the result the
+    caller gets back. The body is copied only when there is a hook and the body is
+    not empty. The result in this test always reports itself as false, even when it
+    has content, so the check must use the body's size, not its truth value.
     """
     copy = MagicMock(wraps=_response_parse.deepcopy)
     monkeypatch.setattr(_response_parse, "deepcopy", copy)

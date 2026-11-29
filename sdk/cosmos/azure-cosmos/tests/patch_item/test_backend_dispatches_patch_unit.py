@@ -14,7 +14,7 @@ account or a built ``_rust.pyd``. The key assertion is that an
 ``OP_PATCH_ITEM`` request routes to ``patch_item`` and never to
 ``replace_item``.
 """
-from common.typed_requests import key_from_legacy_header
+from common.typed_requests import key_from_header_text
 import asyncio
 import sys
 from unittest.mock import AsyncMock, MagicMock
@@ -34,7 +34,7 @@ def _patch_prepared() -> PreparedRequest:
         container_link="dbs/d/colls/c",
         # The body is the driver's PatchInstructions payload, not an item body.
         body_bytes=b'{"operations":[{"op":"set","path":"/status","value":"shipped"}]}',
-        partition_key=key_from_legacy_header('["customerA"]'),
+        partition_key=key_from_header_text('["customerA"]'),
         headers={},
         item_id="order-42",
     )

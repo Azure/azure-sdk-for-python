@@ -28,7 +28,7 @@ The recurring themes:
 Results are not always objects: ``SELECT VALUE`` can yield numbers, nulls,
 lists and strings, so the tests check scalars survive the trip.
 """
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 import asyncio
 import inspect
@@ -38,7 +38,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from common.typed_requests import legacy_partition_key_from_request
+from common.typed_requests import partition_key_header_text
 
 from azure.cosmos import _operation_deadline
 from azure.cosmos._backend import binding_adapter as sync_rust
@@ -59,8 +59,8 @@ from azure.cosmos._routing.routing_range import Range
 def test_unsupported_aggregate_wording_preserves_error_details_rust(query, monkeypatch, source):
     summary = "This aggregate query is not supported by this SDK for the requested query scope."
     method = (
-        query.binding.fetch_page_with_cursor_async
-        if query.async_mode else query.binding.fetch_page_with_cursor
+        query.compiled_module.fetch_page_with_cursor_async
+        if query.async_mode else query.compiled_module.fetch_page_with_cursor
     )
     hook = MagicMock()
     if source == "driver":
@@ -252,7 +252,7 @@ def test_query_accepts_sdk_point_range_without_mutating_it_rust(query, key, epk,
     result = (200, 0, {}, json.dumps(payload).encode(), None)
     name = "feed_range_from_partition_key" + ("_async" if query.async_mode else "")
     producer = AsyncMock(return_value=result) if query.async_mode else MagicMock(return_value=result)
-    setattr(query.binding, name, producer)
+    setattr(query.compiled_module, name, producer)
     point = query.proxy.feed_range_from_partition_key(key)
     if query.async_mode:
         point = asyncio.run(point)
@@ -260,7 +260,7 @@ def test_query_accepts_sdk_point_range_without_mutating_it_rust(query, key, epk,
     query.pages = [rows, None]
     pager = query.proxy.query_items(sql, parameters=parameters, feed_range=point)
     assert not query.calls
-    query.binding._ItemFeedCursor.assert_not_called()
+    query.compiled_module._ItemFeedCursor.assert_not_called()
     assert query.collect(pager) == rows
     assert point == original == payload
     assert query.calls
@@ -306,7 +306,7 @@ def test_invalid_feed_ranges_fail_consistently_without_dispatch_rust(query, inte
     assert str(change_feed_error.value) == str(query_error.value)
     assert feed_range == original
     assert not query.calls
-    query.binding._ItemFeedCursor.assert_not_called()
+    query.compiled_module._ItemFeedCursor.assert_not_called()
     query.backend._ensure_driver_handle.assert_not_called()
     assert not query.connection.mock_calls
 
@@ -400,14 +400,14 @@ def query(request, monkeypatch):
         )
 
     module = async_rust if async_mode else sync_rust
-    binding = SimpleNamespace(
+    compiled_module = SimpleNamespace(
         _ItemFeedCursor=MagicMock(side_effect=cursor),
         query_items=MagicMock(),
         query_items_async=AsyncMock(),
         fetch_page_with_cursor=MagicMock(side_effect=page),
         fetch_page_with_cursor_async=AsyncMock(side_effect=page),
     )
-    monkeypatch.setattr(module, "_rust_module", binding)
+    monkeypatch.setattr(module, "_rust_module", compiled_module)
     cls = async_rust.AsyncBindingAdapter if async_mode else sync_rust.BindingAdapter
     backend = cls("https://queries.invalid", master_key="ZmFrZQ==")
     monkeypatch.setattr(
@@ -429,7 +429,7 @@ def query(request, monkeypatch):
             backend, ClientOperationDefaults(priority="Low", throughput_bucket=3)
         ),
     )
-    context.connection, context.binding, context.backend = connection, binding, backend
+    context.connection, context.compiled_module, context.backend = connection, compiled_module, backend
 
     def collect(pager):
         async def run():
@@ -519,7 +519,7 @@ def test_cursor_is_lazy_per_iterator_and_released_at_completion_rust(query):
     pager = query.proxy.query_items("SELECT * FROM c")
     first, second = pager.by_page(), pager.by_page()
     assert first.state.cursor is second.state.cursor is None
-    query.binding._ItemFeedCursor.assert_not_called()
+    query.compiled_module._ItemFeedCursor.assert_not_called()
     query.backend._ensure_driver_handle.assert_not_called()
 
     query.next_page(first)
@@ -527,7 +527,7 @@ def test_cursor_is_lazy_per_iterator_and_released_at_completion_rust(query):
     query.next_page(second)
     assert second.state.cursor is not cursor
     assert cursor is not None
-    assert query.binding._ItemFeedCursor.call_count == 2
+    assert query.compiled_module._ItemFeedCursor.call_count == 2
     query.next_page(first)
     assert first.state.cursor is cursor
     assert query.calls[-1][1] is cursor
@@ -535,7 +535,7 @@ def test_cursor_is_lazy_per_iterator_and_released_at_completion_rust(query):
         query.next_page(first)
     assert first.state.cursor is None
     assert second.state.cursor is not None
-    assert query.binding._ItemFeedCursor.call_count == 2
+    assert query.compiled_module._ItemFeedCursor.call_count == 2
 
 
 @pytest.mark.parametrize("interval", [None, ("00", "FF")])
@@ -549,7 +549,7 @@ def test_typed_scope_is_prepared_without_creating_a_cursor_rust(query, interval)
     pager = query.proxy.query_items("SELECT * FROM c", **kwargs)
     config = pager.by_page().state.config
     assert config.scope.feed_range == interval
-    query.binding._ItemFeedCursor.assert_not_called()
+    query.compiled_module._ItemFeedCursor.assert_not_called()
 
 
 def test_complete_iteration_scalar_results_and_no_core_python_metadata_rust(query):
@@ -566,7 +566,7 @@ def test_complete_iteration_scalar_results_and_no_core_python_metadata_rust(quer
     """
     pager = query.proxy.query_items("SELECT VALUE c.value FROM c", max_item_count=1)
     assert query.calls == []
-    query.binding._ItemFeedCursor.assert_not_called()
+    query.compiled_module._ItemFeedCursor.assert_not_called()
     assert query.collect(pager) == [
         {"id": "a", "nested": [1]},
         7,
@@ -578,8 +578,8 @@ def test_complete_iteration_scalar_results_and_no_core_python_metadata_rust(quer
     assert len({id(cursor) for _, cursor, _ in query.calls}) == 1
     query.connection.QueryItems.assert_not_called()
     query.connection.ReadContainer.assert_not_called()
-    query.binding.query_items.assert_not_called()
-    query.binding.query_items_async.assert_not_called()
+    query.compiled_module.query_items.assert_not_called()
+    query.compiled_module.query_items_async.assert_not_called()
 
 
 @pytest.mark.parametrize("token_prefix", ["c1.", "service-"])
@@ -653,7 +653,7 @@ def test_partition_scope_normalization_rust(query, key, expected):
     """
     query.collect(query.proxy.query_items("SELECT * FROM c", partition_key=key))
     prepared = query.calls[0][0]
-    actual = legacy_partition_key_from_request(prepared) if prepared.partition_key.kind == "components" else None
+    actual = partition_key_header_text(prepared) if prepared.partition_key.kind == "components" else None
     assert actual == expected
     assert "partition_key" not in json.loads(prepared.body_bytes)
 
@@ -1333,7 +1333,7 @@ def test_query_requires_rust_without_legacy_execution_rust(query, client_context
     metadata.assert_not_called()
     assert not query.connection.mock_calls
     assert not query.calls
-    query.binding._ItemFeedCursor.assert_not_called()
+    query.compiled_module._ItemFeedCursor.assert_not_called()
 
 
 # NOTE: Legacy query/QueryItems execution was retired; original code is retained for recovery only.
@@ -1403,9 +1403,9 @@ def test_query_advice_and_index_headers_are_decoded_before_hooks_rust(query, mon
         _query_items, "get_query_advice_info", lambda value: "advice:" + value
     )
     method = (
-        query.binding.fetch_page_with_cursor_async
+        query.compiled_module.fetch_page_with_cursor_async
         if query.async_mode
-        else query.binding.fetch_page_with_cursor
+        else query.compiled_module.fetch_page_with_cursor
     )
     original = method.side_effect
 
@@ -1487,7 +1487,7 @@ def test_async_query_cancellation_invalidates_cursor_without_replay_rust(query):
             entered.set()
             await blocker.wait()
 
-        query.binding.fetch_page_with_cursor_async.side_effect = blocked
+        query.compiled_module.fetch_page_with_cursor_async.side_effect = blocked
         pages = query.proxy.query_items("SELECT * FROM c").by_page()
         task = asyncio.create_task(pages.__anext__())
         await entered.wait()
@@ -1517,7 +1517,7 @@ def test_cancelled_second_query_page_preserves_resume_boundary_rust(query, after
         assert [row async for row in await pages.__anext__()] == query.pages[0]
         bookmark = pages.continuation_token
         cursor = pages.state.cursor
-        fetch = query.binding.fetch_page_with_cursor_async.side_effect
+        fetch = query.compiled_module.fetch_page_with_cursor_async.side_effect
         entered = asyncio.Event()
         blocker = asyncio.Event()
 
@@ -1527,7 +1527,7 @@ def test_cancelled_second_query_page_preserves_resume_boundary_rust(query, after
             entered.set()
             await blocker.wait()
 
-        query.binding.fetch_page_with_cursor_async.side_effect = blocked
+        query.compiled_module.fetch_page_with_cursor_async.side_effect = blocked
         pending = asyncio.create_task(pages.__anext__())
         try:
             await asyncio.wait_for(entered.wait(), 2)
@@ -1539,15 +1539,15 @@ def test_cancelled_second_query_page_preserves_resume_boundary_rust(query, after
         finally:
             pending.cancel()
             await asyncio.gather(pending, return_exceptions=True)
-            query.binding.fetch_page_with_cursor_async.side_effect = fetch
+            query.compiled_module.fetch_page_with_cursor_async.side_effect = fetch
 
         assert pages.continuation_token == bookmark
         assert pages.state.cursor is None
         assert not pages.state.lock.locked()
-        fetch_count = query.binding.fetch_page_with_cursor_async.call_count
+        fetch_count = query.compiled_module.fetch_page_with_cursor_async.call_count
         with pytest.raises(RuntimeError, match="failed"):
             await pages.__anext__()
-        assert query.binding.fetch_page_with_cursor_async.call_count == fetch_count
+        assert query.compiled_module.fetch_page_with_cursor_async.call_count == fetch_count
 
         resumed = pager.by_page(continuation_token=bookmark)
         assert [row async for row in await resumed.__anext__()] == query.pages[2]
@@ -1617,9 +1617,9 @@ def test_invalid_header_name_and_non_document_envelope_fail_explicitly_rust(quer
     with pytest.raises(TypeError, match="names must be strings"):
         query.proxy.query_items("SELECT * FROM c", initial_headers={1: "value"})
     method = (
-        query.binding.fetch_page_with_cursor_async
+        query.compiled_module.fetch_page_with_cursor_async
         if query.async_mode
-        else query.binding.fetch_page_with_cursor
+        else query.compiled_module.fetch_page_with_cursor
     )
     method.side_effect = lambda *args, **kwargs: (200, 0, {}, b'{"Documents":{}}', None)
     with pytest.raises(ValueError, match="query_items.*invalid Documents"):

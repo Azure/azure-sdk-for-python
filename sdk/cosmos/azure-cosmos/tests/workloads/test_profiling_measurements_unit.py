@@ -1387,6 +1387,9 @@ def test_query_build_identity_rejects_old_driver_and_tracks_loaded_files_rust(qu
     assert first["wrapper_sha256"] != second["wrapper_sha256"]
     assert first["native_sha256"] != second["native_sha256"]
     assert first["harness_sha256"] != second["harness_sha256"]
+    # A unit test file next to the tools does not change the fingerprint.
+    (harness / "test_tools_unit.py").write_text("test-one", encoding="utf-8")
+    assert queries.build_identity("b" * 40)["harness_sha256"] == second["harness_sha256"]
 
 
 @pytest.mark.parametrize("selection", [None, "", "rust"])
@@ -1907,6 +1910,22 @@ def test_source_fingerprint_catches_uncommitted_edits_rust(modules, monkeypatch,
     assert before == build_details.source_digest()
     source.write_text("value = 2\n")
     assert build_details.source_digest() != before
+
+
+def test_source_fingerprint_ignores_workload_unit_tests_rust(modules, monkeypatch, tmp_path):
+    """Editing a unit test next to the performance tools does not change the fingerprint,
+    so it does not end a profiling session.
+    """
+    build_details = importlib.import_module("perf_build_details")
+    monkeypatch.setattr(build_details, "PACKAGE_ROOT", tmp_path)
+    workloads = tmp_path / "tests" / "workloads"
+    workloads.mkdir(parents=True)
+    (workloads / "workload.py").write_text("value = 1\n")
+    unit_test = workloads / "test_workload_unit.py"
+    unit_test.write_text("value = 1\n")
+    before = build_details.source_digest()
+    unit_test.write_text("value = 2\n")
+    assert build_details.source_digest() == before
 
 
 @pytest.mark.parametrize("profiling_session_id", [None, STAMP, "20260918-120000000"])

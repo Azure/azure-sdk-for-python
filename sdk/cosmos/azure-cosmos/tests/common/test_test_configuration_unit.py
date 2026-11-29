@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Protect shared settings, Rust provisioning, and the legacy-retirement boundary."""
+"""Checks for the shared test setup.
+
+Covers how test clients are created, how the shared test databases and containers
+are created and cleaned up, and which tests are collected by default.
+"""
 
 import importlib.util
 import os
@@ -22,12 +26,17 @@ from config.settings import TestSettings, unique_database_id
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("include_legacy", [False, True], ids=["pipeline", "local-parity"])
+@pytest.mark.parametrize("include_old_path", [False, True], ids=["default", "include-legacy-tests"])
 @pytest.mark.parametrize("operation,fixture,test_name", [
-    ("replace", "replace_case", "target_ownership_returns_and_rust_dispatch"),
-    ("read", "read_case", "metadata_flags_and_none_timeout_preserve_backend"),
+    ("replace", "replace_case", "target_forms_replace_container_in_own_database"),
+    ("read", "read_case", "metadata_flags_and_none_timeout_keep_request_path"),
 ])
-def test_resource_legacy_variants_require_local_opt_in_rust(include_legacy, operation, fixture, test_name):
+def test_old_path_cases_run_only_with_include_flag_rust(include_old_path, operation, fixture, test_name):
+    """Old request path cases are collected only with --include-legacy-tests.
+
+    Runs pytest in a child process on the replace and read container tests and
+    checks which sync and async cases were picked.
+    """
     code = f"""
 import pytest
 
@@ -38,7 +47,7 @@ class CheckSelection:
             for item in session.items
         }}
         expected = {{("sync", False), ("async", False)}}
-        if {include_legacy!r}:
+        if {include_old_path!r}:
             expected |= {{("sync", True), ("async", True)}}
         assert selected == expected
 
@@ -46,7 +55,7 @@ raise SystemExit(pytest.main([
     "tests/common/test_{operation}_container_backend_unit.py",
     "-k", {test_name!r},
     "-q", "-p", "no:cacheprovider",
-    *{["--include-legacy-tests"] if include_legacy else []!r},
+    *{["--include-legacy-tests"] if include_old_path else []!r},
 ], plugins=[CheckSelection()]))
 """
     result = subprocess.run(
@@ -57,7 +66,12 @@ raise SystemExit(pytest.main([
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("signed_in", [False, True])
-def test_retained_aad_lazy_init_setup_checks_sign_in_rust(monkeypatch, async_mode, signed_in):
+def test_aad_lazy_init_setup_skips_when_not_signed_in_rust(monkeypatch, async_mode, signed_in):
+    """The AAD lazy-init tests skip setup when there is no Azure sign-in.
+
+    When sign-in works, setUp keeps the credential. When it fails, setUp skips the
+    test instead of failing it.
+    """
     surface, suffix = ("aio", "_async") if async_mode else ("sync", "")
     path = ROOT / "tests" / "semantic_rerank" / surface / f"test_aad_inference_service_lazy_init{suffix}.py"
     spec = importlib.util.spec_from_file_location("_aad_lazy_init_tests", path)
@@ -84,7 +98,12 @@ def test_retained_aad_lazy_init_setup_checks_sign_in_rust(monkeypatch, async_mod
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("auth", ["key", "aad"])
 @pytest.mark.parametrize("endpoint", [None, "https://regional.example.invalid/"])
-def test_client_factory_selects_rust_and_preserves_auth_rust(monkeypatch, async_mode, auth, endpoint):
+def test_client_factory_uses_current_path_and_chosen_auth_rust(monkeypatch, async_mode, auth, endpoint):
+    """The data client factories use the current request path and the chosen auth.
+
+    Key auth passes the account key; AAD auth passes a credential. An explicit
+    endpoint replaces the configured one. No database is created.
+    """
     settings = SimpleNamespace(
         host="https://account.example.invalid/", masterKey="test-key", data_auth_mode=auth, is_emulator=False
     )
@@ -110,7 +129,8 @@ def test_client_factory_selects_rust_and_preserves_auth_rust(monkeypatch, async_
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_emulator_aad_mode_keeps_existing_key_behavior_rust(monkeypatch, async_mode):
+def test_emulator_uses_key_even_in_aad_mode_rust(monkeypatch, async_mode):
+    """Against the emulator, the data client uses the key even in AAD mode."""
     settings = SimpleNamespace(host="local", masterKey="test-key", data_auth_mode="aad", is_emulator=True)
     credentials = Mock(side_effect=AssertionError("must not acquire an AAD credential"))
     monkeypatch.setattr(clients, "_aad_credential", credentials)
@@ -122,15 +142,17 @@ def test_emulator_aad_mode_keeps_existing_key_behavior_rust(monkeypatch, async_m
 
 
 def test_setup_uses_key_auth_and_never_falls_back_rust(monkeypatch):
-    constructor = Mock(side_effect=RuntimeError("Rust unavailable"))
+    """The setup client always uses the key and raises client creation errors as is."""
+    constructor = Mock(side_effect=RuntimeError("client unavailable"))
     monkeypatch.setattr(clients, "CosmosClient", constructor)
     settings = SimpleNamespace(host="local", masterKey="test-key", data_auth_mode="aad")
-    with pytest.raises(RuntimeError, match="Rust unavailable"):
+    with pytest.raises(RuntimeError, match="client unavailable"):
         clients.create_setup_client(settings=settings)
     constructor.assert_called_once_with("local", "test-key", _backend="rust")
 
 
-def test_explicit_local_comparison_selection_is_forwarded_rust(monkeypatch):
+def test_explicit_request_path_choice_is_passed_through_rust(monkeypatch):
+    """An explicit _backend choice given by the caller is passed to the client."""
     constructor = Mock()
     monkeypatch.setattr(clients, "CosmosClient", constructor)
     clients.create_data_client(_backend="core-python")
@@ -138,12 +160,17 @@ def test_explicit_local_comparison_selection_is_forwarded_rust(monkeypatch):
 
 
 def test_invalid_authentication_mode_is_not_silently_key_auth_rust():
+    """An unknown COSMOS_TEST_DATA_AUTH_MODE raises an error instead of using the key.
+    """
     settings = SimpleNamespace(data_auth_mode="unknown")
     with pytest.raises(ValueError, match="Unknown COSMOS_TEST_DATA_AUTH_MODE"):
         clients.create_data_client_for_endpoint("local", settings=settings)
 
 
 def test_original_config_inherits_one_set_of_resource_identifiers_rust():
+    """The original TestConfig reuses the shared resource ids instead of its own
+    copies.
+    """
     import test_config
 
     assert issubclass(test_config.TestConfig, TestSettings)
@@ -169,6 +196,7 @@ def test_original_config_inherits_one_set_of_resource_identifiers_rust():
      "THROUGHPUT_FOR_5_PARTITIONS", ["/pk1", "/pk2"]),
 ])
 def test_resource_helpers_use_supplied_client_and_shared_settings_rust(helper, id_name, throughput_name, paths):
+    """Each container helper uses the given client and the shared ids and throughput."""
     client = Mock()
     result = getattr(resources, helper)(client)
     client.create_database_if_not_exists.assert_called_once_with(
@@ -183,6 +211,7 @@ def test_resource_helpers_use_supplied_client_and_shared_settings_rust(helper, i
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409])
 def test_setup_retries_do_not_hide_permanent_errors_rust(monkeypatch, status):
+    """Setup calls do not retry errors that will not go away, such as 404 or 409."""
     error = exceptions.CosmosHttpResponseError(status_code=status, message="test")
     operation = Mock(side_effect=error)
     sleep = Mock()
@@ -195,6 +224,7 @@ def test_setup_retries_do_not_hide_permanent_errors_rust(monkeypatch, status):
 
 
 def test_transient_setup_retry_is_bounded_rust(monkeypatch):
+    """Setup calls retry temporary errors such as 429 only up to the attempt limit."""
     error = exceptions.CosmosHttpResponseError(status_code=429, message="test")
     monkeypatch.setattr(resources, "CONTROL_PLANE_MAX_ATTEMPTS", 3)
     sleep = Mock()
@@ -208,6 +238,7 @@ def test_transient_setup_retry_is_bounded_rust(monkeypatch):
 
 @pytest.mark.parametrize("status", [404, 403])
 def test_cleanup_ignores_only_already_deleted_database_rust(status):
+    """Cleanup ignores a database that is already gone (404) but raises other errors."""
     client = Mock()
     client.delete_database.side_effect = exceptions.CosmosHttpResponseError(status_code=status, message="test")
     if status == 404:
@@ -220,6 +251,9 @@ def test_cleanup_ignores_only_already_deleted_database_rust(status):
 
 @pytest.fixture
 def setup_module_under_test():
+    """Load a fresh copy of tests/conftest.py so its setup hooks can be called
+    directly.
+    """
     spec = importlib.util.spec_from_file_location("_configuration_setup", ROOT / "tests" / "conftest.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -228,19 +262,23 @@ def setup_module_under_test():
 
 @pytest.mark.parametrize("failure", [None, "database", "container", "cleanup"])
 def test_setup_cleanup_closes_client_even_after_partial_failure_rust(monkeypatch, setup_module_under_test, failure):
+    """The setup client is always closed, even if setup or cleanup fails part way.
+
+    The database is deleted only if it was created.
+    """
     setup = setup_module_under_test
     client = Mock()
     monkeypatch.setattr(setup.clients, "create_setup_client", Mock(return_value=client))
-    owned = Mock()
-    monkeypatch.setattr(setup, "resources", owned)
+    fake_resources = Mock()
+    monkeypatch.setattr(setup, "resources", fake_resources)
     session = SimpleNamespace(
         config=SimpleNamespace(option=SimpleNamespace(collectonly=False, continue_on_collection_errors=False)),
         testsfailed=0, items=[SimpleNamespace(path=Path("test_live.py"), get_closest_marker=Mock(return_value=None))],
     )
     if failure in ("database", "container"):
         failing_call = (
-            owned.create_database_if_not_exist if failure == "database"
-            else owned.create_multi_partition_container_if_not_exist
+            fake_resources.create_database_if_not_exist if failure == "database"
+            else fake_resources.create_multi_partition_container_if_not_exist
         )
         failing_call.side_effect = RuntimeError(f"{failure} failed")
         with pytest.raises(RuntimeError, match=f"{failure} failed"):
@@ -250,15 +288,15 @@ def test_setup_cleanup_closes_client_even_after_partial_failure_rust(monkeypatch
     setup.clients.create_setup_client.assert_called_once_with()
     assert setup._live_resources_initialized is (failure != "database")
     if failure == "cleanup":
-        owned.try_delete_database.side_effect = RuntimeError("cleanup failed")
+        fake_resources.try_delete_database.side_effect = RuntimeError("cleanup failed")
         with pytest.raises(RuntimeError, match="cleanup failed"):
             setup.pytest_sessionfinish(session, 1)
     else:
         setup.pytest_sessionfinish(session, 0)
     if failure == "database":
-        owned.try_delete_database.assert_not_called()
+        fake_resources.try_delete_database.assert_not_called()
     else:
-        owned.try_delete_database.assert_called_once_with(client)
+        fake_resources.try_delete_database.assert_called_once_with(client)
     client.close.assert_called_once_with()
     assert setup.cosmos_sync_client is None
     assert not setup._live_resources_initialized
@@ -266,28 +304,34 @@ def test_setup_cleanup_closes_client_even_after_partial_failure_rust(monkeypatch
     client.close.assert_called_once_with()
 
 
-@pytest.mark.parametrize("include_legacy", [False, True])
+@pytest.mark.parametrize("include_old_path", [False, True])
 def test_original_account_lookup_only_runs_for_selected_originals_rust(
-    monkeypatch, setup_module_under_test, include_legacy,
+    monkeypatch, setup_module_under_test, include_old_path,
 ):
-    legacy = SimpleNamespace(TestConfig=object(), initialize_legacy_account_info=Mock())
-    monkeypatch.setitem(sys.modules, "test_config", legacy)
+    """The original account lookup runs only when an original test using it is
+    selected.
+
+    It also needs --include-legacy-tests.
+    """
+    old_config = SimpleNamespace(TestConfig=object(), initialize_legacy_account_info=Mock())
+    monkeypatch.setitem(sys.modules, "test_config", old_config)
     selected = SimpleNamespace(module=SimpleNamespace())
     session = SimpleNamespace(
         items=[selected],
-        config=SimpleNamespace(option=SimpleNamespace(include_legacy_tests=include_legacy)),
+        config=SimpleNamespace(option=SimpleNamespace(include_legacy_tests=include_old_path)),
     )
     setup_module_under_test._initialize_legacy_account_info(session)
-    legacy.initialize_legacy_account_info.assert_not_called()
-    selected.module.test_config = legacy
+    old_config.initialize_legacy_account_info.assert_not_called()
+    selected.module.test_config = old_config
     setup_module_under_test._initialize_legacy_account_info(session)
-    if include_legacy:
-        legacy.initialize_legacy_account_info.assert_called_once_with()
+    if include_old_path:
+        old_config.initialize_legacy_account_info.assert_called_once_with()
     else:
-        legacy.initialize_legacy_account_info.assert_not_called()
+        old_config.initialize_legacy_account_info.assert_not_called()
 
 
-def test_original_resource_methods_delegate_with_core_python_overrides_rust(monkeypatch):
+def test_original_resource_methods_use_subclass_overrides_rust(monkeypatch):
+    """The original TestConfig helpers pass the subclass, so its overrides are used."""
     import test_config
 
     class LocalConfig(test_config.TestConfig):
@@ -301,6 +345,7 @@ def test_original_resource_methods_delegate_with_core_python_overrides_rust(monk
 
 
 def test_settings_import_does_not_load_sdk_or_create_credentials_rust(tmp_path):
+    """Importing the shared test settings does not import the SDK or old test config."""
     code = """
 import sys
 from config.settings import TestSettings
@@ -318,6 +363,9 @@ assert TestSettings.TEST_DATABASE_ID
 
 
 def test_sdk_subprocess_preserves_package_with_shadowing_checkout_rust(tmp_path):
+    """Child processes import the installed SDK even if another azure/cosmos is on the
+    path.
+    """
     import azure.cosmos
     from azure.cosmos import _rust
 
@@ -357,16 +405,17 @@ assert Path(sdk_subprocess.__file__).resolve() == Path(sys.argv[3])
     )),
 ])
 def test_maintained_copies_collect_without_original_configuration_rust(tmp_path, selections, blocked):
+    """The maintained test folders collect without importing the original test setup."""
     code = f"""
 import importlib.abc
 import sys
 
-class BlockLegacyConfig(importlib.abc.MetaPathFinder):
+class BlockOldConfig(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname in {blocked!r}:
-            raise AssertionError('Maintained tests imported legacy infrastructure: ' + fullname)
+            raise AssertionError('Maintained tests imported old test setup: ' + fullname)
 
-sys.meta_path.insert(0, BlockLegacyConfig())
+sys.meta_path.insert(0, BlockOldConfig())
 import pytest
 result = pytest.main([
     '--collect-only', '-q', '-p', 'no:cacheprovider',

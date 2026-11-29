@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from azure.cosmos._backend.capabilities import OperationRouting
 from common.request_preparation import call_create_item_helper
 from common.sdk_subprocess import sdk_python_command
-from common.typed_requests import key_from_legacy_header, legacy_partition_key_from_request
+from common.typed_requests import key_from_header_text, partition_key_header_text
 
 import asyncio
 import concurrent.futures
@@ -156,7 +156,7 @@ def test_client_headers_are_copied_and_call_headers_win_rust(factory):
     try:
         client_headers["X-Application"] = "next_request-mutation"
         prepared = PreparedRequest(
-            "read_item", "dbs/db/colls/c", b"", key_from_legacy_header('["pk"]'),
+            "read_item", "dbs/db/colls/c", b"", key_from_header_text('["pk"]'),
             item_id="item", headers={"x-application": "call", "X-Call-Only": "once"},
         )
         merged = adapter._with_client_headers(prepared)
@@ -166,7 +166,7 @@ def test_client_headers_are_copied_and_call_headers_win_rust(factory):
         assert prepared.headers == {"x-application": "call", "X-Call-Only": "once"}
         assert CaseInsensitiveDict(adapter._client_config.headers)["x-application"] == "client"
         next_request = adapter._with_client_headers(PreparedRequest(
-            "read_item", "dbs/db/colls/c", b"", key_from_legacy_header('["pk"]'), item_id="item",
+            "read_item", "dbs/db/colls/c", b"", key_from_header_text('["pk"]'), item_id="item",
         ))
         assert CaseInsensitiveDict(next_request.headers)["x-application"] == "client"
         assert "X-Call-Only" not in next_request.headers
@@ -230,7 +230,7 @@ def test_client_headers_reach_single_and_paged_requests_rust(monkeypatch, asynch
         if paged:
             return PreparedPageRequest(op=OP_LIST_DATABASES, container_link="", headers=headers)
         return PreparedRequest(
-            "read_item", "dbs/db/colls/c", b"", key_from_legacy_header('["pk"]'),
+            "read_item", "dbs/db/colls/c", b"", key_from_header_text('["pk"]'),
             item_id="item", headers=headers,
         )
 
@@ -891,7 +891,7 @@ def test_execute_calls_compiled_module_and_wraps_reply_rust(monkeypatch):
         op="create_item",
         container_link="dbs/d/colls/c",
         body_bytes=b'{"id":"x"}',
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
     )
     response = adapter.execute(prepared)
@@ -962,7 +962,7 @@ def test_query_items_sends_query_to_compiled_module_rust(monkeypatch):
         op=OP_QUERY_ITEMS,
         container_link="dbs/d/colls/c",
         query="SELECT * FROM c",
-        partition_key=key_from_legacy_header('["a"]', extract=False),
+        partition_key=key_from_header_text('["a"]', extract=False),
         headers={},
     )
     pages = list(adapter.execute_pages(prepared))
@@ -1050,7 +1050,7 @@ def test_read_items_without_cursor_is_rejected_rust(monkeypatch, op):
     prepared = PreparedPageRequest(
         op=op,
         container_link="dbs/d/colls/c",
-        partition_key=key_from_legacy_header("[]", extract=False),
+        partition_key=key_from_header_text("[]", extract=False),
         headers={},
     )
     with pytest.raises(PagePreflightError, match=f"does not yet support op='{op}'"):
@@ -1079,7 +1079,7 @@ def test_get_throughput_calls_compiled_module_rust(monkeypatch):
         op=OP_GET_THROUGHPUT,
         container_link="dbs/d/colls/c",
         body_bytes=b'{"query":"SELECT * FROM root r WHERE r.resource=@link","parameters":[]}',
-        partition_key=key_from_legacy_header("[]"),
+        partition_key=key_from_header_text("[]"),
         headers={},
     )
     response = adapter.execute(prepared)
@@ -1107,7 +1107,7 @@ def test_read_feed_ranges_calls_compiled_module_rust(monkeypatch):
         op=OP_READ_FEED_RANGES,
         container_link="dbs/d/colls/c",
         body_bytes=b'{"forceRefresh":true}',
-        partition_key=key_from_legacy_header("[]"),
+        partition_key=key_from_header_text("[]"),
         headers={},
     )
     response = adapter.execute(prepared)
@@ -1135,7 +1135,7 @@ def test_feed_range_from_partition_key_calls_compiled_module_rust(monkeypatch):
         op=OP_FEED_RANGE_FROM_PARTITION_KEY,
         container_link="dbs/d/colls/c",
         body_bytes=b"",
-        partition_key=key_from_legacy_header('["a"]', feed_range=True),
+        partition_key=key_from_header_text('["a"]', feed_range=True),
         headers={},
     )
     response = adapter.execute(prepared)
@@ -1165,7 +1165,7 @@ def test_reply_with_diagnostics_is_accepted_rust(monkeypatch, body):
         op="create_item",
         container_link="dbs/d/colls/c",
         body_bytes=b'{"id":"x"}',
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
     )
     response = adapter.execute(prepared)
@@ -1199,7 +1199,7 @@ def test_service_error_reply_is_returned_as_response_rust(monkeypatch):
         op="create_item",
         container_link="dbs/d/colls/c",
         body_bytes=b'{"id":"x"}',
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
     )
 
@@ -1226,7 +1226,7 @@ def test_request_log_names_operation_and_hides_handle_rust(monkeypatch, caplog):
         op="create_item",
         container_link="dbs/d/colls/c",
         body_bytes=b'{"id":"x"}',
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
     )
     with caplog.at_level(logging.DEBUG, logger="azure.cosmos._backend.binding_adapter"):
@@ -1253,7 +1253,7 @@ def test_async_request_log_names_operation_and_hides_handle_rust(monkeypatch, ca
             op="create_item",
             container_link="dbs/d/colls/c",
             body_bytes=b'{"id":"x"}',
-            partition_key=key_from_legacy_header('["a"]'),
+            partition_key=key_from_header_text('["a"]'),
             headers={},
         )
         await adapter.execute(prepared)
@@ -1281,7 +1281,7 @@ def test_other_compiled_module_error_is_raised_unchanged_rust(monkeypatch):
         op="create_item",
         container_link="dbs/d/colls/c",
         body_bytes=b'{"id":"x"}',
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
     )
 
@@ -1298,7 +1298,7 @@ def test_missing_compiled_module_raises_import_error_rust(monkeypatch):
         op="create_item",
         container_link="dbs/d/colls/c",
         body_bytes=b'{"id":"x"}',
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
     )
     with pytest.raises(ImportError, match="not present"):
@@ -1328,7 +1328,7 @@ def test_async_execute_calls_compiled_module_and_wraps_reply_rust(monkeypatch):
             op="create_item",
             container_link="dbs/d/colls/c",
             body_bytes=b'{"id":"x"}',
-            partition_key=key_from_legacy_header('["a"]'),
+            partition_key=key_from_header_text('["a"]'),
             headers={},
         )
         response = await adapter.execute(prepared)
@@ -1406,7 +1406,7 @@ def test_async_query_items_sends_query_to_compiled_module_rust(monkeypatch):
             op=OP_QUERY_ITEMS,
             container_link="dbs/d/colls/c",
             query="SELECT * FROM c",
-            partition_key=key_from_legacy_header('["a"]', extract=False),
+            partition_key=key_from_header_text('["a"]', extract=False),
             headers={},
         )
         pages = [page async for page in adapter.execute_pages(prepared)]
@@ -1434,7 +1434,7 @@ def test_async_read_items_without_cursor_is_rejected_rust(monkeypatch, op):
         prepared = PreparedPageRequest(
             op=op,
             container_link="dbs/d/colls/c",
-            partition_key=key_from_legacy_header("[]", extract=False),
+            partition_key=key_from_header_text("[]", extract=False),
             headers={},
         )
         with pytest.raises(PagePreflightError, match=f"does not yet support op='{op}'"):
@@ -1496,7 +1496,7 @@ def test_async_get_throughput_calls_compiled_module_rust(monkeypatch):
             op=OP_GET_THROUGHPUT,
             container_link="dbs/d/colls/c",
             body_bytes=b'{"query":"SELECT * FROM root r WHERE r.resource=@link","parameters":[]}',
-            partition_key=key_from_legacy_header("[]"),
+            partition_key=key_from_header_text("[]"),
             headers={},
         )
         response = await adapter.execute(prepared)
@@ -1528,7 +1528,7 @@ def test_async_read_feed_ranges_calls_compiled_module_rust(monkeypatch):
             op=OP_READ_FEED_RANGES,
             container_link="dbs/d/colls/c",
             body_bytes=b'{"forceRefresh":false}',
-            partition_key=key_from_legacy_header("[]"),
+            partition_key=key_from_header_text("[]"),
             headers={},
         )
         response = await adapter.execute(prepared)
@@ -1561,7 +1561,7 @@ def test_async_feed_range_from_partition_key_calls_compiled_module_rust(monkeypa
             op=OP_FEED_RANGE_FROM_PARTITION_KEY,
             container_link="dbs/d/colls/c",
             body_bytes=b"",
-            partition_key=key_from_legacy_header('["a"]', feed_range=True),
+            partition_key=key_from_header_text('["a"]', feed_range=True),
             headers={},
         )
         response = await adapter.execute(prepared)
@@ -1594,7 +1594,7 @@ def test_async_reply_with_diagnostics_is_accepted_rust(monkeypatch):
             op="create_item",
             container_link="dbs/d/colls/c",
             body_bytes=b'{"id":"x"}',
-            partition_key=key_from_legacy_header('["a"]'),
+            partition_key=key_from_header_text('["a"]'),
             headers={},
         )
         response = await adapter.execute(prepared)
@@ -1625,7 +1625,7 @@ def test_async_service_error_reply_is_returned_as_response_rust(monkeypatch):
             op="create_item",
             container_link="dbs/d/colls/c",
             body_bytes=b'{"id":"x"}',
-            partition_key=key_from_legacy_header('["a"]'),
+            partition_key=key_from_header_text('["a"]'),
             headers={},
         )
         response = await adapter.execute(prepared)
@@ -1649,7 +1649,7 @@ def test_async_other_compiled_module_error_is_raised_unchanged_rust(monkeypatch)
             op="create_item",
             container_link="dbs/d/colls/c",
             body_bytes=b'{"id":"x"}',
-            partition_key=key_from_legacy_header('["a"]'),
+            partition_key=key_from_header_text('["a"]'),
             headers={},
         )
         with pytest.raises(RuntimeError, match="TLS handshake failed"):
@@ -1669,7 +1669,7 @@ def test_async_missing_compiled_module_raises_import_error_rust(monkeypatch):
             op="create_item",
             container_link="dbs/d/colls/c",
             body_bytes=b'{"id":"x"}',
-            partition_key=key_from_legacy_header('["a"]'),
+            partition_key=key_from_header_text('["a"]'),
             headers={},
         )
         with pytest.raises(ImportError, match="not present"):
@@ -1698,7 +1698,7 @@ def test_async_concurrent_first_requests_open_one_handle_rust(monkeypatch):
         op="read_item",
         container_link="dbs/d/colls/c",
         body_bytes=b"",
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
         item_id="x",
     )
@@ -2099,7 +2099,7 @@ def test_async_handle_open_retries_after_failure_rust(monkeypatch, error_type):
         op="read_item",
         container_link="dbs/d/colls/c",
         body_bytes=b"",
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
         item_id="x",
     )
@@ -2144,7 +2144,7 @@ def test_async_close_during_handle_open_releases_handle_later_rust(monkeypatch):
         op="read_item",
         container_link="dbs/d/colls/c",
         body_bytes=b"",
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
         item_id="x",
     )
@@ -2206,7 +2206,7 @@ def test_async_cancel_reaches_compiled_module_rust(monkeypatch):
         op="read_item",
         container_link="dbs/d/colls/c",
         body_bytes=b"",
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
         item_id="x",
     )
@@ -2267,7 +2267,7 @@ def test_async_finalizer_releases_handle_on_background_thread_rust(monkeypatch):
         op="read_item",
         container_link="dbs/d/colls/c",
         body_bytes=b"",
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
         item_id="x",
     )
@@ -2355,7 +2355,7 @@ def test_request_and_response_cannot_be_changed_rust():
         op="create_item",
         container_link="dbs/d/colls/c",
         body_bytes=b"{}",
-        partition_key=key_from_legacy_header('["customerA"]'),
+        partition_key=key_from_header_text('["customerA"]'),
         headers={"x-ms-version": "2020-07-15"},
     )
     with pytest.raises(FrozenInstanceError):
@@ -2378,7 +2378,7 @@ def test_unsupported_operation_does_not_open_handle_rust(monkeypatch, async_mode
     )
     prepared = PreparedRequest(
         op="not-a-supported-operation", container_link="", body_bytes=b"",
-        partition_key=key_from_legacy_header('["key"]'),
+        partition_key=key_from_header_text('["key"]'),
     )
     try:
         with pytest.raises(NotImplementedError, match="does not yet support"):
@@ -3677,7 +3677,7 @@ def test_container_feed_range_from_partition_key_sends_request_rust(monkeypatch)
         sent_request = fake_module.feed_range_from_partition_key.call_args.args[1]
         assert sent_request.op == OP_FEED_RANGE_FROM_PARTITION_KEY
         assert sent_request.container_link == "dbs/test/colls/test"
-        assert legacy_partition_key_from_request(sent_request) == '["pk-a"]'
+        assert partition_key_header_text(sent_request) == '["pk-a"]'
         assert sent_request.body_bytes == b""
     finally:
         container._client_context.adapter.close()
@@ -3726,7 +3726,7 @@ def test_container_feed_range_from_none_partition_key_value_rust(monkeypatch):
         assert feed_range["Range"]["isMaxInclusive"] is True
         assert fake_module.feed_range_from_partition_key.call_count == 1
         sent_request = fake_module.feed_range_from_partition_key.call_args.args[1]
-        assert legacy_partition_key_from_request(sent_request) == "[]"
+        assert partition_key_header_text(sent_request) == "[]"
     finally:
         container._client_context.adapter.close()
 
@@ -3760,7 +3760,7 @@ def test_container_feed_range_from_empty_list_partition_key_rust(monkeypatch):
         assert feed_range["Range"]["isMaxInclusive"] is False
         assert fake_module.feed_range_from_partition_key.call_count == 1
         sent_request = fake_module.feed_range_from_partition_key.call_args.args[1]
-        assert legacy_partition_key_from_request(sent_request) == "[[]]"
+        assert partition_key_header_text(sent_request) == "[[]]"
     finally:
         container._client_context.adapter.close()
 
@@ -3799,7 +3799,7 @@ def test_async_container_feed_range_from_partition_key_sends_request_rust(monkey
         sent_request = fake_module.feed_range_from_partition_key_async.await_args.args[1]
         assert sent_request.op == OP_FEED_RANGE_FROM_PARTITION_KEY
         assert sent_request.container_link == "dbs/test/colls/test"
-        assert legacy_partition_key_from_request(sent_request) == '["pk-a"]'
+        assert partition_key_header_text(sent_request) == '["pk-a"]'
         assert sent_request.body_bytes == b""
     finally:
         asyncio.run(fake_connection._backend.close())
@@ -3868,7 +3868,7 @@ def test_async_container_feed_range_from_none_partition_key_value_rust(monkeypat
         assert feed_range["Range"]["isMaxInclusive"] is True
         assert fake_module.feed_range_from_partition_key_async.await_count == 1
         sent_request = fake_module.feed_range_from_partition_key_async.await_args.args[1]
-        assert legacy_partition_key_from_request(sent_request) == "[]"
+        assert partition_key_header_text(sent_request) == "[]"
     finally:
         asyncio.run(fake_connection._backend.close())
 
@@ -3911,7 +3911,7 @@ def test_async_container_feed_range_from_empty_list_partition_key_rust(monkeypat
         assert feed_range["Range"]["isMaxInclusive"] is False
         assert fake_module.feed_range_from_partition_key_async.await_count == 1
         sent_request = fake_module.feed_range_from_partition_key_async.await_args.args[1]
-        assert legacy_partition_key_from_request(sent_request) == "[[]]"
+        assert partition_key_header_text(sent_request) == "[[]]"
     finally:
         asyncio.run(fake_connection._backend.close())
 
@@ -4217,7 +4217,7 @@ def _network_failure_test_request():
         op="read_item",
         container_link="dbs/d/colls/c",
         body_bytes=b"",
-        partition_key=key_from_legacy_header('["a"]'),
+        partition_key=key_from_header_text('["a"]'),
         headers={},
     )
 

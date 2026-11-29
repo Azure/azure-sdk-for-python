@@ -17,7 +17,7 @@ pytest.importorskip("opentelemetry.sdk.trace")
 from opentelemetry import trace
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from telemetry.test_rust_telemetry_unit import (  # pylint: disable=unused-import
-    DriverTransportError,
+    FakeTransportError,
     attempt_spans,
     contribution_response,
     recording_setup,
@@ -54,8 +54,8 @@ def read_all_setup(recording, feed, monkeypatch):  # pylint: disable=unused-argu
         telemetry_handlers=(telemetry.CompletionHandler(h.seen.append),),
     )
     module = async_binding if feed.async_mode else sync_binding
-    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", DriverTransportError)
-    original = feed.binding.fetch_page_with_cursor.side_effect
+    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", FakeTransportError)
+    original = feed.compiled_module.fetch_page_with_cursor.side_effect
 
     def start(prepared, cursor, include_attempts, timeout_seconds):
         h.calls.append((prepared, cursor, include_attempts, timeout_seconds))
@@ -89,8 +89,8 @@ def read_all_setup(recording, feed, monkeypatch):  # pylint: disable=unused-argu
                 h.drained = True
         return finish(handle, prepared, cursor, include_attempts, timeout_seconds)
 
-    feed.binding.fetch_page_with_cursor.side_effect = native
-    feed.binding.fetch_page_with_cursor_async.side_effect = native_async
+    feed.compiled_module.fetch_page_with_cursor.side_effect = native
+    feed.compiled_module.fetch_page_with_cursor_async.side_effect = native_async
     return h
 
 
@@ -196,8 +196,8 @@ def test_internal_fetch_owns_diagnostics_and_final_hook(
             len([a for a in attempt_spans(recording) if a.parent.span_id == s.context.span_id]) == 2 for s in spans
         )
     f.connection.ReadItems.assert_not_called()
-    f.binding.read_all_items.assert_not_called()
-    f.binding.read_all_items_async.assert_not_called()
+    f.compiled_module.read_all_items.assert_not_called()
+    f.compiled_module.read_all_items_async.assert_not_called()
 
 
 def test_empty_fetches_share_deadline_and_local_exhaustion_is_not_a_response(reading, recording, monkeypatch):
@@ -235,7 +235,7 @@ def test_fetch_errors_preserve_customer_outcome(reading, recording, failure, tim
     if failure == "service":
         f.status, expected = 503, CosmosHttpResponseError
     elif failure == "transport":
-        h.error, expected = DriverTransportError("failed"), ServiceResponseError
+        h.error, expected = FakeTransportError("failed"), ServiceResponseError
     elif failure == "timeout":
         h.error, expected = TimeoutError("timed out"), (CosmosClientTimeoutError if timeout else TimeoutError)
     elif failure == "parse":
@@ -374,7 +374,7 @@ def test_read_all_requires_retained_binding(reading):
     pages = f.proxy.read_all_items().by_page()
     assert f.next_page(pages) == [{"id": "a", "nested": [1]}]
     prepared = replace(pages.state.config.prepared(None, pages.state.cursor, None), cursor=None)
-    binding = f.binding.read_all_items_async if f.async_mode else f.binding.read_all_items
+    fake_call = f.compiled_module.read_all_items_async if f.async_mode else f.compiled_module.read_all_items
 
     async def fetch():
         return [page async for page in f.backend.execute_pages(prepared)]
@@ -387,7 +387,7 @@ def test_read_all_requires_retained_binding(reading):
             else:
                 list(f.backend.execute_pages(prepared))
         assert outer.collector.contributions == 0
-    binding.assert_not_called()
+    fake_call.assert_not_called()
 
 
 @pytest.mark.parametrize("feed", [False], ids=["sync"], indirect=True)

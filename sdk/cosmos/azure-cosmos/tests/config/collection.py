@@ -184,8 +184,8 @@ LOCAL_COMPARISON_MODULES = frozenset({
 # checks. Keep the latter without moving or editing their assertion bodies.
 RETAINED_COMPARISON_TESTS = {
     "binding/test_binding_contract_parity.py": frozenset({
-        "test_binding_rejects_invalid_timeout_with_real_handle",
-        "test_native_listing_accepts_remaining_duration_rust",
+        "test_invalid_time_limit_is_rejected_with_real_client_handle_rust",
+        "test_listing_databases_accepts_time_limits_rust",
     }),
     "common/test_write_session_token_emulator.py": frozenset({
         "test_future_token_is_enforced_on_a_read_rust",

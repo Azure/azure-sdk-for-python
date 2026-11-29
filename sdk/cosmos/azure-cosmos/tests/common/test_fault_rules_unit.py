@@ -3,17 +3,12 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Unit coverage for the rules that deliberately make requests fail, used in testing.
+"""Tests for fault rules, a test-only option that makes requests fail on purpose.
 
-The driver can be told to inject faults: delay a request, return a particular error, do
-it to a fraction of calls. It is how failure handling gets tested without an actual
-outage. These tests check the rules are understood correctly before any driver exists.
-
-Almost everything here is about refusing a rule that is not quite right, and the reason
-is unusual. A misread rule does not cause a visible failure -- it causes faults not to be
-injected. The test then passes, and reports that code survives a failure it never saw.
-A silently ignored rule is worse than a rejected one, so anything unrecognized is an
-error.
+A fault rule can delay a request, return a chosen error, or fail only some calls.
+These tests check that rules are read correctly and that any rule that is not quite
+right is rejected. A rule that was silently ignored would inject no faults, so a
+test relying on it would pass without testing anything.
 """
 import pytest
 
@@ -30,10 +25,9 @@ def _rule(**overrides):
 
 @pytest.mark.parametrize("switch", [None, "", "0", "true"])
 def test_rules_need_the_test_only_switch_rust(monkeypatch, switch):
-    """A probe-enabled build still requires an explicit runtime opt-in.
-
-    Only the exact test switch "1" turns rules on. Both public clients refuse the
-    argument before any request, and passing no rules still works without the switch.
+    """Fault rules are a test-only option. Unless the test switch is exactly "1", any
+    rules, even an empty list, raise TypeError, and both clients refuse them when
+    created. Passing None always works. With the switch on, the rules are prepared.
     """
     if switch is None:
         monkeypatch.delenv(FAULT_INJECTION_ENV_VAR, raising=False)
@@ -55,6 +49,10 @@ def test_rules_need_the_test_only_switch_rust(monkeypatch, switch):
 
 
 def test_all_operations_requires_an_explicit_selector_and_preserves_filters_rust():
+    """operation_type "All" is accepted, the other fields are kept, and the caller's
+    rule is not changed. operation_type is required and must match a supported name
+    exactly, so "all" and unknown names are rejected.
+    """
     rule = _rule(operation_type="All", enabled=False, container_id="orders", delay_ms=5000)
     before = dict(rule)
     (prepared,) = _prepare_fault_injection_rules([rule])
@@ -73,26 +71,15 @@ def test_all_operations_requires_an_explicit_selector_and_preserves_filters_rust
 
 @pytest.mark.parametrize("rules", [None, [], ()])
 def test_absent_or_empty_rule_sequence_disables_injection_rust(rules):
-    """Asking for no faults, in any of the three ways, means no faults.
-
-    Nothing at all and two kinds of empty collection all mean the same thing, and all
-    produce the same empty result, so the normal case needs no special handling anywhere
-    downstream.
-    """
+    """None, an empty list and an empty tuple all mean no faults."""
     assert _prepare_fault_injection_rules(rules) == ()
 
 
 @pytest.mark.parametrize("rules", [{}, "", b"", bytearray(), False, 0, 1, set()])
 def test_invalid_collection_is_rejected_even_when_empty_rust(rules):
-    """Things that merely look empty are refused rather than quietly accepted.
-
-    All eight are empty or false in the way Python judges such things, so a check written
-    as "if there are no rules" would treat every one as asking for nothing. But a mapping,
-    a piece of text, or a number is not a list of rules; it is a mistake in how the option
-    was passed.
-
-    Accepting them would mean the caller's real intent was never carried out and nothing
-    said so.
+    """Values that are not a list of rules are rejected, even when they are empty or
+    false. A mapping, text, bytes, a number or a set is a mistake in how the option
+    was passed, not a request for no faults.
     """
     with pytest.raises(ValueError, match="sequence of rule mappings"):
         _prepare_fault_injection_rules(rules)
@@ -100,12 +87,9 @@ def test_invalid_collection_is_rejected_even_when_empty_rust(rules):
 
 @pytest.mark.parametrize("field", ["error_kind", "hit_limt", 42])  # cspell:disable-line
 def test_unknown_rule_fields_do_not_silently_change_the_test_rust(field):
-    """A field name that is not recognized is an error, including a near miss.
-
-    The three cases are a name that sounds plausible, the same name as a real one with a
-    letter missing, and something that is not text at all. The misspelling is the one
-    that matters: the intended field keeps its default, the rule does less than the
-    author believed, and the test that relies on it still passes.
+    """An unknown field name is rejected, including a misspelling of a real field name.
+    Ignoring a misspelled field would leave the real field at its default, so the
+    rule would do less than intended.
     """
     with pytest.raises(ValueError, match="unsupported fields"):
         _prepare_fault_injection_rules([{**_rule(), field: "ConnectionError"}])
@@ -122,37 +106,22 @@ def test_unknown_rule_fields_do_not_silently_change_the_test_rust(field):
         ("operation_type", []), ("operation_type", "ExecuteStoredProcedure"),
     ],
 )
-def test_invalid_values_raise_value_error_before_native_conversion_rust(field, value):
-    """Fourteen bad values, each refused in Python with the field named in the message.
+def test_invalid_values_raise_value_error_naming_the_field_rust(field, value):
+    """Invalid values raise ValueError that names the field.
 
-    The delay and the hit limit must be whole numbers that fit the sizes the driver uses,
-    so negatives and values one past the top are refused. True is refused everywhere a
-    number belongs, because Python would otherwise accept it as one and a rule meaning
-    "delay by one millisecond" is not what anyone wrote.
-
-    A probability must sit between none and all, which rules out negatives, values above
-    one, not-a-number, infinity, and a number too large to represent. The last two cases
-    cover the operation being named: not text at all, and an operation that exists in the
-    SDK but cannot have faults injected.
-
-    Checking here rather than at the boundary means the message names the field. The same
-    value rejected further down would surface as a failure to convert, with nothing to
-    say which of the rule's fields was wrong.
+    * delay_ms and hit_limit must be whole numbers within their allowed range, and
+      True is not accepted as a number.
+    * probability must be a number from 0 to 1, so True, negative numbers, numbers
+      above 1, NaN and infinity are rejected.
+    * operation_type must be a supported name.
     """
     with pytest.raises(ValueError, match=field):
         _prepare_fault_injection_rules([_rule(**{field: value})])
 
 
-def test_native_integer_boundaries_are_preserved_without_mutating_inputs_rust():
-    """The largest accepted values survive exactly, and the caller's rule is not altered.
-
-    One below each size limit, passed through unchanged rather than rounded or wrapped.
-    A value that wrapped would turn the largest possible delay into no delay at all,
-    which is the opposite of what was asked for and produces a passing test.
-
-    The caller's mapping is compared against a copy taken beforehand, so preparing a rule
-    is proved to leave the original alone. Rules are often shared between tests, and one
-    test changing another's rule would be very hard to trace.
+def test_largest_integer_values_are_kept_without_changing_inputs_rust():
+    """The largest allowed delay_ms and hit_limit are kept exactly, and the caller's
+    rule is not changed.
     """
     rule = _rule(delay_ms=2**64 - 1, hit_limit=2**32 - 1)
     before = dict(rule)
@@ -164,6 +133,9 @@ def test_native_integer_boundaries_are_preserved_without_mutating_inputs_rust():
 
 @pytest.mark.parametrize("error_type", ["ConnectionError", "ResponseTimeout", "ResponseTimeoutAfterService"])
 def test_transport_fault_has_no_synthetic_response_rust(error_type):
+    """A connection error or timeout rule has no status code, body or headers, and the
+    caller's rule is not changed.
+    """
     rule = {"id": "transport", "operation_type": "ReadItem", "error_type": error_type}
     before = dict(rule)
     prepared, = _prepare_fault_injection_rules([rule])
@@ -183,20 +155,17 @@ def test_transport_fault_has_no_synthetic_response_rust(error_type):
     {"error_type": ""}, {"error_type": []}, {"error_type": True},
 ])
 def test_transport_fault_rejects_ambiguous_or_unsupported_rules_rust(error_type, extra):
+    """A connection error or timeout rule cannot also set a status code, sub-status,
+    body or headers, and error_type must be one of the supported names.
+    """
     rule = {"id": "transport", "operation_type": "ReadItem", "error_type": error_type, **extra}
     with pytest.raises(ValueError, match="error_type"):
         _prepare_fault_injection_rules([rule])
 
 
 def test_zero_and_false_are_values_not_missing_options_rust():
-    """Zero and off are real choices, not the same as leaving a field out.
-
-    All four are values Python treats as false, so anything deciding "was this set?" by
-    truth alone would replace every one with its default. A probability of zero would
-    become certainty, and a rule switched off would switch itself back on.
-
-    That is the worst kind of failure here: faults injected into a run that asked for
-    none.
+    """Zero and False are real values, not missing ones. A delay, hit limit or
+    probability of 0 and enabled=False are kept as given.
     """
     prepared, = _prepare_fault_injection_rules([
         _rule(delay_ms=0, hit_limit=0, probability=0, enabled=False),
@@ -208,6 +177,9 @@ def test_zero_and_false_are_values_not_missing_options_rust():
 
 
 def test_response_headers_are_normalized_copied_and_frozen_rust():
+    """Response header names are changed to lowercase. The prepared rule keeps its own
+    copy of the headers, and that copy cannot be changed.
+    """
     headers = {"X-MS-Retry-After-MS": "1000", "x-test": ""}
     rule = _rule(response_headers=headers)
     prepared, = _prepare_fault_injection_rules([rule])
@@ -226,20 +198,17 @@ def test_response_headers_are_normalized_copied_and_frozen_rust():
     {"X-MS-Substatus": "1"},
 ])
 def test_response_headers_reject_invalid_or_ambiguous_values_rust(headers):
+    """Response headers must be a mapping of valid header names to text values without
+    control characters. Names that differ only in letter case, and an x-ms-substatus
+    header, are rejected.
+    """
     with pytest.raises(ValueError, match="response_headers"):
         _prepare_fault_injection_rules([_rule(response_headers=headers)])
 
 
 def test_rule_defaults_and_duplicate_detection_are_preserved_rust():
-    """A minimal rule gets sensible defaults, and two rules cannot share one name.
-
-    Left alone, a rule applies every time with no limit on how often, is switched on, and
-    adds no delay. Those are the settings someone writing the shortest possible rule
-    expects.
-
-    Two rules with the same name are refused. Otherwise one would take effect and the
-    other would not, with no way to tell which, and a test relying on the ignored one
-    would pass having injected nothing.
+    """A minimal rule has no hit limit, a probability of 1, is enabled, and has no sub-
+    status or delay. Two rules with the same id are rejected.
     """
     prepared, = _prepare_fault_injection_rules([_rule()])
     assert prepared.hit_limit is None

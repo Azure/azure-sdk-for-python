@@ -3,36 +3,24 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""In-process unit tests for ``_helpers/_exceptions.py`` — no network, no Cosmos emulator.
+"""Tests for how an error reply from the service becomes a Python exception.
 
-When a backend (Rust today, eventually only Rust) returns a non-2xx
-``BackendResponse``, the helper layer turns that response into the
-right ``CosmosHttpResponseError`` subclass and stamps it with the
-metadata customer code expects (``status_code``, ``sub_status``,
-``response.headers``, ``response.text()``). This file covers every
-piece of that translation:
+No network or emulator is needed. The tests check:
 
-* The status-code → typed-exception mapping (409 must be
-  ``CosmosResourceExistsError``, 404 must be
-  ``CosmosResourceNotFoundError``, 412 must be
-  ``CosmosAccessConditionFailedError``, the rest fall back to
-  ``CosmosHttpResponseError``).
-* The exception's metadata mirrors the response (status, sub-status,
-  headers, decoded body, custom message).
-* ``error_message_from_body`` returns the whole decoded error body as
-  ``http_error_message``, matching the legacy path, and never raises on
-  malformed input.
-* ``is_success_status`` agrees with the rest of the SDK on what
-  counts as a success (the 2xx range, nothing else).
-* The ``_ResponseAdapter`` exposes the same surface customer
-  code already uses on ``e.response`` (``status_code``, ``headers``,
+* Which exception class each status code gives: 409 is
+  ``CosmosResourceExistsError``, 404 is ``CosmosResourceNotFoundError``, 412 is
+  ``CosmosAccessConditionFailedError``, and every other failure is
+  ``CosmosHttpResponseError``.
+* That the exception carries the reply's status code, sub-status code, headers, body
+  and message.
+* That ``http_error_message`` is the whole error body, as in earlier SDK versions,
+  and that reading it never raises.
+* That ``is_success_status`` treats exactly the 2xx range as success.
+* That ``e.response`` offers ``status_code``, ``headers``, ``text()`` and
+  ``body()``, and never raises on unusual body bytes.
 
-  ``text()``, ``body()``) and never raises on weird body bytes.
-
-The duplicate-id 409 → ``CosmosResourceExistsError`` mapping is the
-one customer code most often relies on (`except
-CosmosResourceExistsError` as a cheap idempotency check); locking down it
-here makes that contract impossible to break silently.
+The 409 mapping matters most: callers can catch ``CosmosResourceExistsError`` to
+detect that an item with the same id already exists.
 """
 import json
 import unittest
@@ -98,7 +86,7 @@ class TestStatusToExceptionMapping(unittest.TestCase):
         """
         exc = map_backend_response_to_exception(_make_response(status_code=429))
         self.assertIsInstance(exc, CosmosHttpResponseError)
-        # Belt-and-braces: not silently downgraded to one of the typed subclasses.
+        # Also check it was not mapped to one of the more specific classes.
         self.assertNotIsInstance(exc, CosmosResourceExistsError)
         self.assertNotIsInstance(exc, CosmosResourceNotFoundError)
 
@@ -109,9 +97,21 @@ class TestStatusToExceptionMapping(unittest.TestCase):
 
 
 class TestUnsupportedAggregateFormatting(unittest.TestCase):
-    """Only the identified aggregate-feature rejection gets new display wording."""
+    """Only one known aggregate-query error gets clearer wording.
+
+    The service may reject an aggregate query with status 400, sub-status 1004, and
+    a message telling the caller to upgrade the SDK. The SDK replaces that line with
+    its own message saying this SDK does not support the query. Every other error
+    keeps the service's wording.
+    """
 
     def test_unrelated_service_errors_keep_their_wording_rust(self):
+        """Errors that do not match all the conditions keep the service's message and
+        body.
+
+        The cases are a ``Distinct`` rejection, a 400 without sub-status 1004, and a
+        500 with sub-status 1004.
+        """
         cases = ((400, 1004, "Distinct"), (400, 0, "Aggregate"), (500, 1004, "Aggregate"))
         for status, sub_status, feature in cases:
             with self.subTest(status=status, sub_status=sub_status, feature=feature):
@@ -128,6 +128,13 @@ class TestUnsupportedAggregateFormatting(unittest.TestCase):
                 self.assertEqual(error.response.body(), body)
 
     def test_header_substatus_and_additional_feature_details_are_preserved_rust(self):
+        """The aggregate rejection gets the SDK's explanation instead of the upgrade
+        advice.
+
+        The sub-status here comes from the ``x-ms-substatus`` header. Other lines in
+        the message, such as the ``GroupBy`` line, are kept, and the reply body is
+        not changed.
+        """
         message = (
             "Query contains 1 or more unsupported features. "
             "Upgrade your SDK to a version that does support the requested features:\r\n"
@@ -148,14 +155,11 @@ class TestUnsupportedAggregateFormatting(unittest.TestCase):
 
 
 class TestExceptionMetadataIsCopiedAcross(unittest.TestCase):
-    """The exception carries the response's status, sub-status, headers, body and message.
+    """The exception carries the reply's status, sub-status, headers, body and message.
 
-    Customer code reads these off the exception (``e.status_code``,
-    ``e.sub_status``, ``e.response.headers``, ``e.response.text()``,
-
-    ``str(e)``) and the legacy core-python path always populated
-    them. The helper layer must do the same so a Rust round-trip
-    surfaces an indistinguishable exception object.
+    Caller code reads these from the exception (``e.status_code``, ``e.sub_status``,
+    ``e.response.headers``, ``e.response.text()`` and ``str(e)``), and earlier SDK
+    versions always filled them in.
     """
 
     def test_status_code_is_propagated_rust(self):
@@ -164,11 +168,10 @@ class TestExceptionMetadataIsCopiedAcross(unittest.TestCase):
         self.assertEqual(exc.status_code, 409)
 
     def test_sub_status_from_typed_field_is_propagated_rust(self):
-        """``BackendResponse.sub_status`` is honoured even when the headers map omits it.
+        """The reply's sub-status is used even when the headers do not include it.
 
-        The Rust path fills the typed ``sub_status`` field directly
-        rather than only via the ``x-ms-substatus`` header, so the
-        helper must read the typed field as the source of truth.
+        The reply can carry the sub-status as its own field rather than in the
+        ``x-ms-substatus`` header, so the exception must read that field.
         """
         exc = map_backend_response_to_exception(
             _make_response(status_code=429, sub_status=3200)
@@ -208,9 +211,21 @@ class TestExceptionMetadataIsCopiedAcross(unittest.TestCase):
 
 
 class TestRequestEntityTooLargeFormatting(unittest.TestCase):
-    """Preserve the public error code without replacing the native response body."""
+    """A 413 error keeps its ``RequestEntityTooLarge`` code, and the raw reply is not
+    changed.
 
-    def test_native_errors_envelope_preserves_413_prefix_and_response_rust(self):
+    Some 413 replies have only a list of messages under ``Errors`` and no error
+    code. The SDK then fills in the code and joins the messages, but leaves the
+    reply body as it was.
+    """
+
+    def test_errors_list_body_keeps_413_code_and_response_rust(self):
+        """A 413 with only an ``Errors`` list gets the ``RequestEntityTooLarge`` code.
+
+        The message starts with ``(RequestEntityTooLarge)``. The status, sub-status,
+        headers, body and ``http_error_message`` all match the reply, and the reply
+        body itself is not changed.
+        """
         body = b'{"Errors":["Request size is too large"]}'
         response = _make_response(
             status_code=413,
@@ -232,7 +247,10 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
         self.assertEqual(exc.headers, response.headers)
         self.assertEqual(response.body, body)
 
-    def test_all_native_errors_and_unicode_are_retained_rust(self):
+    def test_all_errors_and_unicode_are_kept_rust(self):
+        """Every message in the ``Errors`` list is kept, one per line, including non-
+        ASCII text.
+        """
         messages = ["Request size is too large", "Payload: caf\u00e9"]
         body = json.dumps({"Errors": messages}).encode("utf-8")
         exc = map_backend_response_to_exception(
@@ -242,6 +260,11 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
         self.assertEqual(exc.response.body(), body)
 
     def test_explicit_service_codes_and_messages_are_preserved_rust(self):
+        """A code and message sent by the service are kept rather than replaced.
+
+        This holds whether they are at the top level of the body or inside an
+        ``error`` object.
+        """
         bodies = [
             {
                 "code": "SpecificLimit",
@@ -267,7 +290,10 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
                 self.assertTrue(exc.message.startswith("(SpecificLimit)"))
                 self.assertEqual(exc.response.body(), body)
 
-    def test_native_envelope_retains_explicit_message_rust(self):
+    def test_errors_list_body_keeps_explicit_message_rust(self):
+        """When the body has both an ``Errors`` list and a ``message``, the ``message``
+        is used.
+        """
         body = b'{"Errors":["detail"],"message":"Server summary"}'
         exc = map_backend_response_to_exception(
             _make_response(status_code=413, body=body)
@@ -276,6 +302,9 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
         self.assertEqual(exc.error.message, "Server summary")
 
     def test_other_statuses_do_not_acquire_413_code_rust(self):
+        """The same ``Errors`` body on any status other than 413 does not get the
+        ``RequestEntityTooLarge`` code.
+        """
         body = b'{"Errors":["Request size is too large"]}'
         for status in (400, 404, 409, 429, 500):
             with self.subTest(status=status):
@@ -288,6 +317,12 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
                 self.assertFalse(exc.message.startswith("(RequestEntityTooLarge)"))
 
     def test_unrecognized_bodies_keep_existing_error_format_rust(self):
+        """A 413 whose body is not a usable ``Errors`` list is formatted exactly as
+        before.
+
+        The cases include an empty body, text that is not JSON, invalid UTF-8, an
+        empty list, a non-list, a list of numbers, and a body with only a message.
+        """
         for body in (
             b"",
             b"not json",
@@ -314,19 +349,24 @@ class TestRequestEntityTooLargeFormatting(unittest.TestCase):
 
 
 class TestErrorMessageFromBody(unittest.TestCase):
-    """``http_error_message`` is the whole decoded error body, as on the legacy path.
+    """``http_error_message`` is the whole decoded error body, as in earlier SDK
+    versions.
 
-    Customer code may ``json.loads(e.http_error_message)``. It must never
-    raise; a malformed body should never mask the underlying error.
+    Caller code may call ``json.loads(e.http_error_message)``. Building the message
+    must never raise, because that would hide the real error.
     """
 
     def test_json_body_with_message_field_keeps_whole_body_rust(self):
+        """The whole JSON body is returned, not just its ``message`` field, so it can
+        still be parsed as JSON.
+        """
         body = b'{"code":"BadRequest","message":"Message: {\\"Errors\\":[\\"bad\\"]}"}'
         message = error_message_from_body(body, 400)
         self.assertEqual(message, body.decode("utf-8"))
         self.assertEqual(json.loads(message)["code"], "BadRequest")
 
     def test_exception_http_error_message_is_whole_body_rust(self):
+        """The exception's ``http_error_message`` is the whole error body."""
         body = b'{"code":"NotFound","message":"Resource Not Found"}'
         exc = map_backend_response_to_exception(
             _make_response(status_code=404, body=body),
@@ -335,9 +375,13 @@ class TestErrorMessageFromBody(unittest.TestCase):
         self.assertEqual(exc.http_error_message, body.decode("utf-8"))
 
     def test_empty_body_returns_empty_string_rust(self):
+        """An empty body gives an empty string."""
         self.assertEqual(error_message_from_body(b"", 400), "")
 
     def test_invalid_utf8_body_uses_replacement_characters_rust(self):
+        """A body that is not valid UTF-8 is decoded with replacement characters
+        instead of raising.
+        """
         result = error_message_from_body(b"\xff\xfe invalid utf8", 400)
         self.assertEqual(result, b"\xff\xfe invalid utf8".decode("utf-8", errors="replace"))
 
@@ -355,7 +399,7 @@ class TestIsSuccessStatus(unittest.TestCase):
         self.assertTrue(is_success_status(200))
 
     def test_204_is_success_rust(self):
-        """204 No Content → success (this is what the ``no_response=True`` path returns)."""
+        """204 No Content → success."""
         self.assertTrue(is_success_status(204))
 
     def test_299_is_success_rust(self):
@@ -363,7 +407,7 @@ class TestIsSuccessStatus(unittest.TestCase):
         self.assertTrue(is_success_status(299))
 
     def test_300_is_not_success_rust(self):
-        """3xx is not treated as success (Cosmos doesn't use redirects on the data plane)."""
+        """3xx is not treated as success."""
         self.assertFalse(is_success_status(300))
 
     def test_404_is_not_success_rust(self):
@@ -376,15 +420,12 @@ class TestIsSuccessStatus(unittest.TestCase):
 
 
 class TestResponseAdapterDirectly(unittest.TestCase):
-    """The adapter is what customer ``except`` handlers see as ``e.response``.
+    """``e.response`` gives caller code the reply's details and never raises.
 
-    Customer code reaches into ``e.response`` for ``status_code``,
-
-    ``headers``, ``text()`` and ``body()``. The adapter must expose all
-    of those, must never crash on weird inputs (missing headers,
-    invalid UTF-8 body, bogus encoding name), and must always return
-    a string from ``text()`` so it cannot mask the original Cosmos
-    error inside the customer's handler.
+    Caller code reads ``status_code``, ``headers``, ``text()`` and ``body()`` from
+    ``e.response``. These must work even with missing headers, a body that is not
+    valid UTF-8, or an unknown encoding name. ``text()`` always returns a string, so
+    it cannot hide the real Cosmos DB error inside the caller's error handler.
     """
 
     def test_adapter_status_code_matches_inner_response_rust(self):

@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Request data stays fixed between preparation and sync/async dispatch."""
+"""Tests that a prepared request does not change after it is built.
+
+Once a request is prepared, later changes to the caller's own dictionaries and lists
+must not affect it, in both the sync and async clients.
+"""
 
 import asyncio
 import json
@@ -23,6 +27,9 @@ from azure.cosmos.aio._backend.binding_adapter import build_binding_request_from
 
 
 def test_frozen_mapping_is_a_value_mapping_not_a_hash_key_rust():
+    """A frozen mapping compares equal to a normal dictionary with the same content,
+    but it cannot be hashed.
+    """
     from azure.cosmos._backend._immutable import FrozenMapping
 
     value = FrozenMapping({"order": "order-42"})
@@ -32,6 +39,7 @@ def test_frozen_mapping_is_a_value_mapping_not_a_hash_key_rust():
 
 
 def point(**kwargs):
+    """Build a prepared `read_item` request for the tests in this file."""
     return PreparedRequest(
         op="read_item",
         container_link="dbs/bank/colls/accounts",
@@ -44,7 +52,12 @@ def point(**kwargs):
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("item_id", [None, "different-name"])
-def test_delete_native_self_link_precedes_item_id_rust(asynchronous, item_id):
+def test_delete_item_self_link_takes_priority_over_item_id_rust(asynchronous, item_id):
+    """When `delete_item` is given a `_self` link, the link is used to find the item,
+    so the item ID can be missing or different.
+
+    The call gets past the item check and fails only on the fake client handle.
+    """
     from azure.cosmos import _rust
 
     prepared = replace(
@@ -54,20 +67,23 @@ def test_delete_native_self_link_precedes_item_id_rust(asynchronous, item_id):
         item_self_link="dbs/AQAAAA==/colls/AQAAAIABAAA=/docs/AQAAAIABAAABAAAAAAAAAA==/",
     )
     function = _rust.delete_item_async if asynchronous else _rust.delete_item
-    # Target validation succeeds before the invalid owning-handle argument fails.
+    # The item target is accepted; only the fake client handle is rejected.
     with pytest.raises(TypeError, match="_DriverHandle"):
-        function("not-an-owning-handle", prepared)
+        function("not-a-handle", prepared)
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("link", ["", "dbs/db/colls/c", "dbs/db/colls/c/docs/"])
-def test_delete_native_rejects_malformed_self_link_before_driver_lookup_rust(asynchronous, link):
+def test_delete_item_rejects_bad_self_link_before_handle_check_rust(asynchronous, link):
+    """`delete_item` rejects an empty or incomplete `_self` link with `ValueError`
+    before it checks the client handle.
+    """
     from azure.cosmos import _rust
 
     prepared = replace(point(), op="delete_item", item_self_link=link)
     function = _rust.delete_item_async if asynchronous else _rust.delete_item
     with pytest.raises(ValueError, match="target _self"):
-        function("not-an-owning-handle", prepared)
+        function("not-a-handle", prepared)
 
 
 @pytest.mark.parametrize("factory", [point, lambda **kw: PreparedPageRequest(
@@ -75,6 +91,9 @@ def test_delete_native_rejects_malformed_self_link_before_driver_lookup_rust(asy
 )])
 @pytest.mark.parametrize("readonly_view", [False, True])
 def test_headers_are_owned_and_readonly_rust(factory, readonly_view):
+    """A prepared request keeps its own copy of the headers. Later changes to the
+    caller's dictionary do not affect it, and the copy cannot be changed.
+    """
     original = {"x-customer": "original"}
     prepared = factory(headers=MappingProxyType(original) if readonly_view else original)
     original["x-customer"] = "changed"
@@ -87,6 +106,13 @@ def test_headers_are_owned_and_readonly_rust(factory, readonly_view):
 
 @pytest.mark.parametrize("adapter", [sync_page, async_page])
 def test_nested_query_parameters_keep_json_shape_and_previous_pages_rust(adapter):
+    """Query parameters are copied when the request is prepared, including nested
+    values.
+
+    Later changes to the caller's list do not affect the request body, the copy
+    cannot be changed, and the next page reuses the same parameters and headers with
+    only the continuation token changed.
+    """
     parameters = [{"name": "@values", "value": {"values": [1, {"flag": True}, None]}}]
     page = PreparedPageRequest(
         op="query_items", container_link="dbs/bank/colls/accounts",
@@ -112,6 +138,9 @@ def test_nested_query_parameters_keep_json_shape_and_previous_pages_rust(adapter
 
 @pytest.mark.parametrize("adapter", [sync_page, async_page])
 def test_change_feed_snapshot_and_cursor_ownership_rust(adapter):
+    """Change feed settings are copied when the request is prepared and cannot be
+    changed. The cursor object is kept as is when the next page is prepared.
+    """
     settings = {"mode": "LatestVersion", "feed_range": ["", "FF"]}
     cursor = object()
     page = PreparedPageRequest(
@@ -128,6 +157,9 @@ def test_change_feed_snapshot_and_cursor_ownership_rust(adapter):
 
 
 def test_retained_query_reuses_exact_bytes_rust():
+    """When a query body is already given as bytes, the same bytes object is sent for
+    every page, in both the sync and async clients.
+    """
     body = b'{"query":"SELECT @p","parameters":[{"name":"@p","value":[1,2]}]}'
     page = PreparedPageRequest(
         op="query_items", container_link="dbs/bank/colls/accounts",
@@ -139,6 +171,9 @@ def test_retained_query_reuses_exact_bytes_rust():
 
 
 def test_nested_readonly_view_is_snapshotted_not_trusted_rust():
+    """A read-only view inside a query parameter is still copied, because the
+    dictionary behind it could change later.
+    """
     nested = {"values": [1, 2]}
     page = PreparedPageRequest(
         op="query_items", container_link="", query="SELECT @p",
@@ -152,6 +187,9 @@ def test_nested_readonly_view_is_snapshotted_not_trusted_rust():
 
 @pytest.mark.parametrize("kind", ["mapping", "list"])
 def test_cyclic_query_data_is_rejected_but_shared_children_are_allowed_rust(kind):
+    """Query parameters that contain themselves are rejected with `ValueError`. The
+    same child value used twice is allowed.
+    """
     value = {} if kind == "mapping" else []
     if kind == "mapping":
         value["self"] = value
@@ -170,6 +208,9 @@ def test_cyclic_query_data_is_rejected_but_shared_children_are_allowed_rust(kind
 
 
 def test_unsupported_nested_values_are_not_silently_stringified_rust():
+    """A query parameter value that cannot be written as JSON is rejected with
+    `TypeError` instead of being turned into a string.
+    """
     with pytest.raises(TypeError, match="Unsupported prepared JSON"):
         PreparedPageRequest(
             op="query_items", container_link="",
@@ -181,6 +222,9 @@ def test_unsupported_nested_values_are_not_silently_stringified_rust():
     op="query_items", container_link="dbs/bank/colls/accounts", **kw
 )])
 def test_settings_are_typed_and_reused_without_revalidation_rust(factory):
+    """Request settings must be a `RequestSettings` object. The same object is kept on
+    the request, and it cannot be changed.
+    """
     settings = RequestSettings(excluded_locations=("West US",))
     prepared = factory(settings=settings)
     assert prepared.settings is settings
@@ -192,17 +236,26 @@ def test_settings_are_typed_and_reused_without_revalidation_rust(factory):
 
 @pytest.mark.parametrize("body", [bytearray(b"{}"), memoryview(b"{}"), {}])
 def test_point_body_must_already_be_immutable_bytes_rust(body):
+    """The body of a single-item request must be `bytes`. Types that can be changed,
+    such as `bytearray`, `memoryview` or a dictionary, are rejected.
+    """
     with pytest.raises(TypeError, match="bytes"):
         point(body_bytes=body)
 
 
 @pytest.mark.parametrize("headers", [{"x": []}, {1: "value"}, []])
 def test_headers_reject_mutable_or_nonstring_values_rust(headers):
+    """Headers must be a mapping of strings to strings. Anything else is rejected with
+    `TypeError`.
+    """
     with pytest.raises(TypeError, match="headers"):
         point(headers=headers)
 
 
 def test_client_config_snapshots_sequences_and_rejects_mutable_rule_fields_rust():
+    """Client settings keep their own copies of location and fault injection lists.
+    Values that can be changed, such as lists, are rejected inside these fields.
+    """
     preferred, excluded = ["West US"], ["East US"]
     rule = PreparedFaultInjectionRule("test", "Read", 429)
     rules = [rule]
@@ -222,18 +275,21 @@ def test_client_config_snapshots_sequences_and_rejects_mutable_rule_fields_rust(
         PreparedClientConfig(preferred_locations=[[]])
 
 
-def test_mutating_source_while_async_dispatch_waits_does_not_change_request_rust():
+def test_changing_source_while_async_call_waits_does_not_change_request_rust():
+    """Changing the caller's headers while an async call is waiting does not change the
+    headers of the prepared request.
+    """
     async def run():
         headers = {"x-customer": "original"}
         prepared = point(headers=headers)
         ready, release = asyncio.Event(), asyncio.Event()
 
-        async def dispatch():
+        async def fake_call():
             ready.set()
             await release.wait()
             return dict(prepared.headers)
 
-        task = asyncio.create_task(dispatch())
+        task = asyncio.create_task(fake_call())
         await ready.wait()
         headers["x-customer"] = "changed"
         release.set()
@@ -242,7 +298,10 @@ def test_mutating_source_while_async_dispatch_waits_does_not_change_request_rust
     asyncio.run(run())
 
 
-def test_real_native_reader_accepts_snapshot_before_driver_handle_validation_rust():
+def test_installed_read_item_accepts_header_copy_before_handle_check_rust():
+    """The installed `read_item` function accepts the copied headers of a prepared
+    request. The call then fails only because no client handle is given.
+    """
     from azure.cosmos import _rust
 
     with pytest.raises(TypeError, match="_DriverHandle"):
@@ -250,7 +309,10 @@ def test_real_native_reader_accepts_snapshot_before_driver_handle_validation_rus
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_retained_native_reader_copies_body_without_python_iteration_rust(async_mode):
+def test_installed_page_reader_copies_body_without_iterating_it_rust(async_mode):
+    """The installed page function copies a query body directly, without going through
+    it one byte at a time in Python.
+    """
     from azure.cosmos import _rust
 
     class Body(bytes):
@@ -262,59 +324,9 @@ def test_retained_native_reader_copies_body_without_python_iteration_rust(async_
         op="query_items", container_link="dbs/bank/colls/accounts",
         query_body=Body(b'{"query":"SELECT * FROM c"}'), cursor=cursor,
     )
-    dispatch = (
+    fetch_page = (
         _rust.fetch_page_with_cursor_async if async_mode
         else _rust.fetch_page_with_cursor
     )
     with pytest.raises(TypeError, match="_DriverHandle"):
-        dispatch(None, sync_page(page), cursor)
-
-
-@pytest.fixture
-def benchmark(monkeypatch):
-    import importlib
-    from pathlib import Path
-
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "workloads"))
-    return importlib.import_module("benchmark_request_boundary")
-
-
-def test_benchmark_times_requested_invocations_in_microseconds_rust(benchmark, monkeypatch):
-    ticks = iter([1000, 11000])
-    monkeypatch.setattr(benchmark.time, "perf_counter_ns", lambda: next(ticks))
-    calls = []
-    assert benchmark.sample(lambda: calls.append(1), 5) == 2
-    assert len(calls) == 5
-
-
-def test_benchmark_records_every_phase_and_repeated_samples_rust(benchmark, monkeypatch, tmp_path):
-    output = tmp_path / "result.json"
-    executable = tmp_path / "native-test.exe"
-    executable.write_bytes(b"unit-test executable")
-    monkeypatch.setenv("COSMOS_BOUNDARY_BENCHMARK_OUTPUT", str(output))
-    for name in ("ITERATIONS", "ROUNDS", "WARMUP"):
-        monkeypatch.setenv(f"COSMOS_BOUNDARY_BENCHMARK_{name}", "2")
-    monkeypatch.setattr(benchmark.subprocess, "check_output", lambda *a, **kw: "test\n")
-    calls = []
-
-    def extract(prepared):
-        assert type(prepared.body_bytes) is bytes
-        calls.append(prepared.op)
-
-    benchmark.run(extract, extract, extract, str(executable))
-    result = json.loads(output.read_text())
-    assert len(result["results"]) == len(benchmark.cases()) * 3
-    assert all(len(value["samples"]) == 2 for value in result["results"].values())
-    assert result["iterations"] == result["rounds"] == result["warmup"] == 2
-    assert result["source_hashes"]
-    assert len(result["native_executable_sha256"]) == 64
-    assert set(calls) == {"read_item", "create_item", "query_items"}
-    # Per case: one initial check, two native phases in warmup and both rounds.
-    assert len(calls) == len(benchmark.cases()) * (1 + 2 * 2 + 2 * 2 * 2)
-
-
-def test_benchmark_rejects_empty_samples_rust(benchmark, monkeypatch, tmp_path):
-    monkeypatch.setenv("COSMOS_BOUNDARY_BENCHMARK_OUTPUT", str(tmp_path / "result.json"))
-    monkeypatch.setenv("COSMOS_BOUNDARY_BENCHMARK_ITERATIONS", "0")
-    with pytest.raises(ValueError, match="positive"):
-        benchmark.run(None, None, None, "unused")
+        fetch_page(None, sync_page(page), cursor)

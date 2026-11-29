@@ -541,16 +541,24 @@ class BindingAdapterShared:
         return None if timeout is None else time.monotonic() + timeout
 
     def _start_driver_acquisition(self, binding: Any, logger: logging.Logger) -> Future[_DriverHandle]:
-        """Share one pending attempt; the caller must hold _driver_handle_lock.
+        """Start getting the driver handle in a background thread, or join the attempt already running.
 
-        A daemon worker avoids an interpreter-exit join or a shared pool queue.
-        Capture inputs and context before close can clear the client's references.
+        The caller must hold _driver_handle_lock.
 
-        :param binding: Native module exposing driver acquisition and release.
+        Only one attempt runs at a time. Every caller gets the same future, which
+        holds the handle, or the error, when the attempt finishes. The client's
+        saved inputs are copied before the thread starts, so closing the client
+        during the attempt does not affect them. The caller's context variables
+        are also copied, because a new thread starts without them. The thread
+        is a daemon thread, so Python does not wait for it when the program
+        exits. If the thread cannot be started, the error is raised and the
+        next request tries again.
+
+        :param binding: The azure.cosmos._rust module.
         :type binding: typing.Any
-        :param logger: Logger receiving acquisition failures.
+        :param logger: Logger that records a failed attempt.
         :type logger: logging.Logger
-        :return: Shared future carrying the acquired driver handle or acquisition error.
+        :return: Future that holds the driver handle, or the error if the attempt fails.
         :rtype: concurrent.futures.Future[azure.cosmos._rust._DriverHandle]
         """
         future = self._init_future
@@ -580,17 +588,23 @@ class BindingAdapterShared:
         args: tuple[Any, ...],
         logger: logging.Logger,
     ) -> None:
-        """Publish one acquisition, or release a late handle if close won.
+        """Run in the background thread: get the driver handle and give the result to the waiting requests.
 
-        :param future: Shared future on which to publish the acquisition result or error.
+        If the client is still open, the handle is saved on the client. If the
+        client was closed while the handle was being fetched, the handle is
+        released and the waiting requests get a RuntimeError. Any error is
+        passed to the waiting requests, and the next request starts a new
+        attempt.
+
+        :param future: Future that receives the handle or the error.
         :type future: concurrent.futures.Future[azure.cosmos._rust._DriverHandle]
-        :param binding: Native module exposing driver acquisition and release.
+        :param binding: The azure.cosmos._rust module.
         :type binding: typing.Any
-        :param runtime: Retained runtime, or None for the default.
+        :param runtime: The client's runtime, or None to use the default runtime.
         :type runtime: ~azure.cosmos.runtime.CosmosRuntime or None
-        :param args: Captured positional driver acquisition arguments.
+        :param args: The client's saved inputs, copied before the thread started.
         :type args: tuple[typing.Any, ...]
-        :param logger: Logger receiving acquisition failures.
+        :param logger: Logger that records a failed attempt.
         :type logger: logging.Logger
         """
         try:
@@ -602,7 +616,7 @@ class BindingAdapterShared:
             if closed:
                 release_driver_handle_quietly(handle, binding)
                 raise RuntimeError(f"{type(self).__name__}: the client was closed during initialization.")
-        # Publish every worker failure, including cancellation, so waiters cannot hang.
+        # Catch every error, including KeyboardInterrupt, so waiting requests never wait forever.
         except BaseException as error:  # pylint: disable=broad-exception-caught
             with self._driver_handle_lock:
                 self._init_future = None
@@ -620,31 +634,35 @@ class BindingAdapterShared:
         *,
         acquisition_args: Optional[tuple[Any, ...]] = None,
     ) -> _DriverHandle:
-        """Ask the binding to acquire a driver handle using this client's saved inputs.
+        """Ask the Rust part of the SDK for a driver handle, using the client's saved inputs.
 
-        The binding may create or reuse a driver; runtime=None selects its default
-        runtime. The returned opaque handle retains that driver independently of
-        cache eviction.
+        The Rust part of the SDK reuses a driver that has the same account address,
+        credential, settings and runtime, or creates a new one. Creating one sends a
+        request to the service backend to read the account's details. If runtime is
+        None, the default runtime is used.
 
-        This method returns the handle without storing it or executing the pending
-        operation. The caller coordinates with close to store or release the handle.
-        Account metadata failures use the same error conversion as container metadata.
+        This method only returns the handle. It does not save it on the client.
+        Two kinds of errors are converted to the SDK's public errors; any other error is raised unchanged:
 
-        :param binding: Native module exposing driver acquisition.
+        - an error response from the service backend becomes CosmosHttpResponseError;
+        - no response at all, for example a network failure, becomes ServiceResponseError.
+
+        :param binding: The azure.cosmos._rust module.
         :type binding: typing.Any
-        :param runtime: Explicit runtime, or None for the default.
+        :param runtime: The client's runtime, or None to use the default runtime.
         :type runtime: ~azure.cosmos.runtime.CosmosRuntime or None
-        :keyword acquisition_args: Captured acquisition arguments, or None to build them from stored inputs.
+        :keyword acquisition_args: Inputs copied before a background thread started, or None to read the
+            client's saved inputs.
         :paramtype acquisition_args: tuple[typing.Any, ...] or None
-        :return: Owning handle retaining the selected driver.
+        :return: The driver handle. The driver stays available while this handle exists.
         :rtype: ~azure.cosmos._rust._DriverHandle
         """
         configure_packaged_query_plan_interop(binding)
-        # A background acquisition retains its inputs even if close clears the adapter.
+        # Use the copied inputs when given, because closing the client can clear the saved ones.
         args = self._acquire_driver_handle_args() if acquisition_args is None else acquisition_args
         try:
             if runtime is not None:
-                # The adapter is the internal consumer of the runtime's native handle.
+                # runtime._handle is private to the SDK. This class is allowed to use it.
                 return binding.acquire_driver_handle(*args, runtime=runtime._handle)  # pylint: disable=protected-access
             return binding.acquire_driver_handle(*args)
         except _binding_error_type(binding, "_DriverResponseError") as exc:

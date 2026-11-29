@@ -194,15 +194,23 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
             return driver_handle
 
     async def _ensure_driver_handle(self) -> _DriverHandle:
-        """Reuse the driver handle or await a worker-thread acquisition attempt.
+        """Return the client's driver handle, getting one first if needed.
 
-        Each caller wraps the shared concurrent future for its customer event loop.
-        Async credentials still require their original customer event loop.
-        Waiting makes cancellation stop only this caller's wait, not the
-        shared worker. A failed attempt can be retried; close releases late handles.
+        The first request on a client gets the handle in a background thread.
+        Requests that arrive while that is running wait for the same result.
+        If a request is cancelled, only that request stops waiting; the
+        background thread keeps going so later requests can use the handle.
 
-        :return: Shared owning driver handle.
+        An async credential can only be used on the event loop where it was
+        first used. A request from a different event loop raises RuntimeError.
+
+        :return: The client's driver handle.
         :rtype: ~azure.cosmos._rust._DriverHandle
+        :raises RuntimeError: If the client is closed, or the async credential
+            is used from a different event loop.
+        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the service backend rejects the request
+            to read the account's details, for example because the account key is wrong.
+        :raises ~azure.core.exceptions.ServiceResponseError: If the service backend cannot be reached.
         """
         if _REQUEST_CONTRACT_ERROR is not None:
             raise RuntimeError(_REQUEST_CONTRACT_ERROR)
@@ -378,7 +386,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
             raise NotImplementedError("AsyncBindingAdapter.execute does not yet support op={!r}.".format(prepared.op))
         operation = get_operation(self, prepared.op)
         contribution = operation.begin_contribution() if operation is not None else None
-        # Bound this caller's wait, not the shielded acquisition shared with other callers.
+        # The deadline limits only this request's wait, not the shared attempt to get the handle.
         try:
             driver_handle = await run_with_deadline(self._ensure_driver_handle, deadline)
         except Exception as exc:

@@ -1,28 +1,25 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Unit coverage for listing databases one page at a time (no network).
+"""Tests for listing and querying databases one page at a time (no network).
 
-Listing is different from a single read: the answer arrives in pages, and the
-caller can stop between them, hand the pager around, or start a second one from
-a saved position. That makes three things easy to get wrong, and this file is
-organized around them.
+Listing is different from a single read: results arrive in pages, and the caller can
+stop between them, pass the pager around, or start a second pager from a saved
+continuation token. These tests focus on three things.
 
-Who owns the continuation token. It is the value a caller saves to resume
-listing later, and it must reflect the pages they have actually received. A
-callback that runs other work in the middle, or a second pager started from a
-different position, must not be able to move it.
+* The continuation token. It is the value a caller saves to resume listing later, so
+  it must match the pages the caller has actually received. A response hook that
+  runs other work, or a second pager started from a different token, must not change
+  it.
+* The response hook. It runs between pages, so an error raised inside it must reach
+  the caller as their error. It must not be retried, hidden, or mistaken for the end
+  of the list.
+* The timeout. One timeout covers each page the caller asks for, including client
+  setup and any empty pages the service returns first. The next page gets a fresh
+  timeout, so time the application spends between pages does not count.
 
-What a customer callback is allowed to do. It runs between pages, so a mistake
-inside it must surface as their error, not be retried, swallowed, or mistaken
-for the end of the list.
-
-How the time limit is spent. One timeout covers a public page fetch, including
-driver setup and any empty service pages fetched before delivering results.
-The next public page fetch gets a fresh timeout; application processing between
-delivered pages does not consume it.
-
-Most tests exercise both selectable transports through the current pager.
-They check consistent behavior, not parity with a released legacy SDK.
+Most tests run on both the current request path and the old request path, using the
+same pager. They check that both paths behave the same way; they do not compare
+against earlier SDK versions.
 """
 import asyncio
 import json
@@ -34,8 +31,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from azure.core.utils import CaseInsensitiveDict
 
-from azure.cosmos._backend import binding_adapter as sync_rust
-from azure.cosmos.aio._backend import binding_adapter as async_rust
+from azure.cosmos._backend import binding_adapter as sync_adapter_module
+from azure.cosmos.aio._backend import binding_adapter as async_adapter_module
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.errors import BindingProtocolError
 from azure.cosmos._helpers._client_context import CosmosClientContext
@@ -47,45 +44,41 @@ from query_items.test_query_backend_routing_unit import (
 )
 
 
-@pytest.fixture(params=[False, True], ids=["rust", "legacy"])
+@pytest.fixture(params=[False, True], ids=["current", "old"])
 def listing(listing_client, request):
-    """Give each test the same client twice: once on the Rust path, once on the legacy one.
+    """Give each test the same client twice: once on the current request path and once
+    on the old request path.
 
-    The legacy run swaps in the old request method and has it return the same
-    page the Rust stand-in would, so both paths answer identically and any
-    difference in behavior is the code under test, not the stand-in.
+    The old request path run replaces the old request method so it returns the same
+    page as the current path's fake. Both paths get identical answers, so any
+    difference in behavior comes from the code under test.
 
-    Both transports use the current listing configuration and pager. This
-    fixture does not supply the released legacy API as a comparison baseline.
-
-    Combined with the sync and async split it inherits, every test runs four
-    ways.
+    With the sync and async versions of `listing_client`, every test runs four ways.
     """
-    client, connection, backend, is_async = listing_client
-    legacy = request.param
-    if legacy:
+    client, connection, adapter, is_async = listing_client
+    old_path = request.param
+    if old_path:
         _configure_legacy_database_feed(connection, is_async)
         client._adapter = connection._backend
 
         def respond(*args, **kwargs):
-            reply = backend._response
+            reply = adapter._response
             headers = CaseInsensitiveDict(reply.headers)
             connection.last_response_headers = headers
             return json.loads(reply.body), headers
 
         connection._CosmosClientConnection__Get.side_effect = respond
-    return client, connection, backend, is_async, legacy
+    return client, connection, adapter, is_async, old_path
 
 
 def requests(listing):
-    """Return whichever recorder counts calls for the path currently running.
+    """Return the mock that counts requests for the path being tested.
 
-    The two paths reach the service through different methods, so a test that
-    wants to say "exactly one request went out" needs the right one. This keeps
-    that choice in a single place rather than an if-check in every test.
+    The two paths send requests through different methods, so a test that checks
+    "exactly one request was sent" needs the right one.
     """
-    _, connection, backend, _, legacy = listing
-    return connection._CosmosClientConnection__Get if legacy else backend.execute_pages
+    _, connection, adapter, _, old_path = listing
+    return connection._CosmosClientConnection__Get if old_path else adapter.execute_pages
 
 
 @pytest.mark.asyncio
@@ -105,11 +98,11 @@ def requests(listing):
     ("proxy", None, "ConnectionPoolOptions.proxy_allowed"),
     ("feed_range", None, "Remove these options"),
 ])
-async def test_rejected_database_feed_keywords_are_named_before_dispatch_rust(
+async def test_rejected_database_feed_keywords_are_named_before_any_request_rust(
     listing_client, operation, name, value, hint,
 ):
     """Unsupported inputs raise TypeError with actionable guidance without sending a page."""
-    client, connection, backend, is_async = listing_client
+    client, connection, adapter, is_async = listing_client
     kwargs = {name: value, "logging_enable": True}
     if operation == "query_databases":
         kwargs["query"] = "SELECT * FROM c"
@@ -117,7 +110,7 @@ async def test_rejected_database_feed_keywords_are_named_before_dispatch_rust(
     with pytest.raises(TypeError, match=name) as raised:
         await _next_listing_page(pager, is_async)
     assert hint in str(raised.value)
-    backend.execute_pages.assert_not_called()
+    adapter.execute_pages.assert_not_called()
     connection._CosmosClientConnection__Get.assert_not_called()
     connection._CosmosClientConnection__Post.assert_not_called()
 
@@ -135,7 +128,11 @@ async def test_rejected_database_feed_keywords_are_named_before_dispatch_rust(
 async def test_rejected_database_feed_dictionary_options_are_named_rust(
     listing_client, operation, source, options, name, hint,
 ):
-    client, connection, backend, is_async = listing_client
+    """Unsupported settings passed inside `request_options` or `feed_options` raise
+    `TypeError` that names the setting and suggests a fix. The caller's dictionary
+    is not changed and no request is sent.
+    """
+    client, connection, adapter, is_async = listing_client
     original = deepcopy(options)
     kwargs = {source: options}
     if operation == "query_databases":
@@ -145,13 +142,13 @@ async def test_rejected_database_feed_dictionary_options_are_named_rust(
         await _next_listing_page(pager, is_async)
     assert hint in str(raised.value)
     assert options == original
-    backend.execute_pages.assert_not_called()
+    adapter.execute_pages.assert_not_called()
     connection._CosmosClientConnection__Get.assert_not_called()
     connection._CosmosClientConnection__Post.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_bookmark_is_owned_by_pager_even_when_hook_runs_other_work_rust(listing):
+async def test_pager_keeps_its_own_continuation_token_when_hook_runs_other_work_rust(listing):
     """The pager's continuation token comes from its own page, not from whatever the
     client did most recently.
 
@@ -177,20 +174,20 @@ async def test_bookmark_is_owned_by_pager_even_when_hook_runs_other_work_rust(li
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", [429, 410, 503])
 async def test_callback_service_error_is_not_retried_or_swallowed_rust(listing, status):
-    """An error raised inside the customer's callback reaches them unchanged and does not
-    cause a retry.
+    """An error raised inside the caller's response hook reaches them unchanged and
+    does not cause a retry.
 
-    The callback raises the three errors the SDK would normally retry on its
-    own: too many requests, a container that moved, and service unavailable.
-    Raised from a callback they are not retried, because the request already
-    succeeded -- the failure is in the customer's code, and repeating the
-    request would bill them again for something that will fail the same way.
+    The hook raises the three errors the SDK would normally retry on its own: too
+    many requests (429), gone (410), and service unavailable (503). Raised from a
+    hook they are not retried, because the request already succeeded. The failure is
+    in the caller's code, and repeating the request would charge them again for
+    something that will fail the same way.
 
-    The exact error object is passed through, so their own handling still
-    matches on it.
+    The exact error object is passed through, so their own error handling still
+    matches it.
 
-    Afterwards the pager refuses to continue. Its position is no longer known to
-    be correct, so resuming could skip a page; a clear refusal beats silently
+    Afterwards the pager refuses to continue. Its position is no longer known to be
+    correct, so resuming could skip a page. A clear refusal is better than silently
     missing databases.
     """
     client, _, _, is_async, _ = listing
@@ -259,6 +256,10 @@ def test_invalid_hook_rejected_without_request_rust(listing, hook):
 )
 @pytest.mark.parametrize("value", [None, False, True, "customer-value"])
 def test_inapplicable_options_rejected_through_each_input_route_rust(listing, source, name, key, value):
+    """Options that do not apply to listing databases are rejected when the pager is
+    created, whether passed as a keyword or inside `request_options` or
+    `feed_options`. The caller's input is not changed and no request is sent.
+    """
     kwargs = {name: value} if source == "keyword" else {source: {key: value}}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=name):
@@ -271,37 +272,47 @@ def test_inapplicable_options_rejected_through_each_input_route_rust(listing, so
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("content_type", [None, "", "application/json", "application/vnd.alpha-bank+json"])
 async def test_content_type_forwarded_without_mutating_options_rust(listing, source, content_type):
-    client, _, backend, is_async, legacy = listing
+    """A content type given as a keyword or inside the options is sent with the
+    request, and an empty value sends none. The caller's input is not changed.
+    """
+    client, _, adapter, is_async, old_path = listing
     kwargs = {"content_type": content_type} if source == "keyword" else {source: {"contentType": content_type}}
     original = deepcopy(kwargs)
     assert await _next_listing_page(client.list_databases(**kwargs).by_page(), is_async)
-    if legacy:
+    if old_path:
         actual = CaseInsensitiveDict(requests(listing).call_args.args[2]).get("content-type")
     else:
-        actual = backend.prepared.settings.resource.content_type
+        actual = adapter.prepared.settings.resource.content_type
     assert actual == (content_type or None)
     assert kwargs == original
 
 
 @pytest.mark.asyncio
 async def test_named_content_type_overrides_dictionary_and_header_rust(listing):
-    client, _, backend, is_async, legacy = listing
+    """The `content_type` keyword wins over `contentType` in the options and over a
+    `Content-Type` header. The SDK does not change the caller's options.
+    """
+    client, _, adapter, is_async, old_path = listing
     options = {"contentType": "text/plain", "initialHeaders": {"Content-Type": "application/xml"}}
     original = deepcopy(options)
     pager = client.list_databases(content_type="application/json", request_options=options).by_page()
     options["contentType"] = "application/octet-stream"
     assert await _next_listing_page(pager, is_async)
-    if legacy:
+    if old_path:
         assert CaseInsensitiveDict(requests(listing).call_args.args[2])["content-type"] == "application/json"
     else:
-        assert backend.prepared.settings.resource.content_type == "application/json"
-        assert "content-type" not in backend.prepared.headers
+        assert adapter.prepared.settings.resource.content_type == "application/json"
+        assert "content-type" not in adapter.prepared.headers
     assert options == {**original, "contentType": "application/octet-stream"}
 
 
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "raw_option", "default"])
 @pytest.mark.parametrize("value", ["0", "-2", str(2**63), str(2**80), "True", "1.5", "invalid"])
 def test_invalid_header_page_size_rejected_before_iteration_rust(listing, source, value):
+    """An invalid page-size header is rejected with `ValueError` when the pager is
+    created, wherever it comes from: initial headers, options, a raw option key, or
+    the client's default headers. No request is sent.
+    """
     client, connection, _, _, _ = listing
     headers = {"X-MS-MAX-ITEM-COUNT": value}
     if source == "default":
@@ -324,7 +335,11 @@ def test_invalid_header_page_size_rejected_before_iteration_rust(listing, source
 @pytest.mark.parametrize("count", [-1, 1, 2**63 - 1])
 @pytest.mark.parametrize("typed", [False, True])
 async def test_effective_page_size_is_validated_and_forwarded_rust(listing, count, typed):
-    client, connection, backend, is_async, legacy = listing
+    """The page size that applies is checked and sent with the request. A valid
+    `max_item_count` keyword wins over an invalid header, and edits the caller makes
+    to the headers after the pager is created are not used.
+    """
+    client, connection, adapter, is_async, old_path = listing
     connection.default_headers["x-ms-max-item-count"] = "0"
     headers = {"X-MS-MAX-ITEM-COUNT": "invalid" if typed else str(count)}
     options = {"initialHeaders": headers}
@@ -334,46 +349,57 @@ async def test_effective_page_size_is_validated_and_forwarded_rust(listing, coun
     assert kwargs == original
     headers["X-MS-MAX-ITEM-COUNT"] = "-2"
     assert await _next_listing_page(pager, is_async)
-    if legacy:
+    if old_path:
         sent = CaseInsensitiveDict(requests(listing).call_args.args[2])
         assert str(sent["x-ms-max-item-count"]) == str(count)
     else:
-        assert backend.prepared.max_item_count == count
-        assert "x-ms-max-item-count" not in backend.prepared.headers
+        assert adapter.prepared.max_item_count == count
+        assert "x-ms-max-item-count" not in adapter.prepared.headers
     assert options == {"initialHeaders": {"X-MS-MAX-ITEM-COUNT": "-2"}}
 
 
 @pytest.mark.asyncio
 async def test_raw_option_page_size_overrides_headers_without_mutation_rust(listing):
-    client, connection, backend, is_async, legacy = listing
+    """A page-size key placed directly in `request_options` wins over the same header
+    in `initialHeaders` and the client default. The caller's options are not
+    changed.
+    """
+    client, connection, adapter, is_async, old_path = listing
     connection.default_headers["x-ms-max-item-count"] = "0"
     options = {"initialHeaders": {"X-MS-MAX-ITEM-COUNT": "-2"}, "X-MS-MAX-ITEM-COUNT": "3"}
     original = deepcopy(options)
     assert await _next_listing_page(client.list_databases(request_options=options).by_page(), is_async)
-    if legacy:
+    if old_path:
         assert str(CaseInsensitiveDict(requests(listing).call_args.args[2])["x-ms-max-item-count"]) == "3"
     else:
-        assert backend.prepared.max_item_count == 3
+        assert adapter.prepared.max_item_count == 3
     assert options == original
 
 
 @pytest.mark.asyncio
-async def test_default_header_page_size_is_snapshotted_rust(listing):
-    client, connection, backend, is_async, legacy = listing
+async def test_default_header_page_size_is_read_when_pager_is_created_rust(listing):
+    """The client's default page-size header is read when the pager is created.
+    Changing it afterwards does not affect that pager.
+    """
+    client, connection, adapter, is_async, old_path = listing
     connection.default_headers["X-MS-MAX-ITEM-COUNT"] = "2"
     pager = client.list_databases().by_page()
     connection.default_headers["X-MS-MAX-ITEM-COUNT"] = "0"
     assert await _next_listing_page(pager, is_async)
-    if legacy:
+    if old_path:
         assert str(CaseInsensitiveDict(requests(listing).call_args.args[2])["x-ms-max-item-count"]) == "2"
     else:
-        assert backend.prepared.max_item_count == 2
+        assert adapter.prepared.max_item_count == 2
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("named_count", [None, 3])
 async def test_effective_option_overrides_invalid_raw_page_sizes_rust(listing, named_count):
-    client, _, backend, is_async, legacy = listing
+    """A valid `maxItemCount` in `request_options`, or the `max_item_count` keyword
+    when given, sets the page size. Other invalid page-size values passed with it
+    are ignored, and the caller's options are not changed.
+    """
+    client, _, adapter, is_async, old_path = listing
     options = {
         "initialHeaders": {"X-MS-MAX-ITEM-COUNT": "invalid"},
         "x-ms-max-item-count": "0",
@@ -385,10 +411,10 @@ async def test_effective_option_overrides_invalid_raw_page_sizes_rust(listing, n
     )
     assert await _next_listing_page(pages.by_page(), is_async)
     count = 2 if named_count is None else named_count
-    if legacy:
+    if old_path:
         assert str(CaseInsensitiveDict(requests(listing).call_args.args[2])["x-ms-max-item-count"]) == str(count)
     else:
-        assert backend.prepared.max_item_count == count
+        assert adapter.prepared.max_item_count == count
     assert options == original
 
 
@@ -410,7 +436,7 @@ async def test_nested_input_is_copied_before_iteration_rust(listing, option_name
 
     Both names for the same options are checked.
     """
-    client, _, backend, is_async, legacy = listing
+    client, _, adapter, is_async, old_path = listing
     headers = {"x-my-app": "original"}
     options = {"initialHeaders": headers, "maxItemCount": 2}
     pages = client.list_databases(**{option_name: options})
@@ -418,19 +444,19 @@ async def test_nested_input_is_copied_before_iteration_rust(listing, option_name
     headers["x-my-app"] = "changed"
     options["maxItemCount"] = 99
     assert await _next_listing_page(pages.by_page(), is_async)
-    if legacy:
+    if old_path:
         sent = requests(listing).call_args.args[2]
         assert sent["x-my-app"] == "original"
         assert str(sent["x-ms-max-item-count"]) == "2"
     else:
-        assert backend.prepared.headers["x-my-app"] == "original"
-        assert backend.prepared.max_item_count == 2
+        assert adapter.prepared.headers["x-my-app"] == "original"
+        assert adapter.prepared.max_item_count == 2
     assert "operationStartTime" not in options
     assert "continuation" not in options
 
 
 @pytest.mark.asyncio
-async def test_replay_does_not_change_an_existing_pagers_bookmark_rust(listing):
+async def test_second_pager_from_saved_token_does_not_change_first_pager_rust(listing):
     """Starting a second pager from a saved position leaves the first pager's position
     alone.
 
@@ -443,11 +469,11 @@ async def test_replay_does_not_change_an_existing_pagers_bookmark_rust(listing):
     the second would overwrite the first, and a caller holding the first would
     resume from somewhere it never reached.
     """
-    client, _, backend, is_async, _ = listing
+    client, _, adapter, is_async, _ = listing
     items = client.list_databases()
     first = items.by_page()
     await _next_listing_page(first, is_async)
-    backend._response = BackendResponse(
+    adapter._response = BackendResponse(
         status_code=200, headers=CaseInsensitiveDict(), body=b'{"Databases":[{"id":"last"}]}',
     )
     second = items.by_page("different-start")
@@ -458,70 +484,67 @@ async def test_replay_does_not_change_an_existing_pagers_bookmark_rust(listing):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("spent", [3.0, 4.75])
-async def test_empty_service_page_uses_remaining_budget_rust(listing, monkeypatch, spent):
-    """Empty service pages share the timeout of the current public page fetch.
+async def test_empty_service_page_uses_remaining_timeout_rust(listing, monkeypatch, spent):
+    """Empty pages from the service share the timeout of the page the caller asked for.
 
-    The clock is controlled, and the service returns an empty first page that
-    still points at more results -- which is normal, not an error. The first
-    request is given the full limit; the second is given the limit minus the
-    time the first actually took.
+    The clock is controlled, and the service returns an empty first page that still
+    points at more results, which is normal and not an error. The first request gets
+    the full timeout; the second gets the timeout minus the time the first one took.
 
-    Restarting the timeout after each empty service page could prevent the
-    current public page fetch from ever timing out.
-    Two different amounts of elapsed time are covered so the value is being
-    subtracted rather than a fixed step.
+    Restarting the timeout after each empty page could stop the call from ever
+    timing out. Two different amounts of elapsed time are covered, to show the real
+    elapsed time is subtracted rather than a fixed amount.
 
-    The callback still fires for the empty page, because an empty page is a real
-    page the customer was charged for.
+    The response hook still runs for the empty page, because it was a real request
+    the caller was charged for.
     """
-    client, connection, backend, is_async, legacy = listing
+    client, connection, adapter, is_async, old_path = listing
     clock = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(time, "time", lambda: clock[0])
-    budgets = []
+    page_timeouts = []
     pages = [
         BackendResponse(status_code=200, headers={"x-ms-continuation": "next"}, body=b'{"Databases":[]}'),
         BackendResponse(status_code=200, headers={}, body=b'{"Databases":[{"id":"last"}]}'),
     ]
-    original = type(backend).execute_pages
+    original = type(adapter).execute_pages
     def response():
-        page = pages[len(budgets) - 1]
-        if len(budgets) == 1:
+        page = pages[len(page_timeouts) - 1]
+        if len(page_timeouts) == 1:
             clock[0] += spent
         return page
-    if legacy:
-        def legacy_request(*args, **kwargs):
-            budgets.append(kwargs["timeout"])
+    if old_path:
+        def old_request(*args, **kwargs):
+            page_timeouts.append(kwargs["timeout"])
             page = response()
             headers = CaseInsensitiveDict(page.headers)
             connection.last_response_headers = headers
             return json.loads(page.body), headers
-        requests(listing).side_effect = legacy_request
+        requests(listing).side_effect = old_request
     else:
         def execute(prepared, *, deadline=None):
-            budgets.append(prepared.settings.timeout_seconds)
+            page_timeouts.append(prepared.settings.timeout_seconds)
             assert deadline == 105
-            backend._response = response()
-            return original(backend, prepared, deadline=deadline)
+            adapter._response = response()
+            return original(adapter, prepared, deadline=deadline)
         requests(listing).side_effect = execute
     hooks = []
     assert await _next_listing_page(client.list_databases(timeout=5, response_hook=hooks.append).by_page(), is_async)
-    assert budgets == [5, 5 - spent]
+    assert page_timeouts == [5, 5 - spent]
     assert len(hooks) == 2
 
 
 @pytest.mark.parametrize("timeout", [False, 0, 0.25, "5", float("nan"), float("inf"), 2**64])
 def test_invalid_timeout_rejected_before_iteration_rust(listing, timeout):
-    """A time limit that is not a usable number is refused before any request goes out.
+    """A timeout that is not a usable number is refused before any request is sent.
 
-    Seven values are covered: false, zero, a fraction too small to be useful,
-    text, not-a-number, infinity, and a number too large to fit. Each would fail
-    differently and later -- text would break where it is compared, not-a-number
-    compares false against everything so the limit would never appear to expire,
-    and an oversized value overflows when handed to the driver.
+    The timeout must be a finite number of seconds, at least 1 and below 2**64.
+    Seven values are covered: `False`, zero, a value under one second, text, not-a-
+    number, infinity, and a number that is too large. Each would otherwise fail
+    later and in a different way. For example, not-a-number compares false against
+    everything, so the timeout would never expire.
 
-    Refusing up front turns all of them into one clear message about the
-    argument, at no cost.
+    Refusing up front turns all of them into one clear message about the argument.
     """
     with pytest.raises(ValueError, match="timeout"):
         listing[0].list_databases(timeout=timeout)
@@ -530,16 +553,16 @@ def test_invalid_timeout_rejected_before_iteration_rust(listing, timeout):
 
 @pytest.mark.parametrize("count", [False, 0, -2, 2.5, "2", 2**63])
 def test_invalid_page_size_rejected_before_iteration_rust(listing, count):
-    """A page size that is not a whole positive number is refused before any request goes
-    out.
+    """A page size that is not a positive whole number, -1, or None is refused before
+    any request is sent.
 
-    Six values are covered: false, zero, a negative number, a fraction, text,
-    and a number too large to fit. False and zero matter most -- both would look
-    like "no page size given" to a check that only asks whether a value is
-    present, so the caller's mistake would be ignored and the service would
-    choose a size instead.
+    Six values are covered: `False`, zero, a negative number other than -1, a
+    fraction, text, and a number too large for a 64-bit integer. `False` and zero
+    matter most. A check that only asks whether a value was given would treat both
+    as "no page size", ignore the caller's mistake, and let the service choose a
+    size.
 
-    The message names the argument, so the fix is obvious.
+    The message names the argument, so the fix is clear.
     """
     with pytest.raises(ValueError, match="max_item_count"):
         listing[0].list_databases(max_item_count=count)
@@ -569,70 +592,70 @@ async def test_explicit_none_clears_nested_timeout_rust(listing):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("setup_seconds", [2, 4.75, 5, 6])
-async def test_real_rust_backend_deducts_setup_before_binding_rust(listing_client, monkeypatch, setup_seconds):
-    """Time spent starting the driver comes out of the caller's limit, and if it uses the
-    limit up the call is abandoned before any request is sent.
+async def test_client_setup_time_counts_against_the_timeout_rust(listing_client, monkeypatch, setup_seconds):
+    """Time spent setting up the client's connection comes out of the caller's timeout.
+    If setup uses up the whole timeout, the call fails before any request is sent.
 
-    Starting the driver is not free the first time, and the clock is moved
-    forward to imitate that. Under the limit, the driver is handed only what is
-    left. At or over it, the call fails as a timeout and nothing is sent at all.
+    The clock is moved forward during setup to make it slow. Under the limit, the
+    request gets only the time that is left. At or over the limit, the call raises
+    `CosmosClientTimeoutError` and nothing is sent.
 
-    Both ends matter. Not subtracting would let a call overrun by however long
-    startup took; still sending after the limit had passed would bill the
-    customer for a request whose answer is already too late to use.
+    Both cases matter. Not subtracting setup time would let a call run past its
+    timeout, and sending after the timeout had passed would charge the caller for an
+    answer that is already too late.
 
-    The real code path is used here rather than a stand-in, so this is where the
+    This test uses the real request code instead of a fake, so it checks where the
     subtraction actually happens.
     """
     client, connection, _, is_async = listing_client
     clock = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
-    module = async_rust if is_async else sync_rust
-    backend_type = module.AsyncBindingAdapter if is_async else module.BindingAdapter
-    backend = backend_type("https://listing.invalid", master_key="unused")
-    client._adapter = connection._backend = backend
-    client._client_context = CosmosClientContext(backend, response_state=connection._response_state)
-    driver_handle = object()
+    module = async_adapter_module if is_async else sync_adapter_module
+    adapter_type = module.AsyncBindingAdapter if is_async else module.BindingAdapter
+    adapter = adapter_type("https://listing.invalid", master_key="unused")
+    client._adapter = connection._backend = adapter
+    client._client_context = CosmosClientContext(adapter, response_state=connection._response_state)
+    client_handle = object()
 
-    def acquire(*, deadline=None):
+    def slow_setup(*, deadline=None):
         clock[0] += setup_seconds
-        return driver_handle
+        return client_handle
 
-    def dispatch(handle, prepared, *, timeout_seconds):
-        assert handle is driver_handle
+    def fake_send(handle, prepared, *, timeout_seconds):
+        assert handle is client_handle
         assert prepared.op == "list_databases"
         return 200, 0, {}, b'{"Databases":[{"id":"sales"}]}'
 
     mock = AsyncMock if is_async else MagicMock
-    acquisition = mock(side_effect=acquire)
-    native = mock(side_effect=dispatch)
-    monkeypatch.setattr(backend, "_ensure_driver_handle", acquisition)
+    handle_setup = mock(side_effect=slow_setup)
+    fake_list_databases = mock(side_effect=fake_send)
+    monkeypatch.setattr(adapter, "_ensure_driver_handle", handle_setup)
     monkeypatch.setattr(
         module,
         "_rust_module",
-        SimpleNamespace(**{"list_databases_async" if is_async else "list_databases": native}),
+        SimpleNamespace(**{"list_databases_async" if is_async else "list_databases": fake_list_databases}),
     )
     pager = client.list_databases(timeout=5).by_page()
     if setup_seconds >= 5:
         with pytest.raises(CosmosClientTimeoutError):
             await _next_listing_page(pager, is_async)
-        native.assert_not_called()
+        fake_list_databases.assert_not_called()
     else:
         assert await _next_listing_page(pager, is_async) == [{"id": "sales"}]
-        native.assert_called_once()
-        assert native.call_args.kwargs["timeout_seconds"] == 5 - setup_seconds
+        fake_list_databases.assert_called_once()
+        assert fake_list_databases.call_args.kwargs["timeout_seconds"] == 5 - setup_seconds
         if is_async:
-            native.assert_awaited_once()
+            fake_list_databases.assert_awaited_once()
     if is_async:
-        acquisition.assert_awaited_once_with()
+        handle_setup.assert_awaited_once_with()
     else:
-        acquisition.assert_called_once_with(deadline=105)
+        handle_setup.assert_called_once_with(deadline=105)
     connection._CosmosClientConnection__Get.assert_not_called()
     connection._CosmosClientConnection__Post.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_async_cancellation_drains_page_work_rust(listing_client):
+async def test_async_cancellation_stops_page_work_and_skips_hook_rust(listing_client):
     """Cancelling while a page is in flight unwinds the work and fires no callback.
 
     The fetch is made to hang, then cancelled. The cancellation reaches the
@@ -646,7 +669,7 @@ async def test_async_cancellation_drains_page_work_rust(listing_client):
 
     Async only; there is nothing to cancel on the sync client.
     """
-    client, _, backend, is_async = listing_client
+    client, _, adapter, is_async = listing_client
     if not is_async:
         return
     started = asyncio.Event()
@@ -658,7 +681,7 @@ async def test_async_cancellation_drains_page_work_rust(listing_client):
             yield None
         finally:
             stopped.set()
-    backend.execute_pages = execute
+    adapter.execute_pages = execute
     hooks = []
     pager = client.list_databases(timeout=5, response_hook=hooks.append).by_page()
     task = asyncio.create_task(_next_listing_page(pager, True))
@@ -673,20 +696,21 @@ async def test_async_cancellation_drains_page_work_rust(listing_client):
 
 
 @pytest.mark.asyncio
-async def test_async_timeout_drains_page_and_prevents_hook_rust(listing_client):
-    """Running out of time mid-page unwinds the work and fires no callback.
+async def test_async_timeout_stops_page_work_and_skips_hook_rust(listing_client):
+    """Running out of time in the middle of a page stops the work and does not call the
+    hook.
 
-    Only a fraction of the limit is left when the fetch starts, which is normal
+    Only a small part of the timeout is left when the fetch starts, which is normal
     once earlier pages have used most of it. The fetch is made to hang, and the
-    timeout surfaces as a timeout error.
+    timeout reaches the caller as `CosmosClientTimeoutError`.
 
-    Two things must follow. The hanging work is unwound rather than left
-    running, or it would hold the driver's resources for the life of the
-    process. And the customer's callback is not called, because no page arrived.
+    Two things must follow. The hanging work is stopped rather than left running, or
+    it would keep holding resources. And the caller's hook is not called, because no
+    page arrived.
 
     Async only.
     """
-    client, _, backend, is_async = listing_client
+    client, _, adapter, is_async = listing_client
     if not is_async:
         return
     stopped = asyncio.Event()
@@ -696,10 +720,10 @@ async def test_async_timeout_drains_page_and_prevents_hook_rust(listing_client):
             yield None
         finally:
             stopped.set()
-    backend.execute_pages = execute
+    adapter.execute_pages = execute
     hook = MagicMock()
     pager = client.list_databases(timeout=1, response_hook=hook).by_page()
-    # A valid initial budget can have only a fraction remaining.
+    # Leave only a small part of the timeout, as if earlier pages had used the rest.
     pager.state.config.deadline = lambda: time.monotonic() + 0.02
     with pytest.raises(CosmosClientTimeoutError):
         await _next_listing_page(pager, True)
@@ -708,7 +732,7 @@ async def test_async_timeout_drains_page_and_prevents_hook_rust(listing_client):
 
 
 @pytest.mark.asyncio
-async def test_failed_fetch_does_not_advance_delivered_bookmark_rust(listing):
+async def test_failed_fetch_does_not_advance_continuation_token_rust(listing):
     """A failed fetch leaves the position where the last delivered page left it.
 
     One page is received, the next fetch is refused by the service, and the
@@ -732,7 +756,7 @@ async def test_failed_fetch_does_not_advance_delivered_bookmark_rust(listing):
 
 
 @pytest.mark.asyncio
-async def test_concurrent_fetch_rejected_without_poisoning_first_fetch_rust(listing_client):
+async def test_concurrent_fetch_rejected_without_breaking_first_fetch_rust(listing_client):
     """Asking one pager for two pages at once is refused, and the fetch already running
     still completes normally.
 
@@ -748,17 +772,17 @@ async def test_concurrent_fetch_rejected_without_poisoning_first_fetch_rust(list
 
     Async only, since two fetches cannot overlap on the sync client this way.
     """
-    client, _, backend, is_async = listing_client
+    client, _, adapter, is_async = listing_client
     if not is_async:
         return
     started, release = asyncio.Event(), asyncio.Event()
-    original = type(backend).execute_pages
+    original = type(adapter).execute_pages
     async def execute(prepared, *, deadline=None):
         started.set()
         await release.wait()
-        async for page in original(backend, prepared, deadline=deadline):
+        async for page in original(adapter, prepared, deadline=deadline):
             yield page
-    backend.execute_pages = execute
+    adapter.execute_pages = execute
     pager = client.list_databases().by_page()
     first = asyncio.create_task(_next_listing_page(pager, True))
     await started.wait()
@@ -771,7 +795,7 @@ async def test_concurrent_fetch_rejected_without_poisoning_first_fetch_rust(list
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("body", [b"{}", b'{"Databases":{}}', b'{"Databases":[3]}'])
-async def test_malformed_rust_page_is_an_explicit_error_rust(listing_client, body):
+async def test_malformed_page_is_an_error_rust(listing_client, body):
     """A page that does not hold a proper list of databases is an error, not an empty
     result.
 
@@ -784,8 +808,8 @@ async def test_malformed_rust_page_is_an_explicit_error_rust(listing_client, bod
 
     The customer's callback is not called, since there is no page to report.
     """
-    client, _, backend, is_async = listing_client
-    backend._response = BackendResponse(status_code=200, headers={}, body=body)
+    client, _, adapter, is_async = listing_client
+    adapter._response = BackendResponse(status_code=200, headers={}, body=body)
     hook = MagicMock()
     with pytest.raises(BindingProtocolError, match="invalid Databases"):
         await _next_listing_page(client.list_databases(response_hook=hook).by_page(), is_async)
@@ -793,7 +817,7 @@ async def test_malformed_rust_page_is_an_explicit_error_rust(listing_client, bod
 
 
 @pytest.mark.asyncio
-async def test_terminal_empty_page_clears_public_bookmark_rust(listing):
+async def test_final_empty_page_clears_continuation_token_rust(listing):
     """Reaching the end of the list clears the position, so nothing is left to resume
     from.
 
@@ -805,12 +829,12 @@ async def test_terminal_empty_page_clears_public_bookmark_rust(listing):
     The callback fired for both pages, including the empty final one, which was
     still a real request the customer paid for.
     """
-    client, _, backend, is_async, _ = listing
+    client, _, adapter, is_async, _ = listing
     hook = MagicMock()
     pager = client.list_databases(response_hook=hook).by_page()
     await _next_listing_page(pager, is_async)
     assert pager.continuation_token == "next-db-page"
-    backend._response = BackendResponse(status_code=200, headers={}, body=b'{"Databases":[]}')
+    adapter._response = BackendResponse(status_code=200, headers={}, body=b'{"Databases":[]}')
     if is_async:
         with pytest.raises(StopAsyncIteration):
             await pager.__anext__()
@@ -822,7 +846,7 @@ async def test_terminal_empty_page_clears_public_bookmark_rust(listing):
 
 
 @pytest.mark.asyncio
-async def test_repeated_empty_page_bookmark_is_an_explicit_error_rust(listing):
+async def test_empty_page_with_unchanged_continuation_token_is_an_error_rust(listing):
     """A page that is empty and hands back the position it was given is treated as an
     error rather than followed.
 
@@ -834,8 +858,8 @@ async def test_repeated_empty_page_bookmark_is_an_explicit_error_rust(listing):
     Exactly one request is made, and then it stops with a message naming the
     lack of progress.
     """
-    client, _, backend, is_async, _ = listing
-    backend._response = BackendResponse(
+    client, _, adapter, is_async, _ = listing
+    adapter._response = BackendResponse(
         status_code=200, headers={"x-ms-continuation": "same"}, body=b'{"Databases":[]}',
     )
     pager = client.list_databases().by_page("same")
@@ -844,28 +868,27 @@ async def test_repeated_empty_page_bookmark_is_an_explicit_error_rust(listing):
     requests(listing).assert_called_once()
 
 
-def test_nested_public_sync_listing_preserves_outer_bookmark_rust(listing):
-    """A whole second listing run from inside the callback does not disturb the outer
-    pager's position.
+def test_listing_inside_hook_keeps_outer_continuation_token_rust(listing):
+    """A complete second listing run from inside the response hook does not change the
+    outer pager's continuation token.
 
-    The callback lists databases again, start to finish, on the same client.
-    That is something customers really do -- look something up in response to a
-    page they just received. The outer pager still reports its own position
-    afterwards.
+    The hook lists databases again, start to finish, on the same client. Callers
+    really do this, for example to look something up in response to a page they just
+    received. The outer pager still reports its own position afterwards.
 
-    This is the stronger version of the first test in the file: there the
-    callback only tampered with shared values, here it drives a complete
-    listing. Any position held on the client rather than the pager would be
-    overwritten by the inner run.
+    This is a stronger version of
+    `test_pager_keeps_its_own_continuation_token_when_hook_runs_other_work_rust`.
+    That test only changes shared values from the hook; this one runs a full
+    listing. Any position stored on the client instead of the pager would be
+    overwritten by the inner listing.
 
-    Sync only, since it depends on the inner listing finishing inside the
-    callback.
+    Sync only, because it needs the inner listing to finish inside the hook.
     """
-    client, _, backend, is_async, _ = listing
+    client, _, adapter, is_async, _ = listing
     if is_async:
         return
     def hook(headers):
-        backend._response = BackendResponse(
+        adapter._response = BackendResponse(
             status_code=200, headers={}, body=b'{"Databases":[{"id":"nested"}]}',
         )
         assert list(client.list_databases()) == [{"id": "nested"}]
@@ -874,7 +897,7 @@ def test_nested_public_sync_listing_preserves_outer_bookmark_rust(listing):
     assert pager.continuation_token == "next-db-page"
 
 
-def test_sync_guard_covers_public_bookmark_publication_rust(listing):
+def test_concurrent_fetch_is_blocked_until_continuation_token_is_saved_rust(listing):
     """The one-at-a-time protection is still in force while the position is being updated,
     not released a moment early.
 

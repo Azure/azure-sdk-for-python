@@ -75,7 +75,7 @@ def test_empty_database_lists_no_containers_rust(client, empty_database_id):
 def test_one_container_per_page_returns_every_container_rust(client, populated_database_id):
     """With ``max_item_count=1`` each page holds exactly one container and the pages together hold all of them."""
     database = client.get_database_client(populated_database_id)
-    snapshots = []
+    page_headers = []
 
     def target():
         return [
@@ -84,13 +84,13 @@ def test_one_container_per_page_returns_every_container_rust(client, populated_d
                 max_item_count=1,
                 timeout=10,
                 initial_headers={"x-company-trace": "list-containers"},
-                response_hook=lambda headers, _results: snapshots.append(dict(headers)),
+                response_hook=lambda headers, _results: page_headers.append(dict(headers)),
             ).by_page()
         ]
 
     pages = run_on_rust(client, target)
-    assert_live_page_headers(snapshots)
-    assert len(snapshots) == len(pages)
+    assert_live_page_headers(page_headers)
+    assert len(page_headers) == len(pages)
     assert len(pages) == CONTAINER_COUNT
     assert all(len(page) == 1 for page in pages)
     assert _ids([item for page in pages for item in page]) == EXPECTED_IDS

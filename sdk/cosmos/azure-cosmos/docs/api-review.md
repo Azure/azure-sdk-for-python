@@ -4,92 +4,92 @@ This document covers customer-visible API decisions.
 
 ## Contents
 
-- [Client setup and navigation](#client-setup-and-navigation)
-  - [`CosmosClient(...)` - Creating a Cosmos client](#cosmosclient-construction)
-  - [`CosmosClient.from_connection_string` - Connection-string client creation](#cosmosclientfrom_connection_string)
-  - [`CosmosClient.get_database_client` - Getting a database client from properties](#cosmosclientget_database_client)
-- [Account and database operations](#account-and-database-operations)
-  - [`CosmosClient.get_database_account` - Omitted; use the management SDK](#cosmosclientget_database_account)
-  - [`CosmosClient.create_database` - Creating a database](#cosmosclientcreate_database)
-  - [`CosmosClient.create_database_if_not_exists` - Creating a database if it does not exist](#cosmosclientcreate_database_if_not_exists)
-  - [`CosmosClient.list_databases` - Listing databases](#cosmosclientlist_databases)
-  - [`CosmosClient.query_databases` - Querying databases](#cosmosclientquery_databases)
-  - [`CosmosClient.delete_database` - Deleting a database](#cosmosclientdelete_database)
-  - [`DatabaseProxy.read` - Reading database properties](#databaseproxyread)
-- [Container operations](#container-operations)
-  - [`DatabaseProxy.create_container` - Creating a container](#databaseproxycreate_container)
-  - [`DatabaseProxy.create_container_if_not_exists` - Creating a container if it does not exist](#databaseproxycreate_container_if_not_exists)
-  - [`DatabaseProxy.delete_container` - Deleting a container](#databaseproxydelete_container)
-  - [`DatabaseProxy.get_container_client` - Using a string container name from properties](#databaseproxyget_container_client)
-  - [`DatabaseProxy.list_containers` - Listing containers](#databaseproxylist_containers)
-  - [`DatabaseProxy.query_containers` - Querying containers](#databaseproxyquery_containers)
-  - [`DatabaseProxy.replace_container` - Replacing container settings](#databaseproxyreplace_container)
-  - [`ContainerProxy.read` - Reading container properties](#containerproxyread)
-  - [`ContainerProxy.scripts` - Omitted script navigation](#containerproxyscripts)
-  - [`ContainerProxy.is_system_key` - Excluding the public system-key property](#containerproxyis_system_key)
-- [Item operations and queries](#item-operations-and-queries)
-  - [`ContainerProxy.create_item` - Creating an item](#containerproxycreate_item)
-  - [`ContainerProxy.read_item` - Reading an item](#containerproxyread_item)
-  - [`ContainerProxy.read_items` - Reading known items](#containerproxyread_items)
-  - [`ContainerProxy.read_all_items` - Reading every item](#containerproxyread_all_items)
-  - [`ContainerProxy.query_items` - Query defaults and remaining migration decisions](#containerproxyquery_items)
-  - [`ContainerProxy.query_items_change_feed` - Polling item changes](#containerproxyquery_items_change_feed)
-  - [`ContainerProxy.replace_item` - Replacing an existing order](#containerproxyreplace_item)
-  - [`ContainerProxy.patch_item` - Patch compatibility decisions](#containerproxypatch_item)
-  - [`ContainerProxy.execute_item_batch` - Sending transactional batches through Rust](#containerproxyexecute_item_batch)
-- [Throughput management](#throughput-management)
-  - [`DatabaseProxy.get_throughput` - Keeping database throughput results independent of response hooks](#databaseproxyget_throughput)
-  - [`DatabaseProxy.read_offer` - Omitted throughput alias](#databaseproxyread_offer)
-  - [`ContainerProxy.get_throughput` - Reading container throughput without changing the result or execution path](#containerproxyget_throughput)
-  - [`ContainerProxy.read_offer` - Omitted throughput alias](#containerproxyread_offer)
-- [Feed ranges and session consistency](#feed-ranges-and-session-consistency)
-  - [`ContainerProxy.read_feed_ranges` - Discovering ranges for parallel order reads](#containerproxyread_feed_ranges)
-  - [`ContainerProxy.is_feed_range_subset` - Rejecting unsupported subset inputs without legacy fallback](#containerproxyis_feed_range_subset)
-- [Cosmos database users](#cosmos-database-users)
-  - [`DatabaseProxy.list_users` - Omitted](#databaseproxylist_users)
-  - [`DatabaseProxy.query_users` - Omitted](#databaseproxyquery_users)
-  - [`DatabaseProxy.get_user_client` - Omitted](#databaseproxyget_user_client)
-  - [`DatabaseProxy.create_user` - Omitted](#databaseproxycreate_user)
-  - [`DatabaseProxy.upsert_user` - Omitted](#databaseproxyupsert_user)
-  - [`DatabaseProxy.replace_user` - Omitted](#databaseproxyreplace_user)
-  - [`DatabaseProxy.delete_user` - Omitted](#databaseproxydelete_user)
-  - [`UserProxy.read` - Omitted](#userproxyread)
-- [Cosmos resource permissions](#cosmos-resource-permissions)
-  - [`UserProxy.list_permissions` - Omitted](#userproxylist_permissions)
-  - [`UserProxy.query_permissions` - Omitted](#userproxyquery_permissions)
-  - [`UserProxy.get_permission` - Omitted](#userproxyget_permission)
-  - [`UserProxy.create_permission` - Omitted](#userproxycreate_permission)
-  - [`UserProxy.upsert_permission` - Omitted](#userproxyupsert_permission)
-  - [`UserProxy.replace_permission` - Omitted](#userproxyreplace_permission)
-  - [`UserProxy.delete_permission` - Omitted](#userproxydelete_permission)
-- [Conflicts](#conflicts)
-  - [`ContainerProxy.list_conflicts` - Listing unresolved conflicts](#containerproxylist_conflicts)
-  - [`ContainerProxy.query_conflicts` - Querying unresolved conflicts](#containerproxyquery_conflicts)
-  - [`ContainerProxy.get_conflict` - Reading an unresolved conflict](#containerproxyget_conflict)
-  - [`ContainerProxy.delete_conflict` - Deleting a handled conflict](#containerproxydelete_conflict)
-- [Stored procedures](#stored-procedures)
-  - [`ScriptsProxy.list_stored_procedures` - Omitted](#scriptsproxylist_stored_procedures)
-  - [`ScriptsProxy.query_stored_procedures` - Omitted](#scriptsproxyquery_stored_procedures)
-  - [`ScriptsProxy.get_stored_procedure` - Omitted](#scriptsproxyget_stored_procedure)
-  - [`ScriptsProxy.create_stored_procedure` - Omitted](#scriptsproxycreate_stored_procedure)
-  - [`ScriptsProxy.replace_stored_procedure` - Omitted](#scriptsproxyreplace_stored_procedure)
-  - [`ScriptsProxy.delete_stored_procedure` - Omitted](#scriptsproxydelete_stored_procedure)
-  - [`ScriptsProxy.execute_stored_procedure` - Omitted](#scriptsproxyexecute_stored_procedure)
-- [Triggers](#triggers)
-  - [`ScriptsProxy.list_triggers` - Omitted](#scriptsproxylist_triggers)
-  - [`ScriptsProxy.query_triggers` - Omitted](#scriptsproxyquery_triggers)
-  - [`ScriptsProxy.get_trigger` - Omitted](#scriptsproxyget_trigger)
-  - [`ScriptsProxy.create_trigger` - Omitted](#scriptsproxycreate_trigger)
-  - [`ScriptsProxy.replace_trigger` - Omitted](#scriptsproxyreplace_trigger)
-  - [`ScriptsProxy.delete_trigger` - Omitted](#scriptsproxydelete_trigger)
-- [User-defined functions](#user-defined-functions)
-  - [`ScriptsProxy.list_user_defined_functions` - Omitted](#scriptsproxylist_user_defined_functions)
-  - [`ScriptsProxy.query_user_defined_functions` - Omitted](#scriptsproxyquery_user_defined_functions)
-  - [`ScriptsProxy.get_user_defined_function` - Omitted](#scriptsproxyget_user_defined_function)
-  - [`ScriptsProxy.create_user_defined_function` - Omitted](#scriptsproxycreate_user_defined_function)
-  - [`ScriptsProxy.replace_user_defined_function` - Omitted](#scriptsproxyreplace_user_defined_function)
-  - [`ScriptsProxy.delete_user_defined_function` - Omitted](#scriptsproxydelete_user_defined_function)
-- [Shared customer-visible changes](#shared-customer-visible-changes)
+- Client setup and navigation
+  - `CosmosClient(...)` - Creating a Cosmos client
+  - `CosmosClient.from_connection_string` - Connection-string client creation
+  - `CosmosClient.get_database_client` - Getting a database client from properties
+- Account and database operations
+  - `CosmosClient.get_database_account` - Omitted; use the management SDK
+  - `CosmosClient.create_database` - Creating a database
+  - `CosmosClient.create_database_if_not_exists` - Creating a database if it does not exist
+  - `CosmosClient.list_databases` - Listing databases
+  - `CosmosClient.query_databases` - Querying databases
+  - `CosmosClient.delete_database` - Deleting a database
+  - `DatabaseProxy.read` - Reading database properties
+- Container operations
+  - `DatabaseProxy.create_container` - Creating a container
+  - `DatabaseProxy.create_container_if_not_exists` - Creating a container if it does not exist
+  - `DatabaseProxy.delete_container` - Deleting a container
+  - `DatabaseProxy.get_container_client` - Using a string container name from properties
+  - `DatabaseProxy.list_containers` - Listing containers
+  - `DatabaseProxy.query_containers` - Querying containers
+  - `DatabaseProxy.replace_container` - Replacing container settings
+  - `ContainerProxy.read` - Reading container properties
+  - `ContainerProxy.scripts` - Omitted script navigation
+  - `ContainerProxy.is_system_key` - Excluding the public system-key property
+- Item operations and queries
+  - `ContainerProxy.create_item` - Creating an item
+  - `ContainerProxy.read_item` - Reading an item
+  - `ContainerProxy.read_items` - Reading known items
+  - `ContainerProxy.read_all_items` - Reading every item
+  - `ContainerProxy.query_items` - Query defaults and remaining migration decisions
+  - `ContainerProxy.query_items_change_feed` - Polling item changes
+  - `ContainerProxy.replace_item` - Replacing an existing order
+  - `ContainerProxy.patch_item` - Patch compatibility decisions
+  - `ContainerProxy.execute_item_batch` - Sending transactional batches through Rust
+- Throughput management
+  - `DatabaseProxy.get_throughput` - Keeping database throughput results independent of response hooks
+  - `DatabaseProxy.read_offer` - Omitted throughput alias
+  - `ContainerProxy.get_throughput` - Reading container throughput without changing the result or execution path
+  - `ContainerProxy.read_offer` - Omitted throughput alias
+- Feed ranges and session consistency
+  - `ContainerProxy.read_feed_ranges` - Discovering ranges for parallel order reads
+  - `ContainerProxy.is_feed_range_subset` - Rejecting unsupported subset inputs without legacy fallback
+- Cosmos database users
+  - `DatabaseProxy.list_users` - Omitted
+  - `DatabaseProxy.query_users` - Omitted
+  - `DatabaseProxy.get_user_client` - Omitted
+  - `DatabaseProxy.create_user` - Omitted
+  - `DatabaseProxy.upsert_user` - Omitted
+  - `DatabaseProxy.replace_user` - Omitted
+  - `DatabaseProxy.delete_user` - Omitted
+  - `UserProxy.read` - Omitted
+- Cosmos resource permissions
+  - `UserProxy.list_permissions` - Omitted
+  - `UserProxy.query_permissions` - Omitted
+  - `UserProxy.get_permission` - Omitted
+  - `UserProxy.create_permission` - Omitted
+  - `UserProxy.upsert_permission` - Omitted
+  - `UserProxy.replace_permission` - Omitted
+  - `UserProxy.delete_permission` - Omitted
+- Conflicts
+  - `ContainerProxy.list_conflicts` - Listing unresolved conflicts
+  - `ContainerProxy.query_conflicts` - Querying unresolved conflicts
+  - `ContainerProxy.get_conflict` - Reading an unresolved conflict
+  - `ContainerProxy.delete_conflict` - Deleting a handled conflict
+- Stored procedures
+  - `ScriptsProxy.list_stored_procedures` - Omitted
+  - `ScriptsProxy.query_stored_procedures` - Omitted
+  - `ScriptsProxy.get_stored_procedure` - Omitted
+  - `ScriptsProxy.create_stored_procedure` - Omitted
+  - `ScriptsProxy.replace_stored_procedure` - Omitted
+  - `ScriptsProxy.delete_stored_procedure` - Omitted
+  - `ScriptsProxy.execute_stored_procedure` - Omitted
+- Triggers
+  - `ScriptsProxy.list_triggers` - Omitted
+  - `ScriptsProxy.query_triggers` - Omitted
+  - `ScriptsProxy.get_trigger` - Omitted
+  - `ScriptsProxy.create_trigger` - Omitted
+  - `ScriptsProxy.replace_trigger` - Omitted
+  - `ScriptsProxy.delete_trigger` - Omitted
+- User-defined functions
+  - `ScriptsProxy.list_user_defined_functions` - Omitted
+  - `ScriptsProxy.query_user_defined_functions` - Omitted
+  - `ScriptsProxy.get_user_defined_function` - Omitted
+  - `ScriptsProxy.create_user_defined_function` - Omitted
+  - `ScriptsProxy.replace_user_defined_function` - Omitted
+  - `ScriptsProxy.delete_user_defined_function` - Omitted
+- Shared customer-visible changes
 
 ## Client setup and navigation
 
@@ -1471,9 +1471,9 @@ Azure-account comparison.
 **Shared changes from `CosmosClient.list_databases`**
 
 The page-size, timeout and settings-copying changes described in
-[`CosmosClient.list_databases`](#cosmosclientlist_databases) also apply here,
-as do its [settings-dictionary proposal](#database-list-settings-dictionary)
-and [response-hook contract](#database-list-response-hooks).
+`CosmosClient.list_databases` also apply here,
+as do its settings-dictionary proposal
+and response-hook contract.
 
 The API also rejects `session_token`, `populate_query_metrics`,
 `availability_strategy`, `no_response` and `content_type`, including explicit
@@ -1801,7 +1801,7 @@ its previously stored properties.
 
 Pass the operation timeout directly, for example
 `await database.read(timeout=3.5)`. Supported durations follow the
-[operation-timeout rules](#database-create-operation-timeout);
+operation-timeout rules;
 `None` leaves the per-call override unset.
 
 Do not use `request_options` or `feed_options` to set the operation timeout;
@@ -2059,7 +2059,7 @@ at most seven remain for creation and any required properties read.
 If the budget expires before creation starts, the SDK does not send creation.
 
 Supported durations and timeout errors follow the
-[database-creation timeout rules](#database-create-operation-timeout).
+database-creation timeout rules.
 The container-creation timeout decision is approved independently of that
 API's pending decision. If creation was already sent, the container may
 exist despite the timeout.
@@ -2142,7 +2142,7 @@ remains unchanged; this call does not replace it with 86,400 seconds.
 
 **Proposed breaking change: use the argument rules from `DatabaseProxy.create_container`**
 
-Apply the [required-argument and named-option rules](#container-create-arguments)
+Apply the required-argument and named-option rules
 from `create_container`, including its migration example and `TypeError`
 handling for missing or duplicate required arguments. Use
 `create_container_if_not_exists` in place of `create_container`.
@@ -2154,7 +2154,7 @@ handling for missing or duplicate required arguments. Use
 | `session_token`, on both clients | Ignored for the container-property read and creation. | Raise `TypeError` whenever supplied, including `None`. |
 | `populate_query_metrics`, on the synchronous client | Accepted positionally or by name but did not enable query metrics for either the preliminary read or creation. | Raise `TypeError` whether supplied positionally or by name, including `False` or `None`. |
 
-Follow the [ignored-argument migration](#container-create-ignored-argument-migration)
+Follow the ignored-argument migration
 for `create_container`. Its unresolved asynchronous `populate_query_metrics`
 decision also applies here.
 
@@ -2206,7 +2206,7 @@ the remaining timeout. If that read fails, its error propagates; the SDK
 does not start another create attempt.
 
 Supported durations, errors and the possibility of creation completing despite
-a timeout follow [container creation](#container-create-operation-timeout).
+a timeout follow container creation.
 
 **Asynchronous-client signature for review**
 
@@ -2355,7 +2355,7 @@ and `populateQueryMetrics` in both `request_options` and `feed_options`,
 including entries whose value is `None` or `False`. This closes the validation
 bypass; it does not resolve the approval questions above.
 
-The [container write-retry setting rule](#container-write-retry-setting)
+The container write-retry setting rule
 also applies to deletion, with rejection before any request.
 
 Unsupported per-call settings and header overrides also raise `TypeError`.
@@ -2379,7 +2379,7 @@ The SDK calls it once after a successful response, with copied headers and
 `None` as the body. Changing those headers does not change the SDK's recorded
 response. A failed service response does not call the hook.
 
-Hook validation follows [database reads](#database-read-response-hooks),
+Hook validation follows database reads,
 with rejection before any deletion request.
 
 If `record_delete` raises an exception, that same exception reaches the
@@ -2393,7 +2393,7 @@ one ten-second budget. If the lookup takes three seconds, at most seven
 remain for deletion; it does not receive a fresh ten seconds.
 
 Supported durations and errors follow
-[container creation](#container-create-operation-timeout). For deletion, a
+container creation. For deletion, a
 timeout is not confirmation that the container still exists; it does not roll
 back deletion already performed by the service backend.
 
@@ -2487,7 +2487,7 @@ for properties in containers:
 
 `containers` is the results iterator. The loop fetches container properties,
 not orders stored inside them. The
-[page-size rules](#database-list-arguments) apply to containers here.
+page-size rules apply to containers here.
 
 <a id="container-list-response-hooks"></a>
 
@@ -2506,7 +2506,7 @@ This timing decision covers both clients for these four APIs only:
 For container operations, `results_iterator` is the same iterator returned by
 the method, not a list of the current page's results.
 
-The [database-listing explanation](#database-list-response-hooks) covers the
+The database-listing explanation covers the
 old and proposed timing, empty pages and hook failures. The additional
 container-specific migration concerns the second argument.
 
@@ -2555,7 +2555,7 @@ On asynchronous clients, consume results outside the hook with `async for`.
 | `populate_query_metrics`, on the synchronous client | Accepted positionally or by name but did not enable query metrics for listing. | Raise `TypeError` whenever supplied, including `False` or `None`; remove the argument. |
 
 The asynchronous client already required settings by name. The shared
-[`request_options` proposal](#database-list-settings-dictionary) also applies here.
+`request_options` proposal also applies here.
 
 **Decision requested; approval is not recorded**
 
@@ -2602,7 +2602,7 @@ async for properties in containers:
     print(properties["id"])
 ```
 
-Query parameters follow the [database-query explanation](#database-query-parameters).
+Query parameters follow the database-query explanation.
 This query returns container properties, not orders stored inside
 the container. If `orders` exists, the loop prints `orders` once; otherwise,
 it prints nothing. The query returns the matching container's properties;
@@ -2630,14 +2630,14 @@ are not approved removals.
 
 **Proposed breaking change: require the query and name optional settings**
 
-Apply the [required-query and named-option proposal](#database-query-arguments)
+Apply the required-query and named-option proposal
 to `database.query_containers` as well. The same sync/async distinction and
 parameter-migration example apply. Page-size rules follow
-[database listing](#database-list-arguments).
+database listing.
 
 **Requesting all containers remains available**
 
-As with [database queries](#database-query-unfiltered-results), omitting
+As with database queries, omitting
 `query` raises `TypeError`; use `database.list_containers()` for an unfiltered
 inventory. Explicit `database.query_containers(None)` remains accepted
 **without parameters**. Unlike database queries, accompanying parameters
@@ -2664,12 +2664,12 @@ it does not approve the other breaking changes listed here.
 
 **Response-hook timing follows `DatabaseProxy.list_containers`**
 
-Use the [container-listing response-hook contract and migration](#container-list-response-hooks)
+Use the container-listing response-hook contract and migration
 unchanged, including both hook arguments and consuming results outside the hook.
 
 **Proposed breaking change: reject previously ignored arguments**
 
-The [container-listing ignored-argument proposal](#container-list-arguments)
+The container-listing ignored-argument proposal
 also applies to `session_token` on both clients and `populate_query_metrics`
 on the synchronous client. Both were ignored for container queries; a
 non-`None` value produced a warning. Follow the same removal guidance.
@@ -2683,8 +2683,8 @@ until their legacy behavior is established.
 
 Approve or revise the required query argument, named optional settings,
 and verified ignored-argument removals. The shared
-[response-hook timing decision](#container-list-response-hooks) and
-[`request_options` proposal](#database-list-settings-dictionary) also apply here.
+response-hook timing decision and
+`request_options` proposal also apply here.
 
 **Asynchronous-client signature for review**
 
@@ -2745,10 +2745,10 @@ tuple remain unchanged. Include the policies the application wants to retain;
 passing a properties dictionary as the target still supplies only its ID.
 
 **Shared settings:** For `timeout`, removed `read_timeout`, and connection
-settings, see the [shared timeout contract](#timeout-settings-are-explicit-about-their-scope).
+settings, see the shared timeout contract.
 Invalid `timeout` values raise `ValueError`.
 The response hook follows the
-[database-creation snapshot and hook-error rules](#cosmosclientcreate_database),
+database-creation snapshot and hook-error rules,
 with container properties as its second argument. A callable hook that
 evaluates to `False` is still called; this does not refer to its return value.
 
@@ -2770,7 +2770,7 @@ The target mapping selects `orders`; its `defaultTtl` is not used as the
 replacement policy. The named `default_ttl=86400` supplies that setting.
 Include the other policies the application wants to retain; do not treat a
 target dictionary as an automatic merge of old settings.
-See [container creation](#databaseproxycreate_container) for the policy settings.
+See container creation for the policy settings.
 Unlike database creation, replacement keeps supported ETag conditions.
 
 **Public calling contract (async client):**
@@ -2844,7 +2844,7 @@ conditions use the supplied ETag; wildcard conditions still use `*`, even
 when an ETag is also supplied.
 
 **Shared settings:** For `timeout`, removed `read_timeout`, and connection
-settings, see the [shared timeout contract](#timeout-settings-are-explicit-about-their-scope).
+settings, see the shared timeout contract.
 Invalid `timeout` values raise `ValueError`.
 
 <a id="container-read-response-hook"></a>
@@ -3000,7 +3000,7 @@ not additional API decisions.
 
 **1. Require keyword arguments for all options**
 
-Apply the [database-creation calling-convention change](#database-create-keyword-options).
+Apply the database-creation calling-convention change.
 For this API, only `body` may be positional. Replace
 `orders.create_item(order, 1)` with
 `orders.create_item(order, indexing_directive=1)` on either client.
@@ -3041,7 +3041,7 @@ These restrictions also apply inside the selected `request_options` or
 aliases such as `if_match`, `if_none_match`, `access_condition`, and nested
 `accessCondition` do not enable conditional creation; they raise `TypeError`,
 as do `If-Match` and `If-None-Match` headers. Ordinary custom headers remain
-supported under the [header rules below](#create-item-custom-headers).
+supported under the header rules below.
 
 **3. Reject invalid item bodies and IDs before service requests**
 
@@ -3070,7 +3070,7 @@ inputs previously created usable items.
 
 **4. Give `response_hook` separate copies of headers and item data**
 
-Apply the [database-creation snapshot contract and customer migration](#database-create-callback-snapshots),
+Apply the database-creation snapshot contract and customer migration,
 with the created item as the callback's second argument.
 
 The callback's result argument is now a `CosmosDict`, a dictionary with access
@@ -3085,7 +3085,7 @@ with headers for a suppressed response.
 
 **5. Require a synchronous `response_hook` or `None`**
 
-Apply the [container-read hook-validation rules](#container-read-response-hook):
+Apply the container-read hook-validation rules:
 invalid hooks raise `TypeError` before any request, including the container
 lookup. This includes async hooks even when the create itself is awaited.
 
@@ -3096,7 +3096,7 @@ the write already existed; they are not additional V5 changes.
 
 **6. Include container lookup in the create timeout**
 
-Use the [database-creation timeout range, default and error rules](#database-create-operation-timeout).
+Use the database-creation timeout range, default and error rules.
 The create-specific change below concerns which work shares that budget.
 
 **Why:** Before creating an item, the SDK may need to fetch the container's
@@ -3118,7 +3118,7 @@ These timings illustrate the budget, not measured performance.
 
 **7. Do not modify the customer's reusable request options**
 
-Apply the [database-read dictionary-ownership contract](#database-read-option-mappings).
+Apply the database-read dictionary-ownership contract.
 Explicit `None` is also accepted as an empty option selection.
 
 Unlike `DatabaseProxy.read`, create accepts `timeout` inside the selected
@@ -3129,7 +3129,7 @@ calling forms are retained behavior, not additional API changes.
 
 **8. Reject SDK-controlled header overrides**
 
-Apply the [database-read header-override restriction](#database-read-unsupported-settings).
+Apply the database-read header-override restriction.
 Header names are checked case-insensitively; ordinary custom headers remain
 supported.
 
@@ -3139,15 +3139,15 @@ supported.
 
 | Feature or option | V5 support |
 |---|---|
-| Pre- and post-triggers | See the [trigger exclusion](#triggers). |
-| `raw_request_hook` and `raw_response_hook` | See the [shared raw-hook removal](#raw-pipeline-hooks-are-removed-from-both-backends). |
-| Unknown keywords and unsupported transport controls | Apply the [database-read unsupported-keyword rule](#database-read-unsupported-settings). Misspellings such as `retry_writes`, and per-call `proxy` or `stream`, raise `TypeError` before any request, including `None` or `False`. These settings are also rejected inside the selected options dictionary. To disable tracing, use `tracing_options={"enabled": False}`, not `tracing_enable=False`. |
-| Per-call `retry_write` | Apply the [container-creation retry-setting contract](#container-write-retry-setting). |
+| Pre- and post-triggers | See the trigger exclusion. |
+| `raw_request_hook` and `raw_response_hook` | See the shared raw-hook removal. |
+| Unknown keywords and unsupported transport controls | Apply the database-read unsupported-keyword rule. Misspellings such as `retry_writes`, and per-call `proxy` or `stream`, raise `TypeError` before any request, including `None` or `False`. These settings are also rejected inside the selected options dictionary. To disable tracing, use `tracing_options={"enabled": False}`, not `tracing_enable=False`. |
+| Per-call `retry_write` | Apply the container-creation retry-setting contract. |
 | Per-call retry-policy controls | `retry_total`, `retry_connect`, `retry_read`, `retry_status`, `retry_backoff_factor`, `retry_backoff_max`, and `retry_on_methods` raise `TypeError` before any request, including when set to `None` or zero. This also applies inside the selected `request_options` or `feed_options` mapping. Omit these controls; accepting them would incorrectly suggest they configure retries for this create. |
 | Write hedging | Not supported. Passing `availability_strategy=True` or a strategy dictionary, including an empty dictionary, raises `TypeError` before any request. Omit the option or pass `None` or `False`; a create cannot enable an additional regional write while the first is still pending. |
-| Per-call connection and response-inactivity timeouts | Use the [shared timeout settings](#timeout-settings-are-explicit-about-their-scope). For create, non-`None` `connection_timeout` values, including zero and `False`, raise `TypeError` before any request; omitting the keyword or passing `None` supplies no override. |
-| Older partitionless/system-key containers | See the [container compatibility exclusion](#containerproxyis_system_key). |
-| Complete original service response headers | See the [shared response-header contract](#rust-success-responses-expose-modeled-metadata-not-a-generic-raw-header-map). |
+| Per-call connection and response-inactivity timeouts | Use the shared timeout settings. For create, non-`None` `connection_timeout` values, including zero and `False`, raise `TypeError` before any request; omitting the keyword or passing `None` supplies no override. |
+| Older partitionless/system-key containers | See the container compatibility exclusion. |
+| Complete original service response headers | See the shared response-header contract. |
 
 A failed or timed-out create does not prove the order was not saved. If the
 service backend saves `order-42` but its response is lost, a repeated create
@@ -3214,14 +3214,14 @@ fixes that restore it are not additional contract decisions.
 
 **1. Require keyword arguments for all options**
 
-Apply the [calling-convention change](#create-item-keyword-options):
+Apply the calling-convention change:
 only `item` and `partition_key` may be positional. Legacy synchronous reads
 also accepted positional query-metrics and post-trigger arguments;
 asynchronous reads already required named options.
 
 **2. Reject query-only and write-only options; keep ETag conditions**
 
-Apply the [inapplicable-option rejection rule](#create-item-inapplicable-options)
+Apply the inapplicable-option rejection rule
 to options that do not apply to a read. For example, `populate_query_metrics`,
 `max_item_count`, and `indexing_directive` raise `TypeError` before any request,
 including when set to `None` or `False`. This includes the selected
@@ -3237,14 +3237,14 @@ capability.
 
 Apply these existing contracts on both clients:
 
-- [Independent response-hook copies](#create-item-callback-snapshots), with
+- Independent response-hook copies, with
   the read result as the body argument.
-- [Synchronous `response_hook` or `None`](#create-item-callback-validation),
+- Synchronous `response_hook` or `None`,
   including when the read itself is awaited.
-- [One operation-timeout budget](#create-item-operation-timeout), covering
+- One operation-timeout budget, covering
   required container lookup and the item read together.
-- [Reusable request-option ownership](#create-item-option-mappings).
-- [SDK-controlled header restrictions](#create-item-custom-headers).
+- Reusable request-option ownership.
+- SDK-controlled header restrictions.
 
 **4. For HTTP 304, give the hook an empty `CosmosDict` instead of `None`**
 
@@ -3259,13 +3259,13 @@ item rather than expecting item properties in the empty result.
 
 | Feature or option | Applicable contract |
 |---|---|
-| Unknown keywords, per-call retry-policy controls, `retry_write`, and transport or timeout overrides | Apply the corresponding [create-item restrictions](#create-item-other-changes). |
-| Pre- and post-triggers | See the [trigger exclusion](#triggers). |
-| `raw_request_hook` and `raw_response_hook` | See the [raw-hook removal](#raw-pipeline-hooks-are-removed-from-both-backends). |
-| Read hedging | Use the [threshold-only read contract](#hedging-uses-one-threshold-not-progressive-threshold-steps), not create's write-hedging exclusion. |
-| Older partitionless/system-key containers | See the [container compatibility exclusion](#containerproxyis_system_key). |
-| Complete original service response headers | See the [response-header contract](#rust-success-responses-expose-modeled-metadata-not-a-generic-raw-header-map). |
-| Unsupported settings | Apply the [explicit-error, no-fallback contract](#unsupported-settings-no-longer-silently-change-the-selected-backend). |
+| Unknown keywords, per-call retry-policy controls, `retry_write`, and transport or timeout overrides | Apply the corresponding create-item restrictions. |
+| Pre- and post-triggers | See the trigger exclusion. |
+| `raw_request_hook` and `raw_response_hook` | See the raw-hook removal. |
+| Read hedging | Use the threshold-only read contract, not create's write-hedging exclusion. |
+| Older partitionless/system-key containers | See the container compatibility exclusion. |
+| Complete original service response headers | See the response-header contract. |
+| Unsupported settings | Apply the explicit-error, no-fallback contract. |
 
 <a id="regional-outage-exception-compatibility"></a>
 
@@ -3309,10 +3309,10 @@ async def read_item(
 **Related migration requirements**
 
 Read consistency and throttle-retry totals remain tracked in
-[gap 8](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-8) and
-[gap 29](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-29), not as approved API
-changes. See [migration status](V5/api-review/RUST_MIGRATION_STATUS.md#containerproxyread_item)
-for the remaining gaps and [live verification](V5/api-review/LIVE_VERIFICATION.md#containerproxyread_item)
+gap 8 and
+gap 29, not as approved API
+changes. See migration status
+for the remaining gaps and live verification
 for comparison evidence.
 
 <a id="18---reading-known-items"></a>
@@ -3819,7 +3819,7 @@ properties are unchanged. V4 customer code that saved a checkpoint from
 **Timeout contract:** One explicit supported timeout budget per public page,
 including metadata, routing, retries and internal polls. Customer processing
 between pages is excluded. Async cancellation waits for outstanding work to stop;
-the [first-use acquisition wait](#first-use-initialization-deadlines) is bounded
+the first-use acquisition wait is bounded
 without cancelling the shared worker. Available response charges are aggregated, not represented as
 complete accounting for all metadata or driver-internal work.
 
@@ -3965,7 +3965,7 @@ Region exclusions retain their fallback semantics, not a strict network boundary
 Replacement also now carries one remaining timeout budget. With `timeout=5`,
 two seconds of initialization and two of metadata work leave one second for
 replacement. The Rust-backed public timeout must be finite and at least one
-second. The [acquisition wait](#first-use-initialization-deadlines) is bounded
+second. The acquisition wait is bounded
 by that same budget; the shared worker is not forcibly interrupted. Timeout or
 cancellation does not roll back a write already accepted by the service backend.
 Legacy ID validation is restored: for example, `"order/42"` in the replacement
@@ -4138,7 +4138,7 @@ excluded by design, not pending driver implementation.
 **Which response-hook rules apply?**
 
 The common response-hook contract and required customer changes are explained
-in [`CosmosClient.create_database`](#2---creating-a-database). The same rules apply here.
+in `CosmosClient.create_database`. The same rules apply here.
 
 Here, an *offer* is the record containing the database's throughput settings,
 such as manual throughput of 4,000 RU/s. `response_hook(headers, offers)`
@@ -4151,7 +4151,7 @@ Use `get_throughput` to read capacity. The removed `read_offer` aliases have the
 **What happens to an unsupported input?**
 
 The shared rule under
-[Unsupported settings must not silently run legacy Python](#unsupported-settings-no-longer-silently-change-the-selected-backend)
+Unsupported settings must not silently run legacy Python
 applies. For this API, rejection happens before database metadata or offer
 requests on both synchronous and asynchronous clients.
 
@@ -4211,9 +4211,9 @@ excluded by design, not pending driver implementation.
 **Which response-hook rules apply?**
 
 The common contract and required customer changes follow
-[`CosmosClient.create_database`](#2---creating-a-database). The throughput-specific response-hook
+`CosmosClient.create_database`. The throughput-specific response-hook
 arguments are explained in
-[`DatabaseProxy.get_throughput`](#31---keeping-database-throughput-results-independent-of-response-hooks).
+`DatabaseProxy.get_throughput`.
 
 **What happens when the container uses shared throughput?**
 
@@ -4243,7 +4243,7 @@ unless the call overrides it, without restarting the budget at each phase.
 **What happens to unsupported inputs?**
 
 The shared rule under
-[Unsupported settings must not silently run legacy Python](#unsupported-settings-no-longer-silently-change-the-selected-backend)
+Unsupported settings must not silently run legacy Python
 applies. For this API, rejection happens before container metadata or
 throughput requests on both synchronous and asynchronous clients.
 

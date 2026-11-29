@@ -80,10 +80,6 @@ OFFLINE_SKIPS = {
         "Rust-specific binding failures",
         "Fake legacy transport does not enforce socket timeouts",
     },
-    "common/test_read_container_backend_unit.py": {
-        "Rust binding failures do not apply to explicit legacy selection",
-        "Async Rust cancellation case",
-    },
     "common/test_replace_container_backend_unit.py": {
         "Rust-specific eligibility",
         "Rust response mapping",

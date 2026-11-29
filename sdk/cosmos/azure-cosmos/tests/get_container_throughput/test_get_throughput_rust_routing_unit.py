@@ -7,8 +7,8 @@
 
 from __future__ import annotations
 import inspect
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 from copy import deepcopy
 import json
@@ -204,7 +204,7 @@ def test_offer_read_preparation_never_uses_core_python_transport_rust(monkeypatc
     assert (defaults, options, _OFFER_QUERY) == original
     assert prepared.op == OP_GET_THROUGHPUT == OP_TO_BINDING_FUNCTION_NAME[OP_GET_THROUGHPUT]
     assert prepared.container_link == resource_link.strip("/")
-    assert legacy_partition_key_from_request(prepared) == "[]"
+    assert partition_key_header_text(prepared) == "[]"
     assert prepared.item_id is None
     assert json.loads(prepared.body_bytes) == _OFFER_QUERY
     assert wire_headers(prepared) == {

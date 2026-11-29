@@ -12,8 +12,8 @@ The body uses canonical ``incr`` instructions. Caller If-Match is forwarded;
 filter conditions are sent in the body; If-None-Match is rejected without legacy replay.
 """
 from __future__ import annotations
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 import json
 import sys
@@ -126,7 +126,7 @@ def test_baseline_is_operations_body_with_item_id_rust():
         b'{"op":"incr","path":"/revision","value":1}]}'
     )
     # The partition key comes from the explicit argument (like delete / read), not from a body.
-    assert legacy_partition_key_from_request(prepared) == '["customerA"]'
+    assert partition_key_header_text(prepared) == '["customerA"]'
     # The id rides on item_id for the binding to put on the URL.
     assert prepared.item_id == "order-42"
     # Dropped-and-recreated container guard: the rid is set under the standard key.

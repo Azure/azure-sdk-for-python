@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Preserve operation cancellation across the deadline helper's task boundary."""
+"""Tests for how the async time-limit helper handles cancellation.
+
+When a time limit is set, the helper runs the operation as a separate task.
+These tests check that cancellation passes through that task correctly.
+"""
 
 import asyncio
 import time
@@ -12,6 +16,9 @@ from azure.cosmos._operation_deadline import run_with_deadline
 
 @pytest.mark.parametrize("has_deadline", [False, True])
 def test_operation_cancellation_preserves_original_exception_rust(has_deadline):
+    """If the operation itself is cancelled, the caller gets the same `CancelledError`
+    object, with or without a time limit.
+    """
     error = asyncio.CancelledError("cancelled by operation")
 
     async def operation():
@@ -26,7 +33,12 @@ def test_operation_cancellation_preserves_original_exception_rust(has_deadline):
     asyncio.run(scenario())
 
 
-def test_caller_cancellation_still_drains_operation_rust():
+def test_caller_cancellation_waits_for_operation_cleanup_rust():
+    """If the caller is cancelled while the operation is running, the operation is
+    cancelled too, and its cleanup code finishes before the caller sees
+    `CancelledError`.
+    """
+
     async def scenario():
         started = asyncio.Event()
         cleaned = asyncio.Event()

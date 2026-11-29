@@ -23,7 +23,7 @@ most of these tests:
 ``("patch", budget)`` in order, so a test can prove an argument was
 rejected *before* anything reached the network.
 """
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 import asyncio
 import inspect
@@ -94,7 +94,7 @@ def point_patch(point_read, monkeypatch):
         )
         return context.status, 0, dict(context.headers), encoded, None
 
-    if context.rust:
+    if context.current_path:
         binding = (async_rust if async_mode else sync_rust)._rust_module
         context.on_metadata = lambda: context.mutate()
         setattr(
@@ -257,7 +257,7 @@ def test_filter_and_operations_are_snapshotted_before_metadata_rust(rust_patch):
         "operations": [{"op": "incr", "path": "/n", "value": 1}],
     }
     assert wire_headers(rust_patch.prepared)["if-match"] == '"v1"'
-    rust_patch.cc.PatchItem.assert_not_called()
+    rust_patch.connection.PatchItem.assert_not_called()
 
 
 @pytest.mark.parametrize(

@@ -18,7 +18,7 @@ pytest.importorskip("opentelemetry.sdk.trace")
 from opentelemetry import trace
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from telemetry.test_rust_telemetry_unit import (  # pylint: disable=unused-import
-    DriverTransportError,
+    FakeTransportError,
     attempt_spans,
     contribution_response,
     recording_setup,
@@ -80,7 +80,7 @@ def batch_setup(request, recording, monkeypatch):  # pylint: disable=unused-argu
         "_ensure_driver_handle",
         (AsyncMock(return_value="handle") if asynchronous else Mock(return_value="handle")),
     )
-    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", DriverTransportError)
+    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", FakeTransportError)
     monkeypatch.setattr(module, "_DRIVER_RESPONSE_ERROR", DriverResponseError)
 
     def start(prepared, include_attempts, timeout_seconds):
@@ -236,7 +236,7 @@ def test_errors_keep_type_cause_headers_and_no_replay_rust(batch, recording, fai
         expected = CosmosResourceNotFoundError
         h.proxy._client_context.response_state.last_response_headers = {"old": "preserved"}
     elif failure == "transport":
-        h.error, expected = DriverTransportError("failed"), ServiceResponseError
+        h.error, expected = FakeTransportError("failed"), ServiceResponseError
     elif failure == "timeout":
         h.error, expected = TimeoutError("expired"), (CosmosClientTimeoutError if timeout else TimeoutError)
     elif failure == "parse":

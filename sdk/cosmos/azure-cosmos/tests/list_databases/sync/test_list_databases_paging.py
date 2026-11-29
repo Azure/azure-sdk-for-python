@@ -56,7 +56,7 @@ def client():
 @pytest.mark.parametrize("content_type", [None, "application/vnd.alpha-bank+json"])
 def test_listed_databases_include_created_ones_with_system_properties_rust(client, database_ids, content_type):
     """Every created database is listed with its id, _rid, _self, _etag and _ts properties."""
-    snapshots = []
+    page_headers = []
 
     def target():
         rows = []
@@ -67,19 +67,20 @@ def test_listed_databases_include_created_ones_with_system_properties_rust(clien
             timeout=10,
             throughput_bucket=1,
             initial_headers={"x-list-databases-test": "sync"},
-            response_hook=lambda headers: snapshots.append(dict(headers)),
+            response_hook=lambda headers: page_headers.append(dict(headers)),
         ).by_page():
             rows.extend(page)
             page_count += 1
-            assert len(snapshots) == page_count
+            assert len(page_headers) == page_count
             assert (
-                snapshots[-1]["x-ms-activity-id"] == client.client_connection.last_response_headers["x-ms-activity-id"]
+                page_headers[-1]["x-ms-activity-id"]
+                == client.client_connection.last_response_headers["x-ms-activity-id"]
             )
         assert page_count >= 2
         return rows
 
     rows = run_on_rust(client, target)
-    assert_live_page_headers(snapshots)
+    assert_live_page_headers(page_headers)
     selected = [row for row in rows if row.get("id") in database_ids]
     assert sorted(row["id"] for row in selected) == sorted(database_ids)
     for row in selected:

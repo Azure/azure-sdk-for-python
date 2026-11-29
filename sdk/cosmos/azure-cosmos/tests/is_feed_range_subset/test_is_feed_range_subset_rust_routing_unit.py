@@ -14,7 +14,7 @@ only in a slow emulator run.
 """
 
 from __future__ import annotations
-from common.typed_requests import legacy_partition_key_from_request
+from common.typed_requests import partition_key_header_text
 
 import asyncio
 import json
@@ -142,7 +142,7 @@ def test_builds_prepared_request_with_both_feed_ranges_in_body_rust(parent, chil
     assert prepared.op == OP_IS_FEED_RANGE_SUBSET
     # No container to target for a pure client-side check.
     assert prepared.container_link == ""
-    assert legacy_partition_key_from_request(prepared) == "[]"
+    assert partition_key_header_text(prepared) == "[]"
     # Both feed ranges ride verbatim in the body under "parent" / "child".
     body = json.loads(prepared.body_bytes)
     assert body == {"parent": parent, "child": child}

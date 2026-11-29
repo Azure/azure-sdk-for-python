@@ -1,20 +1,15 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Unit coverage for the named settings that travel with a request, and for keeping the
-Python and Rust views of them in step.
+"""Checks the typed settings that are sent with each request.
 
-Most of what a caller asks for -- a session token, a timeout, which regions to
-avoid -- used to travel as free-form strings. It now travels as a fixed set of named
-fields with declared types. That buys three things this file checks.
+Options such as a session token, a timeout or regions to skip are stored as named
+fields with fixed types. These tests check that:
 
-A bad value is refused here, in Python, before anything is sent, with an error that names
-the argument. Nothing can be quietly dropped: an option nobody recognizes is an error
-rather than a header that goes out and is ignored.
-
-The two sides have to agree on the field list. If the installed Rust module was built
-against a different version, the mismatch is reported when the Rust path is first chosen
-and not a moment earlier -- a customer who never touches it should not be stopped from
-importing the package.
+- a bad value raises an error in Python, before anything is sent, and the error
+names the option; - an unknown option raises an error instead of being ignored; -
+Python and the compiled extension agree on the list of fields. If they do not, the
+error appears when the current request path is first used, not when the package is
+imported.
 """
 from collections.abc import Mapping
 from dataclasses import FrozenInstanceError, MISSING, fields, replace
@@ -27,7 +22,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from common.typed_requests import key_from_legacy_header
+from common.typed_requests import key_from_header_text
 from azure.cosmos._backend.contracts import (
     PreparedRequest, PreparedPageRequest, PreparedClientConfig, PreparedFaultInjectionRule,
 )
@@ -55,7 +50,7 @@ def _required_settings_values(cls):
 
 
 def _reflective_matches(value, annotation):
-    """Preserve the former validator as a test-only compatibility oracle."""
+    """Return whether value fits the type hint, used by the reference checks below."""
     origin, args = get_origin(annotation), get_args(annotation)
     if origin is Union:
         return any(_reflective_matches(value, arg) for arg in args)
@@ -81,6 +76,11 @@ def _reference_annotations(cls):
 
 
 def _reflective_settings_values(cls, kwargs):
+    """Reference version of the settings checks, built from the type hints.
+
+    Tests compare the real checks against this to make sure they give the same
+    results and the same error messages.
+    """
     values = dict(kwargs)
     for member in fields(cls):
         if member.name not in values:
@@ -94,7 +94,7 @@ def _reflective_settings_values(cls, kwargs):
             values[name] = tuple(values[name])
     annotations = _reference_annotations(cls)
     for name, annotation in ((member.name, annotations[member.name]) for member in fields(cls)):
-        # This new field has an enum contract, not the former reflection-only validation.
+        # utf8_decoding_mode only allows fixed values, so it is checked directly.
         if cls in (RequestSettings, PreparedClientConfig) and name == "utf8_decoding_mode":
             value = values[name]
             if value is not None:
@@ -156,7 +156,12 @@ _VALIDATION_VALUES = (
     (cls, member.name) for cls in _SETTINGS_TYPES for member in fields(cls)
 ])
 @pytest.mark.parametrize("value", _VALIDATION_VALUES, ids=lambda value: type(value).__name__)
-def test_explicit_validation_matches_former_reflection_rust(cls, field_name, value):
+def test_settings_checks_match_type_hint_reference_rust(cls, field_name, value):
+    """Every settings field accepts and rejects the same values as the reference
+    checks.
+
+    Priority and fault rule response headers have their own clearer messages.
+    """
     kwargs = {**_required_settings_values(cls), field_name: value}
     try:
         expected = _reflective_settings_values(cls, kwargs)
@@ -183,6 +188,7 @@ def test_explicit_validation_matches_former_reflection_rust(cls, field_name, val
 
 @pytest.mark.parametrize("cls", _SETTINGS_TYPES)
 def test_settings_construction_does_not_inspect_annotations_or_fields_rust(monkeypatch, cls):
+    """Building settings does not read type hints or dataclass fields at run time."""
     import dataclasses
     import typing
     from azure.cosmos._backend import request_settings
@@ -203,6 +209,7 @@ def test_settings_construction_does_not_inspect_annotations_or_fields_rust(monke
     ({"timeout_seconds": 0, "item": None}, "item"),
 ])
 def test_field_type_errors_still_precede_range_errors_rust(kwargs, field_name):
+    """A wrong type is reported before an out-of-range value on another field."""
     with pytest.raises(TypeError) as caught:
         RequestSettings(**kwargs)
     expected_message = (
@@ -217,6 +224,7 @@ def test_field_type_errors_still_precede_range_errors_rust(kwargs, field_name):
     for cls in _SETTINGS_TYPES for first, second in combinations(fields(cls), 2)
 ])
 def test_multiple_invalid_fields_preserve_error_order_rust(cls, first, second):
+    """With two bad fields, the error names the same field as the reference checks."""
     kwargs = {**_required_settings_values(cls), first: object(), second: object()}
     with pytest.raises(TypeError) as expected:
         _reflective_settings_values(cls, kwargs)
@@ -236,18 +244,23 @@ def test_multiple_invalid_fields_preserve_error_order_rust(cls, first, second):
     ("Medium", ValueError, "priority must be 'High' or 'Low'."),
     (123, TypeError, "priority must be a string or None."),
 ])
-def test_invalid_priority_names_public_option_before_acquisition_rust(
+def test_invalid_priority_names_public_option_before_client_setup_rust(
     monkeypatch, async_mode, client_default, priority, error_type, message,
 ):
-    """Reject an invalid priority before acquiring a driver or sending the item request."""
+    """An invalid priority raises an error that names the option, before any work
+    starts.
+
+    This holds whether the priority is set on the client or on the call. Client
+    setup does not start and no request is sent.
+    """
     import asyncio
     from azure.cosmos import CosmosClient, _rust
     from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 
-    acquire = MagicMock(side_effect=AssertionError("Invalid priority must not acquire a driver"))
-    dispatch = MagicMock(side_effect=AssertionError("Invalid priority must not send a request"))
-    monkeypatch.setattr(_rust, "acquire_driver_handle", acquire)
-    monkeypatch.setattr(_rust, "read_item_async" if async_mode else "read_item", dispatch)
+    fake_setup = MagicMock(side_effect=AssertionError("Invalid priority must not start client setup"))
+    send = MagicMock(side_effect=AssertionError("Invalid priority must not send a request"))
+    monkeypatch.setattr(_rust, "acquire_driver_handle", fake_setup)
+    monkeypatch.setattr(_rust, "read_item_async" if async_mode else "read_item", send)
     options = {"priority": priority}
     client_type = AsyncCosmosClient if async_mode else CosmosClient
     client = client_type(
@@ -271,13 +284,14 @@ def test_invalid_priority_names_public_option_before_acquisition_rust(
             finally:
                 client.close()
     assert str(caught.value) == message
-    acquire.assert_not_called()
-    dispatch.assert_not_called()
+    fake_setup.assert_not_called()
+    send.assert_not_called()
 
 
 @pytest.mark.parametrize("enabled", [False, True])
 @pytest.mark.parametrize("threshold", [None, True, -1, 0, 1, 2**64 - 1, 2**64])
-def test_hedging_range_and_type_checks_match_original_rust(enabled, threshold):
+def test_hedging_range_and_type_checks_match_reference_rust(enabled, threshold):
+    """Hedging settings accept and reject the same values as the reference checks."""
     kwargs = {"enabled": enabled, "threshold_ms": threshold}
     try:
         expected = _reflective_settings_values(HedgingSettings, kwargs)
@@ -291,12 +305,9 @@ def test_hedging_range_and_type_checks_match_original_rust(enabled, threshold):
 
 
 def test_settings_are_validated_and_immutable_rust():
-    """Settings cannot be changed after they are built, and refuse a name they do not know.
+    """Settings cannot be changed after they are built, and reject unknown names.
 
-    Once a request is on its way there must be no chance of something altering it, so the
-    record is read only. An unrecognized keyword fails at construction rather than being
-    stored and ignored. A field left alone reads back as nothing set, which is different
-    from being set to an empty list.
+    A field left unset reads back as None, which is different from an empty tuple.
     """
     settings = RequestSettings(no_response=False, excluded_locations=())
     assert settings.no_response is False
@@ -309,11 +320,8 @@ def test_settings_are_validated_and_immutable_rust():
 
 
 def test_mutable_inputs_are_snapshotted_rust():
-    """A list the caller passes in is copied, so later edits to it do not reach the request.
-
-    The caller keeps their own list and may well reuse it. Here the list is changed right
-    after the settings are built. If the settings had merely kept a reference, the request
-    would now carry values the caller never meant to send.
+    """A list the caller passes in is copied, so later changes to it do not affect the
+    request.
     """
     exclusions = ["West US"]
     _, settings = build_request_headers_and_settings({"excludedLocations": exclusions})
@@ -322,72 +330,68 @@ def test_mutable_inputs_are_snapshotted_rust():
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_incompatible_schema_fails_before_driver_acquisition_rust(monkeypatch, async_mode):
-    """A version mismatch is reported before a driver is taken, not after.
+def test_incompatible_settings_layout_fails_before_client_setup_rust(monkeypatch, async_mode):
+    """A settings mismatch with the compiled extension is reported before client setup.
 
-    Getting a driver commits process-wide settings that cannot be undone. Finding the
-    mismatch afterwards would leave the process holding a driver it can never use. The
-    test checks the error arrives and that no driver was kept, for both the synchronous
-    and the asynchronous backend.
+    Client setup changes settings for the whole process, so the error must come
+    first. No client handle is kept. Checked for sync and async.
     """
     import asyncio
-    from azure.cosmos._backend import binding_adapter as sync_rust
-    from azure.cosmos.aio._backend import binding_adapter as async_rust
+    from azure.cosmos._backend import binding_adapter as sync_adapter
+    from azure.cosmos.aio._backend import binding_adapter as async_adapter
 
-    module = async_rust if async_mode else sync_rust
+    module = async_adapter if async_mode else sync_adapter
     monkeypatch.setattr(module, "_REQUEST_CONTRACT_ERROR", "Rebuild for typed settings")
-    backend_type = module.AsyncBindingAdapter if async_mode else module.BindingAdapter
-    backend = backend_type("https://unused.invalid", master_key="ZmFrZQ==")
+    adapter_type = module.AsyncBindingAdapter if async_mode else module.BindingAdapter
+    adapter = adapter_type("https://unused.invalid", master_key="ZmFrZQ==")
 
     async def check_async():
         try:
             with pytest.raises(RuntimeError, match="Rebuild"):
-                await backend._ensure_driver_handle()
-            assert backend._driver_handle is None
+                await adapter._ensure_driver_handle()
+            assert adapter._driver_handle is None
         finally:
-            await backend.close()
+            await adapter.close()
 
     if async_mode:
         asyncio.run(check_async())
     else:
         try:
             with pytest.raises(RuntimeError, match="Rebuild"):
-                backend._ensure_driver_handle()
-            assert backend._driver_handle is None
+                adapter._ensure_driver_handle()
+            assert adapter._driver_handle is None
         finally:
-            backend.close()
+            adapter.close()
 
 
-def test_missing_settings_schema_does_not_block_core_python_imports_rust():
-    """An out-of-date Rust module must not stop a customer who is not using the Rust path.
+def test_missing_settings_layout_does_not_block_imports_rust():
+    """An out-of-date compiled extension does not stop the package from importing.
 
-    A separate process loads the real Rust module, removes the function that reports its
-    field list, and then imports both clients. The imports have to succeed: someone on the
-    old path should be unaffected by a Rust module they never call. The error is prepared
-    and held for whoever does try to use it.
-
-    A subprocess is used because the removal cannot be undone within this one.
+    A child process loads the extension, removes the function that lists its
+    settings fields, then imports both clients. The import works and the error is
+    saved for when the current request path is used. A child process is used because
+    the removal cannot be undone.
     """
     import subprocess
     import sys
 
-    native = pytest.importorskip("azure.cosmos._rust")
+    extension = pytest.importorskip("azure.cosmos._rust")
     result = subprocess.run(
         [sys.executable, "-c", """
 import importlib.util
 import sys
 spec = importlib.util.spec_from_file_location("azure.cosmos._rust", sys.argv[1])
-native = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(native)
-del native._request_settings_schema
-sys.modules["azure.cosmos._rust"] = native
+extension = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(extension)
+del extension._request_settings_schema
+sys.modules["azure.cosmos._rust"] = extension
 from azure.cosmos import CosmosClient
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
-from azure.cosmos._backend import binding_adapter as rust
-from azure.cosmos.aio._backend import binding_adapter as async_rust
-assert "rebuild" in rust._REQUEST_CONTRACT_ERROR
-assert "rebuild" in async_rust._REQUEST_CONTRACT_ERROR
-""", native.__file__],
+from azure.cosmos._backend import binding_adapter as sync_adapter
+from azure.cosmos.aio._backend import binding_adapter as async_adapter
+assert "rebuild" in sync_adapter._REQUEST_CONTRACT_ERROR
+assert "rebuild" in async_adapter._REQUEST_CONTRACT_ERROR
+""", extension.__file__],
         check=False, capture_output=True, text=True, timeout=15,
     )
     assert result.returncode == 0, result.stderr
@@ -399,16 +403,12 @@ assert "rebuild" in async_rust._REQUEST_CONTRACT_ERROR
     {"timeout_seconds": 0}, {"excluded_locations": []}, {"excluded_locations": (1,)},
     {"session_token": 42}, {"timeout_seconds": 10**500},
 ])
-def test_invalid_values_fail_before_native_execution_rust(kwargs):
-    """Every one of these bad values is refused in Python, before anything is sent.
+def test_invalid_values_fail_before_sending_rust(kwargs):
+    """Each bad value raises an error in Python, before anything is sent.
 
-    The cases cover the kinds of mistake that are easy to make and hard to spot later: a
-    word that is not one of the allowed ones, True where a number belongs, a number where
-    text belongs, a negative or zero timeout, a value too large to represent, an empty
-    list where nothing-set was meant, and a list holding the wrong type.
-
-    Catching these here means the caller gets an error naming the argument, rather than a
-    failure from the other side of the boundary or, worse, a silently wrong request.
+    Cases include a word that is not allowed, True where a number is expected, a
+    number where text is expected, a zero or NaN timeout, a value too large, an
+    empty list where None was meant, and a list holding the wrong type.
     """
     with pytest.raises((TypeError, ValueError)):
         RequestSettings(**kwargs)
@@ -416,15 +416,10 @@ def test_invalid_values_fail_before_native_execution_rust(kwargs):
 
 @pytest.mark.parametrize("strict", ["0", "1"])
 def test_unknown_options_are_never_silently_dropped_rust(monkeypatch, strict):
-    """An option nobody recognizes is always an error, whatever the environment says.
+    """An unknown option always raises an error that names it.
 
-    A misspelled option used to become a header, go out, and be ignored, so the caller
-    saw a request that appeared to succeed while doing none of what they asked. Now it
-    fails at build time with the name in the message.
-
-    The test runs with ``COSMOS_WIRE_STRICT`` set both ways to show the refusal does not
-    depend on it. Worth knowing: no code reads that variable any more, in Python or in
-    Rust, so both runs are the same run.
+    The test sets COSMOS_WIRE_STRICT to 0 and 1 to show the result does not depend
+    on it. The SDK no longer reads that variable.
     """
     monkeypatch.setenv("COSMOS_WIRE_STRICT", strict)
     with pytest.raises(TypeError, match="Unknown Rust request option"):
@@ -436,14 +431,10 @@ def test_unknown_options_are_never_silently_dropped_rust(monkeypatch, strict):
     (SimpleNamespace(threshold_ms=250), HedgingSettings(True, 250)),
 ])
 def test_hedging_retains_inherit_disabled_and_enabled_rust(value, expected):
-    """The second-attempt option keeps three distinct answers, not two.
+    """The availability strategy option keeps three choices: not set, off, and on.
 
-    Nothing set means take whatever the client was configured with. Off means off for
-    this call even if the client has it on. On means on, either with the default wait
-    before trying a second region or with a wait the caller chose. Folding "not set" into
-    "off" would quietly override the client setting.
-
-    None of this leaves as a header; it is a decision the client acts on itself.
+    Not set uses the client setting. False turns it off for this call. True, or an
+    object with threshold_ms, turns it on. No header is added.
     """
     headers, settings = build_request_headers_and_settings({"availabilityStrategy": value})
     assert settings.hedging == expected
@@ -451,15 +442,10 @@ def test_hedging_retains_inherit_disabled_and_enabled_rust(value, expected):
 
 
 def test_customer_headers_and_typed_service_values_remain_separate_rust():
-    """Headers the caller supplied stay headers; everything the SDK understands becomes a field.
+    """Caller headers stay headers, and options the SDK knows become typed fields.
 
-    One call passes both: a header of the caller's own and a set of recognized options.
-    Afterwards only the caller's header is left loose, lower-cased. Everything the SDK
-    knows about has moved into a named field, including the write condition, which the
-    caller gave as a small mapping and which comes out as a plain string.
-
-    The empty region list is the case worth watching: it survives as an empty list rather
-    than turning into nothing-set, because asking for no exclusions is a real answer.
+    Only the caller's own header is left, in lower case. The write condition becomes
+    a plain string. An empty region list stays an empty tuple, not None.
     """
     headers, settings = build_request_headers_and_settings({
         "initialHeaders": {"X-Customer": "value", "IF-MATCH": "old"},
@@ -476,15 +462,9 @@ def test_customer_headers_and_typed_service_values_remain_separate_rust():
 
 
 def test_later_raw_condition_retains_existing_point_precedence_rust():
-    """A raw if-match header given after a write condition wins, as it did before.
+    """A raw If-Match header that comes after the write condition is sent as given.
 
-    Both say what the item's version must be. The old code let whichever was applied last
-    win, and callers may depend on that, so it is kept and pinned here: the raw header
-    goes out and the named field is left empty.
-
-    Verified while writing this, and worth knowing: which one wins depends purely on the
-    order of the two keys in the options mapping. Swap them and the named field wins and
-    no header goes out. This test only covers the one order.
+    In that case the typed if_match field stays empty.
     """
     headers, settings = build_request_headers_and_settings({
         "accessCondition": {"type": "IfMatch", "condition": "typed"},
@@ -496,13 +476,9 @@ def test_later_raw_condition_retains_existing_point_precedence_rust():
 
 @pytest.mark.parametrize("condition", [None, 42, False])
 def test_invalid_condition_is_not_silently_omitted_rust(condition):
-    """A write condition that is not a string is an error, and so is one with nothing to compare.
+    """A write condition that is not a string raises an error instead of being dropped.
 
-    These are the shapes a caller lands on by accident: nothing where a version was meant,
-    a number, a true-or-false value, or the mapping built without its value at all. The
-    old code dropped what it could not use, which turned a conditional write into an
-    unconditional one -- the write succeeded and overwrote a change the caller meant to
-    guard against.
+    Dropping it would turn a conditional write into a normal write.
     """
     with pytest.raises(TypeError, match="string condition"):
         build_request_headers_and_settings({"accessCondition": {"type": "IfMatch", "condition": condition}})
@@ -515,11 +491,9 @@ def test_invalid_condition_is_not_silently_omitted_rust(condition):
 ])
 @pytest.mark.parametrize("initial_first", [False, True])
 def test_explicit_activity_and_session_win_over_nested_headers_rust(wire, field, initial_first):
-    """A value passed directly beats the same value buried in a header bag, either order.
+    """A directly passed activity id or session token wins over the same header.
 
-    Both the activity id and the session token can arrive two ways. The direct one is the
-    deliberate choice and always wins, and the test runs both orderings to prove the
-    outcome does not depend on which was seen first. Nothing is left as a loose header.
+    Both orders are checked. No loose header is left.
     """
     values = [(wire, "explicit"), ("initialHeaders", {wire.upper(): "nested"})]
     headers, settings = build_request_headers_and_settings(dict(reversed(values) if initial_first else values))
@@ -529,15 +503,12 @@ def test_explicit_activity_and_session_win_over_nested_headers_rust(wire, field,
 
 @pytest.mark.parametrize("adapter", [sync_page, async_page])
 def test_page_adapter_keeps_typed_settings_without_an_invocation_deadline_rust(adapter):
-    """Turning a page into a request carries the settings across and leaves the page untouched.
+    """Building a request from a page copies the settings and leaves the page
+    unchanged.
 
-    Paging values move into the settings while the caller's own header is left alone. The
-    finished request has no deadline and no loose bag of options, because those belong to
-    a single call and a page can be fetched many times.
-
-    The last check is the important one: the page still holds the very same settings it
-    started with. A pager is reused, so a request must never be able to alter the page
-    that produced it. Both the synchronous and asynchronous versions are checked.
+    Continuation and page size move into the query settings, and the caller's header
+    is kept. The request has no deadline or raw options, because a page can be
+    fetched many times. Checked for sync and async.
     """
     settings = RequestSettings(timeout_seconds=0.25, query=QuerySettings(enable_scan=True))
     page = PreparedPageRequest(
@@ -552,22 +523,17 @@ def test_page_adapter_keeps_typed_settings_without_an_invocation_deadline_rust(a
     assert page.settings is settings
 
 
-def test_native_schema_has_no_unconsumed_python_fields_rust():
-    """Both sides list the same fields, and the check notices when they stop matching.
+def test_extension_settings_fields_match_python_rust():
+    """Python and the compiled extension list the same settings fields.
 
-    Each side reports the names it knows and the two lists are compared. Order does not
-    matter, only membership. The test then proves the check itself works, twice: a module
-    that reports nothing at all is caught, and so is one that lists a field Python has
-    never heard of.
-
-    The second case is the one that would otherwise go unnoticed. A field only Python
-    knows about shows up as a value that never arrives; a field only the other side knows
-    about looks fine until something starts depending on it.
+    The test also checks that the comparison catches a module with no field list and
+    a module with an extra field.
     """
-    native = pytest.importorskip("azure.cosmos._rust")
-    assert binding_settings_contract_error(native) is None
+    extension = pytest.importorskip("azure.cosmos._rust")
+    assert binding_settings_contract_error(extension) is None
     expected = _request_settings_schema()
-    assert {k: set(v) for k, v in native._request_settings_schema().items()} == {k: set(v) for k, v in expected.items()}
+    actual = extension._request_settings_schema()
+    assert {k: set(v) for k, v in actual.items()} == {k: set(v) for k, v in expected.items()}
     assert binding_settings_contract_error(SimpleNamespace()) is not None
     expected["RequestSettings"] += ("new_unconsumed_field",)
     assert binding_settings_contract_error(SimpleNamespace(_request_settings_schema=lambda: expected)) is not None
@@ -579,25 +545,19 @@ def test_native_schema_has_no_unconsumed_python_fields_rust():
     "delete_container", "replace_container", "get_throughput", "replace_throughput", "list_databases", "list_containers",
 ])
 @pytest.mark.parametrize("is_async", [False, True])
-def test_every_native_reader_rejects_an_incompatible_schema_before_io_rust(method, is_async):
-    """All seventeen Rust entry points check the version number before doing any work.
+def test_every_extension_call_rejects_old_settings_version_rust(method, is_async):
+    """Every request call in the compiled extension rejects an old settings version.
 
-    The settings record carries a version, currently three. Each entry point is handed a
-    request whose settings claim version one, and every one of them refuses. The driver
-    handle passed in is deliberately not a real one, so any call that got as far as using
-    it would fail differently and the test would notice.
-
-    This matters because the two sides ship separately. A mismatched pair must be told
-    apart by a clear message rather than by reading each other's fields wrongly, which
-    could mean sending the wrong request or reading memory that means something else.
-    Checked for both the synchronous and asynchronous entry points.
+    The request claims settings version 1. Each of the 17 calls must fail with a
+    "protocol version" error before it uses the fake client handle. Checked for sync
+    and async.
     """
-    native = pytest.importorskip("azure.cosmos._rust")
+    extension = pytest.importorskip("azure.cosmos._rust")
     request = PreparedRequest(
         method, "dbs/d" if method == "list_containers" else "dbs/d/colls/c",
-        b'{"id":"i"}', key_from_legacy_header('["p"]'), item_id="i",
+        b'{"id":"i"}', key_from_header_text('["p"]'), item_id="i",
     )
-    # Deliberately bypass the frozen record to exercise the native trust boundary.
+    # Bypass the frozen record to hand the extension an old settings version.
     object.__setattr__(request, "settings", SimpleNamespace(protocol_version=1))
     with pytest.raises(ValueError, match="protocol version"):
-        getattr(native, method + ("_async" if is_async else ""))("unused-typed-settings-handle", request)
+        getattr(extension, method + ("_async" if is_async else ""))("unused-typed-settings-handle", request)

@@ -161,7 +161,7 @@ class TestContainerReadItemPreservesLegacyBehaviour(unittest.TestCase):
         lock_use_recorder.__enter__.assert_called()
 
 
-class _CapturingBackend(CosmosBackend):
+class _CapturingSender(CosmosBackend):
     """A fake backend that records the request it was given."""
 
     name = "rust"
@@ -192,7 +192,7 @@ class TestContainerReadItemBackendRouting(unittest.TestCase):
         """A read goes to the Rust backend with the item id, and the
         existing client is not called; the backend's result is returned."""
         proxy, cc, _ = _make_proxy_with_mock_connection()
-        backend = _CapturingBackend()
+        backend = _CapturingSender()
         cc._backend = backend
         proxy._client_context = CosmosClientContext(backend)
 

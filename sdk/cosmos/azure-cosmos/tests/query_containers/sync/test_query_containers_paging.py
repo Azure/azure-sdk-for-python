@@ -78,19 +78,19 @@ def test_one_container_per_page_resumes_from_continuation_token_rust(database_wi
         database = client.get_database_client(database_id)
         query = "SELECT * FROM c WHERE c.id != @excluded"
         options = {"parameters": [{"name": "@excluded", "value": "not_here"}], "max_item_count": 1}
-        snapshots = []
+        page_headers = []
 
         def target():
             adapter = client._adapter
             with patch.object(adapter, "execute_pages", wraps=adapter.execute_pages) as fetch:
                 pages = database.query_containers(
-                    query, response_hook=lambda headers, _results: snapshots.append(dict(headers)), **options
+                    query, response_hook=lambda headers, _results: page_headers.append(dict(headers)), **options
                 ).by_page()
                 first = list(next(pages))
                 token = pages.continuation_token
                 remaining_pages = [list(page) for page in pages]
-            assert len(snapshots) == fetch.call_count >= CONTAINER_COUNT
-            assert_live_page_headers(snapshots)
+            assert len(page_headers) == fetch.call_count >= CONTAINER_COUNT
+            assert_live_page_headers(page_headers)
             replay = [
                 item
                 for page in database.query_containers(query, **options).by_page(continuation_token=token)

@@ -1,7 +1,7 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Offline contracts for the shared Rust fault-rule adapters used by service tests."""
+"""Tests for the shared helpers that turn the fault scenarios used by tests into fault rules."""
 
 import pytest
 from azure.core.exceptions import ServiceResponseError
@@ -21,6 +21,12 @@ from common.fault_rule_adapters import FaultInjectionTransport, _RegionFaultRule
 )
 @pytest.mark.parametrize("region", ["West US", "", None])
 def test_document_fault_rules_preserve_outcome_and_region_rust(error, outcome, region):
+    """_RegionFaultRules makes one rule per item operation with the given region and
+    outcome. An HTTP error becomes its status code, "region_down" becomes a
+    connection error, and any other error becomes a response timeout. Each call
+    returns new rules with new ids, so changing a returned rule does not change the
+    stored ones.
+    """
     adapter = _RegionFaultRules(error, region)
     rules = adapter.rules()
     assert [{key: value for key, value in rule.items() if key != "id"} for rule in rules] == [
@@ -44,7 +50,10 @@ def test_document_fault_rules_preserve_outcome_and_region_rust(error, outcome, r
 
 
 @pytest.mark.parametrize("mutation", ["remove", "add"])
-def test_document_live_rule_mutation_keeps_driver_gap_skip_rust(mutation):
+def test_document_rule_changes_after_creation_skip_the_test_rust(mutation):
+    """Removing or adding faults after the rules are built skips the test with a clear
+    reason, and the existing rules stay the same.
+    """
     adapter = _RegionFaultRules("region_down", "West US")
     verb = "removed from" if mutation == "remove" else "added to"
     with pytest.raises(pytest.skip.Exception) as caught:
@@ -73,6 +82,10 @@ def test_document_live_rule_mutation_keeps_driver_gap_skip_rust(mutation):
     ],
 )
 def test_availability_predicates_are_probed_once_and_preserve_rule_fields_rust(operation, expected):
+    """Each predicate and error function runs once, when the fault is added, with the
+    same fake request. The rules use the fault rule operation names for the
+    operation type and keep the region, delay, status code and sub-status.
+    """
     adapter = FaultInjectionTransport()
     calls = []
 
@@ -101,6 +114,9 @@ def test_availability_predicates_are_probed_once_and_preserve_rule_fields_rust(o
 
 
 def _add_read_fault(adapter, error, uri="https://west.example"):
+    """Add a fault that fails reads sent to the given endpoint with the given error and
+    no delay.
+    """
     adapter.add_fault(
         lambda request: (
             adapter.predicate_is_operation_type(request, OperationType.Read)
@@ -111,6 +127,9 @@ def _add_read_fault(adapter, error, uri="https://west.example"):
 
 
 def test_availability_faults_and_ids_are_isolated_between_instances_and_calls_rust():
+    """Faults belong to one FaultInjectionTransport, and every rules() call gives new
+    ids. Clearing the faults affects only later calls.
+    """
     adapter = FaultInjectionTransport()
     other = FaultInjectionTransport()
     _add_read_fault(adapter, ServiceResponseError("injected"))
@@ -133,6 +152,9 @@ def test_availability_faults_and_ids_are_isolated_between_instances_and_calls_ru
 
 
 def test_availability_unsupported_error_and_missing_region_do_not_silently_drop_faults_rust():
+    """An unsupported error type raises TypeError, and an endpoint with no known region
+    raises KeyError, so no fault is dropped silently.
+    """
     adapter = FaultInjectionTransport()
     _add_read_fault(adapter, ValueError("unsupported"))
     with pytest.raises(TypeError, match="unsupported injected error"):
@@ -143,7 +165,11 @@ def test_availability_unsupported_error_and_missing_region_do_not_silently_drop_
         adapter.rules({})
 
 
-def test_availability_topology_transformation_keeps_driver_gap_skip_rust():
+def test_availability_topology_change_skips_the_test_rust():
+    """Response transformations are stored for each transport separately. Running the
+    change that turns on per-partition automatic failover skips the test with a
+    clear reason.
+    """
     adapter = FaultInjectionTransport()
     predicate = adapter.predicate_is_database_account_call
     transformation = adapter.transform_topology_ppaf_enabled

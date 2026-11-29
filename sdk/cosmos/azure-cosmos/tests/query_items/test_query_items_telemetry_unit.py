@@ -17,12 +17,12 @@ pytest.importorskip("opentelemetry.sdk.trace")
 from opentelemetry import trace
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from telemetry.test_rust_telemetry_unit import (  # pylint: disable=unused-import
-    DriverTransportError,
+    FakeTransportError,
     attempt_spans,
     contribution_response,
     recording_setup,
 )
-from common.test_list_databases_telemetry_unit import DriverUnsupportedQueryError
+from common.test_list_databases_telemetry_unit import FakeUnsupportedQueryError
 from query_items.test_query_items_contract_unit import (
     query,
 )  # pylint: disable=unused-import
@@ -54,9 +54,9 @@ def query_setup(recording, query, monkeypatch):  # pylint: disable=unused-argume
         telemetry_handlers=(telemetry.CompletionHandler(h.seen.append),),
     )
     module = async_binding if query.async_mode else sync_binding
-    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", DriverTransportError)
-    monkeypatch.setattr(module, "_UNSUPPORTED_QUERY_ERROR", DriverUnsupportedQueryError)
-    original = query.binding.fetch_page_with_cursor.side_effect
+    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", FakeTransportError)
+    monkeypatch.setattr(module, "_UNSUPPORTED_QUERY_ERROR", FakeUnsupportedQueryError)
+    original = query.compiled_module.fetch_page_with_cursor.side_effect
 
     def start(prepared, cursor, include_attempts, timeout_seconds):
         h.calls.append((prepared, cursor, include_attempts, timeout_seconds))
@@ -90,8 +90,8 @@ def query_setup(recording, query, monkeypatch):  # pylint: disable=unused-argume
                 h.drained = True
         return finish(handle, prepared, cursor, include_attempts, timeout_seconds)
 
-    query.binding.fetch_page_with_cursor.side_effect = native
-    query.binding.fetch_page_with_cursor_async.side_effect = native_async
+    query.compiled_module.fetch_page_with_cursor.side_effect = native
+    query.compiled_module.fetch_page_with_cursor_async.side_effect = native_async
     return h
 
 
@@ -200,8 +200,8 @@ def test_each_internal_fetch_owns_query_progress_and_final_hook(
         assert all(s.attributes["azure.cosmosdb.operation.request_count"] == 5 for s in spans[1:3])
         attempts = attempt_spans(recording)
         assert [sum(a.parent.span_id == s.context.span_id for a in attempts) for s in spans] == [2, 2, 2, 0]
-    f.binding.query_items.assert_not_called()
-    f.binding.query_items_async.assert_not_called()
+    f.compiled_module.query_items.assert_not_called()
+    f.compiled_module.query_items_async.assert_not_called()
     assert not f.connection.mock_calls
 
 
@@ -247,12 +247,12 @@ def test_query_failures_preserve_error_and_last_delivered_bookmark(querying, rec
     if failure == "service":
         f.status, expected = 503, CosmosHttpResponseError
     elif failure == "transport":
-        h.error, expected = DriverTransportError("failed"), ServiceResponseError
+        h.error, expected = FakeTransportError("failed"), ServiceResponseError
     elif failure == "validation":
         h.error, expected = ValueError("400/20125 ClientBufferedQueryRequiresFiniteWindow"), ValueError
     elif failure == "unsupported":
         h.error, expected = (
-            DriverUnsupportedQueryError("unsupported"),
+            FakeUnsupportedQueryError("unsupported"),
             UnsupportedQueryError,
         )
     elif failure == "timeout":
@@ -375,8 +375,8 @@ def test_stateless_query_does_not_receive_attempt_flag(querying):
     pages = f.proxy.query_items("SELECT * FROM c").by_page()
     f.next_page(pages)
     prepared = replace(pages.state.config.prepared(None, pages.state.cursor, None), cursor=None)
-    binding = f.binding.query_items_async if f.async_mode else f.binding.query_items
-    binding.return_value = (200, 0, {}, b'{"Documents":[]}', None)
+    fake_call = f.compiled_module.query_items_async if f.async_mode else f.compiled_module.query_items
+    fake_call.return_value = (200, 0, {}, b'{"Documents":[]}', None)
 
     async def fetch():
         return [page async for page in f.backend.execute_pages(prepared)]
@@ -388,7 +388,7 @@ def test_stateless_query_does_not_receive_attempt_flag(querying):
         else:
             list(f.backend.execute_pages(prepared))
         assert outer.collector.contributions == 0
-    assert "include_attempts" not in binding.call_args.kwargs
+    assert "include_attempts" not in fake_call.call_args.kwargs
     assert len(h.calls) == 1
 
 

@@ -170,18 +170,23 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         self._init_shared(endpoint, master_key, client_config, token_credential, runtime)
 
     def _ensure_driver_handle(self, *, deadline: Optional[float] = None) -> _DriverHandle:
-        """Reuse a handle or wait within this caller's budget for shared acquisition.
+        """Return the client's driver handle, getting one first if needed.
 
-        One dedicated Python daemon thread runs this adapter's pending acquisition
-        attempt for concurrent callers. Each caller has its own deadline.
-        Timing out or Ctrl+C stops only that wait, not the acquisition thread.
-        A late handle remains available to an open client. If close wins, the
-        worker releases the acquisition instead of publishing it.
+        The first request on a client gets the handle in a background thread.
+        Requests that arrive while that is running wait for the same result.
+        Each request waits only until its own deadline. If a request times out
+        or the user presses Ctrl+C, only that request stops waiting; the
+        background thread keeps going so later requests can use the handle.
 
-        :keyword deadline: Absolute monotonic deadline for this caller's wait, or None.
+        :keyword deadline: Time (from time.monotonic()) when this request stops waiting, or None to wait without a limit.
         :paramtype deadline: float or None
-        :return: Shared owning driver handle.
+        :return: The client's driver handle.
         :rtype: ~azure.cosmos._rust._DriverHandle
+        :raises RuntimeError: If the client is closed.
+        :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: If the deadline passes before the handle is ready.
+        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the service backend rejects the request
+            to read the account's details, for example because the account key is wrong.
+        :raises ~azure.core.exceptions.ServiceResponseError: If the service backend cannot be reached.
         """
         if _REQUEST_CONTRACT_ERROR is not None:
             raise RuntimeError(_REQUEST_CONTRACT_ERROR)

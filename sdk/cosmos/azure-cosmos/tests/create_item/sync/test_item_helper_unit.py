@@ -17,7 +17,7 @@ The async version is covered in
 client uses is covered in ``tests/common/test_backend_wiring_unit.py``.
 """
 from common.request_preparation import call_create_item_helper
-from common.typed_requests import legacy_partition_key_from_request
+from common.typed_requests import partition_key_header_text
 import logging
 import unittest
 from unittest.mock import MagicMock
@@ -63,7 +63,7 @@ def _capturing_backend(response):
     request, call ``execute``, parse the reply -- so these tests exercise the
     real dispatch template, not a mocked stand-in for it.
     """
-    class _CapturingBackend(CosmosBackend):
+    class _CapturingSender(CosmosBackend):
         name = "rust"
 
         def __init__(self) -> None:
@@ -76,7 +76,7 @@ def _capturing_backend(response):
             self.prepared = prepared
             return response
 
-    return _CapturingBackend()
+    return _CapturingSender()
 
 
 # ---------------------------------------------------------------------------
@@ -243,7 +243,7 @@ class TestItemHelperMetadataIndependence(unittest.TestCase):
         backend.get_container_metadata = MagicMock(side_effect=BindingProtocolError("Missing metadata"))
         result = call_create_item_helper(ItemHelper(backend),container_link="dbs/db/colls/c", body={"id": "x"})
         self.assertEqual(result["id"], "x")
-        self.assertIsNone(legacy_partition_key_from_request(backend.prepared))
+        self.assertIsNone(partition_key_header_text(backend.prepared))
         backend.get_container_metadata.assert_not_called()
 
 

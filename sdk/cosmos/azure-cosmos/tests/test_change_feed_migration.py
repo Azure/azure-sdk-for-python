@@ -660,7 +660,7 @@ def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchica
             assert setup_point["Range"]["min"] == setup_point["Range"]["max"]
             assert setup_point["Range"]["isMaxInclusive"] is True
 
-            async def run_async():
+            async def async_steps():
                 async with create_data_client_async(_backend="rust") as client:
                     target = client.get_database_client(database_id).get_container_client("orders")
                     point = await target.feed_range_from_partition_key(key)
@@ -688,7 +688,7 @@ def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchica
                     assert point == original
 
             if asynchronous:
-                asyncio.run(run_async())
+                asyncio.run(async_steps())
             else:
                 with create_data_client(_backend="rust") as client:
                     target = client.get_database_client(database_id).get_container_client("orders")
@@ -850,7 +850,7 @@ def test_legacy_checkpoints_rejected_and_native_resume_preserved_rust(asynchrono
                 ('"1"', {"partition_key": key}),
             ]
 
-            async def run_async():
+            async def async_steps():
                 async with create_data_client_async(_backend="rust") as client:
                     native = client.get_database_client(database_id).get_container_client("orders")
                     for token, options in checkpoints:
@@ -877,7 +877,7 @@ def test_legacy_checkpoints_rejected_and_native_resume_preserved_rust(asynchrono
                             pass
 
             if asynchronous:
-                asyncio.run(run_async())
+                asyncio.run(async_steps())
             else:
                 with create_data_client(_backend="rust") as client:
                     native = client.get_database_client(database_id).get_container_client("orders")

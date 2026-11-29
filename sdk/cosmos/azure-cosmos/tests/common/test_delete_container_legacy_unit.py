@@ -29,7 +29,7 @@ def delete_case(request):
     case.legacy_backend = ASYNC_LEGACY_BACKEND if case.is_async else LEGACY_BACKEND
 
     def legacy_delete(_link, _options=None, **kwargs):
-        headers = case.backend.response.headers
+        headers = case.sender.response.headers
         case.connection.last_response_headers = headers
         hook = kwargs.get("response_hook")
         if hook:
@@ -80,7 +80,7 @@ def test_delete_accepts_target_forms_and_returns_none_legacy(delete_case, target
     assert hook.call_args.args[1] is None
     case.connection.ReadContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     call = case.connection.DeleteContainer.call_args
     assert call.args == ("dbs/db1/colls/c1",)
 
@@ -131,7 +131,7 @@ def test_delete_has_matching_argument_binding_legacy(delete_case, args, kwargs):
 def test_delete_preserves_explicit_legacy_retry_write_legacy(delete_case):
     delete_case.connection._backend = delete_case.legacy_backend
     assert _call_container_delete(delete_case, "c1", retry_write=2) is None
-    delete_case.backend.execute.assert_not_called()
+    delete_case.sender.execute.assert_not_called()
     delete_case.connection.DeleteContainer.assert_called_once()
     options = delete_case.connection.DeleteContainer.call_args.kwargs["options"]
     assert options[Constants.Kwargs.RETRY_WRITE] == 2
@@ -281,7 +281,7 @@ def test_delete_hook_errors_do_not_replay_the_delete_legacy(delete_case, error):
     assert raised.value is error
     hook.assert_called_once()
     assert case.connection.DeleteContainer.call_count == 1
-    assert case.backend.execute.call_count == 0
+    assert case.sender.execute.call_count == 0
 
 
 def test_explicit_core_python_delete_retains_core_python_transport_options_legacy(
@@ -301,4 +301,4 @@ def test_explicit_core_python_delete_retains_core_python_transport_options_legac
     call = case.connection.DeleteContainer.call_args
     assert call.kwargs["timeout"] == 1.5
     assert call.kwargs["connection_timeout"] == 2
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()

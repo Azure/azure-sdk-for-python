@@ -3,26 +3,21 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Unit tests for two request-path behaviours -- no network, no emulator.
+"""Unit tests for two request settings (no network).
 
-These pin the binding-layer fixes for two behaviours:
+* **Client-level ``no_response_on_write``.** A client created with
+  ``no_response_on_write=True`` must ask the service not to return the item after a
+  write, even when the call itself does not pass ``no_response``. A value passed on
+  the call always wins over the client setting.
 
-* **Client-level ``no_response_on_write`` fallback.** A client built with
-  ``no_response_on_write=True`` (stored as
-  ``connection_policy.ResponsePayloadOnWriteDisabled``) must suppress the
-  write response body even when the call passes no per-call ``no_response``.
-  The write preps take a ``no_response_on_write_default`` and fall back to it.
-  A per-call value always wins.
-
-* **Per-request consistency override.** A ``consistencyLevel`` passed through
-  ``request_options`` is translated to the ``x-ms-consistency-level`` header,
-  instead of being sent as a raw ``consistencyLevel`` header the driver
-  ignores.
+* **Per-request consistency level.** A ``consistencyLevel`` passed in
+  ``request_options`` must be sent as the ``x-ms-consistency-level`` header, not as
+  a header named ``consistencyLevel``.
 """
 from __future__ import annotations
 import pytest
 
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 from azure.cosmos.http_constants import HttpHeaders
 from azure.cosmos._helpers._request_settings import apply_no_response_on_write_default
@@ -34,7 +29,7 @@ from common.request_preparation import (
     prepare_upsert_item_request,
 )
 
-# The internal option-key the binding lifts into ContentResponseOnWrite.
+# The option key that asks the service not to return the item after a write.
 _NO_RESPONSE_KEY = "responsePayloadOnWriteDisabled"
 
 
@@ -45,22 +40,25 @@ _NO_RESPONSE_KEY = "responsePayloadOnWriteDisabled"
 
 @pytest.mark.parametrize("level", ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"])
 def test_consistency_level_becomes_wire_header_rust(level):
-    """A truthy ``consistencyLevel`` option emits ``x-ms-consistency-level`` and
-    drops the raw option-key (which the driver would not recognise)."""
+    """A ``consistencyLevel`` option is sent as the ``x-ms-consistency-level`` header,
+    and no header named ``consistencyLevel`` is sent.
+    """
     headers = flatten_options_to_headers({"consistencyLevel": level})
     assert headers[HttpHeaders.ConsistencyLevel] == level
     assert "consistencyLevel" not in headers
 
 
 def test_consistency_level_falsy_emits_no_header_rust():
-    """An empty / falsy override ships no header, matching the legacy truthy gate."""
+    """An empty or None consistency level sends no header."""
     assert HttpHeaders.ConsistencyLevel not in flatten_options_to_headers({"consistencyLevel": ""})
     assert HttpHeaders.ConsistencyLevel not in flatten_options_to_headers({"consistencyLevel": None})
 
 
 @pytest.mark.parametrize("level", ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"])
 def test_consistency_level_reaches_wire_through_request_options_on_create_rust(level):
-    """Preparation preserves the legacy header, not a write-policy override."""
+    """A consistency level passed in ``request_options`` on an item create is sent as
+    the ``x-ms-consistency-level`` header.
+    """
     prepared = prepare_create_item_request(
         container_link="dbs/d/colls/orders",
         body={"id": "order-1", "pk": "a"},
@@ -74,30 +72,22 @@ def test_consistency_level_reaches_wire_through_request_options_on_create_rust(l
 
 
 # ---------------------------------------------------------------------------
-# pipeline-internal option-keys must never become wire headers
+# Internal option keys must never become headers
 # ---------------------------------------------------------------------------
 
 
 def test_internal_option_keys_are_not_emitted_as_headers_rust():
-    """Keys that ride in the options dict for the legacy pipeline's own use are
-    not wire headers and must be dropped, while real customer options survive.
+    """Option keys that the SDK uses internally are not sent as headers, while the
+    customer's real options are.
 
-    This is the ``read_items`` shape: its single-item legs route through the
-    point-read prep with the batch's query / ``build_options`` options dict,
-    which carries pipeline-internal keys (``operationStartTime``,
-    ``timeoutScope``, ``timeout``, ``retry_write``).
-    The Rust prep's catch-all would otherwise copy them through as bogus headers
-    (silently dropped by the binding in production, a hard error under
-    ``COSMOS_WIRE_STRICT``).
+    The internal keys are ``operationStartTime``, ``timeoutScope``, ``timeout``, and
+    ``retry_write``. For example, ``retry_write`` is a retry setting that the SDK
+    reads itself; it is not meant to be sent to the service.
 
-    ``enableCrossPartitionQuery`` is deliberately not on that list: legacy
-    ``_base.GetHeaders`` emits it as
-    ``x-ms-documentdb-query-enablecrosspartition``, so the Rust path must too.
-
-    What this looked like to a customer: ``create_item(order, retry_write=3)``
-    put ``retry_write`` on the request as if it were a header. ``retry_write``
-    is a retry setting the SDK reads itself; it was never meant to leave the
-    process."""
+    ``enableCrossPartitionQuery`` is a real option, not an internal key, so it is
+    still sent as ``x-ms-documentdb-query-enablecrosspartition``. The session token,
+    priority level, and consistency level are also still sent.
+    """
     options = {
         "operationStartTime": 1784323061.0,
         "timeoutScope": "operation",
@@ -124,14 +114,11 @@ def test_internal_option_keys_are_not_emitted_as_headers_rust():
 
 
 def test_container_rid_is_truthy_gated_rust():
-    """An empty container rid sends no header.
+    """An empty or None container id sends no header.
 
-    Legacy ``_base.GetHeaders`` gates it with ``options.get(containerRID)``, so a
-    ``""`` / ``None`` rid never becomes
-    ``x-ms-cosmos-intended-collection-rid: ""`` on the wire.
-
-    This header names the container a request is meant for. A database read has
-    no container, so it must not send one -- an empty value is not the same as
+    The ``x-ms-cosmos-intended-collection-rid`` header names the container a request
+    is meant for. A request with no container, such as a database read, must not
+    send the header with an empty value, because an empty value is not the same as
     no value.
     """
     assert "containerRID" not in flatten_options_to_headers({"containerRID": ""})
@@ -145,22 +132,25 @@ def test_container_rid_is_truthy_gated_rust():
 
 
 def test_default_fallback_sets_option_when_absent_rust():
-    """With no per-call value, a truthy client default suppresses the response body."""
+    """When the call passes no value, a True client setting asks the service not to
+    return the item.
+    """
     options = {}
     apply_no_response_on_write_default(options, True)
     assert options[_NO_RESPONSE_KEY] is True
 
 
 def test_default_false_leaves_options_untouched_rust():
-    """A falsy client default (the common case) adds nothing."""
+    """A False client setting (the usual case) adds nothing to the options."""
     options = {}
     apply_no_response_on_write_default(options, False)
     assert _NO_RESPONSE_KEY not in options
 
 
 def test_percall_value_wins_over_default_rust():
-    """An explicit per-call value is never overwritten by the client default --
-    including an explicit ``False`` that asks for the body back."""
+    """A value passed on the call is never replaced by the client setting, including an
+    explicit False that asks for the item to be returned.
+    """
     options_false = {_NO_RESPONSE_KEY: False}
     apply_no_response_on_write_default(options_false, True)
     assert options_false[_NO_RESPONSE_KEY] is False
@@ -171,12 +161,12 @@ def test_percall_value_wins_over_default_rust():
 
 
 # ---------------------------------------------------------------------------
-# The fallback threaded through every write builder
+# The client setting is used by every write request builder
 # ---------------------------------------------------------------------------
 
 
 def _create_options(*, default, kwargs):
-    """Return headers prepared for an item create request."""
+    """Return the prepared settings for an item create request."""
     prepared = prepare_create_item_request(
         container_link="dbs/d/colls/orders",
         body={"id": "o", "pk": "a"},
@@ -190,7 +180,7 @@ def _create_options(*, default, kwargs):
 
 
 def _upsert_options(*, default, kwargs):
-    """Return headers prepared for an item upsert request."""
+    """Return the prepared settings for an item upsert request."""
     return settings_options(prepare_upsert_item_request(
         container_link="dbs/d/colls/orders",
         body={"id": "o", "pk": "a"},
@@ -202,7 +192,7 @@ def _upsert_options(*, default, kwargs):
 
 
 def _replace_options(*, default, kwargs):
-    """Return headers prepared for an item replace request."""
+    """Return the prepared settings for an item replace request."""
     return settings_options(prepare_replace_item_request(
         container_link="dbs/d/colls/orders",
         body={"id": "o", "pk": "a"},
@@ -215,7 +205,7 @@ def _replace_options(*, default, kwargs):
 
 
 def _patch_options(*, default, kwargs):
-    """Return headers prepared for an item patch request."""
+    """Return the prepared settings for an item patch request."""
     return settings_options(prepare_patch_item_request(
         container_link="dbs/d/colls/orders",
         item_id="o",
@@ -230,29 +220,32 @@ def _patch_options(*, default, kwargs):
 _BUILDERS = (_create_options, _upsert_options, _replace_options, _patch_options)
 
 
-def test_client_default_suppresses_echo_on_every_write_builder_rust():
-    """Each write builder honours a truthy client default when the call passes
-    no per-call ``no_response``."""
-    for make_headers in _BUILDERS:
-        headers = make_headers(default=True, kwargs={})
-        assert headers.get(_NO_RESPONSE_KEY) is True, make_headers.__name__
-
-
-def test_no_default_emits_no_suppression_header_on_every_write_builder_rust():
-    """Leave the suppression option absent when the default is off and no override is given.
-
-    Check prepared options only; no driver or service response is involved.
+def test_client_default_suppresses_response_on_every_write_builder_rust():
+    """Create, upsert, replace, and patch all use a True client setting when the call
+    passes no ``no_response``.
     """
-    for make_headers in _BUILDERS:
-        headers = make_headers(default=False, kwargs={})
-        assert _NO_RESPONSE_KEY not in headers, make_headers.__name__
+    for make_options in _BUILDERS:
+        options = make_options(default=True, kwargs={})
+        assert options.get(_NO_RESPONSE_KEY) is True, make_options.__name__
+
+
+def test_no_default_leaves_option_unset_on_every_write_builder_rust():
+    """When the client setting is off and the call passes no value, create, upsert,
+    replace, and patch leave the option unset.
+
+    Only the prepared settings are checked; no request is sent.
+    """
+    for make_options in _BUILDERS:
+        options = make_options(default=False, kwargs={})
+        assert _NO_RESPONSE_KEY not in options, make_options.__name__
 
 
 def test_percall_no_response_false_beats_client_default_on_every_write_builder_rust():
-    """Keep the prepared suppression option False despite a True client default.
+    """A call that passes ``no_response=False`` keeps the option False, even when the
+    client setting is True.
 
-    This checks per-call precedence, not whether a response contains a body.
+    Only the prepared settings are checked; no request is sent.
     """
-    for make_headers in _BUILDERS:
-        headers = make_headers(default=True, kwargs={"no_response": False})
-        assert headers.get(_NO_RESPONSE_KEY) is False, make_headers.__name__
+    for make_options in _BUILDERS:
+        options = make_options(default=True, kwargs={"no_response": False})
+        assert options.get(_NO_RESPONSE_KEY) is False, make_options.__name__

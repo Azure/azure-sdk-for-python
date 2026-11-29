@@ -100,7 +100,7 @@ def test_container_create_rejects_obsolete_keywords_legacy(
             response_hook=hook,
             **{option: value},
         )
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     hook.assert_not_called()
 
@@ -158,7 +158,7 @@ def test_container_create_invalid_argument_binding_fails_before_dispatch_legacy(
     assert message in str(raised.value)
     assert kwargs == original_kwargs
     hook.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
 
@@ -205,7 +205,7 @@ def test_container_create_preserves_required_arguments_and_return_shapes_legacy(
         assert result[1]["id"] == proxy.id
         assert result[1].get_response_headers()["x-ms-request-charge"] == "5.25"
     case.connection._set_container_properties_cache.assert_called_once()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
 
 
 def test_container_create_keeps_isolated_hook_headers_and_falsey_callable_legacy(
@@ -280,12 +280,12 @@ def test_container_creation_hook_cannot_mutate_result_or_cached_partition_key_le
         headers=properties.get_response_headers(),
         body=json.dumps(original).encode(),
     )
-    case.backend.execute.side_effect = [response]
+    case.sender.execute.side_effect = [response]
     if outcome == "missing":
         case.connection.ReadContainer.side_effect = CosmosResourceNotFoundError(
             status_code=404
         )
-        case.backend.execute.side_effect = [
+        case.sender.execute.side_effect = [
             BackendResponse(status_code=404, headers={}, body=b'{"message":"missing"}'),
             response,
         ]
@@ -328,7 +328,7 @@ def test_container_creation_hook_cannot_mutate_result_or_cached_partition_key_le
         assert result[1] is not seen[0]
         assert result[1].get_response_headers()["x-ms-request-charge"] == "5.25"
     assert properties == original
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     assert case.connection.CreateContainer.call_count == int(outcome != "existing")
 
 
@@ -489,7 +489,7 @@ def test_container_get_or_create_preserves_shapes_and_existing_settings_legacy(
         assert properties["partitionKey"]["paths"] == ["/original"]
         assert properties["defaultTtl"] == 10
     case.connection._set_container_properties_cache.assert_called_once()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     read = case.connection.ReadContainer.call_args
     assert "offerThroughput" not in read.kwargs["options"]
     assert "response_hook" not in read.kwargs
@@ -527,7 +527,7 @@ def test_container_get_or_create_validates_conditions_before_read_legacy(
     case.connection._backend = case.legacy_backend
     with pytest.raises(error):
         _call_get_or_create(case, **kwargs)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
@@ -616,7 +616,7 @@ def test_container_get_or_create_does_not_interpret_hook_errors_as_missing_legac
     assert raised.value is error
     hook.assert_called_once()
     case.connection._set_container_properties_cache.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_called_once()
     assert case.connection.CreateContainer.call_count == int(case.missing)
 
@@ -697,7 +697,7 @@ def test_container_get_or_create_recovers_create_conflict_once_legacy(
         case.connection._set_container_properties_cache.assert_called_once()
         cached = case.connection._set_container_properties_cache.call_args.args[1]
         assert cached["partitionKey"]["paths"] == ["/original"]
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_called_once()
     assert case.connection.ReadContainer.call_count == 2
     first, second = case.connection.ReadContainer.call_args_list
@@ -870,7 +870,7 @@ def test_concurrent_container_get_or_create_returns_winner_legacy(
     assert case.connection._set_container_properties_cache.call_count == 8
     assert reads == 15
     assert case.connection.CreateContainer.call_count == 8
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
 
 
 def test_container_get_or_create_distinguishes_bodyless_read_and_create_legacy(
@@ -925,7 +925,7 @@ def test_container_get_or_create_explicit_core_python_keeps_transport_options_le
     case = container_get_or_create_case
     case.connection._backend = case.legacy_backend
     _call_get_or_create(case, timeout=1.5, connection_timeout=2)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     calls = [case.connection.ReadContainer.call_args]
     if case.missing:
         calls.append(case.connection.CreateContainer.call_args)

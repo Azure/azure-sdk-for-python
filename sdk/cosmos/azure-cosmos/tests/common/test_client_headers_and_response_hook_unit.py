@@ -76,7 +76,7 @@ def test_read_item_uses_client_headers_call_headers_and_call_response_hook(
     call_hook = Mock()
     container = client.get_database_client("sales").get_container_client("orders")
 
-    async def run_async():
+    async def async_steps():
         try:
             first_read = await container.read_item(
                 "order-42", partition_key="customer-17",
@@ -88,7 +88,7 @@ def test_read_item_uses_client_headers_call_headers_and_call_response_hook(
             await client.close()
 
     if asynchronous:
-        first_read, second_read = asyncio.run(run_async())
+        first_read, second_read = asyncio.run(async_steps())
     else:
         try:
             first_read = container.read_item(
@@ -138,7 +138,7 @@ def test_non_string_header_name_raises_before_opening_a_handle(
     headers = {name: "value"}
     call_options = {source: headers if source == "initial_headers" else {"initialHeaders": headers}}
 
-    async def run_async():
+    async def async_steps():
         try:
             with pytest.raises(TypeError, match="Request header names must be strings"):
                 await container.read_item("order-42", partition_key="customer-17", **call_options)
@@ -146,7 +146,7 @@ def test_non_string_header_name_raises_before_opening_a_handle(
             await client.close()
 
     if asynchronous:
-        asyncio.run(run_async())
+        asyncio.run(async_steps())
     else:
         try:
             with pytest.raises(TypeError, match="Request header names must be strings"):

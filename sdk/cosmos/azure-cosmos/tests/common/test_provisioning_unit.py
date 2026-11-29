@@ -3,7 +3,13 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Keep fixture recovery bounded, observable, and separate from target calls."""
+"""Tests for the helpers that create test databases and containers.
+
+If a create request fails with a network error, the service may still have created
+the resource. These helpers then read the resource and check that it matches what
+was asked for, instead of creating it again. They try at most three times and log
+what happened.
+"""
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -16,12 +22,14 @@ from config import provisioning
 
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch):
+    """Replace `time.sleep` with a mock so the tests do not wait between attempts."""
     sleep = Mock()
     monkeypatch.setattr(provisioning.time, "sleep", sleep)
     return sleep
 
 
 def test_success_does_not_read_or_retry_rust():
+    """When the create succeeds, the result is returned and no read is done."""
     resource = object()
     create = Mock(return_value=resource)
     read = Mock()
@@ -32,6 +40,10 @@ def test_success_does_not_read_or_retry_rust():
 
 @pytest.mark.parametrize("error_type", [ServiceRequestError, ServiceResponseError])
 def test_lost_response_recovers_without_repeating_create_rust(error_type, caplog, no_sleep):
+    """If the create response is lost to a network error, the helper waits one second,
+    reads the resource, and returns it without creating it again. Both steps are
+    logged.
+    """
     resource = object()
     create = Mock(side_effect=error_type("lost response"))
     read = Mock(return_value=resource)
@@ -44,6 +56,9 @@ def test_lost_response_recovers_without_repeating_create_rust(error_type, caplog
 
 
 def test_only_confirmed_absence_allows_create_retry_rust():
+    """The create is tried again only after a read confirms that the resource does not
+    exist (404).
+    """
     resource = object()
     create = Mock(side_effect=[ServiceResponseError("reset"), resource])
     read = Mock(side_effect=exceptions.CosmosResourceNotFoundError(status_code=404))
@@ -52,7 +67,10 @@ def test_only_confirmed_absence_allows_create_retry_rust():
     read.assert_called_once_with()
 
 
-def test_read_transport_failure_never_replays_create_rust():
+def test_read_network_failure_never_repeats_create_rust():
+    """If the read after a lost create response also fails with a network error, the
+    helper reads again. It does not repeat the create.
+    """
     resource = object()
     create = Mock(side_effect=ServiceResponseError("lost create response"))
     read = Mock(side_effect=[ServiceResponseError("lost read response"), resource])
@@ -62,6 +80,9 @@ def test_read_transport_failure_never_replays_create_rust():
 
 
 def test_repeated_read_failures_exhaust_budget_and_propagate_rust(no_sleep, caplog):
+    """After three network failures in a row, the last error is raised and the failure
+    is logged. The helper waits 1 and then 2 seconds between attempts.
+    """
     error = ServiceResponseError("read failed")
     create = Mock(side_effect=ServiceResponseError("create failed"))
     read = Mock(side_effect=error)
@@ -75,6 +96,9 @@ def test_repeated_read_failures_exhaust_budget_and_propagate_rust(no_sleep, capl
 
 
 def test_repeated_uncommitted_creates_are_bounded_rust():
+    """If every create fails and every read finds nothing, the create is tried at most
+    three times before the error is raised.
+    """
     error = ServiceResponseError("create failed")
     create = Mock(side_effect=error)
     read = Mock(side_effect=exceptions.CosmosResourceNotFoundError(status_code=404))
@@ -91,6 +115,10 @@ def test_repeated_uncommitted_creates_are_bounded_rust():
     ValueError("invalid setup"),
 ])
 def test_non_transport_create_failures_are_not_adopted_or_retried_rust(error):
+    """Errors that are not network errors, such as 409 Conflict, 403 Forbidden or
+    `ValueError`, are raised right away. No read and no retry is done, and an
+    existing resource is never reused.
+    """
     create = Mock(side_effect=error)
     read = Mock()
     with pytest.raises(type(error)) as caught:
@@ -106,6 +134,9 @@ def test_non_transport_create_failures_are_not_adopted_or_retried_rust(error):
     ThroughputProperties(auto_scale_max_throughput=5000, auto_scale_increment_percent=2),
 ])
 def test_database_recovery_verifies_id_and_requested_throughput_rust(expected):
+    """When a database is recovered after a lost create response, its ID and throughput
+    are checked against the request: none, fixed, or autoscale.
+    """
     throughput = ThroughputProperties(offer_throughput=expected) if isinstance(expected, int) else expected
     database = SimpleNamespace(
         read=Mock(return_value={"id": "owned"}),
@@ -126,6 +157,10 @@ def test_database_recovery_verifies_id_and_requested_throughput_rust(expected):
 
 @pytest.mark.parametrize("mismatch", ["id", "fixed", "mode", "missing", "unexpected", "autoscale"])
 def test_database_mismatch_is_not_treated_as_recoverable_absence_rust(mismatch):
+    """A recovered database with a different ID or throughput setting fails the test
+    with `AssertionError`. It is not treated as missing, so the create is not tried
+    again.
+    """
     expected = 1000
     actual = ThroughputProperties(offer_throughput=1000)
     if mismatch == "fixed":
@@ -154,6 +189,9 @@ def test_database_mismatch_is_not_treated_as_recoverable_absence_rust(mismatch):
 
 @pytest.mark.parametrize("mismatch", [None, "id", "paths", "kind", "version"])
 def test_container_recovery_verifies_requested_partition_definition_rust(mismatch):
+    """When a container is recovered, its ID and partition key definition (paths, kind
+    and version) must match the request.
+    """
     key = PartitionKey(path="/pk")
     properties = {"id": "owned", "partitionKey": dict(key)}
     if mismatch == "id":
@@ -175,6 +213,9 @@ def test_container_recovery_verifies_requested_partition_definition_rust(mismatc
 
 @pytest.mark.parametrize("actual_ttl", [10, 20, None])
 def test_container_recovery_verifies_requested_ttl_rust(actual_ttl):
+    """When a container is recovered and a default time to live was requested, the
+    container must have the same value.
+    """
     key = PartitionKey(path="/id")
     container = SimpleNamespace(read=Mock(return_value={
         "id": "owned", "partitionKey": dict(key), "defaultTtl": actual_ttl,
@@ -193,6 +234,11 @@ def test_container_recovery_verifies_requested_ttl_rust(actual_ttl):
 
 @pytest.mark.parametrize("status", [None, 404, 403, 500])
 def test_variant_cleanup_reports_http_failure_without_swallowing_it_rust(monkeypatch, caplog, status):
+    """When a test container cannot be deleted during cleanup, the error is logged with
+    the test name, container, status code and activity ID, and then raised again.
+
+    A 404 (already deleted) is ignored. Secret headers are never logged.
+    """
     from create_item import _input_variants as variants
 
     database = SimpleNamespace(id="owned-database", delete_container=Mock())

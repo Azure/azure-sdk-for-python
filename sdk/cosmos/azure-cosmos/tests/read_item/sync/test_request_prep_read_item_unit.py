@@ -19,8 +19,8 @@ These pin how a ``read_item`` call is turned into a request, end to end:
 Sibling of ``tests/create_item/sync/test_request_prep_unit.py``.
 """
 from __future__ import annotations
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 import pytest
 
@@ -58,7 +58,7 @@ def test_baseline_returns_read_item_prepared_with_no_body_rust():
     assert prepared.op == OP_READ_ITEM
     assert prepared.container_link == "dbs/d/colls/c"
     assert prepared.body_bytes == b""  # a read sends no body
-    assert legacy_partition_key_from_request(prepared) == '["customerA"]'
+    assert partition_key_header_text(prepared) == '["customerA"]'
     assert prepared.item_id == "order-42"
 
 

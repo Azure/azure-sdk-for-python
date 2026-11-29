@@ -3,19 +3,15 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Keep the Python adapter, operation defaults, response headers and internal
-telemetry registrations available to database, container, and operation helpers.
+"""Objects that carry one client's shared state to its database and container objects.
 
-The customer app configures CosmosClient once. Its database and container
-objects then retain the same CosmosClientContext, which groups references
-to the existing Python adapter, ClientOperationDefaults, and
-ClientLastResponseHeaders. The immutable telemetry handler registrations
-default to empty; they contain no per-operation state and are not public
-client constructor options.
+CosmosClient creates one CosmosClientContext. The client's database and
+container objects keep that same context and use it on every call. It holds
+the client's adapter, per-call defaults (ClientOperationDefaults), the latest
+response headers (ClientLastResponseHeaders), and logging and tracing settings.
 
-Helpers use these references directly rather than retrieve them through
-CosmosClientConnection. Creating the objects defined here does not send
-requests. Synchronous and asynchronous clients use the same classes.
+Creating these objects does not send any request. Sync and async clients use
+the same classes.
 """
 from __future__ import annotations
 
@@ -37,7 +33,14 @@ _BackendT = TypeVar("_BackendT", "CosmosBackend", "AsyncCosmosBackend")
 
 @dataclass(frozen=True)
 class ClientOperationDefaults:
-    """Operation defaults, including the overall budget used when a call omits it."""
+    """Client-wide settings used when preparing each call.
+
+    Most are defaults that a call can override. For example, a client created
+    with priority="Low" sends priority Low on every call that doesn't pass
+    priority. enable_compact_utf8_item_writes is different: it applies to every
+    item body the client sends (create, upsert, replace, patch, and batch), and
+    a call can't change it.
+    """
 
     no_response_on_write: bool = False
     enable_compact_utf8_item_writes: bool = False
@@ -47,9 +50,12 @@ class ClientOperationDefaults:
     operation_timeout_seconds: Optional[float] = None
 
     def apply_timeout(self, kwargs: dict[str, Any]) -> None:
-        """Resolve the default before preparation establishes a call or page deadline.
+        """Set kwargs["timeout"] to the client's default timeout if the call didn't set one.
 
-        :param dict[str, Any] kwargs: Working call keywords receiving the default when no timeout is set.
+        A call can set its timeout as a keyword or inside request_options or
+        feed_options. Run this before the call's deadline is calculated.
+
+        :param dict[str, Any] kwargs: The call's keywords. Changed in place.
         :return: None.
         :rtype: None
         """
@@ -63,12 +69,16 @@ class ClientOperationDefaults:
             kwargs["timeout"] = self.operation_timeout_seconds
 
     def apply_to_options(self, options: dict[str, Any]) -> None:
-        """Apply the saved hedging threshold and fill priority and bucket defaults.
+        """Fill in the client's priority, throughput bucket, and hedging delay.
 
-        Truthy per-call priority and bucket values or matching headers prevent
-        default insertion. A bucket of zero is treated as absent.
+        Priority and throughput bucket: the client's value is added only when the
+        call didn't set one, either as an option or as a header in initialHeaders.
+        A value of 0 or an empty value counts as not set.
 
-        :param dict[str, Any] options: Working request options updated with applicable client defaults.
+        Hedging: if the call passed availability_strategy=True and the client has a
+        hedging delay, True is replaced with a strategy that uses that delay.
+
+        :param dict[str, Any] options: The call's request options. Changed in place.
         :return: None.
         :rtype: None
         """
@@ -88,12 +98,14 @@ class ClientOperationDefaults:
 
 @dataclass
 class ClientLastResponseHeaders:
-    """Latest headers recorded for a client, replaced as responses are parsed.
+    """The headers of the most recent response this client received.
 
-    This is not a response history or per-operation storage. Concurrent calls
-    share this state; use a result's headers or response hook for a specific call.
-    Response publication copies headers so diagnostic mutations cannot alter
-    the operation's result. It owns no transport or service metadata cache.
+    Each new response replaces them. Calls that run at the same time share this
+    one value, so it may belong to a different call. To get the headers of one
+    specific call, use that call's result headers or its response_hook.
+
+    A copy of the headers is saved here, so changing this value does not change
+    any call's result.
     """
 
     last_response_headers: CaseInsensitiveDict = field(default_factory=CaseInsensitiveDict)
@@ -101,15 +113,15 @@ class ClientLastResponseHeaders:
 
 @dataclass(frozen=True)
 class CosmosClientContext(Generic[_BackendT]):
-    """Group one client's adapter, defaults, header state and telemetry registrations.
+    """One client's shared state, passed to its database and container objects.
 
-    Database and container proxies share this context and the client's existing
-    adapter rather than copy settings or create another adapter. The adapter
-    manages driver-handle acquisition and release; this context only retains
-    its reference. The same ownership applies to sync and async clients.
+    CosmosClient creates one context. Its database and container objects keep
+    that same context, instead of copying settings or creating another adapter.
+    The adapter connects to the service and sends the calls. This context only
+    keeps a reference to it. Sync and async clients work the same way.
 
-    Defaults supply omitted operation settings; response_state holds the latest
-    published headers, not per-operation response storage.
+    defaults fills in settings a call didn't set. response_state holds the
+    latest response headers.
     """
 
     adapter: _BackendT

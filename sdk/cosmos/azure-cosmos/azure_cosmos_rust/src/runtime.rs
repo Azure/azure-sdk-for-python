@@ -89,15 +89,15 @@ pub(crate) struct RuntimeContext {
     pub(crate) tokio_rt: &'static TokioRuntime,
 }
 
-/// One cached CosmosDriver and its outstanding acquisition count.
+/// One cached driver and the number of open handles to it.
 ///
-/// The key includes runtime identity, endpoint, credential, and config fingerprints because drivers
-/// retain authentication and settings. Keying only by endpoint would incorrectly
-/// share those values between differently configured clients.
+/// A driver stores its credential and settings, so the cache key includes the
+/// endpoint, credential, settings and runtime. If the key had only the endpoint,
+/// clients with different credentials or settings would wrongly share one driver.
 ///
-/// Each acquisition increases the count by one; releasing it decreases the count.
-/// At zero, the cache entry is removed. Handles and operations may still keep
-/// the driver alive independently of the cache.
+/// Getting a handle adds 1 to the count, and releasing a handle subtracts 1.
+/// When the count reaches 0, the entry is removed from the cache. The driver
+/// itself stays alive until every handle and running request has finished with it.
 pub(crate) struct DriverEntry {
     pub(crate) driver: Arc<CosmosDriver>,
     #[cfg(any(test, feature = "test-probes"))]
@@ -105,8 +105,9 @@ pub(crate) struct DriverEntry {
     acquisition_count: usize,
 }
 
-/// Tracks one cache acquisition and keeps its driver alive.
-/// Releasing the acquisition does not remove driver references already held by calls.
+/// A handle to one cached driver, held by one client. While the handle exists,
+/// the driver stays alive. Releasing the handle lowers the cache count, but
+/// requests that are already running keep using the driver until they finish.
 #[pyclass(frozen, module = "azure.cosmos._rust", name = "_DriverHandle")]
 pub(crate) struct DriverHandle {
     key: String,
@@ -167,15 +168,18 @@ fn apply_close(acquisition_count: usize) -> (usize, bool) {
 }
 
 // ---------------------------------------------------------------------------
-// Cache key: (endpoint, credential, config, runtime identity)
+// Cache key: endpoint, credential, client settings and runtime.
 // ---------------------------------------------------------------------------
 //
-// * Account keys use process-salted SHA-256. Cache keys remain private identifiers,
-//   not authorization tokens or a reason to log credential-derived values.
-// * A token credential is keyed by its Python object identity. The cache holds a
-//   reference to it, so its address can't be reused by another live credential while
-//   cached. The token value is never read.
-// * Config identity includes the typed fields consumed here, never Python repr().
+// * Account key: the key is hashed with SHA-256 together with a random value
+//   created once per process, so the cache key never contains the account key.
+//   Do not log cache keys.
+// * Token credential: the key uses the Python credential object's identity, so
+//   two clients match only if they pass the same object. The cached driver keeps
+//   a reference to the credential, so no other credential can get the same
+//   identity while the entry exists. The token itself is never read.
+// * Client settings: the key uses the settings read into ClientSettings, not
+//   the Python object's text form.
 static IDENTITY_SALT: OnceLock<Result<[u8; 32], String>> = OnceLock::new();
 
 fn fingerprint(parts: &[&[u8]]) -> String {
@@ -213,8 +217,10 @@ fn config_fingerprint_from_value(value: &serde_json::Value) -> String {
     format!("cfg:{}", fingerprint(&[value.to_string().as_bytes()]))
 }
 
-/// Own every setting used for driver identity and construction before releasing the GIL.
-/// Serializing this same snapshot keeps new settings in the identity automatically.
+/// A copy of every client setting used to build the cache key and to create the driver.
+/// It is read from Python once, while Python's global interpreter lock (GIL) is held,
+/// so later work can run without the lock. The cache key is built from this struct
+/// as JSON, so a field added here automatically becomes part of the key.
 #[derive(Default, serde::Serialize)]
 struct ClientSettings {
     preferred_locations: Vec<String>,
@@ -349,7 +355,9 @@ where
         .map_err(|error| PyValueError::new_err(format!("client config field {name:?}: {error}")))
 }
 
-/// Length-prefix each part and expose only the final opaque digest.
+/// Combine the endpoint, credential and settings parts into one SHA-256 hash.
+/// Each part's length is hashed before the part, so splitting the same text
+/// differently, such as "ab" + "c" and "a" + "bc", gives different keys.
 fn compose_cache_key(endpoint: &str, credential_fp: &str, config_fp: &str) -> String {
     format!(
         "driver:{}",
@@ -425,7 +433,9 @@ pub(crate) fn drivers() -> &'static RwLock<HashMap<String, DriverEntry>> {
     DRIVERS.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
-/// Held by creators and waiting acquisitions, independently of cached-driver ownership.
+/// The creation lock for one cache key. The caller creating the driver and any callers
+/// waiting for it hold a reference to this lock. It is separate from the cached driver:
+/// it exists only while a creation is in progress or being waited for.
 struct DriverCreation {
     key: String,
     lock: Mutex<()>,
@@ -435,6 +445,8 @@ fn driver_creations() -> &'static RwLock<HashMap<String, Weak<DriverCreation>>> 
     DRIVER_CREATIONS.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
+/// Return the creation lock for this key, adding a new one to the list if none is alive.
+/// The list holds only Weak references, so a lock is deleted once no caller uses it.
 fn driver_creation(key: &str) -> Arc<DriverCreation> {
     let mut creations = driver_creations().write();
     if let Some(creation) = creations.get(key).and_then(Weak::upgrade) {
@@ -451,8 +463,8 @@ fn driver_creation(key: &str) -> Arc<DriverCreation> {
 impl Drop for DriverCreation {
     fn drop(&mut self) {
         let mut creations = driver_creations().write();
-        // A new caller can replace our expired weak entry before this destructor runs.
-        // Remove only our own entry, never that caller's new coordination object.
+        // Before this runs, a new caller may already have put a new lock for this key
+        // in the list. Remove the entry only if it still points to this lock.
         if creations
             .get(&self.key)
             .is_some_and(|entry| std::ptr::eq(entry.as_ptr(), self))
@@ -462,6 +474,10 @@ impl Drop for DriverCreation {
     }
 }
 
+/// If a driver is cached for this key, add 1 to its count of open handles and
+/// return a new handle to it. Return None if no driver is cached.
+/// Both steps happen while the cache is locked, so a client closing at the same
+/// time cannot remove the driver in between.
 fn acquire_cached_driver(key: &str) -> Option<DriverHandle> {
     let mut cache = drivers().write();
     let entry = cache.get_mut(key)?;
@@ -469,6 +485,10 @@ fn acquire_cached_driver(key: &str) -> Option<DriverHandle> {
     Some(DriverHandle::from_acquired_entry(key.to_owned(), entry))
 }
 
+/// Return a handle to the cached driver for this key, creating the driver if needed.
+/// If two clients ask for the same key at the same time, only one creates the driver.
+/// The other waits on a lock for this key, then finds the new driver in the cache.
+/// Other keys are not blocked. If creation fails, nothing is cached and the next caller tries again.
 fn acquire_driver_handle_with(
     py: Python<'_>,
     key: String,
@@ -479,15 +499,17 @@ fn acquire_driver_handle_with(
     }
 
     let creation = driver_creation(&key);
-    // Release the GIL while waiting: the current creator may need Python callbacks.
-    // The borrowed guard drops before `creation`, keeping its registry entry alive.
+    // Release the GIL while waiting, because the caller creating the driver may need
+    // to run Python code, such as a credential call. The guard is dropped before
+    // `creation`, so the lock stays alive while it is held.
     let _guard = py.allow_threads(|| runtime_context().tokio_rt.block_on(creation.lock.lock()));
     if let Some(handle) = acquire_cached_driver(&key) {
         return Ok(handle);
     }
 
-    // Failure leaves no cache entry or acquisition count. Unlocking lets a waiter retry.
-    // Only this key is locked during creation; unrelated keys and releases can proceed.
+    // If creation fails, nothing is cached, and the next caller waiting for this key
+    // tries again. Only this key is locked while creating, so other keys and clients
+    // closing at the same time are not blocked.
     let entry = create()?;
     let handle = DriverHandle::from_acquired_entry(key.clone(), &entry);
     drivers().write().insert(key, entry);
@@ -600,8 +622,8 @@ pub(crate) fn acquire_driver_handle(
         #[cfg(any(test, feature = "test-probes"))]
         let fault_rules = fault_rules_from_settings(&settings)?;
 
-        // No matching CosmosDriver was cached. Prepare the account without holding the
-        // cache lock; token authentication uses PyTokenCredential to call Python.
+        // No matching driver is cached. Prepare the account details without holding the
+        // cache lock. For a token credential, PyTokenCredential calls the Python credential.
         let account = match credential {
             Some(token_credential) => {
                 let py_credential: Py<PyAny> = token_credential.clone().unbind();
@@ -641,8 +663,9 @@ pub(crate) fn acquire_driver_handle(
             builder.build()
         };
 
-        // Build on Tokio with the GIL released. Different keys can build concurrently;
-        // matching acquisitions wait for this attempt and then recheck the cache.
+        // Create the driver on Tokio with the GIL released. Drivers for different keys
+        // can be created at the same time. Callers with the same key wait for this
+        // attempt, then check the cache again.
         let driver_runtime = Arc::clone(&selected_runtime.driver_runtime);
         let build_task = runtime_ctx
             .tokio_rt

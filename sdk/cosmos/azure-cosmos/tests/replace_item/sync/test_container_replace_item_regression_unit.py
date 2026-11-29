@@ -214,7 +214,7 @@ class TestContainerReplaceItemPreservesLegacyBehaviour(unittest.TestCase):
         proxy, cc, _ = _make_proxy_with_mock_connection()
         captured = {}
 
-        class _CapturingBackend(CosmosBackend):
+        class _CapturingSender(CosmosBackend):
             name = "rust"
 
             def get_container_metadata(self, link):
@@ -229,7 +229,7 @@ class TestContainerReplaceItemPreservesLegacyBehaviour(unittest.TestCase):
                     body=b'{"id":"A","pk":"a"}',
                 )
 
-        cc._backend = _CapturingBackend()
+        cc._backend = _CapturingSender()
         proxy._client_context = CosmosClientContext(cc._backend)
 
         # Bare string id -> item_id is the string; the legacy ReplaceItem is

@@ -1,6 +1,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Exercise the required-lane guard with real pytest collection and reports."""
+"""Tests for the script that runs the required CI test suites.
+
+The script finds the test files each suite needs, runs them with pytest, and fails
+the run if a required test is missing, deselected, skipped without an approved
+reason, or does not finish. Other tests here check the pipeline files that call the
+script.
+"""
 
 import ast
 import importlib.util
@@ -22,6 +28,9 @@ SPEC.loader.exec_module(runner)
 
 
 def run_guard(pytester, source, *args, extra_expected=(), skip_reasons=(), strict=False, expected_count=None):
+    """Run the source as a test file under the coverage check and return pytest's
+    outcome and the saved coverage report.
+    """
     test = pytester.makepyfile(test_required=source)
     results = pytester.path / "results"
     guard = runner.RequiredCoverage(
@@ -37,6 +46,7 @@ def run_guard(pytester, source, *args, extra_expected=(), skip_reasons=(), stric
 
 
 def test_required_collection_and_execution_rust(pytester):
+    """A single test that is collected and passes gives a clean report."""
     outcome, report = run_guard(pytester, "def test_present(): pass")
     assert outcome.ret == 0
     assert report["collected"] == report["passed"] == 1
@@ -45,12 +55,16 @@ def test_required_collection_and_execution_rust(pytester):
 
 @pytest.mark.parametrize("selection", [("-k", "one"), ("-m", "cosmosEmulator")])
 def test_partial_or_zero_selection_fails_rust(pytester, selection):
+    """Filtering tests with -k or -m fails the run, because required tests are left
+    out.
+    """
     outcome, report = run_guard(pytester, "def test_one(): pass\n\ndef test_two(): pass", *selection)
     assert outcome.ret != 0
     assert any("deselected" in error for error in report["errors"])
 
 
 def test_missing_module_fails_rust(pytester):
+    """A required file that pytest never collects fails the run."""
     absent = pytester.makepyfile(test_absent="def test_lost(): pass")
     outcome, report = run_guard(pytester, "def test_present(): pass", extra_expected=[absent])
     assert outcome.ret != 0
@@ -58,6 +72,9 @@ def test_missing_module_fails_rust(pytester):
 
 
 def test_missing_method_fails_even_with_other_tests_rust(pytester):
+    """A required test that is not collected fails the run, even when other tests in
+    the same file run.
+    """
     outcome, report = run_guard(
         pytester,
         "def test_one(): pass\n\ndef test_two(): pass",
@@ -71,19 +88,25 @@ def test_missing_method_fails_even_with_other_tests_rust(pytester):
 @pytest.mark.parametrize(
     "source",
     [
-        "import pytest\n@pytest.mark.skipif(True, reason='missing binding')\ndef test_missing(): pass",
+        "import pytest\n@pytest.mark.skipif(True, reason='missing dependency')\ndef test_missing(): pass",
         "import pytest\ndef test_missing(): pytest.skip('no emulator')",
         "import pytest\n@pytest.mark.xfail(reason='hidden regression')\ndef test_missing(): assert False",
         "import pytest\npytest.importorskip('deliberately_absent_cosmos_dependency')",
     ],
 )
 def test_environment_skips_and_xfails_fail_rust(pytester, source):
+    """Conditional skips, skips inside the test body, expected failures and skipped
+    imports all fail the run.
+    """
     outcome, report = run_guard(pytester, source)
     assert outcome.ret != 0
     assert report["errors"]
 
 
 def test_documented_skip_is_reported_but_not_a_pass_rust(pytester):
+    """A test with a fixed skip marker is allowed. It is listed as an explicit skip and
+    is not counted as passed.
+    """
     outcome, report = run_guard(
         pytester,
         "import pytest\n"
@@ -97,6 +120,7 @@ def test_documented_skip_is_reported_but_not_a_pass_rust(pytester):
 
 
 def test_all_explicitly_skipped_is_not_green_rust(pytester):
+    """A run where every test is skipped fails, because no test actually passed."""
     outcome, report = run_guard(
         pytester,
         "import pytest\n@pytest.mark.skip(reason='disabled')\ndef test_disabled(): pass",
@@ -105,9 +129,13 @@ def test_all_explicitly_skipped_is_not_green_rust(pytester):
     assert report["passed"] == 0
 
 
-@pytest.mark.parametrize("reason,expected_exit", [("Async cancellation", 0), ("missing binding", 1)])
+@pytest.mark.parametrize("reason,expected_exit", [("Async cancellation", 0), ("missing dependency", 1)])
 @pytest.mark.parametrize("strict", [False, True])
 def test_runtime_skip_requires_exact_reviewed_reason_rust(pytester, reason, expected_exit, strict):
+    """A skip inside the test body is allowed only when its reason exactly matches an
+    approved reason for that file. This holds whether or not fixed skip markers are
+    allowed.
+    """
     outcome, report = run_guard(
         pytester,
         f"import pytest\ndef test_case(): pytest.skip({reason!r})\ndef test_other(): pass",
@@ -119,12 +147,14 @@ def test_runtime_skip_requires_exact_reviewed_reason_rust(pytester, reason, expe
 
 
 def test_interrupted_execution_fails_rust(pytester):
+    """Stopping early with -x fails the run, because some tests did not finish."""
     outcome, report = run_guard(pytester, "def test_first(): assert False\n\ndef test_second(): pass", "-x")
     assert outcome.ret != 0
     assert any("did not complete" in error for error in report["errors"])
 
 
 def test_parameterized_cases_are_all_required_rust(pytester):
+    """Every parameter case of a test must run and pass."""
     outcome, report = run_guard(
         pytester,
         "import pytest\n@pytest.mark.parametrize('number', [1, 2, 3])\ndef test_cases(number): assert number > 0",
@@ -134,6 +164,7 @@ def test_parameterized_cases_are_all_required_rust(pytester):
 
 
 def test_network_lane_rejects_missing_parameter_combinations_rust(pytester):
+    """When an exact case count is required, collecting fewer cases fails the run."""
     outcome, report = run_guard(
         pytester,
         "import pytest\n@pytest.mark.parametrize('n', [1, 2])\ndef test_cases(n): pass",
@@ -145,6 +176,7 @@ def test_network_lane_rejects_missing_parameter_combinations_rust(pytester):
 
 
 def test_network_lane_rejects_even_explicit_skips_rust(pytester):
+    """In strict mode, even a test with a fixed skip marker fails the run."""
     outcome, report = run_guard(
         pytester,
         "import pytest\n@pytest.mark.skip(reason='disabled')\ndef test_disabled(): pass\n" "def test_control(): pass",
@@ -156,6 +188,9 @@ def test_network_lane_rejects_even_explicit_skips_rust(pytester):
 
 
 def test_network_discovery_requires_all_three_modules_rust(tmp_path):
+    """The network test suite needs all three of its test files. Removing one raises an
+    error.
+    """
     folder = tmp_path / "tests" / "toxiproxy"
     folder.mkdir(parents=True)
     for name in runner.TOXIPROXY_CASE_COUNTS:
@@ -169,6 +204,10 @@ def test_network_discovery_requires_all_three_modules_rust(tmp_path):
 
 @pytest.mark.parametrize("extra_name", ["test_new_coverage_unit.py", "nested/test_new_coverage_unit.py"])
 def test_telemetry_discovery_requires_shared_and_operation_modules_rust(tmp_path, extra_name):
+    """The telemetry suite picks the listed telemetry files plus any new unit test file
+    under the telemetry folder. The offline suite picks the other unit test files,
+    so the two never overlap. A missing listed telemetry file raises an error.
+    """
     for name in runner.TELEMETRY_MODULES:
         path = tmp_path / "tests" / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -202,6 +241,9 @@ def test_telemetry_discovery_requires_shared_and_operation_modules_rust(tmp_path
 
 
 def test_offline_and_telemetry_partition_maintained_unit_inventory_rust():
+    """In the real package, the offline and telemetry suites split the kept unit test
+    files between them, with no overlap and nothing left out.
+    """
     tests = PACKAGE / "tests"
     maintained = {
         path for path in tests.rglob("test_*_unit.py") if not runner.test_collection.exclude_module(path, tests_root=tests)
@@ -221,6 +263,9 @@ def test_offline_and_telemetry_partition_maintained_unit_inventory_rust():
     ],
 )
 def test_telemetry_dependencies_are_required_before_collection_rust(tmp_path, monkeypatch, missing):
+    """The telemetry suite stops with an import error if any tracing package it needs
+    is not installed.
+    """
     monkeypatch.setattr(
         runner.sys,
         "argv",
@@ -251,6 +296,9 @@ def test_telemetry_dependencies_are_required_before_collection_rust(tmp_path, mo
 @pytest.mark.parametrize("suite", ["offline", "telemetry"])
 @pytest.mark.parametrize("declared", [False, True])
 def test_telemetry_lane_rejects_offline_skip_allowances_rust(tmp_path, monkeypatch, suite, declared):
+    """Approved skip reasons apply only to the offline suite. The same skip passes in
+    the offline suite and fails in the telemetry suite.
+    """
     module = "telemetry/test_skip_unit.py"
     test = tmp_path / "tests" / module
     test.parent.mkdir(parents=True)
@@ -265,14 +313,14 @@ def test_telemetry_lane_rejects_offline_skip_allowances_rust(tmp_path, monkeypat
         encoding="utf-8",
     )
     results = tmp_path / "results"
-    native = SimpleNamespace(
+    extension_module = SimpleNamespace(
         __file__=str(tmp_path / "_rust.pyd"),
         **{probe: Mock() for probe in runner.DEBUG_PROBE_EXPORTS},
     )
     monkeypatch.setattr(runner, "PACKAGE", tmp_path)
     monkeypatch.setattr(runner, "OFFLINE_SKIPS", {module: {"Async cancellation"}})
     monkeypatch.setattr(runner, "discover_tests", lambda root, selected: [test])
-    monkeypatch.setattr(runner, "importlib", SimpleNamespace(import_module=Mock(return_value=native)))
+    monkeypatch.setattr(runner, "importlib", SimpleNamespace(import_module=Mock(return_value=extension_module)))
     monkeypatch.setattr(runner.sys, "argv", ["run_rust_ci.py", suite, "--results", str(results)])
     monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -306,6 +354,9 @@ def test_telemetry_lane_rejects_offline_skip_allowances_rust(tmp_path, monkeypat
 def test_offline_windows_skip_allowance_is_platform_suite_file_and_reason_scoped_rust(
     tmp_path, monkeypatch, platform, suite, module, reason, accepted
 ):
+    """The Windows-only skip is allowed only in the offline suite, only on Linux or
+    macOS, only for the network helper test file, and only with its exact reason.
+    """
     test = tmp_path / "tests" / module
     test.parent.mkdir(parents=True)
     test.write_text(
@@ -315,13 +366,13 @@ def test_offline_windows_skip_allowance_is_platform_suite_file_and_reason_scoped
         encoding="utf-8",
     )
     results = tmp_path / "results"
-    native = SimpleNamespace(
+    extension_module = SimpleNamespace(
         __file__=str(tmp_path / "_rust.pyd"),
         **{probe: Mock() for probe in runner.DEBUG_PROBE_EXPORTS},
     )
     monkeypatch.setattr(runner, "PACKAGE", tmp_path)
     monkeypatch.setattr(runner, "discover_tests", lambda root, selected: [test])
-    monkeypatch.setattr(runner, "importlib", SimpleNamespace(import_module=Mock(return_value=native)))
+    monkeypatch.setattr(runner, "importlib", SimpleNamespace(import_module=Mock(return_value=extension_module)))
     # Model the runner's OS without changing pytest's host-platform behavior.
     monkeypatch.setattr(runner.sys, "argv", ["run_rust_ci.py", suite, "--results", str(results)])
     monkeypatch.setattr(
@@ -349,6 +400,9 @@ def test_offline_windows_skip_allowance_is_platform_suite_file_and_reason_scoped
 
 
 def test_telemetry_without_eager_task_factory_runs_supported_cases_rust(pytester):
+    """A telemetry test still runs and passes when asyncio has no eager task factory,
+    as in Python versions before 3.12.
+    """
     pytester.makepyfile(
         "import asyncio\n"
         "import sys\n"
@@ -366,6 +420,9 @@ def test_telemetry_without_eager_task_factory_runs_supported_cases_rust(pytester
 
 
 def test_collection_only_is_explicit_not_execution_rust(pytester):
+    """A collect-only run is marked as such in the report and counts no tests as
+    passed.
+    """
     outcome, report = run_guard(pytester, "def test_present(): pass", "--collect-only")
     assert outcome.ret == 0
     assert report["collection_only"] is True
@@ -373,6 +430,12 @@ def test_collection_only_is_explicit_not_execution_rust(pytester):
 
 
 def test_discovery_covers_unmarked_parity_copies_and_offline_rust(tmp_path):
+    """The parity suite picks files with "parity" in the name, and sync or async copies
+    with a line that starts with a "# Source:" comment. It leaves out copies in
+    other folders, files that only mention that comment in text, and the auth
+    folder. The offline suite picks the unit test files that the default test run
+    keeps.
+    """
     paths = [
         "tests/common/test_governance_unit.py",
         "tests/binding/test_binding_contract_parity.py",
@@ -413,7 +476,11 @@ def test_discovery_covers_unmarked_parity_copies_and_offline_rust(tmp_path):
     assert {path.relative_to(tmp_path).as_posix() for path in offline} == {paths[0], paths[3]}
 
 
-def test_discovery_includes_rust_behavior_modules_by_header_rust(tmp_path):
+def test_discovery_includes_modules_marked_by_header_rust(tmp_path):
+    """The parity suite also picks sync and async files that contain the behavior test
+    header line. Files outside sync or async folders, and files that only mention
+    the header in text, are left out.
+    """
     marker = runner.RUST_BEHAVIOR_TEST_MARKER
     files = {
         "tests/list_containers/sync/test_list_containers_paging.py": f"{marker}\ndef test_case(): pass\n",
@@ -430,20 +497,26 @@ def test_discovery_includes_rust_behavior_modules_by_header_rust(tmp_path):
 
 
 def test_required_inventory_matches_default_exclusions_rust():
+    """The suites never pick a file that the default test run leaves out. For a file
+    that mixes kept and old-path tests, only the kept tests are required.
+    """
     for suite in ("offline", "parity", "telemetry"):
         files = runner.discover_tests(PACKAGE, suite)
         assert all(not runner.test_collection.exclude_module(path) for path in files)
     mixed = PACKAGE / "tests" / "binding" / "test_binding_contract_parity.py"
     assert runner.declared_tests(mixed) == {
-        "test_binding_rejects_invalid_timeout_with_real_handle",
-        "test_native_listing_accepts_remaining_duration_rust",
+        "test_invalid_time_limit_is_rejected_with_real_client_handle_rust",
+        "test_listing_databases_accepts_time_limits_rust",
     }
 
 
-def test_offline_inventory_excludes_core_python_tests_rust():
+def test_offline_inventory_excludes_old_path_tests_rust():
+    """The offline suite leaves out test files for the old request path and keeps the
+    matching files for the current request path.
+    """
     files = runner.discover_tests(PACKAGE, "offline")
-    legacy = PACKAGE / "tests" / "common" / "test_core_python_backend_unit.py"
-    assert legacy not in files
+    old_module = PACKAGE / "tests" / "common" / "test_core_python_backend_unit.py"
+    assert old_module not in files
     reads = PACKAGE / "tests" / "read_database"
     assert reads / "test_read_database_backend_unit.py" in files
     assert reads / "test_read_database_legacy_unit.py" not in files
@@ -452,18 +525,22 @@ def test_offline_inventory_excludes_core_python_tests_rust():
     assert containers / "test_container_legacy_unit.py" not in files
 
 
-def test_required_guard_allows_only_explicit_core_python_parameter_exclusions_rust(tmp_path):
+def test_required_guard_allows_only_old_path_parameter_exclusions_rust(tmp_path):
+    """Deselecting an old-path parameter case is allowed. Deselecting a current-path
+    case fails the run.
+    """
     path = PACKAGE / "tests" / "create_item" / "sync" / "test_input_variants.py"
     guard = runner.RequiredCoverage([path], tmp_path)
-    legacy = SimpleNamespace(path=path, callspec=SimpleNamespace(params={"backend": "core-python"}))
-    rust = SimpleNamespace(path=path, callspec=SimpleNamespace(params={"backend": "rust"}))
-    guard.pytest_deselected([legacy])
+    old_case = SimpleNamespace(path=path, callspec=SimpleNamespace(params={"backend": "core-python"}))
+    current_case = SimpleNamespace(path=path, callspec=SimpleNamespace(params={"backend": "rust"}))
+    guard.pytest_deselected([old_case])
     assert guard.errors == []
-    guard.pytest_deselected([rust])
+    guard.pytest_deselected([current_case])
     assert guard.errors == ["1 required tests were deselected."]
 
 
 def test_empty_discovery_fails_rust(tmp_path):
+    """Finding no test files raises an error for both the offline and parity suites."""
     with pytest.raises(RuntimeError, match="No offline"):
         runner.discover_tests(tmp_path, "offline")
     with pytest.raises(RuntimeError, match="sync parity"):
@@ -471,7 +548,11 @@ def test_empty_discovery_fails_rust(tmp_path):
 
 
 @pytest.mark.parametrize("passed,filtered,exitcode", [(2, 0, 0), (0, 0, 0), (2, 1, 0), (2, 0, 1)])
-def test_native_runner_requires_actual_unfiltered_tests_rust(tmp_path, monkeypatch, passed, filtered, exitcode):
+def test_cargo_runner_requires_unfiltered_nonempty_tests_rust(tmp_path, monkeypatch, passed, filtered, exitcode):
+    """The Cargo step fails unless Cargo reports at least one passed test and no
+    filtered-out tests. A failing command stops the run at once. A full success runs
+    clippy and both test runs and keeps a log for each.
+    """
     commands = []
 
     def execute(command, **kwargs):
@@ -504,14 +585,18 @@ def test_native_runner_requires_actual_unfiltered_tests_rust(tmp_path, monkeypat
         }
 
 
-def test_native_runner_exposes_interpreter_import_paths_rust(tmp_path, monkeypatch):
+def test_cargo_runner_exposes_interpreter_import_paths_rust(tmp_path, monkeypatch):
+    """The Cargo commands can import packages from the current Python environment.
+    Empty path entries are dropped, other environment variables are kept, and the
+    caller's environment is not changed.
+    """
     dependencies = tmp_path / "venv dependencies"
     dependencies.mkdir()
-    (dependencies / "native_test_dependency.py").write_text("VALUE = 42\n", encoding="utf-8")
+    (dependencies / "helper_dependency.py").write_text("VALUE = 42\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(runner.sys, "path", ["", dependencies.name, *runner.sys.path])
     monkeypatch.setenv("PYTHONPATH", str(tmp_path / "unrelated"))
-    monkeypatch.setenv("COSMOS_NATIVE_TEST_ENV", "preserved")
+    monkeypatch.setenv("COSMOS_UNRELATED_TEST_SETTING", "preserved")
     original_environment = os.environ.copy()
     run = subprocess.run
     commands = []
@@ -524,7 +609,7 @@ def test_native_runner_exposes_interpreter_import_paths_rust(tmp_path, monkeypat
                 runner.sys.executable,
                 "-S",
                 "-c",
-                "import native_test_dependency; assert native_test_dependency.VALUE == 42",
+                "import helper_dependency; assert helper_dependency.VALUE == 42",
             ],
             cwd=kwargs["cwd"],
             env=environment,
@@ -534,7 +619,7 @@ def test_native_runner_exposes_interpreter_import_paths_rust(tmp_path, monkeypat
         )
         assert result.returncode == 0, result.stderr
         assert "" not in environment["PYTHONPATH"].split(os.pathsep)
-        assert environment["COSMOS_NATIVE_TEST_ENV"] == "preserved"
+        assert environment["COSMOS_UNRELATED_TEST_SETTING"] == "preserved"
         kwargs["stdout"].write("test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;\n")
         return SimpleNamespace(returncode=0)
 
@@ -549,7 +634,11 @@ def test_native_runner_exposes_interpreter_import_paths_rust(tmp_path, monkeypat
     ("probes", ["test"]),
 ])
 @pytest.mark.parametrize("exitcode", [0, 1])
-def test_native_variants_run_only_their_feature_set_rust(tmp_path, monkeypatch, variant, expected_commands, exitcode):
+def test_cargo_variants_run_only_their_feature_set_rust(tmp_path, monkeypatch, variant, expected_commands, exitcode):
+    """The "default" variant runs clippy and the plain tests. The "probes" variant runs
+    only the tests built with the test-probes feature. The test run's exit code is
+    returned.
+    """
     commands = []
 
     def execute(command, **kwargs):
@@ -567,7 +656,10 @@ def test_native_variants_run_only_their_feature_set_rust(tmp_path, monkeypatch, 
 
 
 @pytest.mark.parametrize("variant", ["default", "probes"])
-def test_native_variant_cli_reaches_runner_rust(tmp_path, monkeypatch, variant):
+def test_cargo_variant_option_reaches_runner_rust(tmp_path, monkeypatch, variant):
+    """The variant chosen on the command line is passed to the Cargo runner, and its
+    exit code is returned.
+    """
     execute = Mock(return_value=7)
     monkeypatch.setattr(runner, "run_native", execute)
     monkeypatch.setattr(runner.sys, "argv", [
@@ -578,14 +670,17 @@ def test_native_variant_cli_reaches_runner_rust(tmp_path, monkeypatch, variant):
 
 
 def test_cancellation_lane_rejects_extension_without_probe_rust(tmp_path, monkeypatch):
+    """The cancellation suite stops before running pytest if the installed extension
+    lacks the cancellation test probe.
+    """
     import azure.cosmos
 
-    native = SimpleNamespace(
+    extension_module = SimpleNamespace(
         __file__=str(tmp_path / "_rust.pyd"),
         **{probe: Mock() for probe in runner.DEBUG_PROBE_EXPORTS},
     )
-    monkeypatch.setattr(azure.cosmos, "_rust", native)
-    monkeypatch.setitem(runner.sys.modules, "azure.cosmos._rust", native)
+    monkeypatch.setattr(azure.cosmos, "_rust", extension_module)
+    monkeypatch.setitem(runner.sys.modules, "azure.cosmos._rust", extension_module)
     monkeypatch.setattr(
         runner.sys, "argv",
         ["run_rust_ci.py", "cancellation", "--require-installed-wheel", "--results", str(tmp_path / "results")],
@@ -602,6 +697,9 @@ def test_cancellation_lane_rejects_extension_without_probe_rust(tmp_path, monkey
 
 
 def test_cancellation_lane_requires_both_end_to_end_cases_rust():
+    """The cancellation suite runs one test file. That file holds the expected
+    cancellation test and is marked to need the test-probe build.
+    """
     files = runner.discover_tests(PACKAGE, "cancellation")
     assert files == [PACKAGE / "tests" / "fault_injection" / "aio" / "test_async_cancellation_fault.py"]
     assert runner.declared_tests(files[0]) == {"test_cancelled_read_drops_native_future_and_client_recovers_rust"}
@@ -616,18 +714,22 @@ def test_cancellation_lane_requires_both_end_to_end_cases_rust():
 
 
 @pytest.mark.parametrize("outcome", [0, 7, "timeout"])
-def test_network_worker_preserves_required_arguments_and_failure_evidence_rust(tmp_path, monkeypatch, outcome):
+def test_network_lane_child_process_keeps_arguments_and_failure_output_rust(tmp_path, monkeypatch, outcome):
+    """The network suite reruns the script in a child process with the same arguments.
+    Its run record keeps the extension checksum, the build revision, the exit code
+    or time-out, and the child's output, even when the child fails or times out.
+    """
     from toxiproxy import _process_tree
     from toxiproxy._toxiproxy_config import digest
 
     extension = tmp_path / "_rust.pyd"
     extension.write_bytes(b"unit-test binary")
-    native = SimpleNamespace(__file__=str(extension), __rust_driver_commit__="unit-test-revision")
+    extension_module = SimpleNamespace(__file__=str(extension), __rust_driver_commit__="unit-test-revision")
     results = tmp_path / "results"
     arguments = ["toxiproxy", "--require-installed-wheel", "--results", str(results)]
     monkeypatch.setattr(runner.sys, "argv", [str(PACKAGE / "scripts" / "run_rust_ci.py"), *arguments])
 
-    def owned_worker(command, *, cwd, env, log, state):
+    def run_child(command, *, cwd, env, log, state):
         assert command == [
             runner.sys.executable,
             "-I",
@@ -637,39 +739,42 @@ def test_network_worker_preserves_required_arguments_and_failure_evidence_rust(t
         ]
         assert cwd == PACKAGE
         assert env is not runner.os.environ
-        log.write("worker evidence\n")
+        log.write("child output\n")
         state.update(worker_pid=123, process_tree_stopped=True)
         if outcome == "timeout":
             raise subprocess.TimeoutExpired(command, 600)
         return outcome
 
-    monkeypatch.setattr(_process_tree, "run_owned_worker", owned_worker)
+    monkeypatch.setattr(_process_tree, "run_owned_worker", run_child)
     if outcome == "timeout":
         with pytest.raises(subprocess.TimeoutExpired):
-            runner.run_toxiproxy_worker(results, native)
+            runner.run_toxiproxy_worker(results, extension_module)
     else:
-        assert runner.run_toxiproxy_worker(results, native) == outcome
+        assert runner.run_toxiproxy_worker(results, extension_module) == outcome
     record = json.loads((results / "run.json").read_text())
     assert record["native_sha256"] == digest(extension)
-    assert record["driver_commit"] == native.__rust_driver_commit__
+    assert record["driver_commit"] == extension_module.__rust_driver_commit__
     assert record["process_tree_stopped"] is True
     if outcome == "timeout":
         assert record["outer_timeout"] is True and "exit_code" not in record
     else:
         assert record["exit_code"] == outcome
-    assert (results / "live.txt").read_text() == "worker evidence\n"
+    assert (results / "live.txt").read_text() == "child output\n"
 
 
-def test_toxiproxy_lane_accepts_current_driver_revision_rust(tmp_path, monkeypatch):
+def test_toxiproxy_lane_checks_server_then_starts_child_process_rust(tmp_path, monkeypatch):
+    """On Windows, the network suite checks the proxy server and then starts the child
+    process with the results folder and the installed module.
+    """
     import azure.cosmos
     from toxiproxy import _toxiproxy_config
 
-    native = SimpleNamespace(
+    extension_module = SimpleNamespace(
         __file__=str(tmp_path / "_rust.pyd"), __rust_driver_commit__="unit-test-revision",
         **{probe: Mock() for probe in runner.DEBUG_PROBE_EXPORTS},
     )
-    monkeypatch.setattr(azure.cosmos, "_rust", native)
-    monkeypatch.setitem(runner.sys.modules, "azure.cosmos._rust", native)
+    monkeypatch.setattr(azure.cosmos, "_rust", extension_module)
+    monkeypatch.setitem(runner.sys.modules, "azure.cosmos._rust", extension_module)
     monkeypatch.setattr(runner.sys, "path", list(runner.sys.path))
     monkeypatch.setattr(runner.sys, "platform", "win32")
     results = tmp_path / "results"
@@ -689,11 +794,14 @@ def test_toxiproxy_lane_accepts_current_driver_revision_rust(tmp_path, monkeypat
     monkeypatch.setattr(runner, "run_toxiproxy_worker", execute)
     assert runner.main() == 0
     verify.assert_called_once_with(str(tmp_path / "toxiproxy.exe"))
-    execute.assert_called_once_with(results, native)
+    execute.assert_called_once_with(results, extension_module)
 
 
 @pytest.mark.parametrize("pipeline", ["ci.yml", "tests.yml", "templates/emulator-probe-tests.yml"])
 def test_pipeline_preserves_unicode_failure_output_rust(pipeline):
+    """Each pipeline step that runs the checks can print non-ASCII error text, even
+    when output is redirected on Windows.
+    """
     repository = PACKAGE.parents[2]
     config = yaml.safe_load((repository / "sdk" / "cosmos" / pipeline).read_text())
     if "extends" in config:
@@ -714,6 +822,9 @@ def test_pipeline_preserves_unicode_failure_output_rust(pipeline):
 
 @pytest.mark.parametrize("checks", ["whl,sdist", "import_all,whl_no_aio", "latestdependency"])
 def test_internal_emulator_matrix_covers_public_python_versions_rust(checks):
+    """The internal emulator matrix runs each check set on the same Python versions as
+    the public matrix.
+    """
     public = yaml.safe_load(
         (PACKAGE.parent / "cosmos-emulator-public-matrix.json").read_text()
     )["matrix"]["EmulatorConfig"]
@@ -728,6 +839,10 @@ def test_internal_emulator_matrix_covers_public_python_versions_rust(checks):
 
 
 def test_pipeline_wires_toxiproxy_through_existing_central_hook_rust():
+    """The CI pipeline runs the extra test templates, including the network tests,
+    through the shared after-test hook. The network template fails on errors and
+    saves its results.
+    """
     repository = PACKAGE.parents[2]
     ci = yaml.safe_load((repository / "sdk" / "cosmos" / "ci.yml").read_text())
     assert ci["extends"]["template"] == "/eng/pipelines/templates/stages/archetype-sdk-client.yml"
@@ -759,6 +874,9 @@ def test_pipeline_wires_toxiproxy_through_existing_central_hook_rust():
     ["rust-tests.yml", "rust-native-tests.yml", "rust-offline-tests.yml", "telemetry-tests.yml", "toxiproxy-tests.yml"],
 )
 def test_supplemental_checks_run_on_every_standard_python_job_rust(template):
+    """Each extra test template runs only on the Windows job for the wheel and source
+    checks, or under the condition passed in.
+    """
     config = yaml.safe_load((PACKAGE.parent / "templates" / template).read_text())
     condition = (
         "and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), "
@@ -778,13 +896,16 @@ def test_supplemental_checks_run_on_every_standard_python_job_rust(template):
 
 
 def test_live_supplemental_checks_select_one_linux_and_one_macos_job_rust():
+    """The live test pipeline runs the extra checks on exactly one Linux job and one
+    macOS job, installs a newer bash on macOS, and publishes the results.
+    """
     live = yaml.safe_load((PACKAGE.parent / "tests.yml").read_text())["extends"]["parameters"]
-    native, bash, offline, telemetry, publish, publish_telemetry = live["PostSteps"]
+    cargo, bash, offline, telemetry, publish, publish_telemetry = live["PostSteps"]
     condition = (
         "and(succeededOrFailed(), in(variables['Agent.OS'], 'Linux', 'Darwin'), "
         "eq(variables['CosmosRunSupplementalTests'], 'true'))"
     )
-    assert native == {
+    assert cargo == {
         "template": "/sdk/cosmos/templates/rust-native-tests.yml",
         "parameters": {"Condition": condition},
     }
@@ -832,7 +953,10 @@ def test_live_supplemental_checks_select_one_linux_and_one_macos_job_rust():
     assert "- ${{ parameters.PostSteps }}" in job
 
 
-def test_supplemental_rust_checks_reuse_existing_standard_test_jobs_rust():
+def test_supplemental_checks_reuse_existing_standard_test_jobs_rust():
+    """The extra test template only adds steps to the existing test job. It does not
+    set up its own checkout, toolchain, Python or emulator.
+    """
     repository = PACKAGE.parents[2]
     ci = yaml.safe_load((repository / "sdk" / "cosmos" / "ci.yml").read_text())
     parameters = ci["extends"]["parameters"]
@@ -851,13 +975,16 @@ def test_supplemental_rust_checks_reuse_existing_standard_test_jobs_rust():
     assert "--collect-only" not in template
 
 
-def test_supplemental_rust_checks_require_built_wheel_and_save_results_rust():
+def test_supplemental_checks_require_built_wheel_and_save_results_rust():
+    """The extra test steps use the built wheel, stop on failure, and publish their
+    results, failing if results are missing.
+    """
     repository = PACKAGE.parents[2]
     parsed = yaml.safe_load((repository / "sdk/cosmos/templates/rust-tests.yml").read_text())
-    prepare, native_template, offline_template, cancellation, publish_cancellation = parsed["steps"]
-    assert native_template == {"template": "/sdk/cosmos/templates/rust-native-tests.yml"}
+    prepare, cargo_template, offline_template, cancellation, publish_cancellation = parsed["steps"]
+    assert cargo_template == {"template": "/sdk/cosmos/templates/rust-native-tests.yml"}
     assert offline_template == {"template": "/sdk/cosmos/templates/rust-offline-tests.yml"}
-    native, native_probes = yaml.safe_load(
+    cargo_step, cargo_probes_step = yaml.safe_load(
         (PACKAGE.parent / "templates" / "rust-native-tests.yml").read_text()
     )["steps"]
     offline, publish = yaml.safe_load(
@@ -868,19 +995,19 @@ def test_supplemental_rust_checks_require_built_wheel_and_save_results_rust():
     assert "uploadLlmArtifacts" in prepare["pwsh"]
     assert "$PSNativeCommandUseErrorActionPreference = $true" in prepare["pwsh"]
     assert "$(CosmosProbePython)" in prepare["pwsh"]
-    assert "$env:PYO3_PYTHON = '$(CosmosProbePython)'" in native["pwsh"]
-    assert "run_rust_ci.py native" in native["pwsh"]
-    assert f"--results '{results}/native'" in native["pwsh"]
-    assert "exit $LASTEXITCODE" in native["pwsh"]
-    assert "--native-variant default" in native["pwsh"]
-    assert "--native-variant probes" in native_probes["pwsh"]
-    assert f"--results '{results}/native'" in native_probes["pwsh"]
-    assert "$env:PYO3_PYTHON = '$(CosmosProbePython)'" in native_probes["pwsh"]
-    assert "exit $LASTEXITCODE" in native_probes["pwsh"]
+    assert "$env:PYO3_PYTHON = '$(CosmosProbePython)'" in cargo_step["pwsh"]
+    assert "run_rust_ci.py native" in cargo_step["pwsh"]
+    assert f"--results '{results}/native'" in cargo_step["pwsh"]
+    assert "exit $LASTEXITCODE" in cargo_step["pwsh"]
+    assert "--native-variant default" in cargo_step["pwsh"]
+    assert "--native-variant probes" in cargo_probes_step["pwsh"]
+    assert f"--results '{results}/native'" in cargo_probes_step["pwsh"]
+    assert "$env:PYO3_PYTHON = '$(CosmosProbePython)'" in cargo_probes_step["pwsh"]
+    assert "exit $LASTEXITCODE" in cargo_probes_step["pwsh"]
     build = yaml.safe_load(
         (PACKAGE.parent / "templates" / "prepare-test-probes.yml").read_text()
     )["steps"][-1]
-    assert native["env"] == native_probes["env"] == build["env"]
+    assert cargo_step["env"] == cargo_probes_step["env"] == build["env"]
     assert "run_rust_ci.py offline" in offline["pwsh"]
     assert "--require-installed-wheel" in offline["pwsh"]
     assert f"--results '{results}/offline'" in offline["pwsh"]
@@ -906,6 +1033,10 @@ def test_supplemental_rust_checks_require_built_wheel_and_save_results_rust():
 
 
 def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage_rust():
+    """Test-probe wheels are built in a temporary folder, apart from the customer
+    wheels. The emulator and fault-injection tests run against them and publish
+    their results.
+    """
     repository = PACKAGE.parents[2]
     template = yaml.safe_load(
         (repository / "sdk/cosmos/templates/prepare-test-probes.yml").read_text()
@@ -961,11 +1092,14 @@ def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage_
 @pytest.mark.parametrize("suite", ["offline", "parity", "toxiproxy"])
 @pytest.mark.parametrize("missing", runner.DEBUG_PROBE_EXPORTS)
 def test_probe_lanes_reject_missing_debug_exports_before_running_tests_rust(tmp_path, monkeypatch, suite, missing):
-    native = SimpleNamespace(
+    """The offline, parity and network suites stop before running pytest if the
+    installed module lacks any test-probe function.
+    """
+    extension_module = SimpleNamespace(
         __file__=str(tmp_path / "_rust.pyd"),
         **{name: Mock() for name in runner.DEBUG_PROBE_EXPORTS if name != missing},
     )
-    monkeypatch.setattr(runner.importlib, "import_module", Mock(return_value=native))
+    monkeypatch.setattr(runner.importlib, "import_module", Mock(return_value=extension_module))
     monkeypatch.setattr(runner.sys, "argv", ["run_rust_ci.py", suite, "--results", str(tmp_path)])
     execute = Mock()
     monkeypatch.setattr(runner.pytest, "main", execute)
@@ -977,16 +1111,19 @@ def test_probe_lanes_reject_missing_debug_exports_before_running_tests_rust(tmp_
 @pytest.mark.parametrize("required", [False, True])
 @pytest.mark.parametrize("instrumented", [False, True])
 def test_standard_pytest_lane_enforces_probe_build_only_when_requested_rust(monkeypatch, required, instrumented):
+    """When COSMOS_REQUIRE_TEST_PROBES is set, the test session refuses to start
+    without the test-probe build. Otherwise it starts either way.
+    """
     import azure.cosmos
 
     spec = importlib.util.spec_from_file_location("_probe_conftest_under_test", PACKAGE / "tests" / "conftest.py")
     plugin = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(plugin)
-    native = SimpleNamespace()
+    extension_module = SimpleNamespace()
     if instrumented:
-        native._AsyncOperationProbe = Mock()
-        native._debug_operation_count = Mock()
-    monkeypatch.setattr(azure.cosmos, "_rust", native)
+        extension_module._AsyncOperationProbe = Mock()
+        extension_module._debug_operation_count = Mock()
+    monkeypatch.setattr(azure.cosmos, "_rust", extension_module)
     if required:
         monkeypatch.setenv("COSMOS_REQUIRE_TEST_PROBES", "1")
     else:
@@ -999,6 +1136,10 @@ def test_standard_pytest_lane_enforces_probe_build_only_when_requested_rust(monk
 
 
 def test_pipeline_telemetry_installs_dependencies_and_runs_offline_rust():
+    """The telemetry template installs the telemetry packages, runs the telemetry suite
+    without a live monitor connection, and publishes results, failing if any are
+    missing.
+    """
     repository = PACKAGE.parents[2]
     template = (repository / "sdk/cosmos/templates/telemetry-tests.yml").read_text()
     parsed = yaml.safe_load(template)

@@ -1,6 +1,13 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Reject unsupported request callbacks before Rust work, without probing them."""
+"""Tests that the `network_span_namer` option is refused with a `TypeError` before any
+request work.
+
+The callback is never called. The option is refused in the client constructor and on
+every operation, whether it is passed as a keyword, in `request_options`, or in
+`feed_options`. A client that was set up to use the old request path still accepts
+it.
+"""
 
 import asyncio
 import inspect
@@ -19,14 +26,22 @@ ERROR = "network_span_namer is not supported by Rust-backed APIs"
 @pytest.mark.parametrize("selection", ["keyword", "environment"])
 @pytest.mark.parametrize("supplied_none", [False, True])
 @pytest.mark.parametrize("tracing_enabled", [False, True])
-def test_constructor_rejects_namer_before_backend_creation(
+def test_constructor_rejects_namer_before_client_setup(
     client_module, monkeypatch, from_connection_string, selection, supplied_none, tracing_enabled
 ):
+    """The client constructor refuses `network_span_namer` before it builds a request
+    adapter or a connection, and never calls the callback.
+
+    This holds when the current request path is chosen by the `_backend` keyword or
+    by the `COSMOS_BACKEND` environment variable (the keyword wins over the
+    variable), when the value is `None`, with or without tracing, and for
+    `from_connection_string`.
+    """
     callback = Mock(side_effect=AssertionError("Callback must not be probed"))
-    backend_factory = Mock(side_effect=AssertionError("Backend must not be constructed"))
-    connection = Mock(side_effect=AssertionError("Legacy connection must not be constructed"))
+    adapter_factory = Mock(side_effect=AssertionError("The request adapter must not be built"))
+    connection = Mock(side_effect=AssertionError("The old connection must not be built"))
     asynchronous = ".aio." in client_module.__name__
-    monkeypatch.setattr(client_module, "make_async_backend" if asynchronous else "make_backend", backend_factory)
+    monkeypatch.setattr(client_module, "make_async_backend" if asynchronous else "make_backend", adapter_factory)
     monkeypatch.setattr(client_module, "CosmosClientConnection", connection)
     monkeypatch.setenv("COSMOS_BACKEND", "rust" if selection == "environment" else "core-python")
     kwargs = {
@@ -43,18 +58,21 @@ def test_constructor_rejects_namer_before_backend_creation(
         else:
             client_module.CosmosClient("https://naming.invalid", "ZmFrZQ==", **kwargs)
     callback.assert_not_called()
-    backend_factory.assert_not_called()
+    adapter_factory.assert_not_called()
     connection.assert_not_called()
 
 
 @pytest.fixture
-def native(client_module, monkeypatch):
+def current_client(client_module, monkeypatch):
+    """Build a client on the current request path whose client setup and send methods
+    fail the test if they are called.
+    """
     client = client_module.CosmosClient("https://naming.invalid", "ZmFrZQ==", _backend="rust")
     asynchronous = ".aio." in client_module.__name__
-    acquire = (AsyncMock if asynchronous else Mock)(side_effect=AssertionError("Unexpected driver acquisition"))
+    get_handle = (AsyncMock if asynchronous else Mock)(side_effect=AssertionError("Unexpected client setup"))
     execute = (AsyncMock if asynchronous else Mock)(side_effect=AssertionError("Unexpected execution"))
     execute_pages = Mock(side_effect=AssertionError("Unexpected paging"))
-    monkeypatch.setattr(client._adapter, "_ensure_driver_handle", acquire)
+    monkeypatch.setattr(client._adapter, "_ensure_driver_handle", get_handle)
     monkeypatch.setattr(client._adapter, "execute", execute)
     monkeypatch.setattr(client._adapter, "execute_pages", execute_pages)
     database = client.get_database_client("sales")
@@ -64,7 +82,7 @@ def native(client_module, monkeypatch):
             client=client,
             database=database,
             container=container,
-            acquire=acquire,
+            get_handle=get_handle,
             execute=execute,
             execute_pages=execute_pages,
         )
@@ -92,7 +110,13 @@ def native(client_module, monkeypatch):
         ("database.query_containers", ("SELECT * FROM c",)),
     ],
 )
-def test_public_operations_reject_namer_before_work(native, location, target, args):
+def test_public_operations_reject_namer_before_work(current_client, location, target, args):
+    """Every public operation refuses `network_span_namer`, whether it is passed as a
+    keyword, in `request_options`, or in `feed_options`.
+
+    Nothing is set up or sent, the callback is not called, and the caller's options
+    are left as they were.
+    """
     callback = Mock(side_effect=AssertionError("Callback must not be probed"))
     options = {"network_span_namer": callback}
     kwargs = options if location == "keyword" else {location: options}
@@ -100,20 +124,23 @@ def test_public_operations_reject_namer_before_work(native, location, target, ar
     if target == "container.read_item":
         kwargs["partition_key"] = "customer-17"
     owner, operation = target.split(".")
-    call = getattr(getattr(native, owner), operation)
+    call = getattr(getattr(current_client, owner), operation)
     with pytest.raises(TypeError, match=ERROR):
         result = call(*args, **kwargs)
         if inspect.isawaitable(result):
             asyncio.run(result)
     callback.assert_not_called()
-    native.acquire.assert_not_called()
-    native.execute.assert_not_called()
-    native.execute_pages.assert_not_called()
+    current_client.get_handle.assert_not_called()
+    current_client.execute.assert_not_called()
+    current_client.execute_pages.assert_not_called()
     assert options["network_span_namer"] is callback
 
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
-def test_core_python_constructor_retains_callback(construct_client, client_module, from_connection_string):
+def test_old_request_path_constructor_keeps_callback(construct_client, client_module, from_connection_string):
+    """A client set up to use the old request path passes `network_span_namer` to its
+    connection without calling it.
+    """
     callback = Mock(return_value="orders-get")
     construct_client(
         _backend="core-python",
@@ -124,11 +151,15 @@ def test_core_python_constructor_retains_callback(construct_client, client_modul
     callback.assert_not_called()
 
 
-def test_core_python_operation_preserves_callback_and_rust_omission_is_supported():
+def test_old_request_path_operation_keeps_callback_and_other_tracing_options_are_allowed():
+    """On the old request path, an operation keeps `network_span_namer` and does not
+    call it. On the current path, leaving the option out is fine, and other tracing
+    options are still accepted.
+    """
     callback = Mock(return_value="orders-get")
     kwargs = {"network_span_namer": callback}
-    legacy = SimpleNamespace(_client_context=SimpleNamespace(adapter=SimpleNamespace(name="core-python")))
-    prepare_operation_kwargs(legacy, kwargs)
+    old_path_client = SimpleNamespace(_client_context=SimpleNamespace(adapter=SimpleNamespace(name="core-python")))
+    prepare_operation_kwargs(old_path_client, kwargs)
     assert kwargs == {"network_span_namer": callback}
     callback.assert_not_called()
     reject_rust_arguments({})
@@ -138,6 +169,9 @@ def test_core_python_operation_preserves_callback_and_rust_omission_is_supported
 @pytest.mark.parametrize("value", [None, False, "orders-get"])
 @pytest.mark.parametrize("location", ["keyword", "request_options", "feed_options"])
 def test_rejection_depends_on_keyword_presence_not_value(value, location):
+    """The option is refused whenever its key is present, even when its value is `None`
+    or `False`.
+    """
     options = {"network_span_namer": value}
     kwargs = options if location == "keyword" else {location: options}
     with pytest.raises(TypeError, match=ERROR):

@@ -23,7 +23,7 @@ def make_delete_case(is_async):
 
     Returns the setup for one test case:
     - ``database``: the database to call ``delete_container`` on.
-    - ``backend``: the fake. It replies "204 No Content". ``backend.execute`` is a
+    - ``sender``: the fake. It replies "204 No Content". ``sender.execute`` is a
       mock, so a test can check how many requests were sent and what they contained.
     - ``connection``: ``ReadContainer`` and ``DeleteContainer`` fail the test if
       they are called. ``_set_container_properties_cache`` is a mock.
@@ -38,10 +38,10 @@ def make_delete_case(is_async):
         body=b"",
         diagnostics="delete trace",
     )
-    backend = (_AsyncFakeBackend if is_async else _FakeBackend)(response)
-    backend.execute = mock(wraps=backend.execute)
+    sender = (_AsyncFakeBackend if is_async else _FakeBackend)(response)
+    sender.execute = mock(wraps=sender.execute)
     connection = SimpleNamespace(
-        _backend=backend,
+        _backend=sender,
         last_response_headers={},
         ReadContainer=mock(
             side_effect=AssertionError("delete_container should not read the container first")
@@ -53,7 +53,7 @@ def make_delete_case(is_async):
     return SimpleNamespace(
         database=proxy_type(connection, "db1"),
         connection=connection,
-        backend=backend,
+        sender=sender,
         is_async=is_async,
     )
 
@@ -70,7 +70,7 @@ def _assert_no_request_sent(case):
     Tests use this after a call that must fail before any request is made, such as
     a call with an option that is no longer supported.
     """
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.DeleteContainer.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()

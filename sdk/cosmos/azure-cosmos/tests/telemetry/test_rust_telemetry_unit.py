@@ -75,7 +75,7 @@ CONTAINER_PROPERTIES = {
 }
 
 
-class DriverTransportError(RuntimeError):
+class FakeTransportError(RuntimeError):
     pass
 
 
@@ -123,10 +123,10 @@ def item_harness(recording, monkeypatch):  # pylint: disable=unused-argument
         response_status=201,
         omit_body=False,
         driver_error=None,
-        driver_error_type=DriverTransportError,
+        driver_error_type=FakeTransportError,
     )
     monkeypatch.setattr(backend, "_ensure_driver_handle", AsyncMock(return_value="test-driver"))
-    monkeypatch.setattr(binding_adapter, "_DRIVER_TRANSPORT_ERROR", DriverTransportError)
+    monkeypatch.setattr(binding_adapter, "_DRIVER_TRANSPORT_ERROR", FakeTransportError)
 
     async def binding(driver_handle, prepared, *, timeout_seconds=None, include_attempts=False):
         assert driver_handle == "test-driver"
@@ -657,7 +657,7 @@ def test_failed_create_preserves_exception_and_diagnostics_rust(
 
 
 def test_unreadable_error_diagnostics_preserve_exception_rust(create, recording, caplog):
-    class UnreadableDiagnostics(DriverTransportError):
+    class UnreadableDiagnostics(FakeTransportError):
         @property
         def _cosmos_attempt_payload(self):
             raise RuntimeError("PRIVATE")
@@ -675,7 +675,7 @@ def test_unreadable_error_diagnostics_preserve_exception_rust(create, recording,
 
 
 def test_disabled_error_never_reads_private_diagnostics_rust(create, recording):
-    class UnreadableDiagnostics(DriverTransportError):
+    class UnreadableDiagnostics(FakeTransportError):
         @property
         def _cosmos_attempt_payload(self):
             raise AssertionError("Ordinary create must not inspect tracing diagnostics")
@@ -711,7 +711,7 @@ def failure_payload(reason, count):
 
 def converted_setup_error():
     """Mirror the adapter: a binding setup error becomes the cause of an azure-core error."""
-    cause = DriverTransportError("driver setup failure")
+    cause = FakeTransportError("driver setup failure")
     cause._cosmos_attempt_payload = failure_payload("setup_diagnostics_partial", 2)
     error = ServiceResponseError(message="driver setup failure")
     error.__cause__ = cause
@@ -885,7 +885,7 @@ def test_read_items_lookup_failure_keeps_lookup_diagnostics_rust(request, monkey
 
     def fail(container_link, timeout_seconds, include_attempts):
         lookups.append((container_link, include_attempts))
-        error = DriverTransportError("lookup failure")
+        error = FakeTransportError("lookup failure")
         if include_attempts:
             error._cosmos_attempt_payload = failure_payload("metadata_diagnostics_unavailable", 3)
         raise error
@@ -965,7 +965,7 @@ def fake_read_items_pages(request, monkeypatch, asynchronous, fail_page=None):
         fetches.append((prepared.op, include_attempts))
         cursor.has_more = index + 1 < len(pages)
         if index == fail_page:
-            error = DriverTransportError("page failure")
+            error = FakeTransportError("page failure")
             if include_attempts:
                 error._cosmos_attempt_payload = page_payload(stamp, index, 503)
             raise error
@@ -1405,11 +1405,11 @@ def sync_item_harness(recording, monkeypatch):  # pylint: disable=unused-argumen
         error=None,
         barrier=None,
         driver_error=None,
-        driver_error_type=DriverTransportError,
+        driver_error_type=FakeTransportError,
         transform=lambda result: result,
     )
     monkeypatch.setattr(backend, "_ensure_driver_handle", Mock(return_value="test-driver"))
-    monkeypatch.setattr(sync_binding_adapter, "_DRIVER_TRANSPORT_ERROR", DriverTransportError)
+    monkeypatch.setattr(sync_binding_adapter, "_DRIVER_TRANSPORT_ERROR", FakeTransportError)
 
     def binding(driver_handle, prepared, *, timeout_seconds=None, include_attempts=False):
         assert driver_handle == "test-driver"
@@ -2317,7 +2317,7 @@ def test_feed_range_discovery_failure_preserves_attempts_and_public_error(range_
         expected = CosmosResourceNotFoundError
     elif failure == "transport":
         harness.error, expected = (
-            DriverTransportError("discovery failure"),
+            FakeTransportError("discovery failure"),
             ServiceResponseError,
         )
     elif failure == "timeout":
@@ -2699,7 +2699,7 @@ def test_range_subset_error_completion_does_not_replay(range_subset, recording, 
         harness.error = TimeoutError("controlled timeout")
         expected = TimeoutError
     elif failure == "transport":
-        harness.error = DriverTransportError("controlled failure")
+        harness.error = FakeTransportError("controlled failure")
         expected = ServiceResponseError
     elif failure == "parse":
         harness.result_body = {"IsSubset": 1}
@@ -3023,7 +3023,7 @@ def test_partition_key_range_failure_keeps_prior_diagnostics(partition_key_range
         expected = CosmosResourceNotFoundError
     elif failure in ("transport", "timeout", "validation"):
         error_type = {
-            "transport": DriverTransportError,
+            "transport": FakeTransportError,
             "timeout": TimeoutError,
             "validation": ValueError,
         }[failure]
@@ -3795,7 +3795,7 @@ def test_database_throughput_replace_keeps_error_and_prior_attempts_rust(
     database_throughput_replace, recording, stage, returned, failure
 ):
     harness = database_throughput_replace
-    original = TimeoutError("binding timeout") if failure == "timeout" else DriverTransportError("driver failure")
+    original = TimeoutError("binding timeout") if failure == "timeout" else FakeTransportError("driver failure")
     (harness.returned_errors if returned else harness.errors)[stage] = original
     hook = Mock()
     with trace.get_tracer("customer").start_as_current_span("set_capacity") as parent:
@@ -4425,7 +4425,7 @@ def test_container_throughput_failure_preserves_prior_attempts_rust(
 ):
     harness = container_throughput
     configure_container_throughput(harness, flow="recreated")
-    error = TimeoutError("binding deadline") if failure == "timeout" else DriverTransportError("driver error")
+    error = TimeoutError("binding deadline") if failure == "timeout" else FakeTransportError("driver error")
     (harness.returned_errors if returned else harness.errors)[stage] = error
     expected = ServiceResponseError if failure == "transport" else CosmosClientTimeoutError
     hook = Mock()
@@ -4963,7 +4963,7 @@ def test_database_throughput_failure_preserves_cause_and_prior_attempts_rust(
         harness.statuses[stage] = 403
         expected = CosmosHttpResponseError
     else:
-        original = DriverTransportError("driver error") if failure == "transport" else TimeoutError("deadline")
+        original = FakeTransportError("driver error") if failure == "transport" else TimeoutError("deadline")
         expected = ServiceResponseError if failure == "transport" else CosmosClientTimeoutError
         target = harness.errors if failure == "binding-timeout" else harness.returned_errors
         target[stage] = original
@@ -7021,7 +7021,7 @@ def test_database_get_or_create_failure_keeps_earlier_diagnostics_rust(
         original = TimeoutError("interrupted before diagnostics returned")
         harness.statuses[-1] = original
     else:
-        harness.driver_error_type = TimeoutError if failure == "returned-timeout" else DriverTransportError
+        harness.driver_error_type = TimeoutError if failure == "returned-timeout" else FakeTransportError
     seen = []
     harness.client._client_context = replace(
         harness.client._client_context,
@@ -7492,7 +7492,7 @@ def test_container_get_or_create_failure_retains_available_diagnostics_rust(
         original = TimeoutError("binding interrupted before a result")
         harness.statuses[-1] = original
     else:
-        harness.driver_error_type = TimeoutError if failure == "returned-timeout" else DriverTransportError
+        harness.driver_error_type = TimeoutError if failure == "returned-timeout" else FakeTransportError
     seen = []
     harness.database._client_context = replace(
         harness.database._client_context,

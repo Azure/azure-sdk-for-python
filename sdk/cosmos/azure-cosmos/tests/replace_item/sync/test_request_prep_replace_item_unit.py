@@ -28,8 +28,8 @@ the upsert case that earns its keep is ``IfMissing`` -> ``If-None-Match: *``.
 Sibling of ``tests/upsert_item/sync/test_request_prep_upsert_item_unit.py``.
 """
 from __future__ import annotations
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 import json
 
@@ -68,7 +68,7 @@ def test_baseline_is_write_with_body_with_item_id_rust():
     assert prepared.op == OP_REPLACE_ITEM
     assert prepared.container_link == "dbs/d/colls/orders"
     assert prepared.body_bytes == b'{"id":"order-42","pk":"customerA","total":129.0}'
-    assert legacy_partition_key_from_request(prepared) == '["customerA"]'
+    assert partition_key_header_text(prepared) == '["customerA"]'
     # Unlike upsert (id from the body, item_id None), replace carries the
     # id of the item to overwrite so the binding uses it for the URL.
     assert prepared.item_id == "order-42"
@@ -316,7 +316,7 @@ def test_replace_and_upsert_prep_differ_only_by_op_and_item_id_rust():
     # Every field on the wire is byte-identical.
     assert replace_prepared.container_link == upsert_prepared.container_link
     assert replace_prepared.body_bytes == upsert_prepared.body_bytes
-    assert legacy_partition_key_from_request(replace_prepared) == legacy_partition_key_from_request(upsert_prepared)
+    assert partition_key_header_text(replace_prepared) == partition_key_header_text(upsert_prepared)
     assert dict(replace_prepared.headers) == dict(upsert_prepared.headers)
     assert replace_prepared.settings == upsert_prepared.settings
     assert replace_prepared.settings.item.if_match == "abc"

@@ -81,7 +81,7 @@ def make_database_read_case(is_async):
 
     Returns the setup for one test case:
     - ``proxy``: the database to call ``read`` on.
-    - ``backend``: the fake. ``backend.execute`` is a mock, so a test can check
+    - ``sender``: the fake. ``sender.execute`` is a mock, so a test can check
       how many requests were sent and what they contained.
     - ``connection``: ``connection.ReadDatabase`` fails the test if it is called.
 
@@ -97,11 +97,11 @@ def make_database_read_case(is_async):
         body=b'{"id":"db1","_etag":"v1"}',
         diagnostics="activity=read-one requests=1",
     )
-    backend = _AsyncFakeBackend(response) if is_async else _FakeBackend(response)
+    sender = _AsyncFakeBackend(response) if is_async else _FakeBackend(response)
     mock_type = AsyncMock if is_async else MagicMock
-    backend.execute = mock_type(wraps=backend.execute)
+    sender.execute = mock_type(wraps=sender.execute)
     connection = SimpleNamespace(
-        _backend=backend,
+        _backend=sender,
         last_response_headers={},
         ReadDatabase=mock_type(side_effect=AssertionError("ReadDatabase should not be called")),
     )
@@ -109,7 +109,7 @@ def make_database_read_case(is_async):
     return SimpleNamespace(
         proxy=proxy_type(connection, "db1", properties={"id": "db1", "_etag": "old"}),
         connection=connection,
-        backend=backend,
+        sender=sender,
     )
 
 

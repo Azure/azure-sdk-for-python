@@ -166,10 +166,15 @@ def test_explicit_write_session_token_rust(orders, asynchronous, operation, toke
 @pytest.mark.parametrize("backend", ["core-python", "rust"])
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 def test_future_token_is_enforced_on_a_read_rust(orders, backend, asynchronous):
+    """A read that sends a session token far ahead of the service's current session
+    fails instead of returning the item.
+    """
     key, database_id, setup, _ = orders
     read = setup.read_item("first-order", partition_key=CUSTOMER)
     token = _future_token(read.get_response_headers()[SESSION_HEADER])
-    # Rust reports terminal session-recovery failure, not the last wire 404/1002.
+    # The current request path reports that it could not catch up to the session
+    # (503, substatus 20310). The old request path reports the last service error
+    # (404, substatus 1002).
     error_type = exceptions.CosmosHttpResponseError if backend == "rust" else exceptions.CosmosResourceNotFoundError
     expected_status = (503, 20310) if backend == "rust" else (404, 1002)
     with pytest.raises(error_type) as failure:

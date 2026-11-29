@@ -3,14 +3,13 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Token-credential builders for the auth test lane.
+"""Token credentials for tests that sign in with a token instead of the account key.
 
-Provides a sync and an async token credential so the tests can sign in with a
-token instead of master-key authentication. By default both build an
-emulator-format token from ACCOUNT_KEY; this does not enable token auth on a
-live account merely because its key is available. If
-COSMOS_AAD_TENANT_ID / COSMOS_AAD_CLIENT_ID / COSMOS_AAD_CLIENT_SECRET are set,
-the builders return a real azure-identity credential instead.
+Provides a sync and an async token credential. By default both build a token that
+the emulator accepts, made from ACCOUNT_KEY. Having an account key does not turn on
+token tests for a live account. If COSMOS_AAD_TENANT_ID, COSMOS_AAD_CLIENT_ID and
+COSMOS_AAD_CLIENT_SECRET are all set, the helpers return a real azure-identity
+credential instead.
 """
 from __future__ import annotations
 
@@ -25,35 +24,39 @@ from azure.identity import ClientSecretCredential
 from azure.identity.aio import ClientSecretCredential as AsyncClientSecretCredential
 
 _ACCOUNT_KEY_VARIABLE = "ACCOUNT_KEY"
-# Set all three to run against a real Entra tenant instead of the emulator.
+# Set all three to run against a real Microsoft Entra tenant instead of the emulator.
 _AAD_ENV = ("COSMOS_AAD_TENANT_ID", "COSMOS_AAD_CLIENT_ID", "COSMOS_AAD_CLIENT_SECRET")
 
 
 def have_real_aad() -> bool:
-    """True when all three Entra env vars are set."""
+    """Return True when all three COSMOS_AAD_* variables are set."""
     return all(os.environ.get(v) for v in _AAD_ENV)
 
 
 def _is_emulator_host() -> bool:
-    """Check whether ACCOUNT_HOST contains localhost or 127.0.0.1; no probe."""
+    """Return True when ACCOUNT_HOST contains localhost or 127.0.0.1. Does not contact
+    the host.
+    """
     host = os.environ.get("ACCOUNT_HOST", "")
     return "localhost" in host or "127.0.0.1" in host
 
 
-def token_lane_enabled() -> bool:
-    """Enable the lane for a localhost-like host or three configured Entra values.
+def token_auth_configured() -> bool:
+    """Return True when token tests can run: ACCOUNT_HOST points at the emulator, or
+    all three COSMOS_AAD_* variables are set.
 
-    This checks configuration only, not token validity, connectivity, or role grants.
+    This only checks settings. It does not check that a token can be fetched or
+    that the account accepts it.
     """
     return _is_emulator_host() or have_real_aad()
 
 
 def skip_unless_token_auth():
-    """Skip unless the host/configuration check enables the token lane."""
+    """Skip the test unless token_auth_configured() returns True."""
     return pytest.mark.skipif(
-        not token_lane_enabled(),
-        reason="Token lane needs the emulator (ACCOUNT_HOST=localhost) "
-               "or COSMOS_AAD_TENANT_ID/CLIENT_ID/CLIENT_SECRET set.",
+        not token_auth_configured(),
+        reason="Token sign-in tests need the emulator (ACCOUNT_HOST=localhost) or "
+               "COSMOS_AAD_TENANT_ID, COSMOS_AAD_CLIENT_ID and COSMOS_AAD_CLIENT_SECRET set.",
     )
 
 
@@ -86,10 +89,10 @@ class SyncTokenCredential:
 
 
 class AsyncTokenCredential:
-    """Emulator token credential exposing an async get_token.
+    """Emulator token credential with an async get_token.
 
-    The Rust wrapper adapts it through its credential bridge; this class itself
-    neither starts a loop nor selects which loop calls it.
+    It does not start or pick an event loop; the client calls it on the
+    application's loop.
     """
 
     async def get_token(self, *scopes, **kwargs) -> AccessToken:  # noqa: D401
@@ -97,7 +100,9 @@ class AsyncTokenCredential:
 
 
 def make_sync_token_credential():
-    """Sync token credential: real Entra if configured, else the emulator one."""
+    """Return a sync token credential: real Microsoft Entra if configured, otherwise
+    the emulator one.
+    """
     if have_real_aad():
         return ClientSecretCredential(
             os.environ["COSMOS_AAD_TENANT_ID"], os.environ["COSMOS_AAD_CLIENT_ID"],
@@ -107,7 +112,9 @@ def make_sync_token_credential():
 
 
 def make_async_token_credential():
-    """Async token credential: real Entra if configured, else the emulator one."""
+    """Return an async token credential: real Microsoft Entra if configured, otherwise
+    the emulator one.
+    """
     if have_real_aad():
         return AsyncClientSecretCredential(
             os.environ["COSMOS_AAD_TENANT_ID"], os.environ["COSMOS_AAD_CLIENT_ID"],

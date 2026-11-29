@@ -18,7 +18,7 @@ pytest.importorskip("opentelemetry.sdk.trace")
 from opentelemetry import trace
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from telemetry.test_rust_telemetry_unit import (  # pylint: disable=unused-import
-    DriverTransportError,
+    FakeTransportError,
     attempt_spans,
     contribution_response,
     recording_setup,
@@ -55,8 +55,8 @@ def polling_setup(recording, feed, monkeypatch):  # pylint: disable=unused-argum
         telemetry_handlers=(telemetry.CompletionHandler(h.seen.append),),
     )
     module = async_binding if feed.async_mode else sync_binding
-    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", DriverTransportError)
-    original = feed.binding.fetch_page_with_cursor.side_effect
+    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", FakeTransportError)
+    original = feed.compiled_module.fetch_page_with_cursor.side_effect
 
     def start(prepared, cursor, include_attempts, timeout_seconds):
         h.calls.append((prepared, cursor, include_attempts, timeout_seconds))
@@ -88,8 +88,8 @@ def polling_setup(recording, feed, monkeypatch):  # pylint: disable=unused-argum
                 h.drained = True
         return finish(handle, prepared, cursor, include_attempts, timeout_seconds)
 
-    feed.binding.fetch_page_with_cursor.side_effect = native
-    feed.binding.fetch_page_with_cursor_async.side_effect = native_async
+    feed.compiled_module.fetch_page_with_cursor.side_effect = native
+    feed.compiled_module.fetch_page_with_cursor_async.side_effect = native_async
     return h
 
 
@@ -241,7 +241,7 @@ def test_failed_poll_preserves_last_delivered_checkpoint(polling, recording, fai
     if failure == "service":
         f.status, expected = 503, CosmosHttpResponseError
     elif failure == "transport":
-        h.error, expected = DriverTransportError("failed"), ServiceResponseError
+        h.error, expected = FakeTransportError("failed"), ServiceResponseError
     elif failure == "timeout":
         h.error, expected = TimeoutError("timed out"), (CosmosClientTimeoutError if timeout else TimeoutError)
     elif failure == "parse":

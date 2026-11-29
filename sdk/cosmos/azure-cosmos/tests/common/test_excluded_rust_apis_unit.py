@@ -1,6 +1,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Removed APIs stay absent; Rust-only exclusions leave legacy behavior intact."""
+"""Tests for APIs and options that were removed or are not supported.
+
+Removed APIs, such as scripts, users, permissions, raw request and response hooks,
+and resource-token credentials, are absent or rejected on both request paths.
+Trigger options and threshold_steps_ms are rejected before anything is sent. A
+client built on the old request path still accepts those options.
+"""
 import ast
 import asyncio
 import importlib
@@ -29,16 +35,21 @@ from common.test_connection_free_items_unit import FakeSender, AsyncFakeSender
 
 
 def finish(result):
+    """Run the result to completion if it can be awaited, otherwise return it."""
     return asyncio.run(result) if inspect.isawaitable(result) else result
 
 
 @pytest.fixture(name="api", params=[False, True], ids=["sync", "async"])
 def api_case(request):
+    """Container and database objects for a sync or async client. Requests go to a fake
+    sender. The old connection is a mock, so any use of the old request path shows
+    up in its calls.
+    """
     asynchronous = request.param
-    backend = AsyncFakeSender() if asynchronous else FakeSender()
+    sender = AsyncFakeSender() if asynchronous else FakeSender()
     connection = MagicMock()
-    connection._backend = backend
-    context = CosmosClientContext(backend)
+    connection._backend = sender
+    context = CosmosClientContext(sender)
     container = (AsyncContainerProxy if asynchronous else ContainerProxy)(
         connection, "dbs/sales", "orders", _client_context=context,
     )
@@ -46,7 +57,7 @@ def api_case(request):
         connection, "sales", _client_context=context,
     )
     return SimpleNamespace(
-        asynchronous=asynchronous, backend=backend, connection=connection,
+        asynchronous=asynchronous, sender=sender, connection=connection,
         container=container, database=database,
     )
 
@@ -67,23 +78,27 @@ ITEM_CALLS = [
     ("delete_all_items_by_partition_key", {"partition_key": "customer-17"}),
 ]
 
-@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("use_old_request_path", [False, True])
 @pytest.mark.parametrize("method,arguments", ITEM_CALLS)
 @pytest.mark.parametrize("option", ["raw_request_hook", "raw_response_hook"])
 @pytest.mark.parametrize("nested", [None, "request_options", "feed_options", "options"])
 @pytest.mark.parametrize("value", [None, False, lambda _message: None])
-def test_removed_raw_hooks_never_send_on_either_backend_rust(
-    api, legacy, method, arguments, option, nested, value,
+def test_removed_raw_hooks_never_send_on_either_request_path_rust(
+    api, use_old_request_path, method, arguments, option, nested, value,
 ):
-    if legacy:
-        backend = ASYNC_LEGACY_BACKEND if api.asynchronous else LEGACY_BACKEND
-        api.connection._backend = backend
-        api.container._client_context = CosmosClientContext(backend)
+    """raw_request_hook and raw_response_hook are rejected on item calls on both
+    request paths, both as keyword arguments and inside option dictionaries. Nothing
+    is sent, and the caller's dictionary is not changed.
+    """
+    if use_old_request_path:
+        old_adapter = ASYNC_LEGACY_BACKEND if api.asynchronous else LEGACY_BACKEND
+        api.connection._backend = old_adapter
+        api.container._client_context = CosmosClientContext(old_adapter)
     options = {option: value}
     kwargs = {nested: options} if nested else options
     with pytest.raises(TypeError, match=rf"{option} has been removed"):
         finish(getattr(api.container, method)(**arguments, **kwargs))
-    assert api.backend.events == []
+    assert api.sender.events == []
     assert api.connection.mock_calls == []
     assert options[option] is value
 
@@ -100,7 +115,7 @@ EXCLUDED_OPTIONS = [
 ]
 
 
-@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("use_old_request_path", [False, True])
 @pytest.mark.parametrize("option", ["raw_request_hook", "raw_response_hook"])
 @pytest.mark.parametrize("nested", [None, "request_options", "feed_options", "options"])
 @pytest.mark.parametrize("target,method,arguments", [
@@ -127,34 +142,40 @@ EXCLUDED_OPTIONS = [
     ("client", "query_databases", {"query": "SELECT * FROM c"}),
 ])
 def test_removed_raw_hooks_reject_resource_and_compound_calls_rust(
-    api, legacy, option, nested, target, method, arguments,
+    api, use_old_request_path, option, nested, target, method, arguments,
 ):
-    backend = api.backend
-    if legacy:
-        backend = ASYNC_LEGACY_BACKEND if api.asynchronous else LEGACY_BACKEND
-    context = CosmosClientContext(backend)
-    api.connection._backend = backend
+    """The raw hooks are also rejected on container, database and client calls on both
+    request paths, before anything is sent.
+    """
+    adapter = api.sender
+    if use_old_request_path:
+        adapter = ASYNC_LEGACY_BACKEND if api.asynchronous else LEGACY_BACKEND
+    context = CosmosClientContext(adapter)
+    api.connection._backend = adapter
     api.container._client_context = context
     api.database._client_context = context
     client = object.__new__(AsyncCosmosClient if api.asynchronous else CosmosClient)
     client.client_connection = api.connection
-    client._adapter = backend
+    client._adapter = adapter
     client._client_context = context
     proxy = client if target == "client" else getattr(api, target)
     options = {option: None}
     kwargs = {nested: options} if nested else options
     with pytest.raises(TypeError, match=rf"{option} has been removed"):
         finish(getattr(proxy, method)(**arguments, **kwargs))
-    assert api.backend.events == []
+    assert api.sender.events == []
     assert api.connection.mock_calls == []
 
 
 @pytest.mark.parametrize("method,arguments", ITEM_CALLS)
 @pytest.mark.parametrize("options", EXCLUDED_OPTIONS)
 def test_excluded_options_never_send_or_fall_back_rust(api, method, arguments, options):
+    """Trigger options, trigger headers and threshold_steps_ms on item calls are
+    rejected before sending. The call does not switch to the old request path.
+    """
     with pytest.raises(TypeError, match="not supported"):
         finish(getattr(api.container, method)(**arguments, **options))
-    assert api.backend.events == []
+    assert api.sender.events == []
     assert api.connection.mock_calls == []
 
 
@@ -167,12 +188,17 @@ def test_excluded_options_never_send_or_fall_back_rust(api, method, arguments, o
     {"availabilityStrategy": CrossRegionHedgingStrategy({"threshold_steps_ms": 50})},
 ])
 def test_internal_preparation_also_rejects_excluded_options_rust(options):
+    """The shared helper that turns request options into headers and settings also
+    rejects trigger options and threshold_steps_ms, including the camelCase, header
+    and strategy-object forms.
+    """
     with pytest.raises(TypeError, match="not supported"):
         build_request_headers_and_settings(options)
 
 
 @pytest.mark.parametrize("field", ["pre_triggers", "post_triggers"])
 def test_typed_settings_no_longer_advertise_triggers_rust(field):
+    """ItemSettings has no pre_triggers or post_triggers fields."""
     with pytest.raises(TypeError, match=field):
         ItemSettings(**{field: ("validateOrder",)})
 
@@ -181,33 +207,44 @@ def test_typed_settings_no_longer_advertise_triggers_rust(field):
     "X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE", "x-ms-documentdb-post-trigger-include",
 ])
 def test_client_headers_cannot_reintroduce_triggers_rust(header):
+    """Client headers cannot add trigger headers back, whatever their letter case."""
     with pytest.raises(TypeError, match="triggers are excluded"):
         build_client_config(headers={header: "validateOrder"})
 
 
-@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("use_old_request_path", [False, True])
 @pytest.mark.parametrize("name", ["scripts", "is_system_key"])
-def test_removed_container_properties_are_absent_on_both_backends_rust(api, legacy, name):
-    if legacy:
-        backend = ASYNC_LEGACY_BACKEND if api.asynchronous else LEGACY_BACKEND
-        api.connection._backend = backend
-        api.container._client_context = CosmosClientContext(backend)
+def test_removed_container_properties_are_absent_on_both_request_paths_rust(api, use_old_request_path, name):
+    """Containers have no scripts or is_system_key property on either request path, and
+    looking them up sends nothing.
+    """
+    if use_old_request_path:
+        old_adapter = ASYNC_LEGACY_BACKEND if api.asynchronous else LEGACY_BACKEND
+        api.connection._backend = old_adapter
+        api.container._client_context = CosmosClientContext(old_adapter)
     assert not hasattr(type(api.container), name)
     assert not hasattr(api.container, "_scripts")
     with pytest.raises(AttributeError, match=name):
         getattr(api.container, name)
-    assert api.backend.events == []
+    assert api.sender.events == []
     assert api.connection.mock_calls == []
 
 
 @pytest.mark.parametrize("method", [name for name, _ in ITEM_CALLS] + ["read_items"])
 def test_public_item_signatures_do_not_advertise_triggers_rust(api, method):
+    """Item methods do not list pre_trigger_include or post_trigger_include as
+    parameters.
+    """
     parameters = inspect.signature(getattr(type(api.container), method)).parameters
     assert "pre_trigger_include" not in parameters
     assert "post_trigger_include" not in parameters
 
 
 def test_samples_do_not_use_removed_apis_rust():
+    """The samples do not use removed APIs: stored procedures, triggers, user-defined
+    functions, users, permissions, resource tokens, or the modules, options and
+    headers for them.
+    """
     samples = sorted((Path(__file__).resolve().parents[2] / "samples").rglob("*.py"))
     assert samples
     methods = {
@@ -255,6 +292,10 @@ def test_samples_do_not_use_removed_apis_rust():
     {"paths": ["/customerId"], "kind": "Hash", "systemKey": False},
 ])
 def test_private_missing_key_resolution_uses_metadata_rust(api, monkeypatch, definition):
+    """A missing partition key value (NonePartitionKeyValue) reads the container
+    properties once. When the key definition is not a system key, the value becomes
+    undefined. Nothing is sent.
+    """
     metadata = (AsyncMock if api.asynchronous else MagicMock)(
         return_value={"partitionKey": definition},
     )
@@ -266,18 +307,19 @@ def test_private_missing_key_resolution_uses_metadata_rust(api, monkeypatch, def
         metadata.assert_awaited_once_with()
     else:
         metadata.assert_called_once_with()
-    assert api.backend.events == []
+    assert api.sender.events == []
     assert api.connection.mock_calls == []
 
 
 def test_private_missing_key_resolution_propagates_metadata_failure_rust(api, monkeypatch):
+    """If reading the container properties fails, the same error reaches the caller."""
     error = RuntimeError("container metadata unavailable")
     metadata = (AsyncMock if api.asynchronous else MagicMock)(side_effect=error)
     monkeypatch.setattr(api.container, "_get_properties", metadata)
     with pytest.raises(RuntimeError) as raised:
         finish(api.container._set_partition_key(NonePartitionKeyValue))
     assert raised.value is error
-    assert api.backend.events == []
+    assert api.sender.events == []
     assert api.connection.mock_calls == []
 
 
@@ -287,11 +329,14 @@ def test_private_missing_key_resolution_propagates_metadata_failure_rust(api, mo
     (["customer-17", "west"], ["customer-17", "west"]),
 ])
 def test_private_explicit_keys_do_not_read_metadata_rust(api, monkeypatch, value, expected):
+    """Explicit partition key values are returned without reading the container
+    properties. NullPartitionKeyValue becomes None.
+    """
     metadata = (AsyncMock if api.asynchronous else MagicMock)()
     monkeypatch.setattr(api.container, "_get_properties", metadata)
     assert finish(api.container._set_partition_key(value)) == expected
     metadata.assert_not_called()
-    assert api.backend.events == []
+    assert api.sender.events == []
     assert api.connection.mock_calls == []
 
 
@@ -303,6 +348,9 @@ def test_private_explicit_keys_do_not_read_metadata_rust(api, monkeypatch, value
     ("azure.cosmos.documents", ("TriggerType", "TriggerOperation")),
 ])
 def test_scripting_types_are_not_exported_rust(module, names):
+    """Script types such as ScriptsProxy and TriggerType are not exported from public
+    modules.
+    """
     public_module = importlib.import_module(module)
     for name in names:
         assert not hasattr(public_module, name)
@@ -313,6 +361,7 @@ def test_scripting_types_are_not_exported_rust(module, names):
     "azure.cosmos.scripts", "azure.cosmos.aio._scripts",
 ])
 def test_scripting_modules_are_removed_rust(module):
+    """The script modules can no longer be imported."""
     with pytest.raises(ModuleNotFoundError) as error:
         importlib.import_module(module)
     assert error.value.name == module
@@ -322,7 +371,10 @@ def test_scripting_modules_are_removed_rust(module):
     "azure.cosmos._cosmos_client_connection",
     "azure.cosmos.aio._cosmos_client_connection_async",
 ])
-def test_core_python_scripting_operations_are_removed_rust(module):
+def test_old_connection_scripting_operations_are_removed_rust(module):
+    """The old connection class (CosmosClientConnection) has no stored procedure,
+    trigger or user-defined function methods.
+    """
     connection = importlib.import_module(module).CosmosClientConnection
     for resource in ("StoredProcedure", "Trigger", "UserDefinedFunction"):
         for operation in ("Create", "Upsert", "Read", "Replace", "Delete", "Execute"):
@@ -338,7 +390,8 @@ def test_core_python_scripting_operations_are_removed_rust(module):
     "azure.cosmos.aio._cosmos_client_connection_async",
 ])
 @pytest.mark.parametrize("method", ["QueryItems", "QueryItemsChangeFeed", "_QueryChangeFeed"])
-def test_core_python_item_feed_entrypoints_are_removed_rust(module, method):
+def test_old_connection_item_feed_methods_are_removed_rust(module, method):
+    """The old connection class has no item query or change feed methods."""
     connection = importlib.import_module(module).CosmosClientConnection
     assert not hasattr(connection, method)
 
@@ -349,7 +402,8 @@ def test_core_python_item_feed_entrypoints_are_removed_rust(module, method):
     "azure.cosmos._change_feed.aio.change_feed_fetcher",
     "azure.cosmos._change_feed.aio.change_feed_iterable",
 ])
-def test_legacy_change_feed_execution_modules_are_removed_rust(module):
+def test_old_change_feed_modules_are_removed_rust(module):
+    """The old change feed modules can no longer be imported."""
     with pytest.raises(ModuleNotFoundError) as error:
         importlib.import_module(module)
     assert error.value.name == module
@@ -359,16 +413,19 @@ def test_legacy_change_feed_execution_modules_are_removed_rust(module):
     "get_user_client", "list_users", "query_users", "create_user",
     "upsert_user", "replace_user", "delete_user", "_get_user_link",
 ])
-@pytest.mark.parametrize("legacy", [False, True])
-def test_user_management_is_removed_on_both_backends_rust(api, method, legacy):
-    if legacy:
-        backend = ASYNC_LEGACY_BACKEND if api.asynchronous else LEGACY_BACKEND
-        api.connection._backend = backend
-        api.database._client_context = CosmosClientContext(backend)
+@pytest.mark.parametrize("use_old_request_path", [False, True])
+def test_user_management_is_removed_on_both_request_paths_rust(api, method, use_old_request_path):
+    """Databases have no user methods on either request path, and looking them up sends
+    nothing.
+    """
+    if use_old_request_path:
+        old_adapter = ASYNC_LEGACY_BACKEND if api.asynchronous else LEGACY_BACKEND
+        api.connection._backend = old_adapter
+        api.database._client_context = CosmosClientContext(old_adapter)
     with pytest.raises(AttributeError, match=method):
         getattr(api.database, method)
     assert api.connection.mock_calls == []
-    assert api.backend.events == []
+    assert api.sender.events == []
 
 
 @pytest.mark.parametrize("module,names", [
@@ -379,6 +436,7 @@ def test_user_management_is_removed_on_both_backends_rust(api, method, legacy):
     ("azure.cosmos.aio._database", ("UserProxy",)),
 ])
 def test_user_permission_types_are_not_exported_rust(module, names):
+    """User and permission types are not exported from public modules."""
     public_module = importlib.import_module(module)
     for name in names:
         assert not hasattr(public_module, name)
@@ -386,6 +444,9 @@ def test_user_permission_types_are_not_exported_rust(module, names):
 
 
 def test_user_permission_constants_are_removed_rust():
+    """The User and Permission resource types and the resource token expiry header
+    constant are removed.
+    """
     from azure.cosmos.http_constants import HttpHeaders, ResourceType
 
     assert not hasattr(ResourceType, "User")
@@ -397,6 +458,7 @@ def test_user_permission_constants_are_removed_rust():
     "azure.cosmos.user", "azure.cosmos.aio._user", "azure.cosmos.permission",
 ])
 def test_user_permission_modules_are_removed_rust(module):
+    """The user and permission modules can no longer be imported."""
     with pytest.raises(ModuleNotFoundError) as error:
         importlib.import_module(module)
     assert error.value.name == module
@@ -406,7 +468,10 @@ def test_user_permission_modules_are_removed_rust(module):
     "azure.cosmos._cosmos_client_connection",
     "azure.cosmos.aio._cosmos_client_connection_async",
 ])
-def test_core_python_user_permission_operations_are_removed_rust(module):
+def test_old_connection_user_permission_operations_are_removed_rust(module):
+    """The old connection class has no user or permission methods, but it still has
+    DeleteDatabase.
+    """
     connection = importlib.import_module(module).CosmosClientConnection
     for resource in ("User", "Permission"):
         for operation in ("Create", "Upsert", "Read", "Replace", "Delete"):
@@ -419,23 +484,34 @@ def test_core_python_user_permission_operations_are_removed_rust(module):
 
 
 def test_permission_token_expiry_is_not_a_typed_setting_rust():
+    """ResourceSettings has no resource_token_expiry_seconds field."""
     with pytest.raises(TypeError, match="resource_token_expiry_seconds"):
         ResourceSettings(resource_token_expiry_seconds=60)
 
 
 @pytest.mark.parametrize("option", ["resource_token_expiry_seconds", "resourceTokenExpirySeconds"])
-def test_permission_token_expiry_is_not_a_rust_request_option_rust(option):
+def test_permission_token_expiry_is_not_a_request_option_rust(option):
+    """The resource token expiry option is rejected as an unknown request option, in
+    both snake_case and camelCase.
+    """
     with pytest.raises(TypeError, match="Unknown Rust request option"):
         build_request_headers_and_settings({option: 60})
 
 
-def test_core_python_hedging_strategy_can_represent_threshold_steps_rust():
+def test_hedging_strategy_object_can_hold_threshold_steps_rust():
+    """A CrossRegionHedgingStrategy object can still be created with
+    threshold_steps_ms. The current request path rejects it only when the strategy
+    is used.
+    """
     strategy = CrossRegionHedgingStrategy({"threshold_ms": 100, "threshold_steps_ms": 50})
     assert strategy.threshold_steps_ms == 50
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
-def test_rust_client_rejects_steps_but_core_python_client_keeps_them_rust(asynchronous, monkeypatch):
+def test_client_rejects_threshold_steps_but_old_request_path_keeps_them_rust(asynchronous, monkeypatch):
+    """A client on the current request path rejects threshold_steps_ms before anything
+    is set up. A client on the old request path passes the strategy on unchanged.
+    """
     module = "azure.cosmos.aio._cosmos_client" if asynchronous else "azure.cosmos.cosmos_client"
     connection = MagicMock()
     monkeypatch.setattr(module + ".CosmosClientConnection", connection)
@@ -451,6 +527,9 @@ def test_rust_client_rejects_steps_but_core_python_client_keeps_them_rust(asynch
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
 def client_constructor(request, monkeypatch):
+    """The sync or async client class, with the old connection class replaced by a
+    mock.
+    """
     asynchronous = request.param
     module = "azure.cosmos.aio._cosmos_client" if asynchronous else "azure.cosmos.cosmos_client"
     connection = MagicMock()
@@ -462,6 +541,7 @@ def client_constructor(request, monkeypatch):
 
 
 def construct_client(cls, connection_string, **kwargs):
+    """Create a client from an endpoint and key, or from a connection string."""
     if connection_string:
         return cls.from_connection_string(
             "AccountEndpoint=https://example.invalid;AccountKey=ZmFrZQ==", **kwargs,
@@ -469,7 +549,7 @@ def construct_client(cls, connection_string, **kwargs):
     return cls("https://example.invalid", "ZmFrZQ==", **kwargs)
 
 
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
+@pytest.mark.parametrize("request_path", ["rust", "core-python"], ids=["current", "old"])
 @pytest.mark.parametrize("credential_factory", [
     lambda: {"dbs/sales/colls/orders": "removed-token"},
     lambda: {"resourceTokens": {"dbs/sales": "removed-token"}},
@@ -482,15 +562,18 @@ def construct_client(cls, connection_string, **kwargs):
     lambda: {},
     lambda: [],
 ])
-def test_removed_credentials_fail_before_backend_or_connection_creation_rust(
-    client_constructor, backend, credential_factory, monkeypatch,
+def test_removed_credentials_fail_before_any_setup_rust(
+    client_constructor, request_path, credential_factory, monkeypatch,
 ):
+    """Resource-token credentials, including ones mixed with a master key, and empty
+    credentials raise ValueError on both request paths before anything is set up.
+    """
     factory_name = "make_async_backend" if client_constructor.cls is AsyncCosmosClient else "make_backend"
     factory = MagicMock()
     monkeypatch.setattr(client_constructor.module + "." + factory_name, factory)
     with pytest.raises(ValueError, match="Resource-token|resource-token"):
         client_constructor.cls(
-            "https://example.invalid", credential_factory(), _backend=backend,
+            "https://example.invalid", credential_factory(), _backend=request_path,
         )
     factory.assert_not_called()
     client_constructor.connection.assert_not_called()
@@ -502,6 +585,9 @@ def test_removed_credentials_fail_before_backend_or_connection_creation_rust(
 ])
 @pytest.mark.parametrize("field,value", [("resourceTokens", None), ("permissionFeed", [])])
 def test_removed_auth_fields_cannot_be_used_by_direct_connections_rust(module, field, value):
+    """The old connection class rejects resourceTokens and permissionFeed, even next to
+    a master key, and its credential type no longer lists them.
+    """
     connection_module = importlib.import_module(module)
     assert field not in connection_module.CredentialDict.__annotations__
     with pytest.raises(ValueError, match="resource-token"):
@@ -511,6 +597,9 @@ def test_removed_auth_fields_cannot_be_used_by_direct_connections_rust(module, f
 
 
 def test_resource_token_header_selection_is_removed_rust():
+    """Authorization headers are no longer built from resource tokens. Without a master
+    key, no header is returned.
+    """
     from azure.cosmos import auth
 
     assert not hasattr(auth, "__get_authorization_token_using_resource_token")
@@ -520,57 +609,66 @@ def test_resource_token_header_selection_is_removed_rust():
     ) is None
 
 
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
+@pytest.mark.parametrize("request_path", ["rust", "core-python"], ids=["current", "old"])
 @pytest.mark.parametrize("credential", ["ZmFrZQ==", {"masterKey": "ZmFrZQ=="}])
-def test_account_key_forms_remain_supported_rust(client_constructor, backend, credential, monkeypatch):
-    """Both key forms keep the same key; Rust construction does not acquire a handle."""
-    acquire = MagicMock(side_effect=AssertionError("Construction must not acquire a driver handle"))
-    monkeypatch.setattr("azure.cosmos._rust.acquire_driver_handle", acquire)
-    client = client_constructor.cls("https://example.invalid", credential, _backend=backend)
+def test_account_key_forms_remain_supported_rust(client_constructor, request_path, credential, monkeypatch):
+    """A key given as a string or as {"masterKey": ...} works on both request paths and
+    ends up as the same key. Creating the client does not set up its connection yet.
+    """
+    open_connection = MagicMock(
+        side_effect=AssertionError("Creating the client must not set up its connection"),
+    )
+    monkeypatch.setattr("azure.cosmos._rust.acquire_driver_handle", open_connection)
+    client = client_constructor.cls("https://example.invalid", credential, _backend=request_path)
     try:
         assert client_constructor.connection.call_args.kwargs["auth"] == {"masterKey": "ZmFrZQ=="}
-        assert client._adapter.name == backend
-        if backend == "rust":
+        assert client._adapter.name == request_path
+        if request_path == "rust":
             assert client._adapter._master_key == "ZmFrZQ=="
             assert client._adapter._token_credential is None
             assert client._adapter._driver_handle is None
-        acquire.assert_not_called()
+        open_connection.assert_not_called()
     finally:
         finish(client._adapter.close())
 
 
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
+@pytest.mark.parametrize("request_path", ["rust", "core-python"], ids=["current", "old"])
 @pytest.mark.parametrize("async_credential", [False, True])
 def test_entra_credentials_match_client_type_without_fetching_a_token_rust(
-    client_constructor, backend, async_credential, monkeypatch,
+    client_constructor, request_path, async_credential, monkeypatch,
 ):
-    """Construction keeps the credential object without fetching a token or acquiring a handle."""
-    acquire = MagicMock(side_effect=AssertionError("Construction must not acquire a driver handle"))
-    monkeypatch.setattr("azure.cosmos._rust.acquire_driver_handle", acquire)
+    """A token credential is kept as given, without fetching a token or setting up the
+    connection. On the current request path, the sync client rejects an async
+    credential.
+    """
+    open_connection = MagicMock(
+        side_effect=AssertionError("Creating the client must not set up its connection"),
+    )
+    monkeypatch.setattr("azure.cosmos._rust.acquire_driver_handle", open_connection)
 
     class Credential:
         def get_token(self, *scopes, **kwargs):
-            raise AssertionError("Construction must not fetch a token")
+            raise AssertionError("Creating the client must not fetch a token")
 
     class AsyncCredential:
         async def get_token(self, *scopes, **kwargs):
-            raise AssertionError("Construction must not fetch a token")
+            raise AssertionError("Creating the client must not fetch a token")
 
     credential = AsyncCredential() if async_credential else Credential()
-    if backend == "rust" and client_constructor.cls is CosmosClient and async_credential:
+    if request_path == "rust" and client_constructor.cls is CosmosClient and async_credential:
         with pytest.raises(TypeError, match="requires a synchronous token credential"):
-            client_constructor.cls("https://example.invalid", credential, _backend=backend)
+            client_constructor.cls("https://example.invalid", credential, _backend=request_path)
         client_constructor.connection.assert_not_called()
-        acquire.assert_not_called()
+        open_connection.assert_not_called()
         return
-    client = client_constructor.cls("https://example.invalid", credential, _backend=backend)
+    client = client_constructor.cls("https://example.invalid", credential, _backend=request_path)
     try:
         assert client_constructor.connection.call_args.kwargs["auth"]["clientSecretCredential"] is credential
-        if backend == "rust":
+        if request_path == "rust":
             assert client._adapter._token_credential is credential
             assert client._adapter._master_key is None
             assert client._adapter._driver_handle is None
-        acquire.assert_not_called()
+        open_connection.assert_not_called()
     finally:
         finish(client._adapter.close())
 
@@ -581,9 +679,12 @@ def test_entra_credentials_match_client_type_without_fetching_a_token_rust(
     {"preTriggerInclude": []},
     {"headers": {"x-ms-documentdb-post-trigger-include": "auditOrder"}},
 ])
-def test_constructor_rejects_excluded_inputs_before_backend_creation_rust(
+def test_constructor_rejects_excluded_inputs_before_any_setup_rust(
     client_constructor, connection_string, options, monkeypatch,
 ):
+    """Excluded options passed to the client constructor raise TypeError before
+    anything is set up, both with an endpoint and key and with a connection string.
+    """
     factory_name = "make_async_backend" if client_constructor.cls is AsyncCosmosClient else "make_backend"
     factory = MagicMock()
     monkeypatch.setattr(client_constructor.module + "." + factory_name, factory)
@@ -596,18 +697,21 @@ def test_constructor_rejects_excluded_inputs_before_backend_creation_rust(
 
 
 @pytest.mark.parametrize("connection_string", [False, True], ids=["direct", "connection-string"])
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
-def test_supported_constructor_preserves_backend_and_threshold_rust(
-    client_constructor, connection_string, backend,
+@pytest.mark.parametrize("request_path", ["rust", "core-python"], ids=["current", "old"])
+def test_supported_constructor_keeps_request_path_and_threshold_rust(
+    client_constructor, connection_string, request_path,
 ):
+    """A supported availability_strategy keeps the chosen request path. On the current
+    request path, its threshold_ms becomes the client's default hedging threshold.
+    """
     strategy = {"threshold_ms": 100}
     client = construct_client(
-        client_constructor.cls, connection_string, _backend=backend,
+        client_constructor.cls, connection_string, _backend=request_path,
         availability_strategy=strategy,
     )
-    assert client._adapter.name == backend
+    assert client._adapter.name == request_path
     assert client._client_context.defaults.hedging_threshold_ms == (
-        100 if backend == "rust" else None
+        100 if request_path == "rust" else None
     )
     assert client_constructor.connection.call_args.kwargs["availability_strategy"] == strategy
     client_constructor.connection.assert_called_once()
@@ -615,9 +719,12 @@ def test_supported_constructor_preserves_backend_and_threshold_rust(
 
 @pytest.mark.parametrize("connection_string", [False, True], ids=["direct", "connection-string"])
 @pytest.mark.parametrize("options", EXCLUDED_OPTIONS)
-def test_core_python_constructor_preserves_excluded_options_rust(
+def test_old_request_path_constructor_keeps_excluded_options_rust(
     client_constructor, connection_string, options,
 ):
+    """A client on the old request path accepts the excluded options and passes them on
+    unchanged.
+    """
     client = construct_client(
         client_constructor.cls, connection_string, _backend="core-python", **options,
     )
@@ -630,6 +737,10 @@ def test_core_python_constructor_preserves_excluded_options_rust(
 def test_constructor_exclusions_follow_environment_and_explicit_override_rust(
     client_constructor, connection_string, monkeypatch,
 ):
+    """When the COSMOS_BACKEND environment variable selects the current request path,
+    excluded options are rejected. Choosing the old request path explicitly still
+    accepts them.
+    """
     monkeypatch.setenv("COSMOS_BACKEND", "rust")
     with pytest.raises(TypeError, match="pre_trigger_include"):
         construct_client(client_constructor.cls, connection_string, pre_trigger_include=None)

@@ -39,7 +39,7 @@ def _make_async_proxy(rid="rid-cached"):
     return proxy, cc
 
 
-class _CapturingAsyncBackend(AsyncCosmosBackend):
+class _CapturingAsyncSender(AsyncCosmosBackend):
     """A fake async backend that records the request it was given."""
 
     name = "rust"
@@ -69,7 +69,7 @@ class TestAsyncContainerDeleteItemRouting(unittest.IsolatedAsyncioTestCase):
         for include_id in (False, True):
             with self.subTest(include_id=include_id):
                 proxy, cc = _make_async_proxy()
-                backend = _CapturingAsyncBackend()
+                backend = _CapturingAsyncSender()
                 proxy._client_context = CosmosClientContext(backend)
                 target = {"_self": "dbs/old-db/colls/old-container/docs/old-item/"}
                 if include_id:
@@ -81,7 +81,7 @@ class TestAsyncContainerDeleteItemRouting(unittest.IsolatedAsyncioTestCase):
 
     async def test_mapping_without_self_link_does_not_fall_back_to_id_rust(self):
         proxy, cc = _make_async_proxy()
-        backend = _CapturingAsyncBackend()
+        backend = _CapturingAsyncSender()
         proxy._client_context = CosmosClientContext(backend)
         with self.assertRaises(KeyError):
             await proxy.delete_item({"id": "same-id"}, "a")
@@ -90,7 +90,7 @@ class TestAsyncContainerDeleteItemRouting(unittest.IsolatedAsyncioTestCase):
 
     async def test_non_string_self_link_fails_before_dispatch_rust(self):
         proxy, _ = _make_async_proxy()
-        backend = _CapturingAsyncBackend()
+        backend = _CapturingAsyncSender()
         proxy._client_context = CosmosClientContext(backend)
         with self.assertRaisesRegex(TypeError, "target _self must be a string"):
             await proxy.delete_item({"id": "same-id", "_self": None}, "a")
@@ -126,7 +126,7 @@ class TestAsyncContainerDeleteItemRouting(unittest.IsolatedAsyncioTestCase):
         """A delete goes to the Rust backend with the item id; the
         existing client is not called and the call returns nothing."""
         proxy, cc = _make_async_proxy()
-        backend = _CapturingAsyncBackend()
+        backend = _CapturingAsyncSender()
         cc._backend = backend
         proxy._client_context = CosmosClientContext(backend)
 

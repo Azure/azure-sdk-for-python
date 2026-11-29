@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Checks the setup of the live tests in auth\aio\test_async_credential_bridge_sharing_async.py
+"""Checks the setup of the live tests in auth\aio\test_async_credential_sharing_async.py
 without an account.
 
 Those tests use token clients: clients that sign in with a token credential
@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from auth.aio import test_async_credential_bridge_sharing_async as live_tests
+from auth.aio import test_async_credential_sharing_async as live_tests
 
 
 @pytest.mark.parametrize("shared", [True, False], ids=["shared", "distinct"])
@@ -56,8 +56,8 @@ def test_live_sharing_tests_use_account_key_client_for_setup_rust(monkeypatch, s
         async def __aenter__(self):
             if not self.key_auth:
                 # Each token client gets the token helper for its credential.
-                bridge = token_helpers.setdefault(id(self.auth), SimpleNamespace(_loop=asyncio.get_running_loop()))
-                self._adapter = SimpleNamespace(_token_credential=bridge)
+                wrapper = token_helpers.setdefault(id(self.auth), SimpleNamespace(_loop=asyncio.get_running_loop()))
+                self._adapter = SimpleNamespace(_token_credential=wrapper)
             return self
 
         async def __aexit__(self, *args):
@@ -107,9 +107,9 @@ def test_live_sharing_tests_use_account_key_client_for_setup_rust(monkeypatch, s
     monkeypatch.setattr(live_tests, "CosmosClient", Client)
     monkeypatch.setattr(live_tests, "make_async_token_credential", credential)
     scenario = (
-        live_tests.test_shared_async_credential_uses_one_bridge_on_application_loop_rust
+        live_tests.test_shared_async_credential_uses_one_wrapper_on_app_loop_rust
         if shared
-        else live_tests.test_distinct_async_credentials_do_not_share_a_bridge_rust
+        else live_tests.test_separate_async_credentials_get_separate_wrappers_rust
     )
     if failing_step:
         with pytest.raises(RuntimeError) as caught:

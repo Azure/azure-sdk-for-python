@@ -22,7 +22,7 @@ points (insert-or-replace vs overwrite-only).
 
 Sibling of ``tests/upsert_item/test_backend_dispatches_upsert_unit.py``.
 """
-from common.typed_requests import key_from_legacy_header
+from common.typed_requests import key_from_header_text
 import asyncio
 import sys
 from unittest.mock import AsyncMock, MagicMock
@@ -41,7 +41,7 @@ def _replace_prepared() -> PreparedRequest:
         op=OP_REPLACE_ITEM,
         container_link="dbs/d/colls/c",
         body_bytes=b'{"id":"order-42","pk":"customerA","total":129.0}',
-        partition_key=key_from_legacy_header('["customerA"]'),
+        partition_key=key_from_header_text('["customerA"]'),
         headers={},
         item_id="order-42",
     )

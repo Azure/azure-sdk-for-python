@@ -14,7 +14,7 @@ Terms used in this file:
   container first and creates it only if the read finds nothing.
 - Response hook: the optional ``response_hook`` function a caller passes. The
   SDK calls it with the response headers and the result.
-- Fake sender: a test object (``case.backend``) that stands in for the part of
+- Fake sender: a test object (``case.sender``) that stands in for the part of
   the SDK that sends requests. Its ``execute`` method records calls instead of
   sending them.
 - Connection object: the object the client uses to reach the service. Here its
@@ -41,7 +41,7 @@ Terms used in this file:
 """
 
 from __future__ import annotations
-from common.typed_requests import legacy_partition_key_from_request
+from common.typed_requests import partition_key_header_text
 from common.typed_requests import wire_headers, settings_options
 
 import asyncio
@@ -211,7 +211,7 @@ def test_container_create_rejects_obsolete_keywords_rust(
     with pytest.raises(TypeError, match=option):
         _call_container_create(case, "c1", PartitionKey(path="/pk"), method=method,
                                response_hook=hook, **{option: value})
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     hook.assert_not_called()
 
@@ -260,7 +260,7 @@ def test_container_create_rejects_obsolete_options_in_option_dicts_rust(
             **kwargs,
         )
     assert kwargs == kwargs_before
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
     hook.assert_not_called()
@@ -280,7 +280,7 @@ def test_container_create_rejects_non_callable_hook_before_sending_rust(
         _call_container_create(
             case, "c1", PartitionKey(path="/pk"), method=case.method, response_hook=hook
         )
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
 
@@ -336,7 +336,7 @@ def test_container_create_rejects_async_hook_before_sending_rust(
             method=case.method,
             response_hook=hooks_by_kind[kind],
         )
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
 
@@ -369,7 +369,7 @@ def test_container_create_validates_arguments_before_source_container_lookup_rus
             **invalid_kwargs,
         )
     case.database._resolve_gsi_definition.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -384,7 +384,7 @@ def test_container_create_optional_settings_are_keyword_only_rust(container_crea
     case = container_create_case
     with pytest.raises(TypeError, match="Unexpected positional parameters"):
         _call_container_create(case, "c1", PartitionKey(path="/pk"), *extra_args)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -478,7 +478,7 @@ def test_container_create_invalid_arguments_fail_before_sending_rust(
     assert message in str(raised.value)
     assert kwargs == kwargs_before
     hook.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
 
@@ -544,7 +544,7 @@ def test_container_create_returns_same_result_however_arguments_are_passed_rust(
         assert result[1].get_response_headers()["x-ms-request-charge"] == "5.25"
     case.connection._set_container_properties_cache.assert_called_once()
     case.connection.CreateContainer.assert_not_called()
-    case.backend.execute.assert_called_once()
+    case.sender.execute.assert_called_once()
 
 
 @pytest.mark.parametrize("partition_key", [None, PartitionKey(path="/pk"), PartitionKey(path=["/tenant", "/user"])])
@@ -573,7 +573,7 @@ def test_container_create_sends_every_setting_in_request_body_rust(container_cre
         "full_text_policy": {"defaultLanguage": "en-US", "fullTextPaths": [{"path": "/text", "language": "en-US"}]},
     }
     _call_container_create(case, "c1", partition_key, **policies)
-    body = json.loads(case.backend.prepared.body_bytes)
+    body = json.loads(case.sender.prepared.body_bytes)
     expected = {"id": "c1"}
     for option, field in (
         ("indexing_policy", "indexingPolicy"), ("default_ttl", "defaultTtl"),
@@ -625,7 +625,7 @@ def empty_body_create_case(container_create_case, monkeypatch):
         clock.now += 4 if case.expire_during_read else 1
         return case.read_response
 
-    case.backend.execute.side_effect = execute
+    case.sender.execute.side_effect = execute
     return case
 
 
@@ -647,7 +647,7 @@ def test_empty_body_create_reads_container_only_when_properties_requested_rust(
     kwargs = {"timeout": 5} if timeout_source == "call" else {}
     if timeout_source == "client":
         case.client_context = CosmosClientContext(
-            case.backend, defaults=ClientOperationDefaults(operation_timeout_seconds=5)
+            case.sender, defaults=ClientOperationDefaults(operation_timeout_seconds=5)
         )
         case.database._client_context = case.client_context
     hook = MagicMock()
@@ -885,7 +885,7 @@ def test_container_create_sends_throughput_headers_and_timeout_rust(container_cr
         case, "c1", PartitionKey(path="/pk"), offer_throughput=throughput, timeout=timeout,
         initial_headers={"x-my-app": "provisioner"}, throughput_bucket=7,
     )
-    prepared = case.backend.prepared
+    prepared = case.sender.prepared
     assert prepared.op == OP_CREATE_CONTAINER
     assert prepared.item_id == "db1"
     assert all(
@@ -946,7 +946,7 @@ def test_container_create_gsi_shares_deadline_rust(
     expected_deadline = 105.0
     if timeout_source in ("client", "override"):
         case.client_context = CosmosClientContext(
-            case.backend,
+            case.sender,
             defaults=ClientOperationDefaults(operation_timeout_seconds=5),
         )
         case.database._client_context = case.client_context
@@ -976,8 +976,8 @@ def test_container_create_gsi_shares_deadline_rust(
         else {"_item_operation_deadline": expected_deadline}
     )
     case.source.read.assert_called_once_with(**expected_lookup_kwargs)
-    assert case.backend.execute.call_args.kwargs["deadline"] == expected_deadline
-    body = json.loads(case.backend.prepared.body_bytes)
+    assert case.sender.execute.call_args.kwargs["deadline"] == expected_deadline
+    body = json.loads(case.sender.prepared.body_bytes)
     assert body["globalSecondaryIndexDefinition"]["sourceCollectionRid"] == "source-rid"
     case.connection.CreateContainer.assert_not_called()
 
@@ -1010,7 +1010,7 @@ def test_container_create_gsi_expired_deadline_prevents_create_rust(
         )
 
     assert case.source.read.call_count == int(not already_expired)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     hook.assert_not_called()
 
@@ -1035,7 +1035,7 @@ def test_container_create_gsi_invalid_timeout_prevents_lookup_rust(
             global_secondary_index={"sourceCollectionId": "orders"},
         )
     case.source.read.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -1078,7 +1078,7 @@ def test_container_create_gsi_rejects_options_before_lookup_rust(container_creat
         )
     assert kwargs == kwargs_before
     case.source.read.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     hook.assert_not_called()
 
@@ -1111,8 +1111,8 @@ def test_container_create_gsi_keeps_options_after_lookup_rust(container_create_g
     assert options == options_before
     assert index_definition == {"sourceCollectionId": "orders"}
     case.source.read.assert_called_once_with()
-    case.backend.execute.assert_called_once()
-    prepared = case.backend.prepared
+    case.sender.execute.assert_called_once()
+    prepared = case.sender.prepared
     assert prepared.settings.excluded_locations == ("West US",)
     assert wire_headers(prepared)["x-ms-offer-throughput"] == "400"
     assert wire_headers(prepared)["x-my-app"] == "provisioner"
@@ -1154,7 +1154,7 @@ def test_container_create_rejects_unsupported_options_before_sending_rust(contai
     )
     with pytest.raises(error, match=message):
         _call_container_create(case, "c1", PartitionKey(path="/pk"), response_hook=hook, **kwargs)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     hook.assert_not_called()
 
@@ -1282,10 +1282,10 @@ def test_container_create_hook_cannot_change_result_or_cached_partition_key_rust
         status_code=201 if outcome != "existing" else 200,
         headers=properties.get_response_headers(), body=json.dumps(container_settings).encode(),
     )
-    case.backend.execute.side_effect = [response]
+    case.sender.execute.side_effect = [response]
     if outcome == "missing":
         case.connection.ReadContainer.side_effect = CosmosResourceNotFoundError(status_code=404)
-        case.backend.execute.side_effect = [
+        case.sender.execute.side_effect = [
             BackendResponse(status_code=404, headers={}, body=b'{"message":"missing"}'), response,
         ]
     hook_bodies = []
@@ -1320,7 +1320,7 @@ def test_container_create_hook_cannot_change_result_or_cached_partition_key_rust
         assert result[1].get_response_headers()["x-ms-request-charge"] == "5.25"
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    assert case.backend.execute.call_count == (2 if outcome == "missing" else 1)
+    assert case.sender.execute.call_count == (2 if outcome == "missing" else 1)
 
 
 @pytest.mark.parametrize(
@@ -1364,7 +1364,7 @@ def test_container_create_sends_match_condition_headers_rust(
         warnings.simplefilter("always")
         _call_container_create(case, "c1", PartitionKey(path="/pk"), **kwargs)
     assert caught == []
-    headers = wire_headers(case.backend.prepared)
+    headers = wire_headers(case.sender.prepared)
     case.connection.CreateContainer.assert_not_called()
     assert {
         key.lower(): value for key, value in headers.items()
@@ -1373,15 +1373,18 @@ def test_container_create_sends_match_condition_headers_rust(
 
 
 @pytest.mark.parametrize(
-    "kwargs, error_type",
+    "kwargs, error_type, message",
     [
-        ({"etag": "v1"}, ValueError), ({"match_condition": MatchConditions.IfNotModified}, ValueError),
-        ({"match_condition": MatchConditions.IfModified}, ValueError),
-        ({"etag": "", "match_condition": MatchConditions.IfNotModified}, ValueError),
-        ({"etag": "v1", "match_condition": "invalid"}, TypeError),
+        ({"etag": "v1"}, ValueError, "'etag' specified without 'match_condition'"),
+        ({"match_condition": MatchConditions.IfNotModified}, ValueError, None),
+        ({"match_condition": MatchConditions.IfModified}, ValueError, None),
+        ({"etag": "", "match_condition": MatchConditions.IfNotModified}, ValueError, None),
+        ({"etag": "v1", "match_condition": "invalid"}, TypeError, None),
     ],
 )
-def test_container_create_invalid_conditions_fail_before_sending_rust(container_create_case, kwargs, error_type):
+def test_container_create_invalid_conditions_fail_before_sending_rust(
+    container_create_case, kwargs, error_type, message
+):
     """An incomplete or invalid condition raises an error before anything is sent.
 
     An etag with no condition, ``IfNotModified`` or ``IfModified`` with no etag,
@@ -1389,9 +1392,9 @@ def test_container_create_invalid_conditions_fail_before_sending_rust(container_
     ``MatchConditions`` value raises ``TypeError``.
     """
     case = container_create_case
-    with pytest.raises(error_type):
+    with pytest.raises(error_type, match=message):
         _call_container_create(case, "c1", PartitionKey(path="/pk"), **kwargs)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -1410,12 +1413,12 @@ def test_container_create_errors_are_raised_unchanged_and_not_retried_rust(
     error = error_type("create failed")
     hook = MagicMock(side_effect=error if failure_source == "hook" else None)
     if failure_source == "sender":
-        case.backend.execute.side_effect = error
+        case.sender.execute.side_effect = error
     with pytest.raises(error_type) as raised:
         _call_container_create(case, "c1", PartitionKey(path="/pk"), response_hook=hook)
     assert raised.value is error
     assert hook.call_count == (1 if failure_source == "hook" else 0)
-    case.backend.execute.assert_called_once()
+    case.sender.execute.assert_called_once()
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -1429,7 +1432,7 @@ def test_container_create_service_errors_keep_status_and_are_not_retried_rust(co
     The response hook is not called.
     """
     case = container_create_case
-    case.backend.response = BackendResponse(
+    case.sender.response = BackendResponse(
         status_code=status, headers=CaseInsensitiveDict({"x-ms-activity-id": "failed"}),
         body=b'{"message":"create failed"}',
     )
@@ -1442,7 +1445,7 @@ def test_container_create_service_errors_keep_status_and_are_not_retried_rust(co
     if status == 404:
         assert isinstance(raised.value, CosmosResourceNotFoundError)
     hook.assert_not_called()
-    case.backend.execute.assert_called_once()
+    case.sender.execute.assert_called_once()
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -1455,7 +1458,7 @@ def test_container_get_or_create_creates_container_when_read_returns_404_rust(co
     not_found_error = CosmosResourceNotFoundError(status_code=404, message="missing")
     mock_type = AsyncMock if isinstance(case.database, AsyncDatabaseProxy) else MagicMock
     case.connection.ReadContainer = mock_type(side_effect=not_found_error)
-    case.backend.execute.side_effect = [
+    case.sender.execute.side_effect = [
         BackendResponse(
             status_code=404,
             headers=CaseInsensitiveDict(),
@@ -1469,8 +1472,8 @@ def test_container_get_or_create_creates_container_when_read_returns_404_rust(co
             case, "c1", PartitionKey(path="/pk"), method="create_container_if_not_exists",
         )
     assert result.id == "c1"
-    assert case.backend.execute.call_count == 2
-    assert case.backend.execute.call_args.args[0].op == OP_CREATE_CONTAINER
+    assert case.sender.execute.call_count == 2
+    assert case.sender.execute.call_args.args[0].op == OP_CREATE_CONTAINER
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -1518,7 +1521,7 @@ def test_container_get_or_create_returns_same_result_and_keeps_existing_settings
     case.connection._set_container_properties_cache.assert_called_once()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    operations = [call.args[0] for call in case.backend.execute.call_args_list]
+    operations = [call.args[0] for call in case.sender.execute.call_args_list]
     assert [op.op for op in operations] == (
         [OP_READ_CONTAINER, OP_CREATE_CONTAINER]
         if case.missing
@@ -1528,7 +1531,7 @@ def test_container_get_or_create_returns_same_result_and_keeps_existing_settings
         assert settings_options(op)["timeout_seconds"] == 10
         assert op.headers["x-company-trace"] == "setup"
     deadlines = [
-        call.kwargs["deadline"] for call in case.backend.execute.call_args_list
+        call.kwargs["deadline"] for call in case.sender.execute.call_args_list
     ]
     assert deadlines[0] is not None
     assert all(deadline == deadlines[0] for deadline in deadlines)
@@ -1573,7 +1576,7 @@ def test_container_get_or_create_sends_headers_from_option_dicts_rust(
     assert kwargs == kwargs_before
     create_options_check.assert_called_once()
     assert create_options_check.call_args.args[0]["initialHeaders"] == expected
-    operations = [call.args[0] for call in case.backend.execute.call_args_list]
+    operations = [call.args[0] for call in case.sender.execute.call_args_list]
     assert [op.op for op in operations] == (
         [OP_READ_CONTAINER, OP_CREATE_CONTAINER]
         if case.missing
@@ -1634,7 +1637,7 @@ def test_container_get_or_create_rejects_retry_write_before_read_rust(
             **kwargs,
         )
     assert kwargs == kwargs_before
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
@@ -1669,7 +1672,7 @@ def test_container_get_or_create_accepts_retry_write_none_rust(
     kwargs_before = deepcopy(kwargs)
     assert _call_get_or_create(case, **kwargs).id == "c1"
     assert kwargs == kwargs_before
-    operations = [call.args[0] for call in case.backend.execute.call_args_list]
+    operations = [call.args[0] for call in case.sender.execute.call_args_list]
     assert [op.op for op in operations] == (
         [OP_READ_CONTAINER, OP_CREATE_CONTAINER]
         if case.missing
@@ -1707,7 +1710,7 @@ def test_container_get_or_create_checks_create_options_before_read_rust(containe
     )
     with pytest.raises(error, match=message):
         _call_get_or_create(case, response_hook=hook, **kwargs)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
@@ -1734,7 +1737,7 @@ def test_container_get_or_create_validates_conditions_before_read_rust(
     case = container_get_or_create_case
     with pytest.raises(error):
         _call_get_or_create(case, **kwargs)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
@@ -1775,7 +1778,7 @@ def test_container_get_or_create_sends_match_condition_on_every_request_rust(
         warnings.simplefilter("always")
         _call_get_or_create(case, **kwargs)
     assert not caught
-    for call in case.backend.execute.call_args_list:
+    for call in case.sender.execute.call_args_list:
         assert (
             CaseInsensitiveDict(wire_headers(call.args[0]))[expected[0]] == expected[1]
         )
@@ -1810,7 +1813,7 @@ def test_container_get_or_create_hook_errors_are_not_treated_as_not_found_rust(
     assert raised.value is error
     hook.assert_called_once()
     case.connection._set_container_properties_cache.assert_not_called()
-    assert case.backend.execute.call_count == (2 if case.missing else 1)
+    assert case.sender.execute.call_count == (2 if case.missing else 1)
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
 
@@ -1870,7 +1873,7 @@ def test_container_get_or_create_reads_again_once_after_create_conflict_rust(
     error_type = {
         403: CosmosHttpResponseError, 404: CosmosResourceNotFoundError, 409: CosmosResourceExistsError,
     }.get(read_status)
-    case.backend.execute.side_effect = [
+    case.sender.execute.side_effect = [
         BackendResponse(status_code=404, headers={}, body=b'{"message":"missing"}'),
         BackendResponse(
             status_code=409, headers={}, body=b'{"message":"created concurrently"}'
@@ -1914,7 +1917,7 @@ def test_container_get_or_create_reads_again_once_after_create_conflict_rust(
         case.connection._set_container_properties_cache.assert_called_once()
         cached = case.connection._set_container_properties_cache.call_args.args[1]
         assert cached["partitionKey"]["paths"] == ["/original"]
-    operations = [call.args[0] for call in case.backend.execute.call_args_list]
+    operations = [call.args[0] for call in case.sender.execute.call_args_list]
     assert [op.op for op in operations] == [
         OP_READ_CONTAINER,
         OP_CREATE_CONTAINER,
@@ -1922,7 +1925,7 @@ def test_container_get_or_create_reads_again_once_after_create_conflict_rust(
     ]
     assert operations[2] == operations[0]
     deadlines = [
-        call.kwargs["deadline"] for call in case.backend.execute.call_args_list
+        call.kwargs["deadline"] for call in case.sender.execute.call_args_list
     ]
     assert deadlines[0] is not None and deadlines == [deadlines[0]] * 3
     case.connection.CreateContainer.assert_not_called()
@@ -1978,14 +1981,14 @@ def test_container_get_or_create_raises_failures_without_retry_rust(
         responses.append(
             BackendResponse(status_code=409, headers={}, body=b'{"message":"reread"}')
         )
-    case.backend.execute.side_effect = responses
+    case.sender.execute.side_effect = responses
     hook = MagicMock()
     with pytest.raises(error_type) as raised:
         _call_get_or_create(case, response_hook=hook)
     assert raised.value.status_code == status
     hook.assert_not_called()
     case.connection._set_container_properties_cache.assert_not_called()
-    assert case.backend.execute.call_count == (
+    assert case.sender.execute.call_count == (
         1 + int(case.missing) + int(case.missing and status == 409)
     )
     case.connection.ReadContainer.assert_not_called()
@@ -2062,7 +2065,7 @@ def test_concurrent_container_get_or_create_calls_all_return_the_container_rust(
     async def fake_execute_async(prepared, **_kwargs):
         return await send(prepared.op)
 
-    case.backend.execute.side_effect = (
+    case.sender.execute.side_effect = (
         fake_execute_async
         if asynchronous
         else lambda prepared, **_k: send(prepared.op)
@@ -2084,7 +2087,7 @@ def test_concurrent_container_get_or_create_calls_all_return_the_container_rust(
     assert hook.call_count == 8
     assert case.connection._set_container_properties_cache.call_count == 8
     assert read_count == 15
-    assert case.backend.execute.call_count == 23
+    assert case.sender.execute.call_count == 23
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -2104,13 +2107,13 @@ def test_container_get_or_create_unexpected_errors_are_raised_unchanged_rust(con
     responses = []
     if case.missing:
         responses.append(BackendResponse(status_code=404, headers={}, body=b'{"message":"missing"}'))
-    case.backend.execute.side_effect = responses + [error]
+    case.sender.execute.side_effect = responses + [error]
     with pytest.raises(type(error)) as raised:
         _call_get_or_create(case)
     assert raised.value is error
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    assert case.backend.execute.call_count == (2 if case.missing else 1)
+    assert case.sender.execute.call_count == (2 if case.missing else 1)
 
 
 @pytest.mark.parametrize(
@@ -2158,7 +2161,7 @@ def test_container_get_or_create_handles_empty_body_read_and_create_rust(
                 body=json.dumps(case.existing_properties).encode(),
             )
         )
-    case.backend.execute.side_effect = responses
+    case.sender.execute.side_effect = responses
     hook = MagicMock()
     kwargs = dict(
         match_condition=MatchConditions.IfMissing,
@@ -2171,17 +2174,17 @@ def test_container_get_or_create_handles_empty_body_read_and_create_rust(
     )
     proxy, properties = _call_get_or_create(case, **kwargs)
     assert proxy.id == "c1"
-    for call in case.backend.execute.call_args_list:
+    for call in case.sender.execute.call_args_list:
         assert wire_headers(call.args[0])["x-company-trace"] == "setup"
     if case.missing:
         assert properties == case.existing_properties
-        assert [call.args[0].op for call in case.backend.execute.call_args_list] == [
+        assert [call.args[0].op for call in case.sender.execute.call_args_list] == [
             OP_READ_CONTAINER,
             OP_CREATE_CONTAINER,
             OP_READ_CONTAINER,
         ]
         assert "if-none-match" not in wire_headers(
-            case.backend.execute.call_args.args[0]
+            case.sender.execute.call_args.args[0]
         )
     else:
         assert properties == {}
@@ -2309,7 +2312,7 @@ def test_create_container_request_names_the_database_and_carries_the_definition_
     assert prepared.op == OP_CREATE_CONTAINER
     assert prepared.item_id == "db1"
     assert prepared.container_link == ""
-    assert legacy_partition_key_from_request(prepared) == "[]"
+    assert partition_key_header_text(prepared) == "[]"
     assert json.loads(prepared.body_bytes) == definition
     assert wire_headers(prepared)["x-ms-offer-throughput"] == '400'
     assert all(wire_headers(prepared).get(key.lower()) == str(value) for key, value in ({"x-custom": "value"}).items())

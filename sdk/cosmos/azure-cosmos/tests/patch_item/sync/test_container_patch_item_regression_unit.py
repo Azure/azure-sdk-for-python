@@ -13,7 +13,7 @@ the patch sends on. They check two things:
    key, and the options.
 2. Routing: plain, If-Match, and filtered patches use Rust without legacy replay.
 """
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 import json
 import unittest
 from unittest.mock import MagicMock, patch
@@ -191,7 +191,7 @@ class TestContainerPatchItemPreservesLegacyBehaviour(unittest.TestCase):
         lock_use_recorder.__enter__.assert_called()
 
 
-class _CapturingBackend(CosmosBackend):
+class _CapturingSender(CosmosBackend):
     """A fake backend that records the request it was given."""
 
     name = "rust"
@@ -226,7 +226,7 @@ class TestContainerPatchItemBackendRouting(unittest.TestCase):
         retains the canonical service spelling.
         """
         proxy, cc, _ = _make_proxy_with_mock_connection()
-        backend = _CapturingBackend()
+        backend = _CapturingSender()
         cc._backend = backend
         proxy._client_context = CosmosClientContext(backend)
 
@@ -250,7 +250,7 @@ class TestContainerPatchItemBackendRouting(unittest.TestCase):
     def test_filter_predicate_patch_uses_rust_without_core_python_rust(self):
         """Filtered patches reach the selected backend with the condition intact."""
         proxy, cc, _ = _make_proxy_with_mock_connection()
-        backend = _CapturingBackend()
+        backend = _CapturingSender()
         cc._backend = backend
         proxy._client_context = CosmosClientContext(backend)
 
@@ -271,7 +271,7 @@ class TestContainerPatchItemBackendRouting(unittest.TestCase):
         ``client_connection.PatchItem`` untouched.
         """
         proxy, cc, _ = _make_proxy_with_mock_connection()
-        backend = _CapturingBackend()
+        backend = _CapturingSender()
         cc._backend = backend
         proxy._client_context = CosmosClientContext(backend)
 

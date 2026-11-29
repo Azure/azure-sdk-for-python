@@ -24,12 +24,12 @@ pytestmark = pytest.mark.parametrize(
 
 @pytest.fixture
 def rust_create(point_create):
-    assert point_create.rust
-    assert isinstance(point_create.cc._backend, (BindingAdapter, AsyncBindingAdapter))
-    point_create.cc.CreateItem.side_effect = AssertionError("Rust create used the legacy connection")
+    assert point_create.current_path
+    assert isinstance(point_create.connection._backend, (BindingAdapter, AsyncBindingAdapter))
+    point_create.connection.CreateItem.side_effect = AssertionError("Rust create used the legacy connection")
     point_create.proxy.read.side_effect = AssertionError("Rust create used Python metadata lookup")
     yield point_create
-    point_create.cc.CreateItem.assert_not_called()
+    point_create.connection.CreateItem.assert_not_called()
     point_create.proxy.read.assert_not_called()
 
 
@@ -37,12 +37,12 @@ def rust_create(point_create):
 def test_container_identity_is_resolved_by_driver_rust(rust_create, legacy_cache_populated):
     """The driver resolves the target; stale Python cache identity must not leak."""
     if legacy_cache_populated:
-        rust_create.cc._container_properties_cache["dbs/db/colls/c"] = {
+        rust_create.connection._container_properties_cache["dbs/db/colls/c"] = {
             "_rid": "stale-python-rid", "partitionKey": {"paths": ["/obsolete"], "kind": "Hash"},
         }
     created = rust_create.call({"id": "item", "pk": "A"})
     assert created["id"] == "item"
-    assert rust_create.native_calls == 1
+    assert rust_create.compiled_calls == 1
     prepared = rust_create.prepared
     assert prepared.op == "create_item"
     assert prepared.container_link == "dbs/db/colls/c"
@@ -57,7 +57,7 @@ def test_metadata_exclusions_reach_native_create_rust(rust_create, excluded):
     supplied = list(excluded)
     created = rust_create.call({"id": "item", "pk": "A"}, excluded_locations=supplied)
     assert created["id"] == "item"
-    assert rust_create.native_calls == 1
+    assert rust_create.compiled_calls == 1
     assert rust_create.prepared.settings.excluded_locations == tuple(excluded)
     assert supplied == excluded
 
@@ -78,6 +78,6 @@ def test_initialization_metadata_and_create_share_budget_rust(
             rust_create.call({"id": "item", "pk": "A"}, timeout=1)
     else:
         assert rust_create.call({"id": "item", "pk": "A"}, timeout=1)["id"] == "item"
-    assert rust_create.native_calls == 1
+    assert rust_create.compiled_calls == 1
     assert rust_create.events == events
     assert rust_create.clock.now <= 101

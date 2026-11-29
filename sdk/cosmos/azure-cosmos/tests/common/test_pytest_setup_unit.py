@@ -80,7 +80,7 @@ def _session(
     ],
 )
 def test_nonexecuting_runs_do_not_create_live_resources_rust(setup_module_under_test, monkeypatch, session):
-    """Nonexecuting and offline selections must not touch an account.
+    """Runs that do not run tests, or run only offline tests, must not touch an account.
 
     Listing tests without running them, a run that has already given up, a run that
     collected nothing, and a run containing only unit or customer-wheel tests. The
@@ -89,7 +89,8 @@ def test_nonexecuting_runs_do_not_create_live_resources_rust(setup_module_under_
 
     The function that would fetch a client is replaced with one that fails the test if it
     is called at all, so this proves nothing was attempted rather than that nothing
-    succeeded. The flag is checked afterwards so a later run is not told setup is done.
+    succeeded. The setup flag must also stay off, so the cleanup at the end of the run does
+    not try to delete a database that was never created.
     """
     setup = Mock(side_effect=AssertionError("must not contact a Cosmos account"))
     monkeypatch.setattr(setup_module_under_test, "_get_setup_client", setup)
@@ -108,7 +109,7 @@ def test_nonexecuting_runs_do_not_create_live_resources_rust(setup_module_under_
     ),
 ])
 def test_live_run_still_creates_shared_resources_rust(setup_module_under_test, monkeypatch, session):
-    """A run that needs resources provisions them in order with one Rust client.
+    """A run that needs resources creates them in order, using one client.
 
     The order matters: the database is made before its containers.
     Every call has to use the same client, since

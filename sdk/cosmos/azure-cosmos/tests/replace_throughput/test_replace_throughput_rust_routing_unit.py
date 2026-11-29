@@ -6,8 +6,8 @@
 """Direct offer replacement preserves identity, body and caller controls."""
 
 from __future__ import annotations
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 from common.sdk_subprocess import sdk_python_command
 from common.local_cosmos_server import local_cosmos_server
 
@@ -104,7 +104,7 @@ def test_replace_preparation_never_uses_core_python_transport_rust(monkeypatch, 
     assert (_OFFER, options) == original
     assert prepared.op == OP_REPLACE_THROUGHPUT == OP_TO_BINDING_FUNCTION_NAME[OP_REPLACE_THROUGHPUT]
     assert prepared.container_link == resource_link
-    assert legacy_partition_key_from_request(prepared) == "[]"
+    assert partition_key_header_text(prepared) == "[]"
     assert prepared.item_id == "AAAAAA=="
     assert json.loads(prepared.body_bytes) == _OFFER
     assert wire_headers(prepared) == {

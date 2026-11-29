@@ -1,6 +1,14 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Offline lifecycle and ownership checks; no live service or leak verdict."""
+"""Tests for the memory cycle workload in `tests/workloads/memory_cycle_harness.py` (no
+network).
+
+The workload repeatedly creates and deletes a fixed set of test items with one
+client, while recording memory and CPU use. These tests use a fake client and
+container to check that the workload stays within its limits, always cleans up its
+own items, never touches other items, and never reports a completed run after a
+failure. They do not judge whether memory leaks.
+"""
 
 import asyncio
 import importlib
@@ -11,11 +19,15 @@ import pytest
 
 @pytest.fixture
 def harness(monkeypatch):
+    """Import the workload module from `tests/workloads`."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "workloads"))
     return importlib.import_module("memory_cycle_harness")
 
 
 def configuration(harness, **changes):
+    """Return a small, valid workload configuration, with any values in `changes`
+    replaced.
+    """
     values = dict(
         namespace="a" * 32, partition_key="/customerId", pool_size=4, cycles=3,
         concurrency=2, idle_seconds=0.001, sample_seconds=0.1,
@@ -25,6 +37,13 @@ def configuration(harness, **changes):
 
 
 class Container:
+    """A fake container that keeps items in memory.
+
+    It starts with one unrelated item that the workload must never touch. It records
+    every create and delete, how many creates run at once, and the most test items
+    stored at one time. Creates can be made to fail or hang, and cleanup deletes
+    must send the item's current etag.
+    """
     def __init__(self, path="/customerId", fail_create=False, stall=False):
         self.path = path
         self.rows = {"unrelated": {"id": "unrelated", "customerId": "old-js-data"}}
@@ -76,6 +95,7 @@ class Container:
 
 
 class Client:
+    """A fake async client that counts how many times it is opened and closed."""
     def __init__(self, container):
         self.container = container
         self.entries = 0
@@ -96,7 +116,13 @@ class Client:
 
 
 @pytest.mark.parametrize("partition", ["/id", "/customerId"])
-def test_cycles_bound_items_and_keep_one_client(harness, partition):
+def test_cycles_reuse_a_fixed_item_pool_and_one_client(harness, partition):
+    """A normal run uses one client for the whole run and never stores more test items
+    than the pool size. Each cycle creates and then deletes the same items, with no
+    more operations at once than the configured concurrency. The run records the
+    count and request charge of each phase, leaves the unrelated item alone, and
+    marks memory as not evaluated.
+    """
     config = configuration(harness, partition_key=partition)
     container = Container(partition)
     client = Client(container)
@@ -117,7 +143,11 @@ def test_cycles_bound_items_and_keep_one_client(harness, partition):
 
 
 @pytest.mark.parametrize("mode", ["wrong_partition", "occupied"])
-def test_preflight_refuses_without_writes(harness, mode):
+def test_start_checks_refuse_to_run_without_writing(harness, mode):
+    """If the container's partition key is not the expected one, or test items from an
+    earlier run are still there, the run stops with `ValueError` before writing
+    anything. The client is still closed.
+    """
     config = configuration(harness)
     container = Container("/id" if mode == "wrong_partition" else "/customerId")
     if mode == "occupied":
@@ -130,7 +160,12 @@ def test_preflight_refuses_without_writes(harness, mode):
 
 
 @pytest.mark.parametrize("mode", ["failure", "timeout", "cancellation", "sink_failure"])
-def test_failed_cycles_drain_cleanup_and_do_not_claim_success(harness, mode):
+def test_failed_run_cleans_up_and_does_not_report_completion(harness, mode):
+    """When a create fails, an operation times out, the run is cancelled, or a record
+    cannot be written, the error reaches the caller. No operations are left running,
+    every test item is removed, the client is closed, and no completion record is
+    written.
+    """
     config = configuration(harness, operation_timeout=0.02 if mode == "timeout" else 1)
     container = Container(fail_create=mode == "failure", stall=mode in ("timeout", "cancellation"))
     client = Client(container)
@@ -163,7 +198,11 @@ def test_failed_cycles_drain_cleanup_and_do_not_claim_success(harness, mode):
     assert not any(row["record_type"] == "completion" for row in rows)
 
 
-def test_cleanup_rejects_changed_owned_body_before_deleting(harness):
+def test_cleanup_deletes_nothing_if_a_test_item_was_changed(harness):
+    """If a test item no longer has the body the workload wrote, cleanup deletes
+    nothing and the run fails with an error saying cleanup also failed. The item
+    might not belong to this run, so it is safer to leave it for a person to check.
+    """
     config = configuration(harness)
     container = Container(fail_create=True)
     client = Client(container)
@@ -181,7 +220,10 @@ def test_cleanup_rejects_changed_owned_body_before_deleting(harness):
     assert not container.deleted
 
 
-def test_client_close_failure_does_not_publish_completion(harness):
+def test_client_close_failure_does_not_report_completion(harness):
+    """If closing the client fails, the error reaches the caller and no completion
+    record is written, although the test items have already been removed.
+    """
     class BrokenCloseClient(Client):
         async def __aexit__(self, *_):
             self.exits += 1
@@ -198,7 +240,11 @@ def test_client_close_failure_does_not_publish_completion(harness):
 
 
 @pytest.mark.parametrize("mode", ["elapsed_budget", "sampler_failure", "missing_charge"])
-def test_budget_or_observation_failure_stops_and_cleans(harness, mode, monkeypatch):
+def test_time_limit_or_measurement_failure_stops_and_cleans_up(harness, mode, monkeypatch):
+    """The run stops, removes its test items, and closes the client when the overall
+    time limit is reached, when memory sampling fails, or when a successful
+    operation reports no request charge. No completion record is written.
+    """
     config = configuration(
         harness, max_seconds=0.15 if mode == "elapsed_budget" else 5,
     )
@@ -238,6 +284,11 @@ def test_budget_or_observation_failure_stops_and_cleans(harness, mode, monkeypat
     {"pool_size": 0}, {"concurrency": 5}, {"partition_key": "/other"},
     {"namespace": "old"}, {"idle_seconds": float("nan")}, {"max_seconds": 0.001},
 ])
-def test_configuration_rejects_unsafe_bounds(harness, changes):
+def test_configuration_rejects_unsafe_limits(harness, changes):
+    """The configuration is rejected with `ValueError` for an empty pool, more
+    concurrency than items, an unsupported partition key, a namespace that is not a
+    fresh 32-character hex value, an idle time that is not a number, or a time limit
+    too short to run the phases.
+    """
     with pytest.raises(ValueError):
         configuration(harness, **changes)

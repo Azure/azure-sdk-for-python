@@ -62,7 +62,7 @@ def feed(request, monkeypatch):
         return "handle"
 
     module = async_rust if async_mode else sync_rust
-    binding = SimpleNamespace(
+    compiled_module = SimpleNamespace(
         _ItemFeedCursor=MagicMock(side_effect=lambda: SimpleNamespace(
             can_retry_setup=True, index=0, has_more=True, continuation_supported=False,
         )),
@@ -71,7 +71,7 @@ def feed(request, monkeypatch):
         fetch_page_with_cursor=MagicMock(side_effect=page),
         fetch_page_with_cursor_async=AsyncMock(side_effect=page),
     )
-    monkeypatch.setattr(module, "_rust_module", binding)
+    monkeypatch.setattr(module, "_rust_module", compiled_module)
     backend_type = async_rust.AsyncBindingAdapter if async_mode else sync_rust.BindingAdapter
     backend = backend_type("https://read-all.invalid", master_key="ZmFrZQ==")
     monkeypatch.setattr(
@@ -84,7 +84,7 @@ def feed(request, monkeypatch):
     context.proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(
         connection, "dbs/db", "c", _client_context=context.client_context,
     )
-    context.binding, context.connection, context.backend = binding, connection, backend
+    context.compiled_module, context.connection, context.backend = compiled_module, connection, backend
 
     def collect(pager):
         async def collect_async():
@@ -137,8 +137,8 @@ def test_complete_enumeration_is_lazy_and_connection_free_rust(feed):
     assert len({id(cursor) for _, cursor, _ in feed.calls}) == 1
     assert all(p.settings.query.max_item_count == 1 for p, _, _ in feed.calls)
     assert "x-ms-continuation" not in pager.get_response_headers()
-    feed.binding.read_all_items.assert_not_called()
-    feed.binding.read_all_items_async.assert_not_called()
+    feed.compiled_module.read_all_items.assert_not_called()
+    feed.compiled_module.read_all_items_async.assert_not_called()
 
 
 def test_first_page_fetch_starts_when_page_iterator_advances_rust(feed):
@@ -148,7 +148,7 @@ def test_first_page_fetch_starts_when_page_iterator_advances_rust(feed):
     pages = pager.by_page()
 
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
 
     assert feed.next_page(pages) == [{"id": "a", "nested": [1]}]
@@ -204,7 +204,10 @@ def test_first_execution_service_error_invalidates_rust(feed):
 ])
 def test_setup_transport_retry_and_terminal_timeouts_rust(feed, error):
     pages = feed.proxy.read_all_items().by_page()
-    fetch = feed.binding.fetch_page_with_cursor_async if feed.async_mode else feed.binding.fetch_page_with_cursor
+    fetch = (
+        feed.compiled_module.fetch_page_with_cursor_async if feed.async_mode
+        else feed.compiled_module.fetch_page_with_cursor
+    )
     original = fetch.side_effect
     fetch.side_effect = error
     with pytest.raises(type(error)) as caught:
@@ -223,7 +226,7 @@ def test_setup_transport_retry_and_terminal_timeouts_rust(feed, error):
 
 
 def test_stale_cursor_contract_fails_before_fetch_rust(feed):
-    feed.binding._ItemFeedCursor.side_effect = object
+    feed.compiled_module._ItemFeedCursor.side_effect = object
     pages = feed.proxy.read_all_items().by_page()
     with pytest.raises(RuntimeError, match="can_retry_setup.*rebuild"):
         feed.next_page(pages)
@@ -307,7 +310,7 @@ def test_availability_strategy_is_rejected_at_pager_construction_rust(feed, oper
         getattr(feed.proxy, operation)(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert not feed.calls
     assert not feed.connection.mock_calls
 
@@ -423,7 +426,7 @@ def test_async_cancellation_drains_work_and_prevents_replay_rust(feed):
             finally:
                 dropped.set()
 
-        feed.binding.fetch_page_with_cursor_async.side_effect = slow
+        feed.compiled_module.fetch_page_with_cursor_async.side_effect = slow
         pages = feed.proxy.read_all_items(timeout=1).by_page()
         task = asyncio.create_task(pages.__anext__())
         await asyncio.wait_for(started.wait(), 1)
@@ -441,7 +444,7 @@ def test_async_cancellation_drains_work_and_prevents_replay_rust(feed):
 
 def test_hook_preserves_envelope_and_cannot_mutate_rows_rust(feed):
     calls = []
-    original = feed.binding.fetch_page_with_cursor.side_effect
+    original = feed.compiled_module.fetch_page_with_cursor.side_effect
 
     def with_envelope(*args, **kwargs):
         status, substatus, headers, body, diagnostics = original(*args, **kwargs)
@@ -449,8 +452,8 @@ def test_hook_preserves_envelope_and_cannot_mutate_rows_rust(feed):
         envelope.update(_rid="container-rid", _count=len(envelope["Documents"]))
         return status, substatus, headers, json.dumps(envelope).encode(), diagnostics
 
-    feed.binding.fetch_page_with_cursor.side_effect = with_envelope
-    feed.binding.fetch_page_with_cursor_async.side_effect = with_envelope
+    feed.compiled_module.fetch_page_with_cursor.side_effect = with_envelope
+    feed.compiled_module.fetch_page_with_cursor_async.side_effect = with_envelope
 
     def hook(headers, body):
         calls.append((body["_rid"], body["_count"]))

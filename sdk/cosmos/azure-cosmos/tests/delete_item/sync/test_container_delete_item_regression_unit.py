@@ -179,7 +179,7 @@ class TestContainerDeleteItemPreservesLegacyBehaviour(unittest.TestCase):
         lock_use_recorder.__enter__.assert_called()
 
 
-class _CapturingBackend(CosmosBackend):
+class _CapturingSender(CosmosBackend):
     """A fake backend that records the request it was given."""
 
     name = "rust"
@@ -210,7 +210,7 @@ class TestContainerDeleteItemBackendRouting(unittest.TestCase):
         for include_id in (False, True):
             with self.subTest(include_id=include_id):
                 proxy, cc, _ = _make_proxy_with_mock_connection()
-                backend = _CapturingBackend()
+                backend = _CapturingSender()
                 proxy._client_context = CosmosClientContext(backend)
                 target = {"_self": "dbs/old-db/colls/old-container/docs/old-item/"}
                 if include_id:
@@ -222,7 +222,7 @@ class TestContainerDeleteItemBackendRouting(unittest.TestCase):
 
     def test_mapping_without_self_link_does_not_fall_back_to_id_rust(self):
         proxy, cc, _ = _make_proxy_with_mock_connection()
-        backend = _CapturingBackend()
+        backend = _CapturingSender()
         proxy._client_context = CosmosClientContext(backend)
         with self.assertRaises(KeyError):
             proxy.delete_item({"id": "same-id"}, "a")
@@ -231,7 +231,7 @@ class TestContainerDeleteItemBackendRouting(unittest.TestCase):
 
     def test_non_string_self_link_fails_before_dispatch_rust(self):
         proxy, _, _ = _make_proxy_with_mock_connection()
-        backend = _CapturingBackend()
+        backend = _CapturingSender()
         proxy._client_context = CosmosClientContext(backend)
         with self.assertRaisesRegex(TypeError, "target _self must be a string"):
             proxy.delete_item({"id": "same-id", "_self": None}, "a")
@@ -241,7 +241,7 @@ class TestContainerDeleteItemBackendRouting(unittest.TestCase):
         """A delete goes to the Rust backend with the item id; the
         existing client is not called and the call returns nothing."""
         proxy, cc, _ = _make_proxy_with_mock_connection()
-        backend = _CapturingBackend()
+        backend = _CapturingSender()
         cc._backend = backend
         proxy._client_context = CosmosClientContext(backend)
 

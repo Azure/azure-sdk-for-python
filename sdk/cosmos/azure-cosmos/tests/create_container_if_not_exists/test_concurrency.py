@@ -39,7 +39,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
         assert hooks[0][0]["x-ms-activity-id"] == properties.get_response_headers()["x-ms-activity-id"]
         return properties["_rid"]
 
-    async def run_async():
+    async def async_steps():
         gate = asyncio.Event()
         missing_reads = 0
         original_read = AsyncContainerHelper.read_container
@@ -78,7 +78,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
                 await client.delete_database(database_id)
 
     if asynchronous:
-        asyncio.run(run_async())
+        asyncio.run(async_steps())
         return
 
     gate = Barrier(8)

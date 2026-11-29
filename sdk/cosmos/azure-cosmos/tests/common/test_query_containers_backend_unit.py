@@ -1,24 +1,19 @@
-"""Unit coverage for querying the containers in a database, on both engines (no network).
+"""Unit tests for querying the containers in a database (no network).
 
-Querying containers is the same feed machinery as listing them, with a query
-attached, and it reuses that file's setup. What is specific here is the query
-itself.
+Querying containers uses the same paging code as listing them, plus a query, and
+these tests reuse the listing tests' setup. They check that:
 
-A query can be given three ways -- as plain text, as a dictionary, or as text
-with separate parameters -- and all three have to produce the same request. A
-parameter that failed to reach the service would silently change which
-containers came back.
+* a query written as plain text, as a dictionary, or as text with separate
+  parameters sends the same request;
+* the SDK does not change the customer's query or parameters;
+* most invalid queries and options are rejected when the pager is built, before
+  any request is sent;
+* paging, timeouts, and the response hook behave the same as for listing.
 
-The customer's query must also come back unchanged. Customers reuse a query
-dictionary across calls, so building a request from it must not edit it.
-
-Everything the listing tests establish about paging, deadlines, hooks, and never
-retrying still applies, and is checked again here because this call builds its
-requests through separate code.
-
-All fakes, no Cosmos account.
+Every test runs on four setups: the sync and async clients, each on the current and
+old request paths. All responses are faked.
 """
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
@@ -45,28 +40,28 @@ PARAMETERS = [{"name": "@excluded", "value": "missing"}]
 
 @pytest.fixture
 def query_case(listing_case):
-    """Extend the listing setup so the legacy path answers queries too.
+    """Extend the listing setup so the old request path can also answer queries.
 
-    Queries go out through a different legacy call than listings, so that call is
-    added here and made to answer from the same staged pages. Each query is
-    copied as it passes, letting a test inspect exactly what legacy was asked
-    without the record changing afterwards.
+    On the old request path, queries are sent through a different call than
+    listings, so this fixture adds a fake for that call (`old_post`). It answers
+    from the same fake pages and records a copy of each query, so a later change to
+    the query does not change the record.
 
-    At the end of every Rust run the fixture asserts the legacy query call was
-    never used, which is the guard against a silent fallback.
+    On the current request path, the fixture checks at the end that `old_post` was
+    never called.
     """
     case = listing_case
     case.queries = []
 
     def post(path, request, query, headers, **kwargs):
         case.queries.append(copy.deepcopy(query))
-        return case.legacy_get.side_effect(path, request, headers, **kwargs)
+        return case.old_get.side_effect(path, request, headers, **kwargs)
 
-    case.legacy_post = (AsyncMock if case.is_async else MagicMock)(side_effect=post)
-    case.connection._CosmosClientConnection__Post = case.legacy_post
+    case.old_post = (AsyncMock if case.is_async else MagicMock)(side_effect=post)
+    case.connection._CosmosClientConnection__Post = case.old_post
     yield case
-    if case.rust:
-        case.legacy_post.assert_not_called()
+    if case.current_request_path:
+        case.old_post.assert_not_called()
 
 
 def test_sync_async_parameter_contracts_match_rust():
@@ -146,7 +141,7 @@ def test_query_payload_and_lazy_resumable_pages_rust(query_case, form):
     assert (query, kwargs) == original
     assert len(case.requests) == 2
     expected_parameters = PARAMETERS if form != "string" else []
-    if case.rust:
+    if case.current_request_path:
         for prepared in case.requests:
             assert prepared.op == OP_QUERY_CONTAINERS
             assert prepared.container_link == "dbs/db1"
@@ -163,7 +158,15 @@ def test_query_payload_and_lazy_resumable_pages_rust(query_case, form):
 @pytest.mark.parametrize("form", ["parameters", "dictionary"])
 @pytest.mark.parametrize("mutation", ["entry", "sequence", "nested"])
 def test_query_parameter_changes_reach_each_page_rust(query_case, form, mutation):
-    """Keep caller parameters live until each fetch, without changing an earlier request."""
+    """Changes the customer makes to the query parameters are picked up by the next
+    page request, without changing a request already sent.
+
+    The parameters are passed separately or inside the query dictionary. Three kinds
+    of change are covered: changing a parameter's value, replacing the whole list,
+    and changing a value nested inside a parameter. The parameters are changed once
+    after the pager is built and again from the hook after the first page. The first
+    request uses the first change and the second request uses the second.
+    """
     case = query_case
     parameters = [{"name": "@excluded", "value": {"id": "missing"} if mutation == "nested" else "missing"}]
     query = {"query": SQL, "parameters": parameters} if form == "dictionary" else SQL
@@ -187,7 +190,7 @@ def test_query_parameter_changes_reach_each_page_rust(query_case, form, mutation
     assert _drain(case, pager) == [{"id": "c1"}, {"id": "c2"}]
     second_parameters = copy.deepcopy(parameters)
     assert first_parameters != second_parameters
-    if case.rust:
+    if case.current_request_path:
         assert [request.parameters for request in case.requests] == [
             tuple(first_parameters), tuple(second_parameters),
         ]
@@ -196,7 +199,12 @@ def test_query_parameter_changes_reach_each_page_rust(query_case, form, mutation
 
 
 def test_query_dictionary_changes_before_iteration_rust(query_case):
-    """Replacing query text and its parameter list must not leave the pager using old values."""
+    """Changes to the query dictionary made after the pager is built, but before
+    iterating, are picked up.
+
+    The test replaces both the query text and the parameter list. Every request uses
+    the new values, and the SDK does not change the dictionary.
+    """
     case = query_case
     query = {"query": SQL, "parameters": copy.deepcopy(PARAMETERS)}
     pager = case.database.query_containers(query)
@@ -205,7 +213,7 @@ def test_query_dictionary_changes_before_iteration_rust(query_case):
     expected = copy.deepcopy(query)
     assert _drain(case, pager) == [{"id": "c1"}, {"id": "c2"}]
     assert query == expected
-    if case.rust:
+    if case.current_request_path:
         assert all(request.query == expected["query"] for request in case.requests)
         assert all(request.parameters == tuple(expected["parameters"]) for request in case.requests)
     else:
@@ -213,6 +221,11 @@ def test_query_dictionary_changes_before_iteration_rust(query_case):
 
 
 def test_invalid_parameter_mutation_fails_before_request_rust(query_case):
+    """If a parameter becomes invalid after the pager is built, iterating raises
+    ValueError and sends no request.
+
+    Here the parameter's value is deleted before the first page is fetched.
+    """
     parameters = copy.deepcopy(PARAMETERS)
     pager = query_case.database.query_containers(SQL, parameters=parameters)
     del parameters[0]["value"]
@@ -228,17 +241,17 @@ def test_page_hooks_are_lazy_independent_and_honor_false_callables_rust(query_ca
     that matched nothing.
 
     Three shapes are covered: a first page that matched nothing but has more to
-    come, a single page that matched nothing and ends the feed, and two pages
-    that both matched.
+    come, a single page that matched nothing and ends the feed, and two pages that
+    both matched.
 
-    Empty pages are ordinary for a query -- a filter can exclude everything in a
-    page while later pages still match -- so the walk continues and each page is
-    still reported. A customer tracking charges is billed for those requests and
-    needs to see them.
+    Empty pages are normal for a query: a filter can exclude everything in one page
+    while later pages still match. So the walk continues and each page is still
+    reported. The customer is charged for those requests and needs to see them.
 
-    The hook reports itself as false and still runs. Its headers are its own
-    copy: it writes a marker and nothing reaches the client's record. This holds
-    with and without a timeout.
+    The hook object reports itself as false (its `__bool__` returns False) and still
+    runs. Each call gets its own copy of the headers: the hook adds a key, and the
+    client's saved response headers do not change. This holds with and without a
+    timeout.
     """
     case = query_case
     if empty != "neither":
@@ -294,6 +307,12 @@ def test_terminal_empty_service_page_still_invokes_hook_rust(query_case):
 
 
 def test_shared_hook_keeps_each_query_iterator_rust(query_case):
+    """One hook shared by two pagers receives the right pager for each page.
+
+    The hook records the pager it receives. Pages from the first pager report the
+    first pager and pages from the second report the second, even when the first
+    pager is finished later through the pager the hook received.
+    """
     case = query_case
     observed = []
 
@@ -319,13 +338,13 @@ def test_shared_hook_keeps_each_query_iterator_rust(query_case):
 ])
 @pytest.mark.parametrize("value", [None, False, True])
 def test_retired_options_rejected_before_requests_rust(query_case, option, value):
-    """Retired options are refused as the pager is built, whatever their value.
+    """Unsupported options raise TypeError naming the option when the pager is built,
+    whatever their value.
 
-    Four are covered, including the cross-partition flag, which customers had to
-    set explicitly in older versions and is now always implied. Each raises
-    ``TypeError`` naming the option, before any request, so the mistake surfaces
-    at the call that caused it rather than wherever the pager is later
-    iterated.
+    Four options are covered: `session_token`, `populate_query_metrics`,
+    `availability_strategy`, and `enable_cross_partition_query`. Each is tried with
+    None, False, and True. No request is sent, so the error appears at the call that
+    caused it rather than later, when the pager is iterated.
     """
     with pytest.raises(TypeError, match=option):
         query_case.database.query_containers(SQL, **{option: value})
@@ -344,7 +363,14 @@ def test_retired_options_rejected_before_requests_rust(query_case, option, value
     {"request_options": {"maxItemCount": 1}, "feed_options": {"enable_cross_partition_query": None}},
 ])
 def test_nested_cross_partition_option_rejected_at_construction_rust(query_case, query, kwargs):
-    """Reject the query-only excluded option even in an overridden option mapping."""
+    """`enable_cross_partition_query` is also rejected when it is inside
+    `request_options` or `feed_options`.
+
+    Both spellings of the option name are covered, with values None, False, and
+    True, with and without a query, and also when another options dictionary is
+    passed alongside. The error names the option, the customer's dictionaries are
+    not changed, no request is sent, and the hook does not run.
+    """
     original = copy.deepcopy(kwargs)
     hook = MagicMock()
     with pytest.raises(TypeError, match="query_containers.*enable_cross_partition_query"):
@@ -352,8 +378,8 @@ def test_nested_cross_partition_option_rejected_at_construction_rust(query_case,
     assert kwargs == original
     assert query_case.requests == []
     hook.assert_not_called()
-    query_case.legacy_get.assert_not_called()
-    query_case.legacy_post.assert_not_called()
+    query_case.old_get.assert_not_called()
+    query_case.old_post.assert_not_called()
 
 
 @pytest.mark.parametrize("args", [(), (SQL, []), (SQL, [], 1), (SQL, [], 1, False)])
@@ -375,17 +401,16 @@ def test_query_required_and_only_positional_argument_rust(query_case, args):
 @pytest.mark.parametrize("query", [SQL, None])
 @pytest.mark.parametrize("timeout", [None, 1, 1.5, 10])
 def test_supported_timeout_headers_and_explicit_none_query_rust(query_case, query, timeout):
-    """A deadline and the customer's header reach every page, and no query at all
-    becomes a plain listing.
+    """A timeout and the customer's header reach every page request, and passing None
+    as the query lists all containers.
 
-    Passing ``None`` as the query is not an error and not an empty query. It
-    means "no filter", and the request that goes out is a container listing
-    rather than a query -- the same thing the customer would get from the listing
-    call. Sending an empty query instead would be rejected by the service.
+    Passing None as the query is not an error. It means "no filter", and the request
+    sent is a container listing rather than a query.
 
-    In both cases the customer's header rides on every page request, and the
-    deadline gives each page an allowance that is positive and no larger than
-    what was asked for. With no deadline, none is invented.
+    In both cases the customer's header is on every page request. With a timeout,
+    each page gets a time limit that is greater than zero and no larger than the
+    timeout. Without a timeout, no time limit is set. These request details are
+    checked on the current request path.
     """
     case = query_case
     hooks = []
@@ -396,12 +421,12 @@ def test_supported_timeout_headers_and_explicit_none_query_rust(query_case, quer
     ))
     assert rows == [{"id": "c1"}, {"id": "c2"}]
     assert len(hooks) == 2
-    if case.rust:
+    if case.current_request_path:
         for prepared in case.requests:
             assert prepared.op == (OP_LIST_CONTAINERS if query is None else OP_QUERY_CONTAINERS)
             assert wire_headers(prepared)["x-company-trace"] == "query-containers"
-            budget = settings_options(prepared).get("timeout_seconds")
-            assert budget is None if timeout is None else 0 < budget <= timeout
+            page_timeout = settings_options(prepared).get("timeout_seconds")
+            assert page_timeout is None if timeout is None else 0 < page_timeout <= timeout
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -409,19 +434,17 @@ def test_supported_timeout_headers_and_explicit_none_query_rust(query_case, quer
     {"initial_headers": {"x-ms-version": "override"}},
     {"connection_timeout": 10}, {"unknown_option": None},
 ])
-def test_unsupported_rust_options_never_fall_back_rust(query_case, kwargs):
-    """Options the Rust path cannot honor never produce a request, and never move the
-    query to the legacy transport.
+def test_unsupported_options_send_no_request_rust(query_case, kwargs):
+    """Options that the current request path does not support raise TypeError without
+    sending a request.
 
-    The failure arrives when the customer starts iterating, and no request is
-    made then either, so the refusal costs nothing and the hook never runs. The
-    fixture's own check confirms the legacy query call was not used as a silent
-    substitute.
-
-    Skipped on the legacy setups; these rejection checks are specific to Rust.
+    Building the pager sends nothing. The error is raised when iteration starts,
+    still without a request, and the hook does not run. The fixture also checks that
+    the old request path was not used instead. This test runs only on the current
+    request path.
     """
     case = query_case
-    if not case.rust:
+    if not case.current_request_path:
         pytest.skip("Rust-specific option rejection")
     hook = MagicMock()
     pager = case.database.query_containers(SQL, response_hook=hook, **kwargs)
@@ -442,17 +465,17 @@ def test_unsupported_rust_options_never_fall_back_rust(query_case, kwargs):
     ({"query": SQL, "unexpected": True}, {}, ValueError),
 ])
 def test_invalid_queries_preserve_errors_at_construction_rust(query_case, query, kwargs, error):
-    """Reject malformed queries when constructing the pager, without sending a request.
+    """Malformed queries are rejected when the pager is built, and no request is sent.
 
-    A list and a boolean are the wrong kind of thing entirely, so they are
-    ``TypeError``. A dictionary with no query text, a query that is an empty
-    string, and parameters supplied with no query to bind them to are all the
-    right kind of thing but unusable, so they are ``ValueError``.
+    A list or a boolean as the query raises TypeError. Queries of the right type
+    that cannot be used raise ValueError: a dictionary without query text, empty or
+    blank text, query text that is not a string, parameters given as a dictionary
+    instead of a list, a parameter name without a leading `@`, a parameter without a
+    value, parameters given both in the dictionary and separately, and a dictionary
+    with an unknown key.
 
-    Keeping those apart matters to anyone catching one deliberately. Note that
-    ``None`` with no parameters is a valid call -- it means "no filter" -- while
-    ``None`` with parameters is not, because there is nothing for them to
-    apply to.
+    None with no parameters is valid and means "no filter". None with parameters is
+    not, because there is no query for them to apply to.
     """
     with pytest.raises(error):
         query_case.database.query_containers(query, **kwargs)
@@ -478,7 +501,15 @@ def test_invalid_queries_preserve_errors_at_construction_rust(query_case, query,
      "availability_strategy"),
 ])
 def test_container_feed_excluded_nested_options_fail_at_construction_rust(query_case, operation, kwargs, option):
-    """Reject excluded keys even when falsey or hidden by another option dictionary."""
+    """Unsupported options are also rejected when they are inside `request_options` or
+    `feed_options`, for both listing and querying containers.
+
+    `session_token`, `populate_query_metrics`, and `availability_strategy` are
+    covered in both spellings (for example `sessionToken`), with None, false, and
+    set values, and also when another options dictionary is passed alongside. The
+    error names the option, the customer's dictionaries are not changed, no request
+    is sent, and the hook does not run.
+    """
     original = copy.deepcopy(kwargs)
     hook = MagicMock()
     with pytest.raises(TypeError, match=rf"{operation}.*{option}"):
@@ -488,8 +519,8 @@ def test_container_feed_excluded_nested_options_fail_at_construction_rust(query_
     assert kwargs == original
     assert query_case.requests == []
     hook.assert_not_called()
-    query_case.legacy_get.assert_not_called()
-    query_case.legacy_post.assert_not_called()
+    query_case.old_get.assert_not_called()
+    query_case.old_post.assert_not_called()
 
 
 @pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
@@ -503,6 +534,15 @@ def test_container_feed_excluded_nested_options_fail_at_construction_rust(query_
     ("timeout", "10"), ("timeout", 2**64 - 1), ("timeout", 10**400),
 ])
 def test_container_feed_invalid_settings_fail_at_construction_rust(query_case, operation, source, name, value):
+    """Invalid `max_item_count` and `timeout` values raise ValueError when the pager is
+    built, for both listing and querying containers.
+
+    Each value is passed as a keyword, inside `request_options`, and inside
+    `feed_options`. For `max_item_count`, zero, booleans, negative numbers other
+    than -1, fractions, strings, and 2**63 are rejected. For `timeout`, values below
+    one second, booleans, negative numbers, NaN, infinity, strings, and very large
+    numbers are rejected. No request is sent and the hook does not run.
+    """
     option = "maxItemCount" if name == "max_item_count" else name
     kwargs = {name: value} if source == "keyword" else {source: {option: value}}
     hook = MagicMock()
@@ -517,6 +557,11 @@ def test_container_feed_invalid_settings_fail_at_construction_rust(query_case, o
 @pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
 def test_container_feed_invalid_hook_fails_at_construction_rust(query_case, operation, hook):
+    """A response hook that is not callable raises TypeError when the pager is built,
+    and no request is sent.
+
+    The values covered are False, 0, a string, and an empty dictionary.
+    """
     with pytest.raises(TypeError, match="response_hook must be callable"):
         getattr(query_case.database, operation)(
             *([SQL] if operation == "query_containers" else []), response_hook=hook,
@@ -529,6 +574,15 @@ def test_container_feed_invalid_hook_fails_at_construction_rust(query_case, oper
     "kind", ["function", "method", "partial", "callable", "partial-callable", "async-generator"],
 )
 def test_container_feed_async_hook_fails_at_construction_rust(query_case, operation, kind):
+    """An async response hook raises TypeError when the pager is built, for both
+    listing and querying containers, on both the sync and async clients.
+
+    The hook must be a regular (sync) function. Six async forms are covered: an
+    async function, a bound async method, `functools.partial` around an async
+    function, an object with an async `__call__` (which also reports itself as
+    false), `partial` around that object, and an async generator function. None of
+    them run, and no request is sent.
+    """
     async def hook(_headers, _results):
         pytest.fail("An asynchronous response hook must not run")
 
@@ -557,13 +611,20 @@ def test_container_feed_async_hook_fails_at_construction_rust(query_case, operat
             *([SQL] if operation == "query_containers" else []), response_hook=hooks[kind],
         )
     assert query_case.requests == []
-    query_case.legacy_get.assert_not_called()
-    query_case.legacy_post.assert_not_called()
+    query_case.old_get.assert_not_called()
+    query_case.old_post.assert_not_called()
 
 
 @pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "raw_option", "default"])
 def test_container_feed_invalid_header_page_size_fails_at_construction_rust(query_case, operation, source):
+    """A page-size header of "0" raises ValueError when the pager is built.
+
+    The header is placed in five ways: in `initial_headers`, as `initialHeaders`
+    inside `request_options` or `feed_options`, directly in `request_options`, and
+    in the client's default headers. The customer's arguments are not changed and no
+    request is sent.
+    """
     headers = {"X-MS-MAX-ITEM-COUNT": "0"}
     if source == "default":
         query_case.connection.default_headers.update(headers)
@@ -587,6 +648,18 @@ def test_container_feed_invalid_header_page_size_fails_at_construction_rust(quer
 @pytest.mark.parametrize("count", [-1, 1, 2**63 - 1])
 @pytest.mark.parametrize("typed", [False, True])
 def test_container_feed_page_size_precedence_and_snapshot_rust(query_case, operation, count, typed):
+    """The page size follows a fixed order of precedence and is read once, when the
+    pager is built.
+
+    From highest to lowest: the `max_item_count` keyword, a page-size header placed
+    directly in `request_options`, a page-size header in `initial_headers`, and the
+    client's default headers. The lower-priority places hold invalid values, so the
+    test fails if one of them is used.
+
+    After the pager is built, the test changes the header in `request_options` to
+    "0". Every request still uses the original page size, and the SDK does not
+    change the customer's arguments.
+    """
     case = query_case
     case.connection.default_headers["x-ms-max-item-count"] = "0"
     options = {
@@ -605,7 +678,7 @@ def test_container_feed_page_size_precedence_and_snapshot_rust(query_case, opera
     options["X-MS-MAX-ITEM-COUNT"] = "0"
     assert len(_drain(case, pager)) == 2
     for prepared in case.requests:
-        if case.rust:
+        if case.current_request_path:
             assert prepared.max_item_count == count
         else:
             assert str(prepared["x-ms-max-item-count"]) == str(count)
@@ -618,16 +691,14 @@ def test_container_feed_page_size_precedence_and_snapshot_rust(query_case, opera
     exceptions.CosmosHttpResponseError(status_code=500),
 ])
 def test_hook_error_propagates_without_repeating_page_rust(query_case, error):
-    """An error from the customer's hook stops the walk without refetching the page.
+    """An error raised by the customer's hook stops the walk without fetching the page
+    again.
 
-    Five errors are raised from the hook, including two the SDK would normally
-    read as service replies -- a not-found and a throttling response -- and one
-    that normally means the engine cannot serve the page. Caught too broadly,
-    any of those would be mistaken for something to react to: retrying the page,
-    or restarting the feed elsewhere.
-
-    Instead the exact exception reaches the caller after exactly one request.
-    Refetching would charge the customer twice for a page they already received.
+    Five errors are raised from the hook, including a `PagePreflightError` and
+    errors that look like service responses (not found, throttled, server error).
+    The SDK must not treat any of them as its own error to retry. The same exception
+    object reaches the caller after one request, and the hook runs once. Fetching
+    again would charge the customer twice for a page they already received.
     """
     hook = MagicMock(side_effect=error)
     with pytest.raises(type(error)) as raised:
@@ -658,24 +729,20 @@ def test_service_error_does_not_call_success_hook_rust(query_case, status):
 
 
 @pytest.mark.parametrize("error", [
-    PagePreflightError("unsupported"), ValueError("binding failure"), asyncio.CancelledError(),
+    PagePreflightError("unsupported"), ValueError("send failure"), asyncio.CancelledError(),
 ])
-def test_binding_failure_never_replays_on_core_python_rust(query_case, error):
-    """A failure inside the Rust engine, including cancellation, ends the walk after
+def test_sender_failures_are_not_retried_rust(query_case, error):
+    """An error from the request sender, including cancellation, ends the walk after
     one request.
 
-    All three reach the caller unchanged: a page the engine says it cannot
-    serve, an ordinary error, and cancellation. The first is the tempting one --
-    it sounds like an invitation to retry on legacy -- but restarting the query
-    there would charge the customer for the same page twice and could interleave
-    results from two separate walks.
-
-    Cancellation must pass through untouched, or it stops unwinding and the
-    caller's request to stop is ignored.
-
-    Skipped on the legacy setups, which have no such engine.
+    A `PagePreflightError`, an ordinary error, and cancellation each reach the
+    caller as the same exception object. A `PagePreflightError` must not cause the
+    query to restart on another request path, which would charge for the same page
+    twice and could mix results from two separate walks. Cancellation must pass
+    through unchanged so the caller's request to stop is honored. This test runs
+    only on the current request path.
     """
-    if not query_case.rust:
+    if not query_case.current_request_path:
         pytest.skip("Rust-specific binding failures")
     query_case.failure = error
     with pytest.raises(type(error)) as raised:
@@ -685,14 +752,12 @@ def test_binding_failure_never_replays_on_core_python_rust(query_case, error):
 
 
 def test_timeout_restarts_between_public_pages_rust(query_case, monkeypatch):
-    """The deadline covers fetching one page, not the whole walk.
+    """The timeout covers fetching one page, not the whole walk.
 
-    The clock jumps ten seconds before the first page and ten more before the
-    second, far past the one-second deadline, and both pages still arrive.
-
-    Customers iterate query results slowly, processing each page as it comes. If
-    the deadline covered the entire walk, a feed would expire mid-iteration for
-    reasons unrelated to how the service responded.
+    The clock moves forward ten seconds before the first page and ten more before
+    the second, far past the one-second timeout, and both pages still arrive.
+    Customers often process each page before asking for the next, so the timeout
+    limits how long each page fetch may take.
     """
     case = query_case
     clock = [100.0]
@@ -713,25 +778,19 @@ def test_timeout_restarts_between_public_pages_rust(query_case, monkeypatch):
     assert len(_run(case, sync_call, async_call)) == 2
 
 
-def test_empty_page_does_not_reset_current_budget_rust(query_case, monkeypatch):
-    """Time spent skipping past pages that matched nothing counts against the page the
-    customer is waiting for.
+def test_empty_page_does_not_reset_current_page_timeout_rust(query_case, monkeypatch):
+    """Time spent skipping pages that matched nothing counts against the page the
+    caller is waiting for.
 
-    The deadline restarts between pages the *customer* asks for. This is the
-    other half: when a page matches nothing but carries a token, the SDK fetches
-    again on its own to find something to return, and that inner loop must not
-    keep resetting the allowance.
-
-    This matters more for a query than for a listing, because a selective filter
-    can produce a long run of pages that match nothing. Here the hook advances
-    the clock past a one-second deadline and the walk gives up after a single
-    request, rather than leaving a customer waiting indefinitely on a call they
-    had given one second.
-
-    Skipped on legacy, where the fake transport does not apply these checks.
+    When a page matches nothing but has a continuation token, the SDK fetches the
+    next page on its own. That extra fetch must not restart the timeout. This
+    matters for queries, because a selective filter can return many empty pages in a
+    row. Here the hook moves the clock forward two seconds against a one-second
+    timeout, and the walk raises a timeout error after one request. This test runs
+    only on the current request path.
     """
     case = query_case
-    if not case.rust:
+    if not case.current_request_path:
         pytest.skip("Fake legacy transport does not enforce socket timeouts")
     clock = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])

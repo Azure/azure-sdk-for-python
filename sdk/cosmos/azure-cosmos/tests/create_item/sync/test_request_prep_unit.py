@@ -26,8 +26,8 @@ say) comes out the same in the body, the bytes, and the return value.
 
 Pure in-process; runs in milliseconds.
 """
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 import json
 import re
 import unittest
@@ -82,7 +82,7 @@ class TestHappyPathComposition(unittest.TestCase):
             b'{"id":"order-42","pk":"customerA","total":99.5}',
         )
         # The partition-key header holds the single string value.
-        self.assertEqual(legacy_partition_key_from_request(prepared), '["customerA"]')
+        self.assertEqual(partition_key_header_text(prepared), '["customerA"]')
         # The keyword shortcut landed under its internal option-key name.
         self.assertEqual(wire_headers(prepared)["x-ms-cosmos-priority-level"], "High")
         # The rid is set into the headers under the key the SDK reads.
@@ -205,7 +205,7 @@ class TestPartitionKeyShapes(unittest.TestCase):
             container_rid="rid",
         )
         _id = prepared.item_id
-        self.assertEqual(legacy_partition_key_from_request(prepared), "[42]")
+        self.assertEqual(partition_key_header_text(prepared), "[42]")
 
     def test_hierarchical_pk_renders_in_order_rust(self):
         """A hierarchical partition-key list becomes a JSON array in the order given."""
@@ -216,7 +216,7 @@ class TestPartitionKeyShapes(unittest.TestCase):
             container_rid="rid",
         )
         _id = prepared.item_id
-        self.assertEqual(legacy_partition_key_from_request(prepared), '["t1","r1"]')
+        self.assertEqual(partition_key_header_text(prepared), '["t1","r1"]')
 
     def test_undefined_pk_renders_reserved_shape_rust(self):
         """An ``_Undefined`` partition key becomes the reserved ``"[{}]"`` shape."""
@@ -227,7 +227,7 @@ class TestPartitionKeyShapes(unittest.TestCase):
             container_rid="rid",
         )
         _id = prepared.item_id
-        self.assertEqual(legacy_partition_key_from_request(prepared), "[{}]")
+        self.assertEqual(partition_key_header_text(prepared), "[{}]")
 
     def test_empty_pk_renders_reserved_shape_rust(self):
         """An ``_Empty`` partition key becomes the reserved ``"[]"`` shape (a
@@ -239,7 +239,7 @@ class TestPartitionKeyShapes(unittest.TestCase):
             container_rid="rid",
         )
         _id = prepared.item_id
-        self.assertEqual(legacy_partition_key_from_request(prepared), "[]")
+        self.assertEqual(partition_key_header_text(prepared), "[]")
 
 
 class TestContainerRidOptional(unittest.TestCase):

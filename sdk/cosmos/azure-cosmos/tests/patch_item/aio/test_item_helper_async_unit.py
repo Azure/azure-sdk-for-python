@@ -44,7 +44,7 @@ _OPERATIONS = [
 ]
 
 
-class _CapturingBackend(AsyncCosmosBackend):
+class _CapturingAsyncSender(AsyncCosmosBackend):
     """A real ``AsyncCosmosBackend`` whose ``execute`` is a spy: it records
     calls (so ``.execute_mock.assert_not_awaited()`` still works) and returns
     ``response``. Inheriting from ``AsyncCosmosBackend`` gives
@@ -67,7 +67,7 @@ def _async_dispatch_backend(response):
     """A real ``AsyncCosmosBackend`` whose ``execute`` returns ``response``
     (the Rust dispatch path -- the helper parses it instead of falling
     through to ``PatchItem``)."""
-    return _CapturingBackend(response)
+    return _CapturingAsyncSender(response)
 
 
 def _connection_with_cache(rid="rid"):

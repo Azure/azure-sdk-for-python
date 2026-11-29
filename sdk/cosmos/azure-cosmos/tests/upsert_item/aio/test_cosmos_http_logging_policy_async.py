@@ -28,18 +28,18 @@ class MockHandler(logging.Handler):
 
     def __init__(self):
         super(MockHandler, self).__init__()
-        self.messages = []
+        self.records = []
 
     def reset(self):
-        self.messages = []
+        self.records = []
 
     def emit(self, record):
-        self.messages.append(record)
+        self.records.append(record)
 
 
 def _has_request_response_records(mock_handler: MockHandler) -> bool:
-    messages = mock_handler.messages
-    return len(messages) >= 2 and all(hasattr(m, "activity_id") for m in messages[:2])
+    records = mock_handler.records
+    return len(records) >= 2 and all(hasattr(m, "activity_id") for m in records[:2])
 
 
 @pytest.mark.cosmosEmulator
@@ -82,7 +82,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
             database = await self.client_activity_id.create_database(id=database_id)
             container = await database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
 
-            # Reset the mock handler to clear previous messages
+            # Reset the mock handler to clear previous records
             self.mock_handler_activity_id.reset()
 
             # Upsert an item and verify the request and response activity IDs match
@@ -93,8 +93,8 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
             # Verify that the request activity ID matches the response activity ID
             if not _has_request_response_records(self.mock_handler_activity_id):
                 pytest.skip(_GAP_33_ACTIVITY_ID_SKIP)
-            log_record_request = self.mock_handler_activity_id.messages[0]
-            log_record_response = self.mock_handler_activity_id.messages[1]
+            log_record_request = self.mock_handler_activity_id.records[0]
+            log_record_response = self.mock_handler_activity_id.records[1]
             assert log_record_request.activity_id == log_record_response.activity_id
 
             # Upsert another item with the custom activity ID in the initial headers
@@ -104,7 +104,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
             await container.upsert_item(body=item_body_2, initial_headers=headers)
 
             # Verify that the custom activity ID does not match the request activity ID from the log record
-            log_record_request_2 = self.mock_handler_activity_id.messages[2]
+            log_record_request_2 = self.mock_handler_activity_id.records[2]
             assert log_record_request_2.activity_id != custom_activity_id
 
         finally:

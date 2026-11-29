@@ -1,6 +1,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Offline credential-error parity through public Rust-backed clients."""
+"""Offline tests for errors raised by a token credential.
+
+When a credential fails while getting a token, the client must raise that same error
+unchanged. A timeout raised by the credential must not be reported as the operation
+running out of time.
+"""
 
 import asyncio
 import time
@@ -13,27 +18,32 @@ from azure.core.pipeline import PipelineContext, PipelineRequest
 from azure.core.rest import HttpRequest
 from azure.cosmos import CosmosClient
 from azure.cosmos._auth_policy import CosmosBearerTokenCredentialPolicy
-from azure.cosmos._backend import binding_adapter as sync_rust
+from azure.cosmos._backend import binding_adapter as sync_adapter
 from azure.cosmos._backend.contracts import BindingPartitionKey, PreparedPageRequest, PreparedRequest
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.aio._auth_policy_async import AsyncCosmosBearerTokenCredentialPolicy
-from azure.cosmos.aio._backend import binding_adapter as async_rust
+from azure.cosmos.aio._backend import binding_adapter as async_adapter
 from azure.cosmos.exceptions import CosmosClientTimeoutError
 
 
 class CustomAuthenticationError(ClientAuthenticationError):
+    """A subclass, to check that the client keeps the exact error type."""
     pass
 
 
 class CustomTimeoutError(TimeoutError):
+    """A TimeoutError that fails the test if the client reads or sets its credential-
+    error attribute through normal attribute access. The client must read that
+    attribute without running the error's own code.
+    """
     def __getattribute__(self, name):
         if name in ("__dict__", "_cosmos_credential_error"):
-            raise AssertionError("credential attributes must not be invoked")
+            raise AssertionError("the client must not read this attribute through the error's own code")
         return super().__getattribute__(name)
 
     def __setattr__(self, name, value):
         if name == "_cosmos_credential_error":
-            raise AssertionError("credential attributes must not be invoked")
+            raise AssertionError("the client must not read this attribute through the error's own code")
         super().__setattr__(name, value)
 
 
@@ -42,7 +52,12 @@ class CustomTimeoutError(TimeoutError):
     ClientAuthenticationError, CustomAuthenticationError,
     ValueError, TimeoutError, CustomTimeoutError, RuntimeError,
 ])
-def test_credential_authentication_error_matches_legacy_rust(client_kind, error_type):
+def test_credential_error_reaches_caller_unchanged_rust(client_kind, error_type):
+    """When the credential raises while getting a token, the client raises that same
+    error object, with its message, args and cause unchanged. The old request path's
+    sign-in code is checked too, for comparison. Covers the sync client, and the
+    async client with a sync or an async credential.
+    """
     endpoint = "https://authentication-error.invalid"
     scope = f"{endpoint}/.default"
     error = error_type("AADSTS7000215: offline authentication failure")
@@ -63,33 +78,33 @@ def test_credential_authentication_error_matches_legacy_rust(client_kind, error_
     credential = AsyncCredential() if client_kind == "async-credential" else Credential()
     request = PipelineRequest(HttpRequest("GET", endpoint), PipelineContext(None))
 
-    async def run_async():
-        with pytest.raises(error_type) as legacy:
+    async def async_steps():
+        with pytest.raises(error_type) as old_path_error:
             await AsyncCosmosBearerTokenCredentialPolicy(credential, scope).on_request(request)
-        assert legacy.value is error
+        assert old_path_error.value is error
         client = AsyncCosmosClient(endpoint, credential, _backend="rust")
         try:
             assert client._adapter.name == "rust"
             with pytest.raises(error_type) as current:
                 await client.get_database_client("db").read(timeout=2)
-            assert current.value is legacy.value
+            assert current.value is old_path_error.value
         finally:
             await client.close()
 
     if client_kind == "sync":
-        with pytest.raises(error_type) as legacy:
+        with pytest.raises(error_type) as old_path_error:
             CosmosBearerTokenCredentialPolicy(credential, scope).on_request(request)
-        assert legacy.value is error
+        assert old_path_error.value is error
         client = CosmosClient(endpoint, credential, _backend="rust")
         try:
             assert client._adapter.name == "rust"
             with pytest.raises(error_type) as current:
                 client.get_database_client("db").read(timeout=2)
-            assert current.value is legacy.value
+            assert current.value is old_path_error.value
         finally:
             client.close()
     else:
-        asyncio.run(run_async())
+        asyncio.run(async_steps())
     assert calls == [(scope,), (scope,)]
     assert str(error) == "AADSTS7000215: offline authentication failure"
     assert error.args == original_args
@@ -98,52 +113,57 @@ def test_credential_authentication_error_matches_legacy_rust(client_kind, error_
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("operation", ["point", "metadata", "page"])
-@pytest.mark.parametrize("has_deadline", [False, True])
+@pytest.mark.parametrize("has_time_limit", [False, True])
 @pytest.mark.parametrize("credential_error", [False, True])
-def test_credential_timeout_is_not_operation_deadline_rust(
-    monkeypatch, async_mode, operation, has_deadline, credential_error
+def test_credential_timeout_is_not_reported_as_operation_timeout_rust(
+    monkeypatch, async_mode, operation, has_time_limit, credential_error
 ):
+    """A TimeoutError from the compiled extension becomes CosmosClientTimeoutError only
+    when the operation has a time limit and the error did not come from the
+    credential. Otherwise the original error is raised unchanged. Covers point,
+    metadata and page requests, sync and async.
+    """
     error = CustomTimeoutError("offline timeout")
     if credential_error:
         BaseException.__dict__["__dict__"].__get__(error)["_cosmos_credential_error"] = True
-    module = async_rust if async_mode else sync_rust
+    module = async_adapter if async_mode else sync_adapter
     cls = module.AsyncBindingAdapter if async_mode else module.BindingAdapter
-    backend = cls("https://authentication-error.invalid", master_key="test-key")
+    adapter = cls("https://authentication-error.invalid", master_key="test-key")
     mock = AsyncMock if async_mode else MagicMock
-    monkeypatch.setattr(backend, "_ensure_driver_handle", mock(return_value="handle"))
+    monkeypatch.setattr(adapter, "_ensure_driver_handle", mock(return_value="handle"))
     method = {"point": "read_database", "metadata": "get_container_metadata", "page": "list_databases"}[operation]
-    dispatch = mock(side_effect=error)
+    send = mock(side_effect=error)
     monkeypatch.setattr(module, "_rust_module", SimpleNamespace(
-        **{method + ("_async" if async_mode else ""): dispatch}
+        **{method + ("_async" if async_mode else ""): send}
     ))
-    deadline = time.monotonic() + 10 if has_deadline else None
+    time_limit = time.monotonic() + 10 if has_time_limit else None
     prepared = PreparedRequest(
         op="read_database", container_link="dbs/db", body_bytes=b"",
         partition_key=BindingPartitionKey("cross_partition"),
     )
     page = PreparedPageRequest(op="list_databases", container_link="")
 
-    async def run_async():
+    async def async_steps():
         if operation == "point":
-            await backend.execute(prepared, deadline=deadline)
+            await adapter.execute(prepared, deadline=time_limit)
         elif operation == "metadata":
-            await backend.get_container_metadata("dbs/db/colls/container", deadline=deadline)
+            await adapter.get_container_metadata("dbs/db/colls/container", deadline=time_limit)
         else:
-            async for _ in backend.execute_pages(page, deadline=deadline):
+            async for _ in adapter.execute_pages(page, deadline=time_limit):
                 pass
 
-    translated = has_deadline and not credential_error
-    with pytest.raises(CosmosClientTimeoutError if translated else CustomTimeoutError) as caught:
+    becomes_client_timeout = has_time_limit and not credential_error
+    with pytest.raises(CosmosClientTimeoutError if becomes_client_timeout else CustomTimeoutError) as caught:
         if async_mode:
-            asyncio.run(run_async())
+            asyncio.run(async_steps())
         elif operation == "point":
-            backend.execute(prepared, deadline=deadline)
+            adapter.execute(prepared, deadline=time_limit)
         elif operation == "metadata":
-            backend.get_container_metadata("dbs/db/colls/container", deadline=deadline)
+            adapter.get_container_metadata("dbs/db/colls/container", deadline=time_limit)
         else:
-            list(backend.execute_pages(page, deadline=deadline))
-    if translated:
+            list(adapter.execute_pages(page, deadline=time_limit))
+    if becomes_client_timeout:
         assert caught.value.__cause__ is error
     else:
         assert caught.value is error
-    assert dispatch.call_count == 1
+    assert send.call_count == 1

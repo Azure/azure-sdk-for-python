@@ -16,8 +16,8 @@ requests. All fakes, no network.
 """
 from __future__ import annotations
 from azure.cosmos._backend.capabilities import OperationRouting
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 import asyncio
 import base64
@@ -69,14 +69,13 @@ from azure.cosmos._query_rust_routing import (
 )
 
 
-class _CapturingSyncBackend(CosmosBackend):
-    """A stand-in for the Rust backend that records the request and replies once.
+class _CapturingSender(CosmosBackend):
+    """A fake sender that keeps the request it was given and returns one page.
 
-    These tests never talk to a real Cosmos account. This class keeps whatever
-    ``PreparedPageRequest`` the routing code built, so a test can check exactly what
-    would have gone on the wire, and hands back one canned page. ``execute``
-    raises because a paged operation must never be dispatched through the
-    single-reply path.
+    These tests never talk to a real Cosmos account. The fake keeps the
+    ``PreparedPageRequest`` that the query code built, so a test can check exactly
+    what would have been sent, and returns one prepared page. Queries are read
+    page by page, so the single-reply method ``execute`` fails if it is called.
     """
 
     name = BACKEND_NAME_RUST
@@ -104,8 +103,8 @@ class _CapturingSyncBackend(CosmosBackend):
         raise AssertionError("single-response execution is not expected")
 
 
-class _CapturingAsyncBackend(AsyncCosmosBackend):
-    """Async twin of ``_CapturingSyncBackend``, so both surfaces get the same checks."""
+class _CapturingAsyncSender(AsyncCosmosBackend):
+    """Async twin of ``_CapturingSender``, so both surfaces get the same checks."""
 
     name = BACKEND_NAME_RUST
 
@@ -200,7 +199,11 @@ class _SequencedAsyncBackend(AsyncCosmosBackend):
 
 @pytest.fixture(params=["sync", "async"])
 def listing_client(request):
-    """Exercise the public lazy pager through the real Rust page parser."""
+    """A sync or async client whose database list and query requests go to a fake sender.
+
+    The fake sender returns one page with two databases. The old request path's GET and
+    POST raise an error if called.
+    """
     is_async = request.param == "async"
     conn = _new_async_connection() if is_async else _new_sync_connection()
     client_type = AsyncCosmosClient if is_async else CosmosClient
@@ -216,17 +219,17 @@ def listing_client(request):
         body=b'{"Databases":[{"id":"db-1"},{"id":"db-2"}]}',
         diagnostics="activity=page-one requests=1",
     )
-    backend_type = _CapturingAsyncBackend if is_async else _CapturingSyncBackend
-    backend = backend_type(response)
-    backend.execute_pages = MagicMock(wraps=backend.execute_pages)
-    conn._backend = backend
-    client._adapter = backend
-    client._client_context = CosmosClientContext(backend, response_state=conn._response_state)
+    sender_type = _CapturingAsyncSender if is_async else _CapturingSender
+    sender = sender_type(response)
+    sender.execute_pages = MagicMock(wraps=sender.execute_pages)
+    conn._backend = sender
+    client._adapter = sender
+    client._client_context = CosmosClientContext(sender, response_state=conn._response_state)
     conn.last_response_headers = CaseInsensitiveDict({"x-ms-activity-id": "stale"})
-    legacy_get = AsyncMock if is_async else MagicMock
-    conn._CosmosClientConnection__Get = legacy_get(side_effect=AssertionError("legacy replay"))
-    conn._CosmosClientConnection__Post = legacy_get(side_effect=AssertionError("legacy replay"))
-    return client, conn, backend, is_async
+    mock_type = AsyncMock if is_async else MagicMock
+    conn._CosmosClientConnection__Get = mock_type(side_effect=AssertionError("old request path used"))
+    conn._CosmosClientConnection__Post = mock_type(side_effect=AssertionError("old request path used"))
+    return client, conn, sender, is_async
 
 
 @pytest.fixture(params=["list", "query", "query-none", "query-dict"])
@@ -1012,7 +1015,7 @@ async def test_all_rust_feed_operations_expose_diagnostics_rust(
     every request twice.
     """
     conn = _new_async_connection() if is_async else _new_sync_connection()
-    backend_type = _CapturingAsyncBackend if is_async else _CapturingSyncBackend
+    backend_type = _CapturingAsyncSender if is_async else _CapturingSender
     diagnostics = f"activity={op} requests=1"
     backend = backend_type(BackendResponse(
         status_code=200,
@@ -1334,7 +1337,7 @@ def test_rust_feed_header_and_paging_precedence_is_case_insensitive_rust(typed):
 async def test_query_core_python_preparation_is_lazy_but_preserved_rust(monkeypatch, is_async, route):
     """Only explicit legacy selection builds legacy headers or sends a legacy query."""
     conn = _new_async_connection() if is_async else _new_sync_connection()
-    backend_type = _CapturingAsyncBackend if is_async else _CapturingSyncBackend
+    backend_type = _CapturingAsyncSender if is_async else _CapturingSender
     backend = backend_type(BackendResponse(status_code=200, body=b'{"Documents":[]}'))
     if route != "legacy":
         conn._backend = backend
@@ -1540,7 +1543,7 @@ def test_sync_query_backend_page_builds_prepared_request_and_updates_headers_rus
     """
     index_metrics_wire = base64.b64encode(json.dumps({"indexUsed": True}).encode("utf-8")).decode("ascii")
     conn = _new_sync_connection()
-    backend = _CapturingSyncBackend(
+    backend = _CapturingSender(
         BackendResponse(
             status_code=200,
             sub_status=0,
@@ -1587,7 +1590,7 @@ def test_sync_query_backend_page_builds_prepared_request_and_updates_headers_rus
     assert prepared is not None
     assert prepared.op == OP_QUERY_ITEMS
     assert prepared.container_link == "dbs/db/colls/c"
-    assert legacy_partition_key_from_request(prepared) == '["tenant-a"]'
+    assert partition_key_header_text(prepared) == '["tenant-a"]'
     assert prepared.continuation == "ct-in"
     assert prepared.max_item_count == 25
     assert settings_options(prepared)["excludedLocations"] == ["West US"]
@@ -1600,7 +1603,7 @@ def test_sync_query_backend_page_defaults_partition_header_to_cross_partition_fo
     query fans out across partitions instead of accidentally targeting just one.
     """
     conn = _new_sync_connection()
-    backend = _CapturingSyncBackend(
+    backend = _CapturingSender(
         BackendResponse(
             status_code=200,
             sub_status=0,
@@ -1620,7 +1623,7 @@ def test_sync_query_backend_page_defaults_partition_header_to_cross_partition_fo
     assert result[0]["id"] == "x"
     prepared = backend.prepared
     assert prepared is not None
-    assert legacy_partition_key_from_request(prepared) == "[]"
+    assert partition_key_header_text(prepared) == "[]"
 
 
 def test_async_query_backend_page_builds_prepared_request_and_updates_headers_rust():
@@ -1628,7 +1631,7 @@ def test_async_query_backend_page_builds_prepared_request_and_updates_headers_ru
     async def _run() -> None:
         index_metrics_wire = base64.b64encode(json.dumps({"indexUsed": True}).encode("utf-8")).decode("ascii")
         conn = _new_async_connection()
-        backend = _CapturingAsyncBackend(
+        backend = _CapturingAsyncSender(
             BackendResponse(
                 status_code=200,
                 sub_status=0,
@@ -1677,7 +1680,7 @@ def test_async_query_backend_page_builds_prepared_request_and_updates_headers_ru
         assert prepared is not None
         assert prepared.op == OP_QUERY_ITEMS
         assert prepared.container_link == "dbs/db/colls/c"
-        assert legacy_partition_key_from_request(prepared) == '["tenant-a"]'
+        assert partition_key_header_text(prepared) == '["tenant-a"]'
         assert settings_options(prepared)["excludedLocations"] == ["East US"]
         assert settings_options(prepared)["timeout_seconds"] == 11
 
@@ -1747,7 +1750,7 @@ def test_sync_list_databases_backend_delegates_account_feed_rust(monkeypatch):
     a non-Cosmos one is forwarded separately for the driver to send as-is.
     """
     conn = _new_sync_connection()
-    backend = _CapturingSyncBackend(
+    backend = _CapturingSender(
         BackendResponse(
             status_code=200,
             headers=CaseInsensitiveDict({"x-ms-continuation": "db-ct"}),
@@ -1791,7 +1794,7 @@ def test_list_databases_prepared_request_drops_driver_owned_headers_rust(monkeyp
     throughput-bucket header, which the driver does not generate, survives.
     """
     conn = _new_sync_connection()
-    backend = _CapturingSyncBackend(
+    backend = _CapturingSender(
         BackendResponse(status_code=200, body=b'{"Databases":[]}')
     )
     conn._backend = backend
@@ -1823,7 +1826,7 @@ def test_async_list_databases_backend_delegates_account_feed_rust(monkeypatch):
     """Same as the sync test above, for ``async for db in client.list_databases()``."""
     async def _run() -> None:
         conn = _new_async_connection()
-        backend = _CapturingAsyncBackend(
+        backend = _CapturingAsyncSender(
             BackendResponse(
                 status_code=200,
                 headers=CaseInsensitiveDict({"x-ms-continuation": "db-ct-async"}),
@@ -1855,7 +1858,7 @@ def test_list_databases_backend_uses_default_headers_without_initial_headers_rus
     """
     conn = _new_sync_connection()
     conn.default_headers = {"x-default-header": "yes"}
-    backend = _CapturingSyncBackend(
+    backend = _CapturingSender(
         BackendResponse(
             status_code=200,
             body=b'{"Databases":[]}',
@@ -1879,7 +1882,7 @@ def test_async_list_databases_backend_uses_default_headers_without_initial_heade
     async def _run() -> None:
         conn = _new_async_connection()
         conn.default_headers = {"x-default-header": "yes"}
-        backend = _CapturingAsyncBackend(
+        backend = _CapturingAsyncSender(
             BackendResponse(status_code=200, body=b'{"Databases":[]}')
         )
         conn._backend = backend
@@ -2017,7 +2020,7 @@ def test_async_list_databases_backend_rejects_unrepresentable_options_rust(monke
     """Unsupported listing options must not cross into legacy transport."""
     async def _run() -> None:
         conn = _new_async_connection()
-        backend = _CapturingAsyncBackend(BackendResponse(status_code=200))
+        backend = _CapturingAsyncSender(BackendResponse(status_code=200))
         conn._backend = backend
         monkeypatch.setattr(base_helpers, "GetHeaders", lambda *args, **kwargs: {})
 
@@ -2057,7 +2060,7 @@ def test_async_list_databases_backend_rejects_unrepresentable_options_rust(monke
 def test_list_databases_backend_rejects_unrepresentable_options_rust(monkeypatch, options, kwargs):
     """Unsupported listing options raise before either transport sends a page."""
     conn = _new_sync_connection()
-    backend = _CapturingSyncBackend(BackendResponse(status_code=200))
+    backend = _CapturingSender(BackendResponse(status_code=200))
     conn._backend = backend
     monkeypatch.setattr(base_helpers, "GetHeaders", lambda *args, **kwargs: {})
     monkeypatch.setattr(base_helpers, "set_session_token_header", lambda *args, **kwargs: None)
@@ -2102,7 +2105,7 @@ def test_list_databases_rejection_categories_are_explicit_rust(monkeypatch, is_a
     Nothing is prepared and the legacy transport is unused.
     """
     conn = _new_async_connection() if is_async else _new_sync_connection()
-    backend_type = _CapturingAsyncBackend if is_async else _CapturingSyncBackend
+    backend_type = _CapturingAsyncSender if is_async else _CapturingSender
     conn._backend = backend_type(BackendResponse(status_code=200))
     monkeypatch.setattr(base_helpers, "GetHeaders", lambda *args, **kwargs: {})
     legacy_get = AsyncMock() if is_async else MagicMock()
@@ -2226,7 +2229,7 @@ def test_sync_list_databases_rust_service_errors_do_not_replay_core_python_rust(
     customer already wrote keeps working.
     """
     conn = _new_sync_connection()
-    backend = _CapturingSyncBackend(
+    backend = _CapturingSender(
         BackendResponse(
             status_code=status_code,
             sub_status=1002,
@@ -2262,7 +2265,7 @@ def test_async_list_databases_rust_service_errors_do_not_replay_core_python_rust
     """Same as the sync error test above, on the async client."""
     async def _run() -> None:
         conn = _new_async_connection()
-        backend = _CapturingAsyncBackend(
+        backend = _CapturingAsyncSender(
             BackendResponse(
                 status_code=status_code,
                 sub_status=1002,
@@ -2666,7 +2669,7 @@ def test_query_databases_gate_accepts_a_plain_account_query_rust():
 def test_sync_query_databases_backend_delegates_account_query_rust(monkeypatch):
     """Rust receives the database query, parameters, page options, and headers."""
     conn = _new_sync_connection()
-    backend = _CapturingSyncBackend(
+    backend = _CapturingSender(
         BackendResponse(
             status_code=200,
             headers=CaseInsensitiveDict({"x-ms-continuation": "db-ct"}),
@@ -2786,7 +2789,7 @@ def test_async_query_databases_backend_delegates_account_query_rust(monkeypatch)
     async def _run() -> None:
         """Wire a capturing backend and assert the full query request is forwarded."""
         conn = _new_async_connection()
-        backend = _CapturingAsyncBackend(
+        backend = _CapturingAsyncSender(
             BackendResponse(
                 status_code=200,
                 headers=CaseInsensitiveDict({"x-ms-continuation": "db-ct"}),

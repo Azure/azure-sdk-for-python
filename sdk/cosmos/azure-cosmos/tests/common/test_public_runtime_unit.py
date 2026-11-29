@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Runtime construction is real; client operation dispatch is isolated from Azure."""
+"""Tests for `CosmosRuntime` and `ConnectionPoolOptions`.
+
+A runtime holds the connection settings that clients share. These tests create real
+runtimes, but replace the client calls that would reach Azure.
+"""
 import asyncio
 from dataclasses import FrozenInstanceError, asdict, replace
 import gc
@@ -18,12 +22,17 @@ from azure.cosmos.documents import ConnectionPolicy
 
 
 def close(client):
+    """Close a sync or async client."""
     result = client.close()
     if inspect.isawaitable(result):
         asyncio.run(result)
 
 
 def test_connection_options_constructor_preserves_keyword_only_fields_rust():
+    """`ConnectionPoolOptions` takes only keyword arguments, in a fixed order, all
+    defaulting to `None`. Unknown names are rejected, and the object cannot be
+    changed after it is created.
+    """
     values = {
         "connection_timeout": 2,
         "data_http_request_timeout": 8,
@@ -68,11 +77,19 @@ def test_connection_options_constructor_preserves_keyword_only_fields_rust():
     ("data_http_request_timeout", 2**64, ValueError),
 ])
 def test_connection_options_validate_before_runtime_creation_rust(field, value, expected_error):
+    """Each connection setting checks its value when `ConnectionPoolOptions` is
+    created. A wrong type raises `TypeError`, and a value out of range raises
+    `ValueError`.
+    """
     with pytest.raises(expected_error, match=field):
         ConnectionPoolOptions(**{field: value})
 
 
 def test_options_and_runtime_are_immutable_rust():
+    """Options and runtimes cannot be changed after they are created. A runtime must be
+    created with `CosmosRuntime.create()` and needs a `ConnectionPoolOptions`
+    object.
+    """
     options = ConnectionPoolOptions(connection_timeout=2)
     with pytest.raises(FrozenInstanceError):
         options.connection_timeout = 3
@@ -86,6 +103,9 @@ def test_options_and_runtime_are_immutable_rust():
 
 
 def test_explicit_runtimes_initialize_immediately_and_remain_independent_rust():
+    """Each `create()` call starts a new runtime with its own settings, even when the
+    options are the same.
+    """
     first = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
         connection_timeout=2, data_http_request_timeout=8, metadata_http_request_timeout=20))
     second = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
@@ -100,6 +120,9 @@ def test_explicit_runtimes_initialize_immediately_and_remain_independent_rust():
 @pytest.mark.parametrize("is_async", [False, True])
 @pytest.mark.parametrize("data_timeout,metadata_timeout", [(120, 65), (0.1, 0.1), (65, 20)])
 def test_data_and_metadata_attempt_limits_are_independent_rust(is_async, data_timeout, metadata_timeout):
+    """The data request timeout and the metadata request timeout are kept separately,
+    in both `create()` and `create_async()`.
+    """
     options = ConnectionPoolOptions(
         connection_timeout=2,
         data_http_request_timeout=data_timeout,
@@ -113,6 +136,9 @@ def test_data_and_metadata_attempt_limits_are_independent_rust(is_async, data_ti
 
 
 def test_async_creation_returns_initialized_shareable_runtime_rust():
+    """`create_async()` returns a ready runtime. Two runtimes can be created at the
+    same time, and a sync client can use a runtime created this way.
+    """
     async def run():
         first, second = await asyncio.gather(
             CosmosRuntime.create_async(connection_pool=ConnectionPoolOptions(connection_timeout=2)),
@@ -133,6 +159,9 @@ def test_async_creation_returns_initialized_shareable_runtime_rust():
 
 @pytest.fixture(scope="module")
 def runtime_for_rejection():
+    """A runtime with every connection setting filled in, shared by the rejection
+    tests.
+    """
     return CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
         connection_timeout=2,
         data_http_request_timeout=6,
@@ -162,10 +191,14 @@ def runtime_for_rejection():
     )
     for value in values
 ])
-def test_core_python_client_network_overrides_are_rejected_rust(
+def test_client_network_settings_are_rejected_rust(
     client_type, factory_path, from_connection_string, include_runtime,
     setting, value, runtime_for_rejection, monkeypatch,
 ):
+    """Connection settings passed straight to the client are rejected with `TypeError`,
+    even when the value is `None` or `0`. The message points to
+    `ConnectionPoolOptions` and `runtime=`, and no client setup starts.
+    """
     factory = MagicMock(side_effect=AssertionError("adapter creation must not start"))
     monkeypatch.setattr(factory_path, factory)
     kwargs = {"_backend": "rust", setting: value}
@@ -184,7 +217,10 @@ def test_core_python_client_network_overrides_are_rejected_rust(
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_core_python_connection_alias_explains_conversion_to_runtime_seconds_rust(client_type):
+def test_request_timeout_error_explains_conversion_to_seconds_rust(client_type):
+    """The error for `request_timeout` explains that it is in milliseconds and shows
+    how to convert it to seconds for `ConnectionPoolOptions`.
+    """
     with pytest.raises(TypeError) as caught:
         client_type("https://runtime.invalid", "key", _backend="rust", request_timeout=5000)
     message = str(caught.value)
@@ -196,7 +232,10 @@ def test_core_python_connection_alias_explains_conversion_to_runtime_seconds_rus
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_nested_policy_timeouts_cannot_bypass_migration_rust(client_type):
+def test_connection_policy_timeout_is_also_rejected_rust(client_type):
+    """Changing `RequestTimeout` on a `ConnectionPolicy` is rejected too, so the
+    timeout cannot be set that way instead.
+    """
     policy = ConnectionPolicy()
     policy.RequestTimeout = 2
     with pytest.raises(TypeError, match="ConnectionPoolOptions"):
@@ -206,12 +245,16 @@ def test_nested_policy_timeouts_cannot_bypass_migration_rust(client_type):
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("timeout", [0.5, True, float("nan"), float("inf"), 2**64])
 def test_invalid_overall_client_timeouts_are_rejected_rust(client_type, timeout):
+    """The client `timeout` must be a finite number of seconds, at least 1 and below
+    2**64, and not a boolean. Other values raise `ValueError`.
+    """
     with pytest.raises(ValueError, match="timeout"):
         client_type("https://runtime.invalid", "key", _backend="rust", timeout=timeout)
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_overall_timeout_does_not_require_custom_runtime_rust(client_type):
+    """Setting `timeout` on the client works without creating a runtime."""
     client = client_type("https://runtime.invalid", "key", timeout=30, _backend="rust")
     try:
         assert client._adapter._runtime is None
@@ -221,7 +264,13 @@ def test_overall_timeout_does_not_require_custom_runtime_rust(client_type):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_selected_runtime_is_retained_and_passed_to_binding_rust(client_type, monkeypatch):
+def test_chosen_runtime_is_kept_alive_and_used_for_client_setup_rust(client_type, monkeypatch):
+    """Clients keep their runtime alive while they are open, and the runtime is used
+    when the client handle is created.
+
+    Closing one client does not affect another client that shares the runtime. Once
+    both are closed, the runtime can be freed.
+    """
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(connection_timeout=2))
     retained = weakref.ref(runtime)
     first = client_type("https://runtime.invalid", "key", runtime=runtime, _backend="rust")
@@ -230,14 +279,14 @@ def test_selected_runtime_is_retained_and_passed_to_binding_rust(client_type, mo
     gc.collect()
     try:
         assert retained() is not None
-        binding = MagicMock()
-        binding.acquire_driver_handle.return_value = "driver"
+        fake_module = MagicMock()
+        fake_module.acquire_driver_handle.return_value = "client-handle"
         monkeypatch.setattr(
             "azure.cosmos._backend._binding_adapter_shared.configure_packaged_query_plan_interop",
             lambda _: None,
         )
-        assert first._adapter._initialize_driver(binding, first._adapter._runtime) == "driver"
-        assert binding.acquire_driver_handle.call_args.kwargs["runtime"] is retained()._handle
+        assert first._adapter._initialize_driver(fake_module, first._adapter._runtime) == "client-handle"
+        assert fake_module.acquire_driver_handle.call_args.kwargs["runtime"] is retained()._handle
         close(first)
         assert second._adapter._runtime is retained()
     finally:
@@ -248,6 +297,7 @@ def test_selected_runtime_is_retained_and_passed_to_binding_rust(client_type, mo
 
 
 def test_runtime_initialization_failures_are_not_hidden_rust(monkeypatch):
+    """An error while starting a runtime with `create()` is raised to the caller."""
     def fail(_):
         raise RuntimeError("runtime initialization failed")
 
@@ -257,6 +307,9 @@ def test_runtime_initialization_failures_are_not_hidden_rust(monkeypatch):
 
 
 def test_async_runtime_failure_and_cancellation_propagate_rust(monkeypatch):
+    """With `create_async()`, a startup error or a cancellation is raised to the caller
+    as the same object.
+    """
     async def run():
         for error in (RuntimeError("initialization failed"), asyncio.CancelledError()):
             async def fail(_):
@@ -273,6 +326,9 @@ def test_async_runtime_failure_and_cancellation_propagate_rust(monkeypatch):
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_invalid_runtime_is_rejected_rust(client_type):
+    """`runtime=` must be a `CosmosRuntime`, and it cannot be used on the old request
+    path.
+    """
     with pytest.raises(TypeError, match="CosmosRuntime"):
         client_type("https://runtime.invalid", "key", runtime=object(), _backend="rust")
     with pytest.raises(ValueError, match="Rust"):
@@ -280,7 +336,13 @@ def test_invalid_runtime_is_rejected_rust(client_type):
 
 
 @pytest.mark.parametrize("credential_kind", ["account_key", "sync_token", "async_token"])
-def test_async_close_cannot_switch_an_acquisition_to_default_runtime_rust(monkeypatch, credential_kind):
+def test_async_close_during_client_setup_keeps_chosen_runtime_rust(monkeypatch, credential_kind):
+    """If an async client is closed while its client handle is still being created,
+    that setup still uses the chosen runtime and not the default one.
+
+    The setup then fails with `RuntimeError`, the handle it created is released, and
+    the credential is never asked for a token.
+    """
     from azure.cosmos.aio._backend.binding_adapter import AsyncBindingAdapter
 
     async def run():
@@ -295,26 +357,26 @@ def test_async_close_cannot_switch_an_acquisition_to_default_runtime_rust(monkey
             runtime=runtime,
         )
         entered, resume = threading.Event(), threading.Event()
-        binding = MagicMock()
-        binding.acquire_driver_handle.return_value = "late-driver"
+        fake_module = MagicMock()
+        fake_module.acquire_driver_handle.return_value = "late-handle"
         release_lock_states = []
 
         def record_release(_handle):
             release_lock_states.append(adapter._driver_handle_lock.locked())
 
-        binding.release_driver_handle.side_effect = record_release
-        monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", binding)
+        fake_module.release_driver_handle.side_effect = record_release
+        monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
         initialize = adapter._initialize_driver
 
-        def delayed_initialize(selected_binding, selected_runtime, **kwargs):
+        def delayed_initialize(selected_module, selected_runtime, **kwargs):
             entered.set()
-            assert resume.wait(5), "test did not release acquisition"
-            return initialize(selected_binding, selected_runtime, **kwargs)
+            assert resume.wait(5), "test did not let client setup continue"
+            return initialize(selected_module, selected_runtime, **kwargs)
 
         monkeypatch.setattr(adapter, "_initialize_driver", delayed_initialize)
         pending = asyncio.create_task(adapter._ensure_driver_handle())
         try:
-            assert await asyncio.to_thread(entered.wait, 5), "acquisition did not start"
+            assert await asyncio.to_thread(entered.wait, 5), "client setup did not start"
             expected_args = adapter._acquire_driver_handle_args()
             await adapter.close()
             assert adapter._runtime is None
@@ -324,9 +386,9 @@ def test_async_close_cannot_switch_an_acquisition_to_default_runtime_rust(monkey
             with pytest.raises(RuntimeError, match="closed during initialization"):
                 await asyncio.wait_for(pending, timeout=2)
             await adapter.close()
-        assert binding.acquire_driver_handle.call_args.args == expected_args
-        assert binding.acquire_driver_handle.call_args.kwargs["runtime"] is runtime._handle
-        binding.release_driver_handle.assert_called_once_with("late-driver")
+        assert fake_module.acquire_driver_handle.call_args.args == expected_args
+        assert fake_module.acquire_driver_handle.call_args.kwargs["runtime"] is runtime._handle
+        fake_module.release_driver_handle.assert_called_once_with("late-handle")
         assert release_lock_states == [False]
         assert adapter._driver_handle is None
         if credential is not None:

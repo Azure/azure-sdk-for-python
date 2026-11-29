@@ -923,8 +923,8 @@ def create_copy_annotation_audit(rows):
         ],
         "tests\\create_item\\_routing.py": ["expected_write_region"],
         "tests\\auth\\_token_credentials.py": [
-            "token_lane_enabled", "skip_unless_token_auth", "make_sync_token_credential", "make_async_token_credential",
-            "have_real_aad", "_is_emulator_host",
+            "token_auth_configured", "skip_unless_token_auth", "make_sync_token_credential",
+            "make_async_token_credential", "have_real_aad", "_is_emulator_host",
         ],
         "tests\\create_item\\_input_variants.py": [
             "_variant_database_fixture", "_make_variant_container_fixture", "observe_native_create",

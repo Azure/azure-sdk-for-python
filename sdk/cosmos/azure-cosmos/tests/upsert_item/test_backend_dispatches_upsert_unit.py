@@ -18,7 +18,7 @@ These tests mock the compiled binding so they exercise the dispatch path
 without a real Cosmos account. Sibling of
 ``tests/common/test_backend_wiring_unit.py``.
 """
-from common.typed_requests import key_from_legacy_header
+from common.typed_requests import key_from_header_text
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
@@ -36,7 +36,7 @@ def _upsert_prepared() -> PreparedRequest:
         op=OP_UPSERT_ITEM,
         container_link="dbs/d/colls/c",
         body_bytes=b'{"id":"order-42","pk":"customerA"}',
-        partition_key=key_from_legacy_header('["customerA"]'),
+        partition_key=key_from_header_text('["customerA"]'),
         headers={},
     )
 

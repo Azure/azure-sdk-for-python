@@ -346,7 +346,7 @@ def test_database_read_rejects_obsolete_and_socket_options_rust(
         _call_database_read(case, response_hook=hook, **kwargs)
     assert kwargs == original
     hook.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
     assert case.proxy._properties["_etag"] == "old"
 
@@ -359,7 +359,7 @@ def test_database_read_is_keyword_only_rust(database_read_case, value):
     """
     with pytest.raises(TypeError):
         _call_database_read(database_read_case, value)
-    database_read_case.backend.execute.assert_not_called()
+    database_read_case.sender.execute.assert_not_called()
     database_read_case.connection.ReadDatabase.assert_not_called()
 
 
@@ -386,18 +386,18 @@ def test_database_read_options_are_unchanged_and_reusable_rust(
         match_condition=MatchConditions.IfModified,
     )
     assert kwargs == original
-    assert settings_options(case.backend.prepared)["timeout_seconds"] == 3.5
-    assert wire_headers(case.backend.prepared)["x-ms-cosmos-throughput-bucket"] == "7"
-    assert wire_headers(case.backend.prepared)["if-none-match"] == "v1"
+    assert settings_options(case.sender.prepared)["timeout_seconds"] == 3.5
+    assert wire_headers(case.sender.prepared)["x-ms-cosmos-throughput-bucket"] == "7"
+    assert wire_headers(case.sender.prepared)["if-none-match"] == "v1"
 
     result = _call_database_read(case, **kwargs)
     assert result["id"] == "db1"
     assert kwargs == original
-    assert settings_options(case.backend.prepared).get("timeout_seconds") is None
-    assert wire_headers(case.backend.prepared)["x-ms-cosmos-throughput-bucket"] == "4"
-    assert wire_headers(case.backend.prepared)["x-my-app"] == "catalog"
-    assert "if-none-match" not in wire_headers(case.backend.prepared)
-    assert case.backend.execute.call_count == 2
+    assert settings_options(case.sender.prepared).get("timeout_seconds") is None
+    assert wire_headers(case.sender.prepared)["x-ms-cosmos-throughput-bucket"] == "4"
+    assert wire_headers(case.sender.prepared)["x-my-app"] == "catalog"
+    assert "if-none-match" not in wire_headers(case.sender.prepared)
+    assert case.sender.execute.call_count == 2
     case.connection.ReadDatabase.assert_not_called()
 
 
@@ -413,7 +413,7 @@ def test_database_read_validation_preserves_caller_options_rust(
             case, **{source: options}, throughput_bucket=7, **invalid_kwargs
         )
     assert options == {"throughputBucket": 4}
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
     assert case.proxy._properties["_etag"] == "old"
 
@@ -445,7 +445,7 @@ def test_database_read_preserves_supported_options_and_refreshes_properties_rust
     assert isinstance(result, CosmosDict)
     assert result == {"id": "db1", "_etag": "v1"}
     assert case.proxy._properties is result
-    prepared = case.backend.prepared
+    prepared = case.sender.prepared
     assert prepared.op == OP_READ_DATABASE
     assert prepared.item_id == "db1"
     assert prepared.body_bytes == b""
@@ -458,7 +458,7 @@ def test_database_read_preserves_supported_options_and_refreshes_properties_rust
     if timeout is None:
         assert Constants.OVERALL_TIMEOUT_SECONDS not in wire_headers(prepared)
     _call_database_read(case)
-    assert case.backend.execute.call_count == 2
+    assert case.sender.execute.call_count == 2
     case.connection.ReadDatabase.assert_not_called()
 
 
@@ -509,7 +509,7 @@ def test_database_read_invalid_timeout_never_reaches_a_transport_rust(
     case = database_read_case
     with pytest.raises(ValueError, match="timeout must be None or a finite number"):
         _call_database_read(case, timeout=timeout)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
 
 
@@ -550,7 +550,7 @@ def test_database_read_unsupported_settings_never_fall_back_rust(
         _call_database_read(case, response_hook=hook, **kwargs)
     assert kwargs == original
     hook.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
 
 
@@ -563,7 +563,7 @@ def test_database_read_rejects_non_callable_hook_before_dispatch_rust(
         TypeError, match="read_database response_hook must be callable or None"
     ):
         _call_database_read(case, response_hook=hook)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
     assert case.proxy._properties["_etag"] == "old"
 
@@ -607,7 +607,7 @@ def test_database_read_rejects_async_hook_before_dispatch_rust(
         TypeError, match="read_database response_hook must be synchronous"
     ):
         _call_database_read(case, response_hook=hooks[kind])
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
     assert case.proxy._properties["_etag"] == "old"
 
@@ -639,7 +639,7 @@ def test_database_read_hook_snapshot_is_isolated_and_falsey_callable_runs_rust(
     assert calls[0] is not case.connection.last_response_headers
     case.connection.last_response_headers["x-ms-activity-id"] = "later"
     assert calls[0]["x-ms-activity-id"] == "read-one"
-    case.backend.execute.assert_called_once()
+    case.sender.execute.assert_called_once()
     case.connection.ReadDatabase.assert_not_called()
     assert "x-ms-cosmos-sdk-diagnostics" in calls[0]
 
@@ -679,7 +679,7 @@ def test_database_read_preserves_conditional_headers_rust(
         warnings.simplefilter("always")
         _call_database_read(case, **kwargs)
     assert caught == []
-    headers = wire_headers(case.backend.prepared)
+    headers = wire_headers(case.sender.prepared)
     case.connection.ReadDatabase.assert_not_called()
     assert {
         key.lower(): value
@@ -705,7 +705,7 @@ def test_database_read_invalid_guards_fail_before_dispatch_rust(
     case = database_read_case
     with pytest.raises(error_type):
         _call_database_read(case, **kwargs)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
 
 
@@ -734,12 +734,12 @@ def test_database_read_exceptions_never_replay_or_replace_cached_properties_rust
     error = error_type("read failed")
     hook = MagicMock(side_effect=error if failure_source == "hook" else None)
     if failure_source == "backend":
-        case.backend.execute.side_effect = error
+        case.sender.execute.side_effect = error
     with pytest.raises(error_type) as raised:
         _call_database_read(case, response_hook=hook)
     assert raised.value is error
     assert case.proxy._properties["_etag"] == "old"
-    case.backend.execute.assert_called_once()
+    case.sender.execute.assert_called_once()
     case.connection.ReadDatabase.assert_not_called()
     assert hook.call_count == (1 if failure_source == "hook" else 0)
 
@@ -760,7 +760,7 @@ def test_database_read_service_errors_never_replay_rust(database_read_case, stat
     risk it succeeding the second time under different conditions.
     """
     case = database_read_case
-    case.backend.responses = [
+    case.sender.responses = [
         BackendResponse(
             status_code=status,
             headers=CaseInsensitiveDict({"x-ms-activity-id": "failed-read"}),
@@ -778,10 +778,10 @@ def test_database_read_service_errors_never_replay_rust(database_read_case, stat
     assert raised.value.status_code == status
     if status == 404:
         assert isinstance(raised.value, CosmosResourceNotFoundError)
-    assert wire_headers(case.backend.prepared)["if-match"] == "v1"
+    assert wire_headers(case.sender.prepared)["if-match"] == "v1"
     assert case.proxy._properties["_etag"] == "old"
     hook.assert_not_called()
-    case.backend.execute.assert_called_once()
+    case.sender.execute.assert_called_once()
     case.connection.ReadDatabase.assert_not_called()
 
 
@@ -801,7 +801,7 @@ def test_database_read_not_modified_preserves_empty_response_and_hook_rust(
     properties, and the legacy path is not involved.
     """
     case = database_read_case
-    case.backend.responses = [
+    case.sender.responses = [
         BackendResponse(
             status_code=304,
             headers=CaseInsensitiveDict({"etag": "v1"}),

@@ -1022,6 +1022,7 @@ class DatabaseProxy(object):
         :type container: Union[str, ~azure.cosmos.ContainerProxy, Mapping[str, Any]]
         :returns: A new `ContainerProxy` instance representing the container.
         :rtype: ~azure.cosmos.ContainerProxy
+        :raises KeyError: If the properties mapping does not contain ``id``.
 
         .. admonition:: Example:
 

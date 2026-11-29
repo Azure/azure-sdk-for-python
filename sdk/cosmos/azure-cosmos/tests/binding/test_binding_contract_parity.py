@@ -155,8 +155,11 @@ def invoke(account, operation, prepared, asynchronous, timeout=None, attempts=Fa
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("operation", POINT_OPERATIONS + PAGE_OPERATIONS + ("get_container_metadata",))
 @pytest.mark.parametrize("seconds", [0, -1, float("inf"), float("nan"), 2**64])
-def test_binding_rejects_invalid_timeout_with_real_handle(account, asynchronous, operation, seconds):
-    """Invalid durations must be rejected, not mistaken for invalid handles."""
+def test_invalid_time_limit_is_rejected_with_real_client_handle_rust(account, asynchronous, operation, seconds):
+    """An invalid time limit (zero, negative, infinite, not a number, or too large) is
+    rejected with a ValueError that names timeout_seconds. The test uses a real client
+    handle, so the error cannot come from a missing handle.
+    """
     resource_id = (
         "must_not_delete_" + uuid.uuid4().hex
         if operation == "delete_database"
@@ -232,14 +235,11 @@ def test_binding_point_operations_return_service_results(account, asynchronous, 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("seconds", [None, 30.25, 30])
-def test_native_listing_accepts_remaining_duration_rust(account, asynchronous, seconds):
-    """Move the offline listing regression here, not a copy of a legacy SDK test.
-
-    A real handle lets both native exports reach timeout parsing and return a
-    service page for no limit, fractional seconds, and whole seconds. Successful
-    emulator requests need a realistic budget, not a subsecond latency target.
-    The native remaining_duration_is_not_rounded_to_the_driver_minimum test
-    separately checks that subsecond durations retain their precision.
+def test_listing_databases_accepts_time_limits_rust(account, asynchronous, seconds):
+    """Listing databases works with no time limit, with a fractional number of seconds
+    (30.25) and with whole seconds (30), in both the sync and async calls, and returns a
+    normal page of databases. The time limits are long so that requests to the emulator
+    have time to finish.
     """
     prepared = prepared_request(account, "list_databases")
     status, _, headers, body, _ = invoke(

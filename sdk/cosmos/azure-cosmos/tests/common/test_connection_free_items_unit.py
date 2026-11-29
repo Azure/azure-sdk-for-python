@@ -36,8 +36,8 @@ Terms used in this file:
   once. It holds the sender, the client defaults and the last response
   headers. Database and container objects share it.
 """
-from common.typed_requests import key_from_legacy_header, legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import key_from_header_text, partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 import asyncio
 import inspect
 import json
@@ -406,7 +406,7 @@ def test_request_builder_gets_exact_arguments_for_each_operation_rust(monkeypatc
     if op == "patch_item":
         arguments["patch_operations"] = [{"op": "replace", "path": "/total", "value": 150}]
     args, options = normalize_item_arguments(op, arguments)
-    fake_request = PreparedRequest(op, args["container_link"], b"", key_from_legacy_header('["customer-17"]'))
+    fake_request = PreparedRequest(op, args["container_link"], b"", key_from_header_text('["customer-17"]'))
     fake_request_function = MagicMock(return_value=fake_request)
     monkeypatch.setattr(_request_item, f"build_{op}_request", fake_request_function)
 
@@ -463,7 +463,7 @@ def test_each_item_operation_sends_one_request_and_updates_headers_rust(async_mo
     request = sender.events[0]
     assert request.op == op
     expected_key = None if op in ("create_item", "upsert_item", "replace_item") else '["p"]'
-    assert legacy_partition_key_from_request(request) == expected_key
+    assert partition_key_header_text(request) == expected_key
     assert "x-ms-cosmos-intended-collection-rid" not in wire_headers(request)
     hook.assert_called_once()
     assert last_headers.last_response_headers["x-ms-request-charge"] == "2.5"

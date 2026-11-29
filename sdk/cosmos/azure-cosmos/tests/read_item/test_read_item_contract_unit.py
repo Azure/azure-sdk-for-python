@@ -16,8 +16,8 @@ The ``point_read.events`` list is the spine of most assertions. It records
 them, so a test can prove not just the outcome but that a bad argument was
 caught *before* anything was sent.
 """
-from common.typed_requests import key_from_legacy_header, legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import key_from_header_text, partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 import asyncio
 import inspect
 import json
@@ -47,15 +47,15 @@ from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyVa
 @pytest.fixture(params=[(False, False), (False, True), (True, False), (True, True)],
                 ids=["sync-legacy", "sync-rust", "async-legacy", "async-rust"])
 def point_read(request, monkeypatch):
-    """Build one read_item call site for each sync/async x legacy/Rust combination.
+    """Set up ``read_item`` four ways: sync or async client, on the old or the current
+    request path.
 
-    Yields a context object whose ``call(...)`` invokes the real public
-    ``read_item`` and whose ``events`` list records each network phase with
-    the timeout budget it was given. Tests tune ``metadata_delay``,
-    ``read_delay``, ``init_delay``, ``status``, ``body`` and ``headers`` to
-    stage the situation they need.
+    Yields a context object. ``call(...)`` runs the real public ``read_item``, and
+    ``events`` records each step (container lookup or item read) with the time limit
+    it was given. Tests change ``metadata_delay``, ``read_delay``, ``init_delay``,
+    ``status``, ``body`` and ``headers`` to set up the situation they need.
     """
-    async_mode, rust = request.param
+    async_mode, current_path = request.param
     clock = SimpleNamespace(now=100.0)
     clock.monotonic = lambda: clock.now
     monkeypatch.setattr(_item_prep, "time", clock)
@@ -64,18 +64,18 @@ def point_read(request, monkeypatch):
         clock=clock, events=[], metadata_delay=0.0, read_delay=0.0, init_delay=0.0,
         status=200, body={"id": "item", "nested": {"values": [1]}}, headers={"etag": '"current"'},
         properties={"_rid": "rid", "partitionKey": {"paths": ["/pk"], "kind": "Hash"}},
-        rust=rust, native_calls=0, on_metadata=lambda: None,
+        current_path=current_path, compiled_calls=0, on_metadata=lambda: None,
     )
     link = "dbs/db/colls/c"
-    cc = MagicMock()
-    cc._container_properties_cache = {}
+    connection = MagicMock()
+    connection._container_properties_cache = {}
 
     def advance(phase, timeout):
         context.events.append((phase, timeout))
         delay = getattr(context, phase + "_delay")
         if timeout is not None and delay > timeout:
             clock.now += timeout
-            if rust:
+            if current_path:
                 raise TimeoutError("native point-read budget exhausted")
             raise CosmosClientTimeoutError()
         clock.now += delay
@@ -99,7 +99,7 @@ def point_read(request, monkeypatch):
         return reply()
 
     def resolve_for_item(timeout_seconds):
-        context.native_calls += 1
+        context.compiled_calls += 1
         started = clock.now
         context.on_metadata()
         metadata("test-handle", link, timeout_seconds=timeout_seconds)
@@ -117,7 +117,7 @@ def point_read(request, monkeypatch):
     def wrap(function):
         return AsyncMock(side_effect=function) if async_mode else MagicMock(side_effect=function)
 
-    if rust:
+    if current_path:
         module = async_rust if async_mode else sync_rust
         binding = SimpleNamespace(
             read_item=wrap(read), read_item_async=wrap(read),
@@ -131,17 +131,17 @@ def point_read(request, monkeypatch):
     else:
         backend = ASYNC_LEGACY_BACKEND if async_mode else LEGACY_BACKEND
 
-    cc._backend = backend
+    connection._backend = backend
     client_context = CosmosClientContext(backend)
     proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(
-        cc, "dbs/db", "c", _client_context=client_context,
+        connection, "dbs/db", "c", _client_context=client_context,
     )
 
     def legacy_metadata(**kwargs):
         advance("metadata", kwargs.get("timeout"))
         assert "etag" not in kwargs and "match_condition" not in kwargs
         assert "response_hook" not in kwargs
-        cc._container_properties_cache[link] = context.properties
+        connection._container_properties_cache[link] = context.properties
         return CosmosDict(context.properties, response_headers={})
 
     def legacy_read(**kwargs):
@@ -152,20 +152,21 @@ def point_read(request, monkeypatch):
         advance("read", kwargs.get("timeout"))
         response = BackendResponse(*reply())
         result = process_backend_response(response)
-        cc.last_response_headers = result.get_response_headers()
+        connection.last_response_headers = result.get_response_headers()
         return result
 
     proxy.read = wrap(legacy_metadata)
-    cc.ReadItem = wrap(legacy_read)
+    connection.ReadItem = wrap(legacy_read)
 
     def call(*args, **kwargs):
         result = proxy.read_item(*args, **kwargs)
         return asyncio.run(result) if inspect.isawaitable(result) else result
 
     context.resolve_for_item = resolve_for_item
-    context.call, context.proxy, context.cc, context.state = call, proxy, cc, client_context.response_state
+    context.call, context.proxy, context.connection = call, proxy, connection
+    context.state = client_context.response_state
     yield context
-    if rust:
+    if current_path:
         binding.get_container_metadata.assert_not_called()
         binding.get_container_metadata_async.assert_not_called()
         closed = backend.close()
@@ -212,9 +213,9 @@ def test_unsupported_read_arguments_fail_before_dispatch_rust(
         point_read.call("item", "pk", response_hook=hook, **kwargs)
     assert options == {key: value}
     assert point_read.events == []
-    assert point_read.native_calls == 0
+    assert point_read.compiled_calls == 0
     hook.assert_not_called()
-    point_read.cc.ReadItem.assert_not_called()
+    point_read.connection.ReadItem.assert_not_called()
     point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
@@ -235,8 +236,8 @@ def test_unsupported_read_settings_raise_type_error_rust(point_read, name, inter
     with pytest.raises(TypeError, match=name):
         point_read.call("item", "pk", **kwargs)
     assert point_read.events == []
-    assert point_read.native_calls == 0
-    point_read.cc.ReadItem.assert_not_called()
+    assert point_read.compiled_calls == 0
+    point_read.connection.ReadItem.assert_not_called()
     point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
@@ -254,8 +255,8 @@ def test_inapplicable_read_header_aliases_fail_before_dispatch_rust(point_read, 
         point_read.call("item", "pk", **kwargs)
     assert options == {header: "true"}
     assert point_read.events == []
-    assert point_read.native_calls == 0
-    point_read.cc.ReadItem.assert_not_called()
+    assert point_read.compiled_calls == 0
+    point_read.connection.ReadItem.assert_not_called()
     point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
@@ -277,17 +278,17 @@ def test_read_validation_preserves_supported_settings_rust(point_read, source):
     )
     assert result["id"] == "item"
     assert options == original
-    assert point_read.native_calls == 1
+    assert point_read.compiled_calls == 1
     settings = point_read.prepared.settings
     assert settings.priority == "Low"
     assert settings.throughput_bucket == 7
     assert settings.session_token == "0:-1#1"
-    assert legacy_partition_key_from_request(point_read.prepared) == '["pk"]'
+    assert partition_key_header_text(point_read.prepared) == '["pk"]'
     assert wire_headers(point_read.prepared)["if-none-match"] == '"previous"'
     assert wire_headers(point_read.prepared)["x-ms-custom"] == "value"
     assert point_read.events[-1] == ("read", 5)
     hook.assert_called_once()
-    point_read.cc.ReadItem.assert_not_called()
+    point_read.connection.ReadItem.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -297,8 +298,8 @@ def test_read_validation_ignores_unselected_feed_options_rust(point_read):
     ignored = {"populateQueryMetrics": True}
     assert point_read.call("item", "pk", request_options=None, feed_options=ignored)["id"] == "item"
     assert ignored == {"populateQueryMetrics": True}
-    assert point_read.native_calls == 1
-    point_read.cc.ReadItem.assert_not_called()
+    assert point_read.compiled_calls == 1
+    point_read.connection.ReadItem.assert_not_called()
 
 
 def test_only_item_and_partition_key_are_positional_rust(point_read):
@@ -353,9 +354,9 @@ def test_etag_with_existence_condition_fails_before_dispatch_rust(point_read, co
         )
     assert options == {"initialHeaders": {"x-customer": "kept"}}
     assert point_read.events == []
-    assert point_read.native_calls == 0
+    assert point_read.compiled_calls == 0
     hook.assert_not_called()
-    point_read.cc.ReadItem.assert_not_called()
+    point_read.connection.ReadItem.assert_not_called()
     point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
@@ -378,7 +379,7 @@ def test_conditions_and_options_are_isolated_rust(point_read, condition, etag, k
     result = point_read.call("item", "pk", etag=etag, match_condition=condition, request_options=supplied)
     assert supplied == {"initialHeaders": {"x-customer": "kept"}}
     assert result["id"] == "item"
-    if point_read.rust:
+    if point_read.current_path:
         headers = CaseInsensitiveDict(wire_headers(point_read.prepared))
         assert headers["if-match" if kind == "IfMatch" else "if-none-match"] == value
     else:
@@ -420,7 +421,10 @@ def test_hook_receives_independent_cosmosdict_and_headers_even_when_falsey_rust(
     assert "added" not in result
     assert result.get_response_headers()["etag"] == '"current"'
     assert result == ({} if status == 304 else {"id": "item", "nested": {"values": [1]}})
-    state = point_read.state.last_response_headers if point_read.rust else point_read.cc.last_response_headers
+    state = (
+        point_read.state.last_response_headers if point_read.current_path
+        else point_read.connection.last_response_headers
+    )
     assert state["etag"] == '"current"'
     assert len(snapshots) == 1
     assert [phase for phase, _ in point_read.events] == ["metadata", "read"]
@@ -475,8 +479,8 @@ def test_async_hook_fails_before_read_dispatch_rust(point_read, kind):
     with pytest.raises(TypeError, match="read_item response_hook must be synchronous"):
         point_read.call("item", "pk", response_hook=hooks[kind])
     assert point_read.events == []
-    assert point_read.native_calls == 0
-    point_read.cc.ReadItem.assert_not_called()
+    assert point_read.compiled_calls == 0
+    point_read.connection.ReadItem.assert_not_called()
     point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
@@ -497,7 +501,7 @@ def test_sync_partial_hook_still_runs_once_on_read_rust(point_read, callable_obj
     result = point_read.call("item", "pk", response_hook=partial(Hook() if callable_object else hook))
     assert result["id"] == "item"
     assert calls == [('"current"', "item")]
-    assert point_read.native_calls == 1
+    assert point_read.compiled_calls == 1
 
 
 def test_feed_options_reaches_read_without_mutating_customer_settings_rust(point_read):
@@ -512,12 +516,12 @@ def test_feed_options_reaches_read_without_mutating_customer_settings_rust(point
     point_read.call("item", "pk", feed_options=supplied)
     assert supplied == expected
     assert point_read.events == [("metadata", 2), ("read", 2)]
-    if point_read.rust:
+    if point_read.current_path:
         headers = CaseInsensitiveDict(wire_headers(point_read.prepared))
         assert headers["x-ms-session-token"] == "0:-1#42"
         assert headers["x-ms-dedicatedgateway-max-age"] == "500"
         assert headers["x-customer"] == "kept"
-        assert legacy_partition_key_from_request(point_read.prepared) == '["pk"]'
+        assert partition_key_header_text(point_read.prepared) == '["pk"]'
     else:
         assert point_read.options["sessionToken"] == "0:-1#42"
         assert point_read.options["maxIntegratedCacheStaleness"] == 500
@@ -555,7 +559,7 @@ def test_dictionary_target_keeps_original_resource_address_rust(point_read, id_f
     result = point_read.call(item, "pk")
     assert result["id"] == "item"
     assert item == before
-    if point_read.rust:
+    if point_read.current_path:
         assert point_read.prepared.item_id is None
         assert point_read.prepared.item_self_link == item["_self"]
     else:
@@ -591,7 +595,7 @@ def test_native_read_validates_targets_before_rejecting_string_handle_rust(metho
 
 @pytest.mark.parametrize("self_link", [None, 42])
 def test_invalid_rust_dictionary_address_does_not_fall_back_to_name_rust(point_read, self_link):
-    if not point_read.rust:
+    if not point_read.current_path:
         pytest.skip("Legacy validates the address in its transport preparation.")
     with pytest.raises(TypeError, match="_self"):
         point_read.call({"id": "item", "_self": self_link}, "pk")
@@ -702,7 +706,7 @@ def test_lazy_driver_handle_initialization_consumes_budget_rust(point_read):
     timeout, the call fails having sent nothing. Rust only -- the legacy
     path has no driver to start.
     """
-    if not point_read.rust:
+    if not point_read.current_path:
         return
     point_read.init_delay = 2
     with pytest.raises(CosmosClientTimeoutError):
@@ -719,7 +723,7 @@ def test_expired_cache_lock_does_not_start_metadata_rust(point_read):
     has no time for -- and the lock is released either way. Legacy only --
     the Rust path caches inside the driver and takes no such lock.
     """
-    if point_read.rust:
+    if point_read.current_path:
         return
     acquired = []
 
@@ -756,7 +760,7 @@ def test_native_invalid_timeout_and_handle_validation_order_rust(method, seconds
     binding = pytest.importorskip("azure.cosmos._rust")
     prepared = PreparedRequest(
         method.removesuffix("_async"), "dbs/db/colls/c", b'{"id":"item"}',
-        key_from_legacy_header('["pk"]'), item_id="item",
+        key_from_header_text('["pk"]'), item_id="item",
     )
     argument = prepared if method.startswith(("read_item", "create_item")) else prepared.container_link
     argument_name = "prepared" if method.startswith(("read_item", "create_item")) else "container_link"
@@ -786,11 +790,11 @@ def test_partition_key_sentinels_preserve_native_unknown_system_key_fallback_rus
     point_read.metadata_delay = 0.75
     point_read.call("item", key, timeout=1)
     assert point_read.events == [("metadata", 1), ("read", 0.25)]
-    if point_read.rust:
+    if point_read.current_path:
         # The actual driver never retains the fixture's systemKey field.
         expected = "[{}]" if key == NonePartitionKeyValue else "[null]"
-        assert legacy_partition_key_from_request(point_read.prepared) == expected
-        assert point_read.native_calls == 1
+        assert partition_key_header_text(point_read.prepared) == expected
+        assert point_read.compiled_calls == 1
 
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options", "initial_headers"])
@@ -802,7 +806,7 @@ def test_read_consistency_reaches_binding_settings_rust(point_read, source, leve
         },
     }
     point_read.call("item", "pk", **kwargs)
-    if point_read.rust:
+    if point_read.current_path:
         assert wire_headers(point_read.prepared)["x-ms-consistency-level"] == level
     else:
         options = point_read.options
@@ -825,7 +829,7 @@ def test_native_unknown_read_consistency_fails_before_driver_lookup_rust(
     binding = pytest.importorskip("azure.cosmos._rust")
     prepared = PreparedRequest(
         "read_item", "dbs/db/colls/c", b"",
-        key_from_legacy_header('["pk"]'), item_id="item",
+        key_from_header_text('["pk"]'), item_id="item",
         headers={"x-ms-consistency-level": level} if raw_header else {},
         settings=RequestSettings(consistency_level=None if raw_header else level),
     )
@@ -846,7 +850,7 @@ def test_native_supported_read_consistency_reaches_handle_validation_rust(method
     binding = pytest.importorskip("azure.cosmos._rust")
     prepared = PreparedRequest(
         "read_item", "dbs/db/colls/c", b"",
-        key_from_legacy_header('["pk"]'), item_id="item",
+        key_from_header_text('["pk"]'), item_id="item",
         headers={"x-ms-consistency-level": level} if raw_header and level is not None else {},
         settings=RequestSettings(consistency_level=None if raw_header else level),
     )

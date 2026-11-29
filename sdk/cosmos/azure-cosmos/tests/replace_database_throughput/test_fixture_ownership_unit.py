@@ -135,13 +135,13 @@ def test_owned_database_only_ignores_missing_cleanup_rust(asynchronous, status):
     client.create_database = mock_type()
     client.delete_database = mock_type(side_effect=error)
 
-    async def run_async():
+    async def async_steps():
         async with _fixtures.owned_database_async(client, "owned"):
             pass
 
     def run():
         if asynchronous:
-            asyncio.run(run_async())
+            asyncio.run(async_steps())
         else:
             with _fixtures.owned_database(client, "owned"):
                 pass

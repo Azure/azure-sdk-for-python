@@ -11,7 +11,7 @@ check the exact dictionary shape against legacy Python. Fake responses do not
 prove live partition splits, cache refresh, or Rust driver behavior.
 """
 from __future__ import annotations
-from common.typed_requests import legacy_partition_key_from_request
+from common.typed_requests import partition_key_header_text
 
 from types import SimpleNamespace
 import asyncio
@@ -169,7 +169,7 @@ def test_feed_range_from_partition_key_builds_prepared_request_rust():
     )
     assert prepared.op == OP_FEED_RANGE_FROM_PARTITION_KEY
     assert prepared.container_link == "dbs/d/colls/c"
-    assert legacy_partition_key_from_request(prepared) == '["customerA"]'
+    assert partition_key_header_text(prepared) == '["customerA"]'
     assert prepared.body_bytes == b""
 
 

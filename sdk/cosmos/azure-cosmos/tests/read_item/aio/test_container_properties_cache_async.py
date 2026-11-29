@@ -1,5 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+# cspell:ignore Michoac
 """Main's async recreation assertions through readers warmed before recreation."""
 from contextlib import AsyncExitStack
 import unittest

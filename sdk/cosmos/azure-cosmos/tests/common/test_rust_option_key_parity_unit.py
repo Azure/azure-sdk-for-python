@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Guard the actual typed Python/native contract, not a removed dictionary reader."""
+"""Check that the request settings the SDK prepares match the settings the compiled
+extension expects.
+"""
 from dataclasses import fields
 from types import SimpleNamespace
 
@@ -14,6 +16,7 @@ from azure.cosmos._helpers._request_settings import OPTION_FIELDS
 
 
 def test_every_normalized_option_targets_a_declared_field_rust():
+    """Every request option maps to a field that exists in its settings group."""
     groups = {
         "": RequestSettings, "item": ItemSettings,
         "query": QuerySettings, "resource": ResourceSettings,
@@ -22,16 +25,22 @@ def test_every_normalized_option_targets_a_declared_field_rust():
         assert name in {field.name for field in fields(groups[group])}, option
 
 
-def test_native_inventory_matches_both_directions_rust():
-    native = pytest.importorskip("azure.cosmos._rust")
-    assert binding_settings_contract_error(native) is None
+def test_extension_settings_layout_matches_both_ways_rust():
+    """The installed compiled extension expects exactly the same settings groups and
+    fields as the SDK, including priority, no_response and timeout_seconds.
+    """
+    extension = pytest.importorskip("azure.cosmos._rust")
+    assert binding_settings_contract_error(extension) is None
     schema = _request_settings_schema()
     assert {"priority", "no_response", "timeout_seconds"} <= set(schema["RequestSettings"])
-    assert set(schema) == set(native._request_settings_schema())
+    assert set(schema) == set(extension._request_settings_schema())
 
 
 @pytest.mark.parametrize("extra", [False, True])
 def test_a_one_sided_field_change_requires_a_rebuild_rust(extra):
+    """A field added or removed on only one side is reported as needing a rebuild of
+    the extension.
+    """
     schema = _request_settings_schema()
     schema["RequestSettings"] = (
         schema["RequestSettings"] + ("unknown_future_field",)
@@ -41,4 +50,6 @@ def test_a_one_sided_field_change_requires_a_rebuild_rust(extra):
 
 
 def test_old_extensions_fail_explicitly_when_checked_rust():
+    """An extension too old to describe its settings is reported as needing a rebuild.
+    """
     assert "rebuild" in binding_settings_contract_error(SimpleNamespace())

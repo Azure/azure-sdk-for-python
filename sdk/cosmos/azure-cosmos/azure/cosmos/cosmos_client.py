@@ -177,6 +177,12 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     constructing one for each request. This allows those operations to reuse
     the client's retained state and connection resources.
 
+    Clients in the same process share internal state, such as account details
+    and the cached access token, only when they use the same account URL, the
+    same credential, the same settings and the same runtime. For a token
+    credential, "the same credential" means the same object: create the
+    credential once and pass it to each client.
+
     Successful construction does not establish that the supplied credential
     is valid or that the service is reachable.
 

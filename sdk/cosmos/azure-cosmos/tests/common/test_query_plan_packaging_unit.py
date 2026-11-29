@@ -3,23 +3,23 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Tests for QueryPlanInterop wheel staging (no network, no real wheel build).
+"""Tests for copying the QueryPlanInterop library into the wheel during a build
+(no network, no real wheel build).
 
-QueryPlanInterop is a compiled library the Rust driver uses to work out a
-cross-partition query's plan locally instead of asking the Gateway for it. It is
-built elsewhere, so the wheel build has to copy it into ``azure/cosmos/.libs``
-just before packaging and take it out again afterwards.
+QueryPlanInterop is a separate compiled library that lets the SDK work out a
+cross-partition query's plan on the customer's machine. It is built elsewhere, so a
+wheel build copies it into ``azure/cosmos/.libs`` just before packaging and removes
+it again afterwards.
 
-That copy step writes into the source tree, which is why these tests exist. A
-build that crashes partway, or two builds running at once on the same machine,
-could otherwise leave files behind that end up in the next wheel or delete files
-that were never the build's to delete. Both mistakes are invisible until a
-customer installs the result.
+That copy step writes into the source folder. A build that crashes partway, or two
+builds running at the same time on one machine, could leave files behind that end up
+in the next wheel, or delete files that the build did not create. Neither mistake is
+visible until a customer installs the wheel.
 
-The staging code guards against that with a lock file that only one build can
-hold, and a manifest that records exactly which files this build created so
-cleanup never touches anything else. These tests drive that code directly with
-fake files in a temporary directory.
+The package builder guards against this with a lock that only one build can hold at
+a time, and a manifest that records exactly which files the build created, so
+cleanup never touches anything else. These tests run that code directly with fake
+files in a temporary folder.
 """
 # pylint: disable=protected-access
 
@@ -57,7 +57,14 @@ with pytest.MonkeyPatch.context() as _backend_imports:
     ids=["query-plan-only", "configuration-only", "query-plan-first", "configuration-first"],
 )
 def test_build_helpers_import_without_retaining_checkout_path_rust(tmp_path, module_names):
-    """Collect either module first without PYTHONPATH or a cached helper masking errors."""
+    """Each build test file can be loaded first, on its own or together with the other,
+    without relying on PYTHONPATH.
+
+    The check runs in a fresh Python process, so a helper module already loaded by
+    this test run cannot hide an import error. Loading a test file must not leave
+    the checkout folder on ``sys.path``, and the helper modules must be loaded from
+    the checkout.
+    """
     result = subprocess.run(
         [
             sys.executable,
@@ -80,11 +87,11 @@ for argument in sys.argv[1:]:
     assert Path(metadata.__file__).resolve() == (
         test_path.parents[2] / "azure_cosmos_build_metadata.py"
     ).resolve()
-    backend = namespace["build_backend"]
-    assert Path(backend.__file__).resolve() == (
+    builder = namespace["build_backend"]
+    assert Path(builder.__file__).resolve() == (
         test_path.parents[2] / "azure_cosmos_package_builder.py"
     ).resolve()
-    assert callable(backend.validate_version_metadata)
+    assert callable(builder.validate_version_metadata)
 """,
             *(str(Path(__file__).resolve().with_name(name)) for name in module_names),
         ],
@@ -98,7 +105,9 @@ for argument in sys.argv[1:]:
 
 
 def _configure_test_paths(monkeypatch, tmp_path):
-    """Create isolated native-library source and package paths."""
+    """Create a temporary QueryPlanInterop source folder and package folder, and point
+    the package builder at them.
+    """
     package_directory = tmp_path / "package"
     package_directory.mkdir()
     libs_directory = package_directory / ".libs"
@@ -124,13 +133,13 @@ def _configure_test_paths(monkeypatch, tmp_path):
     return libs_directory, lock_file, manifest_file
 
 
-def test_sidecars_are_staged_and_cleaned_rust(monkeypatch, tmp_path):
-    """The build stages only native files and removes its temporary state.
+def test_query_plan_files_are_staged_and_cleaned_rust(monkeypatch, tmp_path):
+    """The build copies only library files and removes them afterwards.
 
-    The source directory can hold other files next to the libraries. Copying
-    those in would put unrelated content inside every wheel, so only ``.dll``
-    style files are taken. The lock file is deliberately left behind: it holds no
-    state, and deleting it would race with the next build trying to take it.
+    The source folder can hold other files next to the libraries. Copying those
+    would put unrelated files inside every wheel, so only library files (here,
+    ``.dll`` files) are copied. The lock file is left behind on purpose; the lock
+    itself is released when the build finishes.
     """
     libs_directory, lock_file, manifest_file = _configure_test_paths(
         monkeypatch, tmp_path
@@ -142,7 +151,7 @@ def test_sidecars_are_staged_and_cleaned_rust(monkeypatch, tmp_path):
         assert not (libs_directory / "ignored.txt").exists()
         assert manifest_file.is_file()
         assert lock_file.is_file()
-        # build.rs checks exactly this list, so it must match what was copied.
+        # The extension's build script reads this list, so it must name exactly the copied files.
         assert os.environ["AZURE_COSMOS_QUERYPLANINTEROP_STAGED_FILES"].split("\n") == [
             "Cosmos.QueryPlanInterop.dll",
             "dependency.dll",
@@ -155,12 +164,11 @@ def test_sidecars_are_staged_and_cleaned_rust(monkeypatch, tmp_path):
 
 
 def test_preexisting_package_files_are_preserved_rust(monkeypatch, tmp_path):
-    """An unexpected package file fails staging without deleting that file.
+    """If ``.libs`` already contains a file, staging fails without deleting it.
 
-    If ``.libs`` already has something in it, the build cannot tell whether that
-    is leftover junk or someone's work. Guessing wrong in one direction ships a
-    stray file to customers; guessing wrong in the other destroys a file the
-    build did not create. So it stops and says so.
+    The build cannot tell whether that file was left by an earlier build or was put
+    there by a developer. Packaging it could ship a stray file to customers, and
+    deleting it could destroy someone's work, so the build stops with an error.
     """
     libs_directory, lock_file, _ = _configure_test_paths(monkeypatch, tmp_path)
     libs_directory.mkdir()
@@ -176,12 +184,12 @@ def test_preexisting_package_files_are_preserved_rust(monkeypatch, tmp_path):
 
 
 def test_stale_lock_file_does_not_block_staging_rust(monkeypatch, tmp_path):
-    """A lock file left by a dead process does not block a later build.
+    """A lock file left behind by an earlier build does not block a later build.
 
-    The lock is held by the operating system, not by the file's existence, so a
-    build killed mid-run releases it automatically. Treating a leftover file as
-    "someone is building" would wedge that machine until a person deleted it by
-    hand.
+    The lock is held by the operating system, not by the file existing, so a build
+    that is killed releases the lock automatically. If an existing lock file counted
+    as "a build is running", the machine would stay blocked until someone deleted
+    the file by hand. The file's contents are not changed.
     """
     libs_directory, lock_file, _ = _configure_test_paths(monkeypatch, tmp_path)
     lock_file.write_text("another process", encoding="ascii")
@@ -193,12 +201,11 @@ def test_stale_lock_file_does_not_block_staging_rust(monkeypatch, tmp_path):
 
 
 def test_staging_lock_serializes_parallel_builds_rust(monkeypatch, tmp_path):
-    """A second build waits until the first build releases its OS-backed lock.
+    """A second build waits until the first build releases the lock.
 
-    Release pipelines build several wheels on one machine at the same time, and
-    they all stage into the same directory in the same checkout. Without the
-    lock, one build's cleanup would delete the files another build was about to
-    package, producing a wheel with no QueryPlanInterop in it and no error.
+    Two builds in the same checkout copy into the same folder. Without the lock, one
+    build's cleanup could delete the files that another build was about to package,
+    producing a wheel without QueryPlanInterop and with no error.
     """
     _, lock_file, _ = _configure_test_paths(monkeypatch, tmp_path)
     first_acquired = threading.Event()
@@ -232,17 +239,15 @@ def test_staging_lock_serializes_parallel_builds_rust(monkeypatch, tmp_path):
     assert lock_file.exists()
 
 
-def test_partial_copy_failure_releases_staging_lock_rust(monkeypatch, tmp_path):
-    """A failed copy removes its partial output and releases the staging lock.
+def test_failed_copy_removes_partly_copied_files_rust(monkeypatch, tmp_path):
+    """A failed copy removes the partly copied file and reports the copy error.
 
-    A half-copied library is worse than a missing one: it is the right size and
-    name but will not load, so the wheel looks complete. The partial file is
-    removed, and the lock is released so the next build on the machine is not
-    stuck behind a build that already gave up.
+    A partly copied library has the right name but will not load, so a wheel that
+    contained it would look complete. The partly copied file, the ``.libs`` folder,
+    and the manifest are all removed, and the copy error reaches the caller. The lock
+    file is left behind on purpose, as in a successful build.
     """
-    libs_directory, lock_file, manifest_file = _configure_test_paths(
-        monkeypatch, tmp_path
-    )
+    libs_directory, lock_file, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
 
     def fail_after_partial_copy(_source, destination):
         destination.write_bytes(b"partial")
@@ -262,12 +267,13 @@ def test_partial_copy_failure_releases_staging_lock_rust(monkeypatch, tmp_path):
 def test_abandoned_staging_is_recovered_without_deleting_unrelated_files_rust(
     monkeypatch, tmp_path
 ):
-    """A crashed build's manifest allows the next build to remove only owned files.
+    """After a build crashes, the next build removes only the files that the crashed
+    build created.
 
-    A build that is killed outright cannot clean up after itself, so it writes
-    down the file names it is about to create before it creates them. The next
-    build reads that list and removes exactly those, which is why a stale file
-    from a dead build cannot end up inside a released wheel.
+    A build that is killed cannot clean up after itself. So before copying, each
+    build writes the names of the files it will create to a manifest. The next build
+    reads that manifest and removes exactly those files, so a file left by the
+    crashed build cannot end up in a released wheel.
     """
     libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
     libs_directory.mkdir()
@@ -291,11 +297,12 @@ def test_abandoned_staging_is_recovered_without_deleting_unrelated_files_rust(
 
 
 def test_abandoned_staging_preserves_unowned_files_rust(monkeypatch, tmp_path):
-    """Recovery fails rather than deleting files absent from the ownership manifest.
+    """If the folder holds a file that is not in the crashed build's manifest, the next
+    build fails instead of deleting it.
 
-    Cleanup is only allowed to remove names the crashed build wrote down. Anything
-    else in the directory belongs to someone else, and a build has no business
-    deleting files from a developer's checkout.
+    Cleanup may remove only the files that the crashed build listed. Any other file
+    belongs to someone else, and a build must not delete files from a developer's
+    checkout.
     """
     libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
     libs_directory.mkdir()
@@ -320,13 +327,13 @@ def test_abandoned_staging_preserves_unowned_files_rust(monkeypatch, tmp_path):
     assert unowned_file.read_bytes() == b"keep"
 
 
-def test_editable_build_ignores_release_sidecar_source_rust(monkeypatch, tmp_path):
-    """Editable builds do not trigger release-only Cargo sidecar validation.
+def test_editable_build_skips_query_plan_staging_rust(monkeypatch, tmp_path):
+    """Editable installs (``pip install -e``) do not copy QueryPlanInterop files.
 
-    ``pip install -e`` is what a developer runs while working on the SDK. There is
-    no wheel to package, so staging is skipped and the source-directory setting is
-    hidden from the build script. Otherwise everyday local installs would fail on
-    a check that only matters when producing a release artifact.
+    There is no wheel to publish, so the builder hides the QueryPlanInterop
+    source-folder setting while the editable build runs, and restores it afterwards.
+    Otherwise every local install would fail, because the extension's build script
+    requires the files to be staged whenever that setting is present.
     """
     source_directory = tmp_path / "source"
     monkeypatch.setenv(
@@ -346,7 +353,7 @@ def test_editable_build_ignores_release_sidecar_source_rust(monkeypatch, tmp_pat
 
 
 @pytest.mark.parametrize(
-    "wheel_name, native_name",
+    "wheel_name, extension_name",
     [
         ("azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl", "_rust.pyd"),
         ("azure_cosmos-4.17.2-cp310-abi3-win_arm64.whl", "_rust.cp310-win_arm64.pyd"),
@@ -355,10 +362,18 @@ def test_editable_build_ignores_release_sidecar_source_rust(monkeypatch, tmp_pat
         ("azure_cosmos-4.17.2-cp310-abi3-macosx_11_0_arm64.whl", "_rust.abi3.so"),
     ],
 )
-def test_final_wheel_contains_native_module_rust(
-    monkeypatch, tmp_path, wheel_name, native_name
+def test_final_wheel_contains_compiled_extension_rust(
+    monkeypatch, tmp_path, wheel_name, extension_name
 ):
-    """Inspect the returned archive without relying on the build host's extension suffix."""
+    """A wheel build succeeds when the finished wheel contains the compiled extension
+    module.
+
+    The extension's file name differs by platform (for example ``_rust.pyd`` on
+    Windows and ``_rust.abi3.so`` on Linux and macOS), so the check reads the file
+    names inside the wheel instead of using the build machine's naming. The
+    QueryPlanInterop files are present while the wheel is built and are removed
+    afterwards.
+    """
     libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
     config = {"build-args": "--release"}
     metadata = str(tmp_path / "metadata")
@@ -368,7 +383,7 @@ def test_final_wheel_contains_native_module_rust(
         assert metadata_directory == metadata
         assert (libs_directory / "Cosmos.QueryPlanInterop.dll").is_file()
         with ZipFile(Path(wheel_directory) / wheel_name, "w") as wheel:
-            wheel.writestr(f"azure/cosmos/{native_name}", b"native fixture")
+            wheel.writestr(f"azure/cosmos/{extension_name}", b"extension fixture")
             wheel.writestr("azure/cosmos/_rust.pyi", b"stub")
         return wheel_name
 
@@ -386,18 +401,27 @@ def test_final_wheel_contains_native_module_rust(
             "azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl",
             {"azure/cosmos/_rust.pyi": b"stub"},
         ),
-        ("azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl", {"other/_rust.pyd": b"native"}),
+        ("azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl", {"other/_rust.pyd": b"extension"}),
         ("azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl", {"azure/cosmos/_rust.pyd": b""}),
         (
             "azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl",
-            {"azure/cosmos/_rust.pyd": b"native", "azure/cosmos/_rust.stale.pyd": b"stale"},
+            {"azure/cosmos/_rust.pyd": b"extension", "azure/cosmos/_rust.stale.pyd": b"stale"},
         ),
-        ("azure_cosmos-4.17.2-py3-none-any.whl", {"azure/cosmos/_rust.pyd": b"native"}),
+        ("azure_cosmos-4.17.2-py3-none-any.whl", {"azure/cosmos/_rust.pyd": b"extension"}),
     ],
 )
-def test_final_wheel_rejects_missing_or_invalid_native_module_rust(
+def test_final_wheel_rejects_missing_or_invalid_compiled_extension_rust(
     monkeypatch, tmp_path, wheel_name, entries
 ):
+    """A wheel build fails unless the finished wheel is platform-specific and contains
+    exactly one non-empty compiled extension module in ``azure/cosmos``.
+
+    Rejected cases: a platform-independent wheel (``py3-none-any``) with only the
+    type stub, a platform wheel with only the type stub, an extension outside
+    ``azure/cosmos``, an empty extension file, two extension files, and a platform-
+    independent wheel that contains an extension. The QueryPlanInterop files are
+    removed even when the build fails.
+    """
     libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
 
     def fake_build_wheel(wheel_directory, **_kwargs):

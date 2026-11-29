@@ -34,7 +34,11 @@ def source_digest():
         ("azure/cosmos", "*.py"), ("azure_cosmos_rust/src", "*.rs"),
         ("tests/workloads", "*.py"), ("tests/workloads", "*.sh"),
     ):
-        files.update((PACKAGE_ROOT / directory).rglob(pattern))
+        # The unit tests in tests/workloads check these tools but do not affect a measurement.
+        files.update(
+            path for path in (PACKAGE_ROOT / directory).rglob(pattern)
+            if not (directory == "tests/workloads" and path.name.startswith("test_"))
+        )
     for name in ("Cargo.toml", "Cargo.lock", "pyproject.toml", "azure_cosmos_rust/Cargo.toml",
                  "azure_cosmos_rust/build.rs", "tests/workloads/profiling_config.env.template"):
         path = PACKAGE_ROOT / name

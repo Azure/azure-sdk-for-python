@@ -26,8 +26,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 from common.test_connection_free_items_unit import FakeSender, AsyncFakeSender, invoke
 from read_item.test_read_item_contract_unit import point_read
 
@@ -62,7 +62,7 @@ def point_create(point_read, monkeypatch):
     context.write_delay = 0
     context.status = 201
     context.default_no_response = False
-    context.cc._enable_compact_utf8_item_writes = False
+    context.connection._enable_compact_utf8_item_writes = False
     monkeypatch.setattr(_item_prep, "time", context.clock)
     async_mode = inspect.iscoroutinefunction(context.proxy.create_item)
 
@@ -70,7 +70,7 @@ def point_create(point_read, monkeypatch):
         context.events.append(("write", timeout))
         if timeout is not None and context.write_delay > timeout:
             context.clock.now += timeout
-            if context.rust:
+            if context.current_path:
                 raise TimeoutError("native create budget exhausted")
             raise CosmosClientTimeoutError()
         context.clock.now += context.write_delay
@@ -92,17 +92,17 @@ def point_create(point_read, monkeypatch):
         result = process_backend_response(BackendResponse(*response(
             kwargs["document"], kwargs["options"], kwargs.get("timeout")
         )))
-        context.cc.last_response_headers = result.get_response_headers()
+        context.connection.last_response_headers = result.get_response_headers()
         return result
 
     def wrap(function):
         return AsyncMock(side_effect=function) if async_mode else MagicMock(side_effect=function)
 
-    if context.rust:
+    if context.current_path:
         binding = (async_rust if async_mode else sync_rust)._rust_module
         monkeypatch.setattr(binding, "create_item_async" if async_mode else "create_item",
                             wrap(create_native), raising=False)
-    context.cc.CreateItem = wrap(create_legacy)
+    context.connection.CreateItem = wrap(create_legacy)
 
     def call(*args, **kwargs):
         result = context.proxy.create_item(*args, **kwargs)
@@ -144,9 +144,9 @@ def test_retry_policy_controls_are_rejected_before_create_dispatch_rust(point_cr
         point_create.call({"id": "order-42"}, response_hook=hook, **kwargs)
     assert options == {name: value}
     assert point_create.events == []
-    assert point_create.native_calls == 0
+    assert point_create.compiled_calls == 0
     hook.assert_not_called()
-    point_create.cc.CreateItem.assert_not_called()
+    point_create.connection.CreateItem.assert_not_called()
     point_create.proxy.read.assert_not_called()
     point_create.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
@@ -169,9 +169,9 @@ def test_unknown_and_transport_create_options_fail_before_dispatch_rust(point_cr
         point_create.call({"id": "order-42"}, response_hook=hook, **kwargs)
     assert options == {name: value}
     assert point_create.events == []
-    assert point_create.native_calls == 0
+    assert point_create.compiled_calls == 0
     hook.assert_not_called()
-    point_create.cc.CreateItem.assert_not_called()
+    point_create.connection.CreateItem.assert_not_called()
     point_create.proxy.read.assert_not_called()
     point_create.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
@@ -207,9 +207,9 @@ def test_inapplicable_create_options_fail_before_dispatch_rust(
         point_create.call({"id": "order-42"}, response_hook=hook, **kwargs)
     assert options == {key: value}
     assert point_create.events == []
-    assert point_create.native_calls == 0
+    assert point_create.compiled_calls == 0
     hook.assert_not_called()
-    point_create.cc.CreateItem.assert_not_called()
+    point_create.connection.CreateItem.assert_not_called()
     point_create.proxy.read.assert_not_called()
     point_create.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
@@ -230,8 +230,8 @@ def test_inapplicable_create_header_aliases_fail_before_dispatch_rust(point_crea
         point_create.call({"id": "order-42"}, **kwargs)
     assert options == {header: "1"}
     assert point_create.events == []
-    assert point_create.native_calls == 0
-    point_create.cc.CreateItem.assert_not_called()
+    assert point_create.compiled_calls == 0
+    point_create.connection.CreateItem.assert_not_called()
     point_create.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
@@ -243,7 +243,7 @@ def test_create_validation_preserves_selected_option_mapping_rust(point_create):
     result = point_create.call({"id": "order-42"}, request_options=None, feed_options=ignored)
     assert result["id"] == "order-42"
     assert ignored == {"maxItemCount": 1}
-    assert point_create.native_calls == 1
+    assert point_create.compiled_calls == 1
 
 
 @pytest.mark.parametrize(
@@ -260,17 +260,17 @@ def test_supported_nested_create_options_still_dispatch_rust(point_create, sourc
     })
     result = point_create.call({"id": "order-42", "pk": "customer-17"}, **{source: options})
     assert result["id"] == "order-42"
-    assert point_create.native_calls == 1
+    assert point_create.compiled_calls == 1
     settings = point_create.prepared.settings
     assert settings.item.indexing_directive == 2
     assert settings.session_token == "0:-1#1"
     assert settings.throughput_bucket == 7
     assert settings.activity_id == "create-activity"
     assert settings.resource.content_type == "application/json"
-    assert legacy_partition_key_from_request(point_create.prepared) == '["customer-17"]'
+    assert partition_key_header_text(point_create.prepared) == '["customer-17"]'
     assert wire_headers(point_create.prepared)["x-ms-custom"] == "value"
     assert point_create.events[-1] == ("write", 5)
-    point_create.cc.CreateItem.assert_not_called()
+    point_create.connection.CreateItem.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -288,13 +288,13 @@ def test_supported_create_request_and_telemetry_options_still_dispatch_rust(poin
     )
     assert result["id"] == "order-42"
     assert options == {"priorityLevel": "Low"}
-    assert point_create.native_calls == 1
+    assert point_create.compiled_calls == 1
     assert point_create.prepared.settings.priority == "High"
     assert point_create.prepared.settings.excluded_locations == ("East US",)
     assert point_create.events[-1] == ("write", 5)
     assert wire_headers(point_create.prepared)["x-ms-custom"] == "value"
     hook.assert_called_once()
-    point_create.cc.CreateItem.assert_not_called()
+    point_create.connection.CreateItem.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -306,8 +306,8 @@ def test_supported_create_request_and_telemetry_options_still_dispatch_rust(poin
 ])
 def test_retry_policy_controls_still_reach_explicit_legacy_create_rust(point_create, name, value):
     assert point_create.call({"id": "order-42"}, **{name: value})["id"] == "order-42"
-    point_create.cc.CreateItem.assert_called_once()
-    assert point_create.cc.CreateItem.call_args.kwargs[name] == value
+    point_create.connection.CreateItem.assert_called_once()
+    assert point_create.connection.CreateItem.call_args.kwargs[name] == value
 
 
 @pytest.mark.parametrize(
@@ -338,9 +338,9 @@ def test_unsupported_create_settings_raise_type_error_before_dispatch_rust(
     with pytest.raises(TypeError, match=name):
         point_create.call({"id": "order-42"}, response_hook=hook, **kwargs)
     assert point_create.events == []
-    assert point_create.native_calls == 0
+    assert point_create.compiled_calls == 0
     hook.assert_not_called()
-    point_create.cc.CreateItem.assert_not_called()
+    point_create.connection.CreateItem.assert_not_called()
     point_create.proxy.read.assert_not_called()
     point_create.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
@@ -362,9 +362,9 @@ def test_create_without_unsupported_overrides_still_dispatches_rust(point_create
         options.update(availabilityStrategy=strategy, initialHeaders={"x-ms-custom": "value"})
         kwargs = {source: options}
     assert point_create.call({"id": "order-42"}, **kwargs)["id"] == "order-42"
-    assert point_create.native_calls == 1
+    assert point_create.compiled_calls == 1
     assert wire_headers(point_create.prepared)["x-ms-custom"] == "value"
-    point_create.cc.CreateItem.assert_not_called()
+    point_create.connection.CreateItem.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -376,7 +376,7 @@ def test_create_without_unsupported_overrides_still_dispatches_rust(point_create
 ])
 def test_explicit_legacy_create_keeps_its_supported_settings_rust(point_create, options):
     assert point_create.call({"id": "order-42"}, **options)["id"] == "order-42"
-    point_create.cc.CreateItem.assert_called_once()
+    point_create.connection.CreateItem.assert_called_once()
 
 
 def test_only_body_is_positional_rust(point_create):
@@ -446,11 +446,11 @@ def test_auto_id_precedes_partition_key_extraction_and_does_not_mutate_input_rus
     assert body == {"tenant": "tenant", "nested": {"value": 1}}
     assert isinstance(result["id"], str) and result["id"]
     assert point_create.sent_body["id"] == result["id"]
-    if point_create.rust:
-        assert legacy_partition_key_from_request(point_create.prepared) is None
+    if point_create.current_path:
+        assert partition_key_header_text(point_create.prepared) is None
         assert json.loads(point_create.prepared.body_bytes)["id"] == result["id"]
         assert point_create.prepared.item_id == result["id"]
-        assert point_create.native_calls == 1
+        assert point_create.compiled_calls == 1
 
 
 def test_mapping_and_request_options_are_not_mutated_rust(point_create):
@@ -504,7 +504,10 @@ def test_falsey_hook_gets_independent_body_and_headers_rust(point_create, no_res
     assert result == ({} if no_response else original)
     assert original["nested"]["value"] == 1
     assert result.get_response_headers()["etag"] == '"current"'
-    state = point_create.state.last_response_headers if point_create.rust else point_create.cc.last_response_headers
+    state = (
+        point_create.state.last_response_headers if point_create.current_path
+        else point_create.connection.last_response_headers
+    )
     assert state["etag"] == '"current"'
     assert len(calls) == 1
 
@@ -543,8 +546,8 @@ def test_async_hook_is_rejected_before_create_dispatch_rust(point_create, kind):
     with pytest.raises(TypeError, match="create_item response_hook must be synchronous"):
         point_create.call({"id": "item"}, response_hook=hooks[kind])
     assert point_create.events == []
-    point_create.cc.CreateItem.assert_not_called()
-    if point_create.rust:
+    point_create.connection.CreateItem.assert_not_called()
+    if point_create.current_path:
         point_create.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
@@ -574,7 +577,10 @@ def test_nested_options_reach_create_without_mutation_rust(point_create, option_
     result = point_create.call({"id": "order-42"}, **{option_name: options})
     assert result == {}
     assert point_create.events == [("metadata", 2), ("write", 2)]
-    headers = wire_headers(point_create.prepared) if point_create.rust else point_create.options["initialHeaders"]
+    headers = (
+        wire_headers(point_create.prepared) if point_create.current_path
+        else point_create.options["initialHeaders"]
+    )
     assert headers["x-ms-test"] == "orders"
     assert dict(options) == {
         "timeout": 2,
@@ -727,7 +733,7 @@ def test_create_charges_lazy_initialization_to_budget_rust(point_create):
     The call must raise before simulated metadata or write dispatch. This does
     not exercise real driver creation; legacy fixture cases return early.
     """
-    if not point_create.rust:
+    if not point_create.current_path:
         return
     point_create.init_delay = 2
     with pytest.raises(CosmosClientTimeoutError):
@@ -742,7 +748,7 @@ def test_create_serializes_once_before_metadata_rust(point_create, monkeypatch):
     wrapper. The binding is mocked, so this does not measure driver work or
     end-to-end write cost. Legacy fixture cases return early.
     """
-    if not point_create.rust:
+    if not point_create.current_path:
         return
     serialize = MagicMock(wraps=_document.serialize_body_to_bytes)
     monkeypatch.setattr(_document, "serialize_body_to_bytes", serialize)
@@ -784,7 +790,7 @@ def test_partition_key_and_wire_body_use_the_same_nested_snapshot_rust(point_cre
     original = {"id": "item", "tenant": {"key": "before"}}
     point_create.properties["partitionKey"]["paths"] = ["/tenant/key"]
     async_mode = inspect.iscoroutinefunction(point_create.proxy.create_item)
-    if point_create.rust:
+    if point_create.current_path:
         point_create.on_metadata = lambda: original["tenant"].update(key="after")
     else:
         metadata = point_create.proxy.read
@@ -798,10 +804,10 @@ def test_partition_key_and_wire_body_use_the_same_nested_snapshot_rust(point_cre
     result = point_create.call(original)
     assert original["tenant"]["key"] == "after"
     assert result["tenant"]["key"] == "before"
-    if point_create.rust:
-        assert legacy_partition_key_from_request(point_create.prepared) is None
+    if point_create.current_path:
+        assert partition_key_header_text(point_create.prepared) is None
         assert json.loads(point_create.prepared.body_bytes)["tenant"]["key"] == "before"
-        assert point_create.native_calls == 1
+        assert point_create.compiled_calls == 1
 
 
 @pytest.mark.parametrize("async_mode", [False, True])

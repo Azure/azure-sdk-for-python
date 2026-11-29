@@ -44,7 +44,7 @@ def _async_dispatch_backend(response):
     the legacy ``ReplaceItem``). Inheriting from ``AsyncCosmosBackend``
     gives ``run_operation`` its genuine default implementation."""
 
-    class _CapturingBackend(AsyncCosmosBackend):
+    class _CapturingAsyncSender(AsyncCosmosBackend):
         name = "rust"
 
         async def get_container_metadata(self, link):
@@ -53,7 +53,7 @@ def _async_dispatch_backend(response):
         async def execute(self, prepared, *, deadline=None):
             return response
 
-    return _CapturingBackend()
+    return _CapturingAsyncSender()
 
 
 def _connection_with_cache(rid="rid"):

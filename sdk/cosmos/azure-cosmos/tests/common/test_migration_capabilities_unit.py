@@ -1,10 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Every Rust operation rejects unsupported requests without legacy fallback.
+"""Tests that a request the SDK cannot run is refused with a clear error.
 
-Preflight, execution, response processing, and callback failures must retain
-their original errors. A separately selected legacy backend remains available
-for comparisons, but a Rust call cannot switch to it at any stage.
+A failure while checking, building, sending, or reading a request reaches the caller
+as the same error object. It is never retried on the old request path. A client that
+was set up to use the old request path still runs it, but only by that choice.
 """
 
 import asyncio
@@ -36,19 +36,17 @@ from azure.cosmos._backend.operations import (
 
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
-def dispatch(request):
-    """Build a backend that records what happened, in both the sync and async shapes.
+def adapter(request):
+    """Build a fake request adapter, in sync and async forms, that sends nothing over
+    the network.
 
-    Every test here runs twice, once for each. The two are separate implementations of
-    the same behavior, and a rule enforced in one and forgotten in the other is exactly
-    the kind of gap this file is meant to close.
+    Every test runs with both forms, because they are separate code and must behave
+    the same.
 
-    The stand-in backend counts how many times a request was actually sent and how many
-    times a page sequence was closed, and lets a test choose where a failure happens:
-    before sending, while sending, or while reading the reply. Nothing reaches a network.
-
-    The page counter is there because a page sequence holds resources open; a test can
-    check it was cleaned up even when the sequence ended in a failure.
+    The adapter counts how many requests were sent and how many page sequences were
+    closed. A test can make it fail before sending, while sending, or while reading
+    the reply. `old_call` stands in for the old request path and must not be called
+    unless a test chooses that path.
     """
     state = SimpleNamespace(error=None, preflight_error=None, closed=0, executed=0)
 
@@ -84,9 +82,9 @@ def dispatch(request):
             finally:
                 state.closed += 1
 
-    state.backend = Async() if request.param else Sync()
-    state.backend.validate_page_request = MagicMock(side_effect=preflight)
-    state.legacy = (AsyncMock if request.param else MagicMock)(return_value="legacy")
+    state.adapter = Async() if request.param else Sync()
+    state.adapter.validate_page_request = MagicMock(side_effect=preflight)
+    state.old_call = (AsyncMock if request.param else MagicMock)(return_value="old-path-result")
     state.build = MagicMock()
     state.process = MagicMock(return_value="result")
 
@@ -97,13 +95,13 @@ def dispatch(request):
             else SimpleNamespace(op=op)
         )
         method = (
-            state.backend.run_page_operation if paged else state.backend.run_operation
+            state.adapter.run_page_operation if paged else state.adapter.run_operation
         )
         result = method(
             routing=OperationRouting(op, supported, capability=capability),
             build_request=state.build,
             process_response=state.process,
-            legacy_call=state.legacy,
+            legacy_call=state.old_call,
         )
         return run_async(result) if request.param else result
 
@@ -111,15 +109,10 @@ def dispatch(request):
     return state
 
 
-def test_dispatch_inventory_has_explicit_policy_rust():
-    """Every operation that can reach the Rust path has been given a stated policy.
-
-    The three lists of operations the Rust path knows how to send are gathered and
-    checked against the policy table. An operation missing from the table has no answer
-    to "what should happen if this call cannot run on Rust", and would fail at the moment
-    a customer first hit that situation rather than here.
-
-    This is what makes adding an operation without deciding its policy impossible.
+def test_every_operation_has_a_support_policy_rust():
+    """Every operation the SDK can send has an entry in the support policy table. So
+    there is always a defined answer when a request for that operation cannot be
+    run.
     """
     operations = (
         OP_TO_BINDING_FUNCTION_NAME.keys()
@@ -131,10 +124,13 @@ def test_dispatch_inventory_has_explicit_policy_rust():
 
 @pytest.mark.parametrize("op", sorted(CAPABILITIES))
 @pytest.mark.parametrize("paged", [False, True])
-def test_unsupported_requests_never_fall_back_for_any_operation_rust(dispatch, op, paged):
-    """Reject every unsupported operation before request building or dispatch."""
+def test_unsupported_request_is_refused_before_anything_is_built_rust(adapter, op, paged):
+    """For every operation, a request the SDK cannot run is refused before the request
+    is built or sent. Database and container operations raise `TypeError`; the
+    others raise `NotImplementedError`. The old request path is not used.
+    """
     policy = CAPABILITIES[op]
-    wire_op = sorted(policy.operations)[0]
+    first_step = sorted(policy.operations)[0]
     # These resource operations reject unsupported inputs as argument errors.
     error_type = (
         TypeError
@@ -150,41 +146,32 @@ def test_unsupported_requests_never_fall_back_for_any_operation_rust(dispatch, o
         else NotImplementedError
     )
     with pytest.raises(error_type):
-        dispatch.run(wire_op, supported=False, capability=op, paged=paged)
-    dispatch.legacy.assert_not_called()
-    dispatch.build.assert_not_called()
-    assert dispatch.executed == 0
+        adapter.run(first_step, supported=False, capability=op, paged=paged)
+    adapter.old_call.assert_not_called()
+    adapter.build.assert_not_called()
+    assert adapter.executed == 0
 
 
 @pytest.mark.parametrize("supported", [False, True])
-def test_missing_policy_fails_closed_rust(dispatch, supported):
-    """An operation with no policy is refused, even when the request looks perfectly fine.
-
-    The second case is the one that matters. A request needing nothing unusual would be
-    the easiest thing to let through, and doing so would mean a new operation shipped
-    with no stated policy and worked in testing, only failing later for the customer who
-    happened to pass an unusual option.
-
-    Refusing both ways means the gap is found by whoever added the operation.
+def test_operation_without_a_policy_is_refused_rust(adapter, supported):
+    """An operation with no entry in the policy table is refused, even when the request
+    needs nothing unusual. This makes sure a new operation cannot be added without a
+    policy.
     """
     with pytest.raises(NotImplementedError, match="No migration capability"):
-        dispatch.run("new_unregistered_op", supported=supported)
-    dispatch.build.assert_not_called()
-    dispatch.legacy.assert_not_called()
+        adapter.run("new_unregistered_op", supported=supported)
+    adapter.build.assert_not_called()
+    adapter.old_call.assert_not_called()
 
 
-def test_workflow_policy_cannot_authorize_an_unrelated_operation_rust(dispatch):
-    """A multi-step workflow's policy covers only its own steps.
-
-    Some workflows are two operations together, such as read-then-create, and carry one
-    shared policy. Here an unrelated operation claims that policy and is refused: the
-    policy lists which operations it covers, and this one is not among them.
-
-    Without the check, naming any workflow would grant its permissions to anything.
+def test_multi_step_policy_does_not_cover_unrelated_operations_rust(adapter):
+    """Some calls, such as `create_database_if_not_exists`, run several steps under one
+    policy. That policy covers only its own steps, so an unrelated operation that
+    names it is refused.
     """
     with pytest.raises(NotImplementedError, match="No migration capability"):
-        dispatch.run("get_throughput", capability="create_database_if_not_exists")
-    dispatch.build.assert_not_called()
+        adapter.run("get_throughput", capability="create_database_if_not_exists")
+    adapter.build.assert_not_called()
 
 
 @pytest.mark.parametrize("paged", [False, True])
@@ -199,103 +186,91 @@ def test_workflow_policy_cannot_authorize_an_unrelated_operation_rust(dispatch):
         asyncio.CancelledError,
     ],
 )
-def test_failures_never_replay_and_keep_the_original_error_rust(
-    dispatch, paged, phase, error_type
+def test_failures_are_not_retried_and_keep_the_original_error_rust(
+    adapter, paged, phase, error_type
 ):
-    """Sixty combinations, and not one of them retries the call or alters the error.
+    """A failure while building the request, sending it, or reading the reply reaches
+    the caller as the same error object, for single and paged calls.
 
-    A failure is injected at each of the three stages -- building the request, sending
-    it, reading the reply -- for both single calls and paged ones, with five kinds of
-    failure including the two that specifically mean "the Rust path cannot do this".
+    The error types include cancellation and the errors that mean the SDK cannot run
+    the request. None of them are retried on the old request path, because the
+    request may already have reached the service.
 
-    Capability-shaped errors must not switch execution paths either. The request
-    may already have reached the service backend.
-
-    The caller must also get back the very object that was raised, not a copy or a
-    wrapper, so existing error handling still recognizes it. Cancellation is included
-    because turning that into a retry would defeat a caller who asked to stop.
-
-    Finally, a paged call that got as far as starting must have closed its page sequence,
-    and one that failed while still building must never have opened it.
+    A paged call closes its page sequence if it opened one. If building the request
+    failed, no page sequence is opened.
     """
     error = error_type("original failure")
     if phase == "build":
-        dispatch.build.side_effect = error
+        adapter.build.side_effect = error
     elif phase == "execute":
-        dispatch.error = error
+        adapter.error = error
     else:
-        dispatch.process.side_effect = error
+        adapter.process.side_effect = error
     with pytest.raises(error_type) as failure:
-        dispatch.run("query_items" if paged else "get_throughput", paged=paged)
+        adapter.run("query_items" if paged else "get_throughput", paged=paged)
     assert failure.value is error
-    dispatch.legacy.assert_not_called()
-    assert dispatch.closed == int(paged and phase != "build")
+    adapter.old_call.assert_not_called()
+    assert adapter.closed == int(paged and phase != "build")
 
 
 @pytest.mark.parametrize(
     "op", sorted(STATELESS_PAGE_BINDING_FUNCTION_NAMES.keys() | RETAINED_PAGE_BINDING_FUNCTION_NAMES.keys())
 )
-def test_page_preflight_never_falls_back_rust(dispatch, op):
-    """A missing page capability propagates unchanged without any execution."""
-    error = PagePreflightError("missing export")
-    dispatch.preflight_error = error
-    with pytest.raises(PagePreflightError) as failure:
-        dispatch.run(op, paged=True)
-    assert failure.value is error
-    dispatch.legacy.assert_not_called()
-    assert dispatch.executed == 0
-    dispatch.process.assert_not_called()
-
-
-def test_mismatched_prepared_operation_is_a_protocol_error_rust(dispatch):
-    """A request that was built for a different operation than the one asked for is refused.
-
-    The caller asked to read a setting and the built request says replace it. This can
-    only come from a wiring mistake inside the SDK, and it is treated as one: a clear
-    internal error rather than a fallback, because falling back would run the wrong
-    operation on the other path instead.
-
-    Nothing is sent, which is the point -- the mismatch here is between reading and
-    writing.
+def test_page_check_failure_is_raised_without_sending_rust(adapter, op):
+    """If the page check fails for any paged operation, that same error reaches the
+    caller. No request is sent and no response is processed.
     """
-    dispatch.build.side_effect = lambda: SimpleNamespace(op="replace_throughput")
+    error = PagePreflightError("missing export")
+    adapter.preflight_error = error
+    with pytest.raises(PagePreflightError) as failure:
+        adapter.run(op, paged=True)
+    assert failure.value is error
+    adapter.old_call.assert_not_called()
+    assert adapter.executed == 0
+    adapter.process.assert_not_called()
+
+
+def test_request_built_for_a_different_operation_is_refused_rust(adapter):
+    """If the built request is for a different operation than the one requested, the
+    SDK raises an internal error and sends nothing. Here a read was requested but
+    the built request is a replace.
+    """
+    adapter.build.side_effect = lambda: SimpleNamespace(op="replace_throughput")
     with pytest.raises(BindingProtocolError, match="does not match"):
-        dispatch.run("get_throughput")
-    assert dispatch.executed == 0
-    dispatch.legacy.assert_not_called()
+        adapter.run("get_throughput")
+    assert adapter.executed == 0
+    adapter.old_call.assert_not_called()
 
 
-def test_preflight_failure_cannot_switch_a_resumed_page_rust(dispatch):
-    """A resumed page also fails without sending its Rust bookmark to legacy."""
-    dispatch.preflight_error = PagePreflightError("missing export")
-    dispatch.build.side_effect = lambda: PreparedPageRequest(
-        op="query_items", container_link="c", continuation="existing-bookmark"
+def test_page_check_failure_on_resumed_page_is_raised_without_sending_rust(adapter):
+    """A page resumed from a continuation token also fails without sending anything
+    when the page check fails.
+    """
+    adapter.preflight_error = PagePreflightError("missing export")
+    adapter.build.side_effect = lambda: PreparedPageRequest(
+        op="query_items", container_link="c", continuation="existing-token"
     )
     with pytest.raises(PagePreflightError):
-        dispatch.run("query_items", paged=True)
-    dispatch.legacy.assert_not_called()
-    assert dispatch.executed == 0
+        adapter.run("query_items", paged=True)
+    adapter.old_call.assert_not_called()
+    assert adapter.executed == 0
 
 
-def test_planning_failures_are_not_static_preflight_refusals_rust(dispatch):
-    """A query this backend cannot plan is not the same as a page shape it cannot serve.
-
-    The two refusals look alike and mean different things. One says "this operation is
-    not available here", which depends only on the operation and is safe to act on. This
-    one says "this particular query cannot be worked out", which depends on the query
-    text and may well have needed to ask the service.
-
-    Treating the second as the first would turn any query the planner disliked into a
-    silent switch of paths, with different behavior and no sign that it happened.
+def test_unsupported_query_error_is_raised_unchanged_rust(adapter):
+    """When the SDK cannot run a query, `UnsupportedQueryError` reaches the caller. The
+    query is not sent through the old request path.
     """
-    dispatch.preflight_error = UnsupportedQueryError("unsupported plan")
+    adapter.preflight_error = UnsupportedQueryError("unsupported plan")
     with pytest.raises(UnsupportedQueryError):
-        dispatch.run("query_items", paged=True)
-    dispatch.legacy.assert_not_called()
+        adapter.run("query_items", paged=True)
+    adapter.old_call.assert_not_called()
 
 
-def test_throughput_workflow_policy_applies_to_both_legs_rust(monkeypatch):
-    """Both replacement steps use the workflow's rejection message."""
+def test_throughput_replacement_policy_applies_to_both_steps_rust(monkeypatch):
+    """Replacing throughput reads the current setting and then writes the new one. When
+    the request cannot be run, both steps report the throughput replacement message,
+    not the message for a single step.
+    """
     from azure.cosmos._backend.capabilities import OpCapability, REPLACE_THROUGHPUT
 
     monkeypatch.setitem(
@@ -309,30 +284,31 @@ def test_throughput_workflow_policy_applies_to_both_legs_rust(monkeypatch):
 
 
 @pytest.mark.parametrize("paged", [False, True])
-def test_explicit_legacy_comparison_is_not_rust_fallback_rust(dispatch, paged):
+def test_old_request_path_still_runs_old_call_when_chosen_rust(adapter, paged):
+    """When a client was set up to use the old request path, the old call runs and the
+    new request is not built. This is a deliberate choice of path, not a fallback.
+    """
     from azure.cosmos._backend.legacy import LEGACY_BACKEND
     from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 
-    dispatch.backend = (
-        ASYNC_LEGACY_BACKEND if isinstance(dispatch.backend, AsyncCosmosBackend) else LEGACY_BACKEND
+    adapter.adapter = (
+        ASYNC_LEGACY_BACKEND if isinstance(adapter.adapter, AsyncCosmosBackend) else LEGACY_BACKEND
     )
-    assert dispatch.run(supported=False, paged=paged) == "legacy"
-    dispatch.legacy.assert_called_once()
-    dispatch.build.assert_not_called()
-    dispatch.process.assert_not_called()
+    assert adapter.run(supported=False, paged=paged) == "old-path-result"
+    adapter.old_call.assert_called_once()
+    adapter.build.assert_not_called()
+    adapter.process.assert_not_called()
 
 
-def test_query_scope_is_typed_and_preserves_the_original_payload_rust():
-    """How much of a container a query covers is a checked record, written out unchanged.
+def test_query_scope_is_checked_and_written_out_as_a_dictionary_rust():
+    """A query covers the whole container by default, or one range given as a pair of
+    boundary values. The scope is written out as a dictionary with the range as a
+    list.
 
-    By default a query may span the whole container. Narrowing it to one range is
-    recorded as a pair of boundary values, and writing that back out produces exactly
-    what the old code produced, so nothing downstream had to change.
-
-    A plain mapping is refused, and so is a range given in a form that could still be
-    altered afterwards. Both matter because this decides which part of the container gets
-    searched: a wrong or quietly changed scope returns the wrong results rather than an
-    error, which is the hardest kind of bug to notice.
+    A plain dictionary is refused as a scope. A range given as a list is also
+    refused, because a list could be changed after it was checked. A wrong scope
+    would search the wrong part of the container and return wrong results without an
+    error.
     """
     assert QueryScope().as_dict() == {"feed_range": None, "allow_cross_partition": True}
     assert QueryScope(("00", "FF"), False).as_dict() == {
@@ -345,16 +321,13 @@ def test_query_scope_is_typed_and_preserves_the_original_payload_rust():
         QueryScope(["00", "FF"])
 
 
-def test_reserved_batch_and_core_python_port_are_absent_rust():
-    """Names reserved for work not yet done must not exist yet.
+def test_unused_batch_and_old_operation_types_are_absent_rust():
+    """Batch requests run through the same path as other single operations. So there
+    are no separate batch types, batch routing table, or batch method on the
+    adapters. A removed operation type from earlier SDK versions must not come back
+    either.
 
-    Five names are checked to be absent: three record types, a routing table, and a
-    method on each backend. They belong to batch operations, which have not been moved to
-    the Rust path.
-
-    A name that exists but does nothing is worse than no name at all. It reads as a
-    finished feature, gets imported, gets checked for, and eventually something depends
-    on it. Keeping them absent means anyone starting that work adds them deliberately.
+    A name that exists but does nothing could be imported and relied on by mistake.
     """
     from azure.cosmos._backend import contracts, operations
 

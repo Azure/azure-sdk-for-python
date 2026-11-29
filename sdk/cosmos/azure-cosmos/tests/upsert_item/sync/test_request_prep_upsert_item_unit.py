@@ -25,8 +25,8 @@ body-carrying shape) and
 access-condition translation).
 """
 from __future__ import annotations
-from common.typed_requests import legacy_partition_key_from_request
-from common.typed_requests import wire_headers, settings_options, legacy_settings
+from common.typed_requests import partition_key_header_text
+from common.typed_requests import wire_headers, settings_options, settings_from_options
 
 import json
 
@@ -67,7 +67,7 @@ def test_baseline_is_write_with_body_not_bodiless_rust():
     assert prepared.op == OP_UPSERT_ITEM
     assert prepared.container_link == "dbs/d/colls/orders"
     assert prepared.body_bytes == b'{"id":"order-42","pk":"customerA","total":109.5}'
-    assert legacy_partition_key_from_request(prepared) == '["customerA"]'
+    assert partition_key_header_text(prepared) == '["customerA"]'
     # The id is authoritative in the body; the prep also forwards it on item_id
     # so the binding reads one Python attribute instead of re-parsing the body.
     assert prepared.item_id == "order-42"

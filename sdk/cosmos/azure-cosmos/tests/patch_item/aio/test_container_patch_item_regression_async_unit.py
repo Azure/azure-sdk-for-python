@@ -45,7 +45,7 @@ def _make_async_proxy(rid="rid-cached"):
     return proxy, cc
 
 
-class _CapturingAsyncBackend(AsyncCosmosBackend):
+class _CapturingAsyncSender(AsyncCosmosBackend):
     """A fake async backend that records the request it was given."""
 
     name = "rust"
@@ -89,7 +89,7 @@ class TestAsyncContainerPatchItemRouting(unittest.IsolatedAsyncioTestCase):
         """A plain patch goes to the Rust backend; the existing client is
         not called."""
         proxy, cc = _make_async_proxy()
-        backend = _CapturingAsyncBackend()
+        backend = _CapturingAsyncSender()
         cc._backend = backend
         proxy._client_context = CosmosClientContext(backend)
 
@@ -103,7 +103,7 @@ class TestAsyncContainerPatchItemRouting(unittest.IsolatedAsyncioTestCase):
     async def test_filter_predicate_patch_uses_rust_without_core_python_rust(self):
         """Filtered patches use the selected backend without legacy replay."""
         proxy, cc = _make_async_proxy()
-        backend = _CapturingAsyncBackend()
+        backend = _CapturingAsyncSender()
         cc._backend = backend
         proxy._client_context = CosmosClientContext(backend)
 

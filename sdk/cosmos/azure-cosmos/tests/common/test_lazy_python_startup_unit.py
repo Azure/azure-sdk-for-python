@@ -3,7 +3,15 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Offline checks of lazy legacy account setup with the real connection classes."""
+"""Unit tests for the old connection's account setup, which runs only when it is needed
+(no network).
+
+A client on the current request path still creates the old connection object, but it
+does not read the account or set up the old connection when the client starts. That
+setup runs the first time an old-connection request needs it, and only once. These
+tests use the real connection classes with the account lookup and HTTP pipeline
+replaced by mocks.
+"""
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -22,7 +30,14 @@ from azure.cosmos.documents import DatabaseAccount
 from common.test_connection_free_items_unit import FakeSender, AsyncFakeSender
 
 
-def make_client(monkeypatch, async_mode, backend_name="rust", consistency=None):
+def make_client(monkeypatch, async_mode, request_path="rust", consistency=None):
+    """Build a client whose account lookup and HTTP pipeline are mocks.
+
+    `request_path` is "rust" for the current request path (using a fake sender) or
+    "core-python" for the old request path. Returns the client, its old connection,
+    the mocked endpoint manager, the mocked pipeline and the account that the
+    manager returns.
+    """
     account = DatabaseAccount()
     account.ConsistencyPolicy = {"defaultConsistencyLevel": "Session"}
     call = AsyncMock if async_mode else MagicMock
@@ -44,25 +59,31 @@ def make_client(monkeypatch, async_mode, backend_name="rust", consistency=None):
         module, "AsyncPipelineClient" if async_mode else "PipelineClient",
         MagicMock(return_value=pipeline),
     )
-    if backend_name == "rust":
-        backend = AsyncFakeSender() if async_mode else FakeSender()
-        backend.name = "rust"
+    if request_path == "rust":
+        adapter = AsyncFakeSender() if async_mode else FakeSender()
+        adapter.name = "rust"
     else:
-        backend = ASYNC_LEGACY_BACKEND if async_mode else LEGACY_BACKEND
+        adapter = ASYNC_LEGACY_BACKEND if async_mode else LEGACY_BACKEND
     monkeypatch.setattr(
         client_module, "make_async_backend" if async_mode else "make_backend",
-        MagicMock(return_value=backend),
+        MagicMock(return_value=adapter),
     )
     client = client_module.CosmosClient(
         "https://lazy-startup.invalid", "ZmFrZQ==",
-        _backend=backend_name, consistency_level=consistency,
+        _backend=request_path, consistency_level=consistency,
     )
     return SimpleNamespace(client=client, connection=client.client_connection,
                            manager=manager, pipeline=pipeline, account=account)
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_rust_startup_and_item_read_do_not_initialize_core_python_rust(monkeypatch, async_mode):
+def test_current_path_startup_and_item_read_skip_old_connection_setup_rust(monkeypatch, async_mode):
+    """On the current request path, opening the client and reading an item do not set
+    up the old connection.
+
+    The account is not read, the endpoint refresh does not run, setup is not marked
+    complete, and no session object is created.
+    """
     env = make_client(monkeypatch, async_mode)
     container = env.client.get_database_client("sales").get_container_client("orders")
 
@@ -82,12 +103,25 @@ def test_rust_startup_and_item_read_do_not_initialize_core_python_rust(monkeypat
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-@pytest.mark.parametrize("backend_name", ["core-python", "rust"])
+@pytest.mark.parametrize("request_path", ["core-python", "rust"], ids=["old", "current"])
 @pytest.mark.parametrize("consistency", [None, "Eventual"])
-def test_first_core_python_read_initializes_state_and_later_reads_reuse_it_rust(
-    monkeypatch, async_mode, backend_name, consistency,
+def test_first_old_connection_request_runs_setup_and_later_requests_reuse_it_rust(
+    monkeypatch, async_mode, request_path, consistency,
 ):
-    env = make_client(monkeypatch, async_mode, backend_name, consistency)
+    """The old connection's setup runs once, and later requests reuse it.
+
+    On the old request path, setup has already run by the time the client is opened.
+    On the current request path, it runs on the first old-connection request. Either
+    way the account is read once, and both requests:
+
+    * run after setup is complete;
+    * send the expected consistency level (the one given, or else the account's
+      "Session" default);
+    * use the same session object.
+
+    A session object exists only for Session consistency.
+    """
+    env = make_client(monkeypatch, async_mode, request_path, consistency)
     expected_consistency = consistency or "Session"
     sessions = []
 
@@ -99,12 +133,12 @@ def test_first_core_python_read_initializes_state_and_later_reads_reuse_it_rust(
 
     transport = AsyncMock(side_effect=send) if async_mode else MagicMock(side_effect=send)
     monkeypatch.setattr(env.connection, "_CosmosClientConnection__Get", transport)
-    if backend_name == "rust":
+    if request_path == "rust":
         env.manager._GetDatabaseAccount.assert_not_called()
 
     async def run():
         async with env.client:
-            assert env.manager._GetDatabaseAccount.call_count == (backend_name == "core-python")
+            assert env.manager._GetDatabaseAccount.call_count == (request_path == "core-python")
             for _ in range(2):
                 assert (await env.connection.Read("offers/id/", "offers", "id", None))["id"] == "offer"
 
@@ -122,9 +156,17 @@ def test_first_core_python_read_initializes_state_and_later_reads_reuse_it_rust(
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("override", [None, "Eventual"])
-def test_first_core_python_request_merges_setup_defaults_without_changing_caller_headers_rust(
+def test_first_old_connection_request_adds_setup_defaults_without_changing_caller_headers_rust(
     monkeypatch, async_mode, override,
 ):
+    """The first old-connection request adds the setup defaults to its headers without
+    changing the caller's headers.
+
+    The request sends the caller's own header and the consistency level (the
+    caller's override, or else the account's "Session" default). The session object
+    exists by the time the request is sent, and the caller's header dictionary is
+    unchanged afterwards.
+    """
     env = make_client(monkeypatch, async_mode)
     initial_headers = {"x-example": "retained"}
     if override:
@@ -156,10 +198,22 @@ def test_first_core_python_request_merges_setup_defaults_without_changing_caller
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("query", [False, True])
 @pytest.mark.parametrize("override", [None, "Eventual"])
-@pytest.mark.parametrize("legacy_selected", [False, True])
-def test_core_python_feed_setup_precedes_header_and_session_preparation_rust(
-    monkeypatch, async_mode, query, override, legacy_selected,
+@pytest.mark.parametrize("use_old_request_path", [False, True])
+def test_old_connection_feed_runs_setup_before_preparing_headers_rust(
+    monkeypatch, async_mode, query, override, use_old_request_path,
 ):
+    """An old-connection feed runs setup before preparing its headers, but only when
+    the feed is sent on the old request path.
+
+    * When the old request path is chosen for the feed, setup is complete and a
+      session object exists before each request. The headers carry the caller's
+      header and the expected consistency level. Reading the feed twice sends two
+      requests and reads the account once.
+    * Otherwise the feed raises NotImplementedError before setup runs, and nothing
+      is sent.
+
+    Both reads and queries are covered.
+    """
     env = make_client(monkeypatch, async_mode)
     initial_headers = {"x-example": "retained"}
     if override:
@@ -184,7 +238,7 @@ def test_core_python_feed_setup_precedes_header_and_session_preparation_rust(
     def feed():
         options = {"initialHeaders": initial_headers}
         kwargs = {}
-        if legacy_selected:
+        if use_old_request_path:
             kwargs["_feed_backend"] = ASYNC_LEGACY_BACKEND if async_mode else LEGACY_BACKEND
         return env.connection.QueryOffers("SELECT * FROM c" if query else None, options=options, **kwargs)
 
@@ -193,7 +247,7 @@ def test_core_python_feed_setup_precedes_header_and_session_preparation_rust(
             for _ in range(2):
                 assert [item async for item in feed()] == []
 
-    if not legacy_selected:
+    if not use_old_request_path:
         with pytest.raises(NotImplementedError, match="legacy Python"):
             if async_mode:
                 asyncio.run(run())
@@ -216,7 +270,13 @@ def test_core_python_feed_setup_precedes_header_and_session_preparation_rust(
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_throughput_rejection_does_not_initialize_core_python_rust(monkeypatch, async_mode):
+def test_unsupported_throughput_request_skips_old_connection_setup_rust(monkeypatch, async_mode):
+    """An unsupported throughput request fails before the old connection is set up.
+
+    The request is marked as unsupported, so it raises NotImplementedError without
+    building a request or processing a response. The account is not read and nothing
+    is sent.
+    """
     from azure.cosmos._backend.capabilities import OperationRouting
     from azure.cosmos._backend.operations import OP_GET_THROUGHPUT
     from azure.cosmos._backend.cosmos_backend import CosmosBackend
@@ -255,7 +315,7 @@ def test_throughput_rejection_does_not_initialize_core_python_rust(monkeypatch, 
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize(
-    "operation,kwargs,legacy_method",
+    "operation,kwargs,old_method",
     [
         ("list_conflicts", {}, "ReadConflicts"),
         ("query_conflicts", {"query": "SELECT * FROM c"}, "QueryConflicts"),
@@ -263,14 +323,21 @@ def test_throughput_rejection_does_not_initialize_core_python_rust(monkeypatch, 
         ("delete_conflict", {"conflict": "conflict-1", "partition_key": "p"}, "DeleteConflict"),
     ],
 )
-def test_unsupported_conflicts_do_not_initialize_or_call_legacy_rust(
-    monkeypatch, async_mode, operation, kwargs, legacy_method,
+def test_unsupported_conflict_operations_skip_old_connection_rust(
+    monkeypatch, async_mode, operation, kwargs, old_method,
 ):
+    """Conflict operations, which are not supported, fail without touching the old
+    connection.
+
+    List, query, get and delete each raise NotImplementedError naming the operation.
+    The old conflict method is not called, the container properties are not read,
+    the account is not read, and the response hook does not run.
+    """
     env = make_client(monkeypatch, async_mode)
     container = env.client.get_database_client("sales").get_container_client("orders")
-    legacy = MagicMock(side_effect=AssertionError("must not dispatch a legacy conflict operation"))
+    old_call = MagicMock(side_effect=AssertionError("must not call the old conflict method"))
     metadata = MagicMock(side_effect=AssertionError("must reject before metadata lookup"))
-    monkeypatch.setattr(env.connection, legacy_method, legacy)
+    monkeypatch.setattr(env.connection, old_method, old_call)
     monkeypatch.setattr(container, "_get_properties_with_options", metadata)
     hook = MagicMock()
 
@@ -280,13 +347,19 @@ def test_unsupported_conflicts_do_not_initialize_or_call_legacy_rust(
             asyncio.run(result)
 
     env.manager._GetDatabaseAccount.assert_not_called()
-    legacy.assert_not_called()
+    old_call.assert_not_called()
     metadata.assert_not_called()
     hook.assert_not_called()
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
-def test_concurrent_core_python_initialization_is_shared_rust(monkeypatch, async_mode):
+def test_concurrent_old_connection_setup_runs_once_rust(monkeypatch, async_mode):
+    """Several callers starting setup at the same time share one setup run.
+
+    Four callers start setup together (threads for sync, tasks for async) while the
+    account read is held open. The account is read once, the endpoint refresh runs
+    once, and setup ends up complete.
+    """
     env = make_client(monkeypatch, async_mode)
 
     async def run():
@@ -319,8 +392,8 @@ def test_concurrent_core_python_initialization_is_shared_rust(monkeypatch, async
 
         env.manager._GetDatabaseAccount.side_effect = fetch
         try:
-            with ThreadPoolExecutor(max_workers=4) as executor:
-                futures = [executor.submit(env.connection._setup) for _ in range(4)]
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                futures = [pool.submit(env.connection._setup) for _ in range(4)]
                 assert started.wait(5)
                 finish.set()
                 for future in futures:
@@ -335,7 +408,13 @@ def test_concurrent_core_python_initialization_is_shared_rust(monkeypatch, async
 
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("stage", ["account", "refresh"])
-def test_failed_setup_is_not_published_and_can_be_retried_rust(monkeypatch, async_mode, stage):
+def test_failed_setup_is_not_marked_complete_and_can_be_retried_rust(monkeypatch, async_mode, stage):
+    """If setup fails, it is not marked complete and the next call tries again.
+
+    The failure comes either from the account read or from the endpoint refresh.
+    Afterwards setup is not marked complete (and on async the account is not saved).
+    The next call succeeds, so the account is read twice in total.
+    """
     env = make_client(monkeypatch, async_mode)
     call = env.manager._GetDatabaseAccount if stage == "account" else env.manager.force_refresh_on_startup
     call.side_effect = [RuntimeError("setup failed"), env.account if stage == "account" else None]
@@ -364,7 +443,14 @@ def test_failed_setup_is_not_published_and_can_be_retried_rust(monkeypatch, asyn
     assert env.manager._GetDatabaseAccount.call_count == 2
 
 
-def test_cancelled_core_python_setup_can_be_retried_rust(monkeypatch):
+def test_cancelled_old_connection_setup_can_be_retried_rust(monkeypatch):
+    """If async setup is cancelled, it is not marked complete and the next call tries
+    again.
+
+    The endpoint refresh is cancelled the first time. Setup is not marked complete
+    and the account is not saved. The next call succeeds, so the account is read
+    twice in total.
+    """
     env = make_client(monkeypatch, True)
     env.manager.force_refresh_on_startup.side_effect = [asyncio.CancelledError(), None]
 

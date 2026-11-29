@@ -116,7 +116,7 @@ def test_database_read_rejects_obsolete_and_socket_options_legacy(
         _call_database_read(case, response_hook=hook, **kwargs)
     assert kwargs == original
     hook.assert_not_called()
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
     assert case.proxy._properties["_etag"] == "old"
 
@@ -148,7 +148,7 @@ def test_database_read_hook_snapshot_is_isolated_and_falsey_callable_runs_legacy
     assert calls[0] is not case.connection.last_response_headers
     case.connection.last_response_headers["x-ms-activity-id"] = "later"
     assert calls[0]["x-ms-activity-id"] == "read-one"
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_called_once()
 
 
@@ -192,7 +192,7 @@ def test_database_read_preserves_conditional_headers_legacy(
     call = case.connection.ReadDatabase.call_args
     headers = flatten_options_to_headers(call.kwargs["options"])
     assert "etag" not in call.kwargs
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     assert {
         key.lower(): value
         for key, value in headers.items()
@@ -217,7 +217,7 @@ def test_database_read_invalid_guards_fail_before_dispatch_legacy(
     case = database_read_case
     with pytest.raises(error_type):
         _call_database_read(case, **kwargs)
-    case.backend.execute.assert_not_called()
+    case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
 
 

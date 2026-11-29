@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from common.typed_requests import legacy_partition_key_from_request
+from common.typed_requests import partition_key_header_text
 from common.change_feed_samples import load_change_feed_sample
 
 # NOTE: Retained for reference; these imports support tests requiring retired legacy change-feed execution/modules and cannot run after legacy retirement.
@@ -69,8 +69,8 @@ def feed(base_feed):
         base_feed.prepared = prepared
         return base_feed.status, 0, headers, json.dumps({"Documents": rows}).encode(), None
 
-    base_feed.binding.fetch_page_with_cursor.side_effect = page
-    base_feed.binding.fetch_page_with_cursor_async.side_effect = page
+    base_feed.compiled_module.fetch_page_with_cursor.side_effect = page
+    base_feed.compiled_module.fetch_page_with_cursor_async.side_effect = page
     return base_feed
 
 
@@ -83,7 +83,7 @@ def test_change_feed_accepts_sdk_point_range_and_preserves_resume_scope_rust(fee
     result = (200, 0, {}, json.dumps(payload).encode(), None)
     name = "feed_range_from_partition_key" + ("_async" if feed.async_mode else "")
     producer = AsyncMock(return_value=result) if feed.async_mode else MagicMock(return_value=result)
-    setattr(feed.binding, name, producer)
+    setattr(feed.compiled_module, name, producer)
     point = feed.proxy.feed_range_from_partition_key("customer-501")
     if feed.async_mode:
         point = asyncio.run(point)
@@ -176,7 +176,10 @@ def test_caught_up_page_publishes_bookmark_and_new_pager_polls_again(feed, prefi
 
 
 def test_change_feed_preserves_processed_diagnostics_on_data_and_empty_pages(feed):
-    fetch = feed.binding.fetch_page_with_cursor_async if feed.async_mode else feed.binding.fetch_page_with_cursor
+    fetch = (
+        feed.compiled_module.fetch_page_with_cursor_async if feed.async_mode
+        else feed.compiled_module.fetch_page_with_cursor
+    )
     original = fetch.side_effect
 
     def with_diagnostics(*args, **kwargs):
@@ -222,7 +225,7 @@ def test_existing_change_feed_bookmark_restores_a_typed_key(feed):
 def test_both_modes_and_authoritative_resume(feed, mode, key):
     pager = feed.proxy.query_items_change_feed(mode=mode, partition_key=key)
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert not feed.calls
     assert not feed.connection.mock_calls
     pages = pager.by_page()
@@ -244,7 +247,7 @@ def test_both_modes_and_authoritative_resume(feed, mode, key):
         "start": "Now",
         "feed_range": None,
     }
-    assert legacy_partition_key_from_request(feed.calls[-1][0]) == json.dumps([key], separators=(",", ":"))
+    assert partition_key_header_text(feed.calls[-1][0]) == json.dumps([key], separators=(",", ":"))
 
 
 @pytest.mark.parametrize(
@@ -261,13 +264,13 @@ def test_both_modes_and_authoritative_resume(feed, mode, key):
 def test_partition_scope_roundtrips(feed, key, wire):
     pages = feed.proxy.query_items_change_feed(partition_key=key).by_page()
     feed.next_page(pages)
-    assert legacy_partition_key_from_request(feed.calls[-1][0]) == wire
+    assert partition_key_header_text(feed.calls[-1][0]) == wire
     assert "partition_key" not in json.loads(feed.calls[-1][0].body_bytes)
     resumed = feed.proxy.query_items_change_feed(
         continuation=pages.continuation_token
     ).by_page()
     feed.next_page(resumed)
-    assert legacy_partition_key_from_request(feed.calls[-1][0]) == wire
+    assert partition_key_header_text(feed.calls[-1][0]) == wire
 
 
 @pytest.mark.parametrize(
@@ -324,7 +327,7 @@ def test_invalid_inputs_never_dispatch(feed, kwargs, error):
     with pytest.raises(error):
         feed.proxy.query_items_change_feed(**kwargs)
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -387,7 +390,7 @@ def test_cache_staleness_is_rejected_at_pager_construction_rust(feed, source, va
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -401,7 +404,7 @@ def test_stream_is_rejected_before_io_rust(feed, source, value):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -424,7 +427,7 @@ def test_per_call_retry_options_are_rejected_before_io_rust(feed, source, option
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -447,7 +450,7 @@ def test_retry_on_methods_is_rejected_before_io_rust(feed, source, value):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -474,7 +477,7 @@ def test_disable_ru_per_minute_rejected_before_io_rust(feed, source, value):  # 
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -509,7 +512,7 @@ def test_offer_ru_per_minute_rejected_before_io_rust(feed, source, value):  # py
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -540,7 +543,7 @@ def test_retry_write_rejected_before_io_rust(feed, source, value):  # pylint: di
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -571,7 +574,7 @@ def test_no_response_rejected_before_io_rust(feed, source, value):  # pylint: di
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -606,7 +609,7 @@ def test_query_version_rejected_before_io_rust(feed, source, value):  # pylint: 
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -641,7 +644,7 @@ def test_query_features_rejected_before_io_rust(feed, source, value):  # pylint:
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -676,7 +679,7 @@ def test_query_plan_flag_rejected_before_io_rust(feed, source, value):  # pylint
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -711,7 +714,7 @@ def test_content_type_is_rejected_before_io_rust(feed, source, value):  # pylint
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -750,7 +753,7 @@ def test_access_condition_is_rejected_before_io_rust(feed, source, value):  # py
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -782,7 +785,7 @@ def test_per_call_proxy_is_rejected_before_io_rust(feed, source, value):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -806,7 +809,7 @@ def test_per_call_connection_timeout_is_rejected_before_io_rust(feed, source, va
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
@@ -1023,7 +1026,7 @@ def test_change_feed_requires_rust_without_legacy_execution(feed, client_context
     metadata.assert_not_called()
     assert not feed.connection.mock_calls
     assert not feed.calls
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
 
 
 def _legacy_checkpoint(mode, key):
@@ -1113,7 +1116,7 @@ def _legacy_checkpoint(mode, key):
 #             feed.proxy.query_items_change_feed(partition_key=key, **kwargs)
 #     assert kwargs == original
 #     feed.backend._ensure_driver_handle.assert_not_called()
-#     feed.binding._ItemFeedCursor.assert_not_called()
+#     feed.compiled_module._ItemFeedCursor.assert_not_called()
 #     assert not feed.connection.mock_calls
 #     assert not feed.calls
 #     assert len(legacy.calls) == 1
@@ -1134,7 +1137,7 @@ def test_legacy_key_checkpoint_rejected_before_io_rust(
             feed.proxy.query_items_change_feed(partition_key=key, **kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert not feed.connection.mock_calls
     assert not feed.calls
 
@@ -1160,7 +1163,7 @@ def test_legacy_v1_etag_rejected_even_with_complete_key_rust(
         else:
             feed.proxy.query_items_change_feed(partition_key=None, **kwargs)
     feed.backend._ensure_driver_handle.assert_not_called()
-    feed.binding._ItemFeedCursor.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert not feed.connection.mock_calls
     assert not feed.calls
 
@@ -1230,7 +1233,7 @@ def test_async_cancellation_and_concurrent_fetch_are_failure_safe(feed):
             finally:
                 cancelled.set()
 
-        feed.binding.fetch_page_with_cursor_async = AsyncMock(side_effect=blocked)
+        feed.compiled_module.fetch_page_with_cursor_async = AsyncMock(side_effect=blocked)
         pending = asyncio.create_task(pages.__anext__())
         await asyncio.wait_for(started.wait(), timeout=5)
         with pytest.raises(RuntimeError, match="Concurrent"):
@@ -1511,7 +1514,10 @@ def test_time_start_initial_empty_is_polled_within_same_public_page(feed, final_
         (final_rows, "c1.b"),
         ([], "c1.c"),
     ]
-    fetch = feed.binding.fetch_page_with_cursor_async if feed.async_mode else feed.binding.fetch_page_with_cursor
+    fetch = (
+        feed.compiled_module.fetch_page_with_cursor_async if feed.async_mode
+        else feed.compiled_module.fetch_page_with_cursor
+    )
     original = fetch.side_effect
 
     def with_final_headers(*args, **kwargs):
