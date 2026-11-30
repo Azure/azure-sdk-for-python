@@ -71,8 +71,8 @@ For authentication failures, verify your `azure-identity` credential configurati
 
 ## Next steps
 
-- Explore the [generated samples](generated_samples/) for examples of querying health data and ingesting health reports.
-- See the [API inventory](api.md) for the available clients, operations, and models.
+- Explore the [generated samples](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-cloudhealth/generated_samples) for examples of querying health data and ingesting health reports.
+- See the [API inventory](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/monitor/azure-monitor-cloudhealth/api.md) for the available clients, operations, and models.
 
 ## Contributing
 
