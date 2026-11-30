@@ -66,9 +66,11 @@ from azure.monitor.opentelemetry._constants import (
     ALWAYS_OFF_SAMPLER,
     ALWAYS_ON_SAMPLER,
     TRACE_ID_RATIO_SAMPLER,
+    OTEL_TRACE_ID_RATIO_SAMPLER,
     PARENT_BASED_ALWAYS_ON_SAMPLER,
     PARENT_BASED_ALWAYS_OFF_SAMPLER,
     PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
+    OTEL_PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
     SAMPLING_ARG,
     SAMPLER_TYPE,
 )
@@ -237,7 +239,7 @@ def _default_sampling_ratio(configurations):
         configurations[SAMPLER_TYPE] = ALWAYS_OFF_SAMPLER
 
     # Handle trace_id_ratio sampler
-    elif sampler_type == TRACE_ID_RATIO_SAMPLER:
+    elif sampler_type in (TRACE_ID_RATIO_SAMPLER, OTEL_TRACE_ID_RATIO_SAMPLER):
         try:
             sampler_value = float(sampler_arg) if sampler_arg is not None else default_value
             if sampler_value < 0.0 or sampler_value > 1.0:
@@ -267,7 +269,7 @@ def _default_sampling_ratio(configurations):
         configurations[SAMPLER_TYPE] = PARENT_BASED_ALWAYS_OFF_SAMPLER
 
     # Handle parentbased_trace_id_ratio sampler
-    elif sampler_type == PARENT_BASED_TRACE_ID_RATIO_SAMPLER:
+    elif sampler_type in (PARENT_BASED_TRACE_ID_RATIO_SAMPLER, OTEL_PARENT_BASED_TRACE_ID_RATIO_SAMPLER):
         try:
             sampler_value = float(sampler_arg) if sampler_arg is not None else default_value
             if sampler_value < 0.0 or sampler_value > 1.0:

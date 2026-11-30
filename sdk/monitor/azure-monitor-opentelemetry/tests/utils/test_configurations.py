@@ -847,6 +847,40 @@ class TestConfigurations(TestCase):
         "os.environ",
         {
             OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
+            OTEL_TRACES_SAMPLER: "traceidratio",
+            OTEL_TRACES_SAMPLER_ARG: "0.25",
+        },
+        clear=True,
+    )
+    @patch("opentelemetry.sdk.resources.Resource.create", return_value=TEST_DEFAULT_RESOURCE)
+    def test_get_configurations_env_vars_otel_spec_traceidratio(self, resource_create_mock):
+        configurations = _get_configurations()
+
+        self.assertEqual(configurations["sampling_arg"], 0.25)
+        self.assertEqual(configurations["sampler_type"], "trace_id_ratio")
+        self.assertTrue("traces_per_second" not in configurations)
+
+    @patch.dict(
+        "os.environ",
+        {
+            OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
+            OTEL_TRACES_SAMPLER: "parentbased_traceidratio",
+            OTEL_TRACES_SAMPLER_ARG: "0.25",
+        },
+        clear=True,
+    )
+    @patch("opentelemetry.sdk.resources.Resource.create", return_value=TEST_DEFAULT_RESOURCE)
+    def test_get_configurations_env_vars_otel_spec_parentbased_traceidratio(self, resource_create_mock):
+        configurations = _get_configurations()
+
+        self.assertEqual(configurations["sampling_arg"], 0.25)
+        self.assertEqual(configurations["sampler_type"], "parentbased_trace_id_ratio")
+        self.assertTrue("traces_per_second" not in configurations)
+
+    @patch.dict(
+        "os.environ",
+        {
+            OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
         },
         clear=True,
     )

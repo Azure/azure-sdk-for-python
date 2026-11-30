@@ -40,15 +40,20 @@ TRACE_ID_RATIO_SAMPLER = "trace_id_ratio"
 PARENT_BASED_ALWAYS_ON_SAMPLER = "parentbased_always_on"
 PARENT_BASED_ALWAYS_OFF_SAMPLER = "parentbased_always_off"
 PARENT_BASED_TRACE_ID_RATIO_SAMPLER = "parentbased_trace_id_ratio"
+# Names defined by the OpenTelemetry specification for OTEL_TRACES_SAMPLER
+OTEL_TRACE_ID_RATIO_SAMPLER = "traceidratio"
+OTEL_PARENT_BASED_TRACE_ID_RATIO_SAMPLER = "parentbased_traceidratio"
 SUPPORTED_OTEL_SAMPLERS = (
     RATE_LIMITED_SAMPLER,
     FIXED_PERCENTAGE_SAMPLER,
     ALWAYS_ON_SAMPLER,
     ALWAYS_OFF_SAMPLER,
     TRACE_ID_RATIO_SAMPLER,
+    OTEL_TRACE_ID_RATIO_SAMPLER,
     PARENT_BASED_ALWAYS_ON_SAMPLER,
     PARENT_BASED_ALWAYS_OFF_SAMPLER,
     PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
+    OTEL_PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
 )
 
 # --------------------Autoinstrumentation Configuration------------------------------------------
