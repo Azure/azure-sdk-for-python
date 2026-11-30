@@ -85,7 +85,8 @@ class ComponentIgnoreFile(IgnoreFile):
         """Get the paths of file_path relative to the base path and to the resolved base path.
 
         Uploaded files are enumerated from the resolved folder, so they don't match the base path when it is reached
-        through a symlinked parent folder.
+        through a symlinked parent folder. The path relative to the resolved base path is only added for files inside
+        it, so the names of folders outside the base path can't match the ignore rules.
 
         :param file_path: The file path.
         :type file_path: Union[str, os.PathLike]
@@ -95,10 +96,12 @@ class ComponentIgnoreFile(IgnoreFile):
         rel_paths = super(ComponentIgnoreFile, self)._get_rel_paths(file_path)
         if self._resolved_base_path != Path(self.base_path).absolute():
             try:
-                rel_paths.append(os.path.relpath(Path(file_path).absolute(), self._resolved_base_path))
+                resolved_rel_path = os.path.relpath(Path(file_path).absolute(), self._resolved_base_path)
             except ValueError:
                 # the paths are on different drives
-                pass
+                return rel_paths
+            if Path(resolved_rel_path).parts[:1] != (os.pardir,):
+                rel_paths.append(resolved_rel_path)
         return rel_paths
 
     def is_file_excluded(self, file_path: Union[str, Path]) -> bool:

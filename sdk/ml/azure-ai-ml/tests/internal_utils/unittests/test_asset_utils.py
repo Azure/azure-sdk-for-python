@@ -23,6 +23,7 @@ from azure.ai.ml._utils._asset_utils import (
 from azure.ai.ml._utils.utils import convert_windows_path_to_unix
 from azure.ai.ml.constants._common import AutoDeleteCondition
 from azure.ai.ml.entities._assets.auto_delete_setting import AutoDeleteSetting
+from azure.ai.ml.entities._component._additional_includes import AdditionalIncludes
 from azure.ai.ml.entities._component.code import ComponentIgnoreFile
 from azure.ai.ml.exceptions import AssetPathException, ValidationException
 
@@ -344,6 +345,18 @@ class TestAssetUtils:
         assert object_hash != get_object_hash(code_dir, IgnoreFile())
         (outside_dir / "token.txt").write_text("changed secret")
         assert get_object_hash(code_dir, ignore_file) == object_hash
+
+    def test_component_ignore_file_keeps_code_reached_through_symlinked_parent(self, tmp_path: Path) -> None:
+        code_dir, _ = _create_code_with_symlinked_secrets(tmp_path, through_linked_parent=True)
+        # This rule matches the symlinked parent folder, which is outside the code folder, so it must not apply.
+        (code_dir / ".amlignore").write_text("/secrets/\nlinked_project/\n")
+        copied_dir = tmp_path / "copied"
+        copied_dir.mkdir()
+
+        AdditionalIncludes._copy(code_dir, copied_dir, ignore_file=ComponentIgnoreFile(code_dir))
+
+        copied_files = [path.relative_to(copied_dir).as_posix() for path in copied_dir.rglob("*") if path.is_file()]
+        assert sorted(copied_files) == [".amlignore", "main.py"]
 
     def test_directory_size_with_ignore_file(self, storage_test_directory: str, amlignore_file: AmlIgnoreFile) -> None:
         base_size = get_directory_size(storage_test_directory)
