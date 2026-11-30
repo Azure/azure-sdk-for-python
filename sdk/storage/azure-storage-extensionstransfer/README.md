@@ -77,6 +77,13 @@ ranged responses must include a valid `Content-Range` total; the response
 
 ## Extension development
 
+### Package version
+
+`azure/storage/extensions/transfer/_version.py` defines the version used by
+`__version__` and the SDK repository tooling. Keep it synchronized with
+`[package].version` in `Cargo.toml`, which Maturin uses for distribution metadata.
+The installed-wheel smoke test checks that these versions agree.
+
 ### Rust source layout
 
 - `src/lib.rs`: Python module registration, PID-owned runtime/transport/cache state, client construction, and transfer defaults.
