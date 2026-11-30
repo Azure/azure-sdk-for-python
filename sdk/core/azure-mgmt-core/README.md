@@ -17,17 +17,21 @@ Use both the `azure-core` and `azure-mgmt-core` sources from this prototype:
 the accompanying core fix keeps per-operation logging overrides effective across
 retries. A released minimum-core dependency must be selected before shipping.
 
-When a subscription-level ARM write returns `403 RequestDisallowedByPolicy`
-with a missing-policy-token hint, the policy invokes your provider and replays
-the operation once with the returned token. The provider uses a separate Policy
-client, without the external-evaluation policy, to avoid recursion.
+This is the **JS-style downstream-chain prototype**. When an ARM write returns
+`403 RequestDisallowedByPolicy` and every blocking `PolicyViolation` has
+`missingPolicyTokenDetails.shouldDeny=true`, the policy sends acquisition through
+its existing downstream chain, then replays the operation once with the token.
+Each acquisition has a fresh call context. There is no second pipeline,
+customer-created Policy client, or dependency on `azure-mgmt-resource-policy`.
 
-Install `azure-mgmt-storage`, `azure-identity`, and a version
-of `azure-mgmt-resource-policy` that exposes `policy_tokens.acquire`. The example
-uses a Storage client for the guarded operation and a separate Policy client for
-token acquisition. Other ARM clients supporting `per_call_policies` can be
-configured the same way. Set `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, and
-`AZURE_STORAGE_ACCOUNT_NAME` to identify an existing storage account.
+The shared ARM client accepts `external_evaluation=True`, including when generated
+clients supply explicit policy lists. No generated service source is changed.
+For manual policy insertion, use `per_call_policies=[ExternalEvaluationPolicy()]`
+(or the async policy). Do not combine both opt-in forms.
+
+Install `azure-mgmt-storage` and `azure-identity`. Set `AZURE_SUBSCRIPTION_ID`,
+`AZURE_RESOURCE_GROUP`, and `AZURE_STORAGE_ACCOUNT_NAME` to identify an existing
+storage account in a disposable test scope.
 
 ### Synchronous SDK user
 
@@ -35,8 +39,6 @@ configured the same way. Set `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, an
 import os
 
 from azure.identity import DefaultAzureCredential
-from azure.mgmt.core.policies import ExternalEvaluationPolicy, create_policy_token_provider
-from azure.mgmt.resource.policy import PolicyClient
 from azure.mgmt.storage import StorageManagementClient
 
 subscription_id = os.environ["AZURE_SUBSCRIPTION_ID"]
@@ -44,28 +46,19 @@ resource_group_name = os.environ["AZURE_RESOURCE_GROUP"]
 storage_account_name = os.environ["AZURE_STORAGE_ACCOUNT_NAME"]
 
 with DefaultAzureCredential() as credential:
-    # The provider client uses the same credential and ARM cloud/endpoint as the
-    # guarded client. Do not add ExternalEvaluationPolicy to this client.
-    with PolicyClient(credential, subscription_id, api_version="2025-11-01") as token_client:
-        provider = create_policy_token_provider(
-            token_client.policy_tokens.acquire, subscription_id=subscription_id
+    with StorageManagementClient(
+        credential,
+        subscription_id,
+        external_evaluation=True,
+    ) as storage_client:
+        account = storage_client.storage_accounts.get_properties(
+            resource_group_name, storage_account_name
         )
-
-        with StorageManagementClient(
-            credential,
-            subscription_id,
-            per_call_policies=[ExternalEvaluationPolicy(provider)],
-        ) as storage_client:
-            # Call ordinary SDK operations. If this scope has an external-
-            # evaluation policy, acquisition and replay happen in the pipeline.
-            account = storage_client.storage_accounts.get_properties(
-                resource_group_name, storage_account_name
-            )
-            tags = {**(account.tags or {}), "external-evaluation-example": "enabled"}
-            updated_account = storage_client.storage_accounts.update(
-                resource_group_name, storage_account_name, {"tags": tags}
-            )
-            print(updated_account.name)
+        tags = {**(account.tags or {}), "external-evaluation-example": "enabled"}
+        updated_account = storage_client.storage_accounts.update(
+            resource_group_name, storage_account_name, {"tags": tags}
+        )
+        print(updated_account.name)
 ```
 
 ### Asynchronous SDK user
@@ -74,8 +67,6 @@ with DefaultAzureCredential() as credential:
 import os
 
 from azure.identity.aio import DefaultAzureCredential
-from azure.mgmt.core.policies import AsyncExternalEvaluationPolicy, create_async_policy_token_provider
-from azure.mgmt.resource.policy.aio import PolicyClient
 from azure.mgmt.storage.aio import StorageManagementClient
 
 async def update_storage_account_tags():
@@ -83,31 +74,55 @@ async def update_storage_account_tags():
     resource_group_name = os.environ["AZURE_RESOURCE_GROUP"]
     storage_account_name = os.environ["AZURE_STORAGE_ACCOUNT_NAME"]
     async with DefaultAzureCredential() as credential:
-        async with PolicyClient(credential, subscription_id, api_version="2025-11-01") as token_client:
-            provider = create_async_policy_token_provider(
-                token_client.policy_tokens.acquire, subscription_id=subscription_id
+        async with StorageManagementClient(
+            credential,
+            subscription_id,
+            external_evaluation=True,
+        ) as storage_client:
+            account = await storage_client.storage_accounts.get_properties(
+                resource_group_name, storage_account_name
             )
-
-            async with StorageManagementClient(
-                credential,
-                subscription_id,
-                per_call_policies=[AsyncExternalEvaluationPolicy(provider)],
-            ) as storage_client:
-                account = await storage_client.storage_accounts.get_properties(
-                    resource_group_name, storage_account_name
-                )
-                tags = {**(account.tags or {}), "external-evaluation-example": "enabled"}
-                updated_account = await storage_client.storage_accounts.update(
-                    resource_group_name, storage_account_name, {"tags": tags}
-                )
-                print(updated_account.name)
+            tags = {**(account.tags or {}), "external-evaluation-example": "enabled"}
+            updated_account = await storage_client.storage_accounts.update(
+                resource_group_name, storage_account_name, {"tags": tags}
+            )
+            print(updated_account.name)
 ```
 
-The factories remove the need to write a callback, **not** the separate Policy
-client. They accept its bound acquisition method, avoiding a dependency from
-`azure-mgmt-core` to `azure-mgmt-resource-policy`. Pass the same subscription ID
-used to construct that client. The caller continues to own client configuration
-and cleanup. Custom callbacks remain supported.
+### Acquisition routing and pipeline comparison
+
+Acquisition defaults to Policy API version `2026-07-01`. Override it with
+`external_evaluation_api_version="..."` on the ARM client, or `api_version="..."`
+on a manually installed policy. This version is separate from the guarded
+service operation's API version.
+
+| Original operation scope | Acquisition path prefix |
+| --- | --- |
+| Resource group, including resources/actions below it | `/subscriptions/{id}/resourceGroups/{name}` |
+| Subscription without a resource-group segment | `/subscriptions/{id}` |
+| Management group, including extension resources/actions | `/providers/Microsoft.Management/managementGroups/{name}` |
+
+Append `/providers/Microsoft.Authorization/acquirePolicyToken` to that prefix.
+Use the original trusted ARM host, including sovereign-cloud hosts. A subscription
+under a management group still uses its own subscription/resource-group scope.
+
+The downstream prototype naturally reuses authentication, retry, tracing,
+logging configuration, and transport. Acquisition does not run policies upstream
+of external evaluation. Replay also uses the downstream chain. Install the policy
+before retry/authentication and any policies that must process acquisition.
+
+The comparison prototype instead builds a dedicated acquisition pipeline.
+That pipeline can run upstream policies too, but must reproduce the management
+client's configured policies without rewiring the original chain or owning its
+transport twice. These are design-review alternatives, not approved APIs.
+
+### Compatibility with the old provider prototype
+
+`ExternalEvaluationPolicy(provider)` and its async equivalent remain supported.
+The existing `create_policy_token_provider` factories still adapt a separately
+owned Policy client's subscription acquisition method. These adapters do not
+gain automatic scope routing; use the built-in mode for the new scope-aware flow.
+Custom providers must protect acquisition logs and redirects themselves.
 
 The helper embeds the original serialized JSON directly in `operation.content`;
 do not replace it with a parsed model or dictionary. Tokens are opaque and are
@@ -115,29 +130,31 @@ passed verbatim. A new policy instance should be used for each client pipeline.
 
 ### Prototype boundaries
 
-- Only subscription-level `PUT`, `PATCH`, `POST`, and `DELETE` operations are
+- Subscription, resource-group, and management-group `PUT`, `PATCH`, `POST`, and `DELETE` operations are
   supported. GETs, unrelated denials, acquisition requests, and requests with a
   caller-supplied token are left unchanged.
 - Bodies must be in-memory UTF-8 JSON, with a JSON content type, or absent.
-  Streams, multipart/form data, management-group scopes, and automatic
+  Streams, multipart/form data, and automatic
   ChangeSafety integration are not supported. An actionable challenge for an
   unsupported body or required change reference raises an explicit error.
-- Acquisition must succeed, contain a nonempty token, and report only
-  `Allow`/`Audit` evaluations. Acquisition/evaluation failure does not replay the
-  operation. Azure SDK provider errors are chained to an `HttpResponseError`
-  retaining the original 403 and ARM error details.
+- A valid nonempty token is authoritative. A 2xx response without one is failure;
+  do not replay. Pass the token verbatim, including any `PoP ` prefix.
+  Acquisition errors are chained beneath an `HttpResponseError` retaining the
+  original 403. `PolicyTokenAcquisitionError.response` holds the buffered
+  acquisition response and `.value` holds parsed details. Do not log those values.
 - Standard retry/authentication policies run again on replay, but token
-  acquisition itself is never repeated by this policy. Configure timeouts and
-  retries on both clients. A shared end-to-end deadline across the provider and
+  acquisition itself uses ordinary retry but never restarts orchestration.
+  A shared end-to-end deadline across acquisition and
   replay is not implemented in this prototype.
 - Token-bearing replay deliberately disables redirects and raw HTTP debug
-  logging. The default provider factories also disable acquisition body logging
-  and redirects; custom providers must do the same. Custom policies, telemetry,
+  logging. Built-in acquisition also disables raw body logging and redirects.
+  Custom policies, telemetry,
   and test recordings must not expose
   tokens. Do not add this header to logging allowlists.
-- For sovereign clouds or custom endpoints, configure both clients with the same
-  trusted ARM endpoint, credential scopes, and cloud settings. Do not choose the
-  acquisition endpoint from the challenge payload.
+- Caller-supplied opaque pipelines cannot be modified by the client flag.
+  They remain unchanged when the flag is absent. Manual downstream-policy
+  insertion remains possible when the caller owns pipeline construction.
+- Do not choose the acquisition endpoint from the challenge payload.
 - Live service byte-binding, authorization, LRO integration, and cross-language
   API approval remain review/validation work before this can ship.
 

@@ -5,6 +5,7 @@ import asyncio
 import copy
 import io
 import json
+from contextlib import AsyncExitStack
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -39,9 +40,11 @@ from azure.mgmt.core.policies import (
     AsyncExternalEvaluationPolicy,
     ExternalEvaluationPolicy,
     PolicyTokenRequestContext,
+    PolicyTokenAcquisitionError,
     create_policy_token_provider,
     create_async_policy_token_provider,
 )
+from azure.mgmt.core import ARMPipelineClient, AsyncARMPipelineClient
 
 
 SUBSCRIPTION = "00000000-0000-0000-0000-000000000000"
@@ -55,7 +58,11 @@ DENIAL = {
         "additionalInfo": [
             {
                 "type": "PolicyViolation",
-                "info": {"evaluationDetails": {"missingPolicyTokenDetails": {"isChangeReferenceRequired": False}}},
+                "info": {
+                    "evaluationDetails": {
+                        "missingPolicyTokenDetails": {"shouldDeny": True, "isChangeReferenceRequired": False}
+                    }
+                },
             }
         ],
     }
@@ -248,11 +255,6 @@ def test_bodyless_delete(run_flow, body):
         ("PUT", URI, {HEADER: "caller-token"}),
         (
             "PUT",
-            "https://management.azure.com/providers/Microsoft.Management/managementGroups/example",
-            {},
-        ),
-        (
-            "PUT",
             "http://management.azure.com/subscriptions/" + SUBSCRIPTION + "/resourceGroups/example",
             {},
         ),
@@ -340,14 +342,9 @@ def test_unsupported_bodies_fail_explicitly(run_flow, body, content_type):
 @pytest.mark.parametrize(
     "result",
     [
-        acquisition_result(result="Failed"),
-        acquisition_result(results=[{"policyAction": "Deny"}]),
-        acquisition_result(results=[{"policyAction": "Error"}]),
-        acquisition_result(results=[{"policyAction": "Unknown"}]),
-        acquisition_result(results=[{"policyAction": "Allow", "result": "Failed"}]),
-        acquisition_result(results=[]),
-        acquisition_result(results="invalid"),
-        acquisition_result(results=[{"policyAction": "Allow"}, {"policyAction": "Deny"}]),
+        acquisition_result(result="Failed", token=None),
+        acquisition_result(results=[{"policyAction": "Deny"}], token=None),
+        acquisition_result(results=[{"policyAction": "Error"}], token=None),
         acquisition_result(token=""),
         acquisition_result(token=None),
         acquisition_result(token="PoP bad\r\nheader"),
@@ -549,7 +546,8 @@ def test_async_default_provider_preserves_cancellation():
 
 
 @pytest.mark.parametrize("retry_acquisition", [False, True])
-def test_generated_policy_client_provider_and_opt_in(retry_acquisition, caplog):
+@pytest.mark.parametrize("builtin", [False, True])
+def test_generated_policy_client_provider_and_opt_in(retry_acquisition, builtin, caplog):
     # Exercise the README adapter when the adjacent policy package is available.
     policy_module = pytest.importorskip("azure.mgmt.resource.policy")
     storage_module = pytest.importorskip("azure.mgmt.storage")
@@ -587,22 +585,31 @@ def test_generated_policy_client_provider_and_opt_in(retry_acquisition, caplog):
     session.request.side_effect = wire_request
     credential = Mock(spec=TokenCredential)
     credential.get_token.return_value = AccessToken("offline-test", 4102444800)
-    token_client = policy_module.PolicyClient(
-        credential,
-        SUBSCRIPTION,
-        api_version="2025-11-01",
-        transport=RequestsTransport(session=session, session_owner=False),
-        logging_enable=True,
-        retry_backoff_factor=0,
+    token_client = (
+        None
+        if builtin
+        else policy_module.PolicyClient(
+            credential,
+            SUBSCRIPTION,
+            api_version="2025-11-01",
+            transport=RequestsTransport(session=session, session_owner=False),
+            logging_enable=True,
+            retry_backoff_factor=0,
+        )
     )
 
-    provider = create_policy_token_provider(token_client.policy_tokens.acquire, subscription_id=SUBSCRIPTION)
+    provider = (
+        None
+        if builtin
+        else create_policy_token_provider(token_client.policy_tokens.acquire, subscription_id=SUBSCRIPTION)
+    )
 
     guarded_client = storage_module.StorageManagementClient(
         credential,
         SUBSCRIPTION,
         transport=RequestsTransport(session=session, session_owner=False),
-        per_call_policies=[ExternalEvaluationPolicy(provider)],
+        per_call_policies=[] if builtin else [ExternalEvaluationPolicy(provider)],
+        external_evaluation=builtin,
         logging_enable=True,
     )
     try:
@@ -621,13 +628,22 @@ def test_generated_policy_client_provider_and_opt_in(retry_acquisition, caplog):
         assert calls[-1][2] == body
         assert all(b',"content":' + body in call[2] for call in calls[2:-1])
         assert calls[-1][3][HEADER] == TOKEN
+        assert all(call[3]["Authorization"] == "Bearer offline-test" for call in calls)
+        if builtin:
+            assert calls[2][1] == (
+                "https://management.azure.com/subscriptions/"
+                + SUBSCRIPTION
+                + "/resourceGroups/probe-rg/providers/Microsoft.Authorization/acquirePolicyToken?api-version=2026-07-01"
+            )
         assert TOKEN not in caplog.text
     finally:
         guarded_client.close()
-        token_client.close()
+        if token_client is not None:
+            token_client.close()
 
 
-def test_generated_async_user_example(caplog):
+@pytest.mark.parametrize("builtin", [False, True])
+def test_generated_async_user_example(builtin, caplog):
     policy_module = pytest.importorskip("azure.mgmt.resource.policy.aio")
     storage_module = pytest.importorskip("azure.mgmt.storage.aio")
     caplog.set_level("DEBUG")
@@ -665,32 +681,36 @@ def test_generated_async_user_example(caplog):
     async def example():
         credential = AsyncMock(spec=AsyncTokenCredential)
         credential.get_token.return_value = AccessToken("offline-test", 4102444800)
-        async with policy_module.PolicyClient(
-            credential,
-            SUBSCRIPTION,
-            api_version="2025-11-01",
-            transport=GeneratedAsyncTransport([]),
-            logging_enable=True,
-        ) as token_client:
-
-            provider = create_async_policy_token_provider(
-                token_client.policy_tokens.acquire, subscription_id=SUBSCRIPTION
-            )
-
-            async with storage_module.StorageManagementClient(
-                credential,
-                SUBSCRIPTION,
-                transport=GeneratedAsyncTransport([]),
-                per_call_policies=[AsyncExternalEvaluationPolicy(provider)],
-                logging_enable=True,
-            ) as storage_client:
-                account = await storage_client.storage_accounts.get_properties("probe-rg", "probestorage")
-                tags = {**(account.tags or {}), "external-evaluation-example": "enabled"}
-                updated_account = await storage_client.storage_accounts.update(
-                    "probe-rg", "probestorage", {"tags": tags}
+        async with AsyncExitStack() as stack:
+            provider = None
+            if not builtin:
+                token_client = await stack.enter_async_context(
+                    policy_module.PolicyClient(
+                        credential,
+                        SUBSCRIPTION,
+                        api_version="2025-11-01",
+                        transport=GeneratedAsyncTransport([]),
+                        logging_enable=True,
+                    )
                 )
-                assert updated_account.name == "probestorage"
-                assert updated_account.tags == {"existing": "preserved", "external-evaluation-example": "enabled"}
+                provider = create_async_policy_token_provider(
+                    token_client.policy_tokens.acquire, subscription_id=SUBSCRIPTION
+                )
+            storage_client = await stack.enter_async_context(
+                storage_module.StorageManagementClient(
+                    credential,
+                    SUBSCRIPTION,
+                    transport=GeneratedAsyncTransport([]),
+                    per_call_policies=[] if builtin else [AsyncExternalEvaluationPolicy(provider)],
+                    external_evaluation=builtin,
+                    logging_enable=True,
+                )
+            )
+            account = await storage_client.storage_accounts.get_properties("probe-rg", "probestorage")
+            tags = {**(account.tags or {}), "external-evaluation-example": "enabled"}
+            updated_account = await storage_client.storage_accounts.update("probe-rg", "probestorage", {"tags": tags})
+            assert updated_account.name == "probestorage"
+            assert updated_account.tags == {"existing": "preserved", "external-evaluation-example": "enabled"}
 
     asyncio.run(example())
     assert len(calls) == 4
@@ -700,3 +720,271 @@ def test_generated_async_user_example(caplog):
     assert b',"content":' + calls[1][2] in calls[2][2]
     assert calls[3][3][HEADER] == TOKEN
     assert TOKEN not in caplog.text
+
+
+@pytest.fixture(params=["sync", "async"])
+def builtin_flow(request):
+    def run(http_request, responses=None, *, enabled=True, api_version="2026-07-01", logging=False):
+        events = []
+
+        class Probe(SansIOHTTPPolicy):
+            def __init__(self, name):
+                self.name = name
+
+            def on_request(self, pipeline_request):
+                events.append((self.name, pipeline_request.http_request.url, id(pipeline_request.context)))
+                pipeline_request.http_request.headers["x-test-" + self.name] = "configured"
+
+        responses = responses or [(403, DENIAL), (200, {"token": TOKEN}), (200, {})]
+        common = {
+            "external_evaluation": enabled,
+            "external_evaluation_api_version": api_version,
+            "per_call_policies": [Probe("upstream")],
+        }
+        if request.param == "sync":
+            transport = MemoryTransport(responses)
+            policies = [
+                RedirectPolicy(),
+                RetryPolicy(retry_backoff_factor=0),
+                Probe("downstream"),
+                NetworkTraceLoggingPolicy(logging_enable=logging),
+                HttpLoggingPolicy(),
+            ]
+            with ARMPipelineClient(
+                "https://management.azure.com", policies=policies, transport=transport, **common
+            ) as client:
+                try:
+                    response = client._pipeline.run(http_request).http_response
+                except HttpResponseError as error:
+                    response = error
+            return transport.calls, events, response
+
+        async def run_async():
+            transport = MemoryAsyncTransport(responses)
+            policies = [
+                AsyncRedirectPolicy(),
+                AsyncRetryPolicy(retry_backoff_factor=0),
+                Probe("downstream"),
+                NetworkTraceLoggingPolicy(logging_enable=logging),
+                HttpLoggingPolicy(),
+            ]
+            async with AsyncARMPipelineClient(
+                "https://management.azure.com", policies=policies, transport=transport, **common
+            ) as client:
+                try:
+                    response = (await client._pipeline.run(http_request)).http_response
+                except HttpResponseError as error:
+                    response = error
+            return transport.calls, events, response
+
+        return asyncio.run(run_async())
+
+    return run
+
+
+@pytest.mark.parametrize("method", ["PUT", "PATCH", "POST", "DELETE"])
+@pytest.mark.parametrize("request_type", [LegacyHttpRequest, HttpRequest])
+def test_builtin_acquisition_preserves_exact_operation(builtin_flow, method, request_type):
+    body = b'{\r\n "value":1.00, "escape":"\\u0061", "ordered":null\r\n}'
+    kwargs = {"data" if request_type is LegacyHttpRequest else "content": body}
+    request = request_type(method, URI, headers={"Content-Type": "application/json", "If-Match": '"etag"'}, **kwargs)
+    calls, events, response = builtin_flow(request)
+    assert response.status_code == 200
+    assert [call[0] for call in calls] == [method, "POST", method]
+    assert calls[0][2] == calls[2][2] == body
+    assert b',"content":' + body in calls[1][2]
+    assert calls[2][3]["If-Match"] == '"etag"'
+    assert calls[2][3][HEADER] == TOKEN
+    assert HEADER not in calls[1][3]
+    assert "If-Match" not in calls[1][3]
+    assert all(call[3]["x-test-downstream"] == "configured" for call in calls)
+    downstream_contexts = [event[2] for event in events if event[0] == "downstream"]
+    assert downstream_contexts[0] == downstream_contexts[2] != downstream_contexts[1]
+    assert "api-version=2026-07-01" in calls[1][1]
+
+
+@pytest.mark.parametrize(
+    "path,expected_scope",
+    [
+        ("/subscriptions/" + SUBSCRIPTION + "/providers/Microsoft.Compute/widgets/a", "/subscriptions/" + SUBSCRIPTION),
+        (
+            "/subscriptions/" + SUBSCRIPTION + "/resourceGroups/Group%20One/providers/Microsoft.Storage/widgets/a",
+            "/subscriptions/" + SUBSCRIPTION + "/resourceGroups/Group%20One",
+        ),
+        (
+            "/providers/Microsoft.Management/managementGroups/GroupOne/providers/Microsoft.Authorization/policyAssignments/a",
+            "/providers/Microsoft.Management/managementGroups/GroupOne",
+        ),
+    ],
+)
+def test_builtin_scope_and_cloud_routing(builtin_flow, path, expected_scope):
+    host = "https://management.usgovcloudapi.net"
+    calls, _, response = builtin_flow(HttpRequest("DELETE", host + path + "?api-version=operation-version"))
+    assert response.status_code == 200
+    assert (
+        calls[1][1]
+        == host + expected_scope + "/providers/Microsoft.Authorization/acquirePolicyToken?api-version=2026-07-01"
+    )
+    assert "content" not in json.loads(calls[1][2])["operation"]
+
+
+@pytest.mark.parametrize("blocking_hint", [None, {}, {"shouldDeny": False}, {"shouldDeny": "true"}])
+def test_every_policy_violation_must_be_actionable(builtin_flow, blocking_hint):
+    denial = copy.deepcopy(DENIAL)
+    evaluation = {} if blocking_hint is None else {"missingPolicyTokenDetails": blocking_hint}
+    denial["error"]["details"] = [
+        {
+            "code": "RequestDisallowedByPolicy",
+            "additionalInfo": [{"type": "PolicyViolation", "info": {"evaluationDetails": evaluation}}],
+        }
+    ]
+    calls, _, response = builtin_flow(HttpRequest("PUT", URI), responses=[(403, denial)])
+    assert response.status_code == 403
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "status,payload",
+    [
+        (200, {"result": "Succeeded", "results": [{"policyAction": "Deny", "reason": "test denial"}]}),
+        (200, b"not-json"),
+        (403, {"error": {"code": "AuthorizationFailed"}}),
+        (200, {"token": "bad\r\nheader"}),
+    ],
+)
+def test_builtin_acquisition_failure_preserves_both_responses(builtin_flow, status, payload):
+    calls, _, error = builtin_flow(HttpRequest("DELETE", URI), responses=[(403, DENIAL), (status, payload)])
+    assert len(calls) == 2
+    assert isinstance(error, HttpResponseError)
+    assert error.status_code == 403
+    assert error.error.code == "RequestDisallowedByPolicy"
+    assert isinstance(error.__cause__, PolicyTokenAcquisitionError)
+    assert error.__cause__.response.status_code == status
+    assert error.__cause__.response.body()
+    assert TOKEN not in str(error)
+
+
+def test_builtin_acquisition_and_replay_reuse_retry_without_logging_tokens(builtin_flow, caplog):
+    caplog.set_level("DEBUG")
+    calls, _, response = builtin_flow(
+        HttpRequest("PUT", URI),
+        responses=[(403, DENIAL), (503, {}), (200, {"token": TOKEN}), (503, {}), (200, {})],
+        logging=True,
+    )
+    assert response.status_code == 200
+    assert [call[0] for call in calls] == ["PUT", "POST", "POST", "PUT", "PUT"]
+    assert TOKEN not in caplog.text
+
+
+def test_builtin_downstream_approach_skips_upstream_acquisition_policies(builtin_flow):
+    calls, events, response = builtin_flow(HttpRequest("DELETE", URI))
+    assert response.status_code == 200
+    assert sum(event[0] == "upstream" for event in events) == 1
+    assert "x-test-upstream" not in calls[1][3]
+
+
+def test_builtin_second_denial_does_not_reacquire(builtin_flow):
+    calls, _, response = builtin_flow(
+        HttpRequest("PUT", URI), responses=[(403, DENIAL), (200, {"token": TOKEN}), (403, DENIAL)]
+    )
+    assert response.status_code == 403
+    assert len(calls) == 3
+
+
+def test_builtin_acquisition_redirect_does_not_forward_operation(builtin_flow):
+    calls, _, error = builtin_flow(
+        HttpRequest("PUT", URI),
+        responses=[(403, DENIAL), (307, {}, {"Location": "https://untrusted.example/acquire"})],
+    )
+    assert isinstance(error, HttpResponseError)
+    assert len(calls) == 2
+    assert error.__cause__.response.status_code == 307
+
+
+def test_builtin_is_opt_in(builtin_flow):
+    calls, _, response = builtin_flow(HttpRequest("DELETE", URI), responses=[(403, DENIAL)], enabled=False)
+    assert response.status_code == 403
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("client_type", [ARMPipelineClient, AsyncARMPipelineClient])
+def test_builtin_rejects_opaque_pipeline_and_duplicate_policy(client_type):
+    with pytest.raises(ValueError, match="opaque pipeline"):
+        client_type("https://management.azure.com", pipeline=object(), external_evaluation=True)
+    with pytest.raises(ValueError, match="explicit external-evaluation policy"):
+        client_type("https://management.azure.com", policies=[ExternalEvaluationPolicy()], external_evaluation=True)
+    with pytest.raises(TypeError, match="must be a bool"):
+        client_type("https://management.azure.com", external_evaluation="true")
+
+
+def test_valid_token_is_authoritative(run_flow):
+    calls, contexts, response = run_flow(HttpRequest("DELETE", URI), result={"token": TOKEN})
+    assert response.status_code == 200
+    assert len(calls) == 2
+    assert len(contexts) == 1
+
+
+def test_builtin_api_version_override(builtin_flow):
+    calls, _, response = builtin_flow(HttpRequest("DELETE", URI), api_version="2026-06-01")
+    assert response.status_code == 200
+    assert calls[1][1].endswith("?api-version=2026-06-01")
+    assert calls[0][1] == calls[2][1] == URI
+
+
+def test_provider_http_error_preserves_original_denial(run_flow):
+    failure = HttpResponseError(
+        response=MemoryResponse(HttpRequest("POST", URI), 401, {"error": {"code": "Unauthorized"}})
+    )
+    calls, _, error = run_flow(HttpRequest("DELETE", URI), provider_error=failure)
+    assert error.status_code == 403
+    assert error.__cause__ is failure
+    assert len(calls) == 1
+
+
+def test_concurrent_async_builtin_requests_do_not_share_tokens():
+    async def exercise():
+        arrivals = 0
+        barrier = asyncio.Event()
+        calls = []
+
+        class ConcurrentTransport(MemoryAsyncTransport):
+            async def send(self, request, **kwargs):
+                nonlocal arrivals
+                body = request.content
+                calls.append((request.method, request.url, body, dict(request.headers)))
+                if "/acquirePolicyToken?" in request.url:
+                    operation = json.loads(body)["operation"]
+                    value = operation["content"]["value"]
+                    return MemoryAsyncResponse(request, 200, {"token": "PoP token-" + str(value)})
+                value = json.loads(body)["value"]
+                if HEADER not in request.headers:
+                    arrivals += 1
+                    if arrivals == 2:
+                        barrier.set()
+                    await barrier.wait()
+                    return MemoryAsyncResponse(request, 403, DENIAL)
+                assert request.headers[HEADER] == "PoP token-" + str(value)
+                return MemoryAsyncResponse(request, 200, {"value": value})
+
+        async with AsyncARMPipelineClient(
+            "https://management.azure.com",
+            policies=[AsyncRetryPolicy()],
+            transport=ConcurrentTransport([]),
+            external_evaluation=True,
+        ) as client:
+            requests_to_send = [
+                HttpRequest(
+                    "PATCH",
+                    URI,
+                    headers={"Content-Type": "application/json"},
+                    content=json.dumps({"value": value}).encode("utf-8"),
+                )
+                for value in (1, 2)
+            ]
+            results = await asyncio.wait_for(
+                asyncio.gather(*(client._pipeline.run(request) for request in requests_to_send)), timeout=5
+            )
+            assert [json.loads(result.http_response.text())["value"] for result in results] == [1, 2]
+        assert len(calls) == 6
+
+    asyncio.run(exercise())
