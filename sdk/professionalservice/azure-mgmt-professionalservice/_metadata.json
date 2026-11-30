@@ -3,7 +3,7 @@
   "apiVersions": {
     "Microsoft.ProfessionalService": "2026-05-01"
   },
-  "commit": "9fa4a09d309bcbcb4adfed7b1fe8c1bd4ad9f48d",
+  "commit": "1f7b3bc4a5cf19f3752ed70796b1d5d2f334bdea",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/professionalservice/resource-manager/Microsoft.ProfessionalService/ProfessionalService",
   "emitterVersion": "0.63.12",

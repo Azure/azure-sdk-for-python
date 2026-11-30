@@ -51,7 +51,7 @@ from ...operations._operations import (
     build_professional_service_subscription_level_update_request,
     build_professional_service_subscription_level_validate_update_request,
 )
-from .._configuration import ProfessionalServiceClientConfiguration
+from .._configuration import ProfessionalServiceMgmtClientConfiguration
 
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, dict[str, Any]], Any]]
@@ -64,14 +64,16 @@ class Operations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.professionalservice.aio.ProfessionalServiceClient`'s
+        :class:`~azure.mgmt.professionalservice.aio.ProfessionalServiceMgmtClient`'s
         :attr:`operations` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ProfessionalServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: ProfessionalServiceMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -175,14 +177,16 @@ class ProfessionalServiceSubscriptionLevelOperations:  # pylint: disable=docstri
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.professionalservice.aio.ProfessionalServiceClient`'s
+        :class:`~azure.mgmt.professionalservice.aio.ProfessionalServiceMgmtClient`'s
         :attr:`professional_service_subscription_level` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ProfessionalServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: ProfessionalServiceMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1399,14 +1403,16 @@ class ProfessionalServiceSubscriptionLevelGlobalOperations:  # pylint: disable=d
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.professionalservice.aio.ProfessionalServiceClient`'s
+        :class:`~azure.mgmt.professionalservice.aio.ProfessionalServiceMgmtClient`'s
         :attr:`professional_service_subscription_level_global` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ProfessionalServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: ProfessionalServiceMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1960,14 +1966,16 @@ class ProfessionalServiceOperationStatusesOperations:  # pylint: disable=docstri
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.professionalservice.aio.ProfessionalServiceClient`'s
+        :class:`~azure.mgmt.professionalservice.aio.ProfessionalServiceMgmtClient`'s
         :attr:`professional_service_operation_statuses` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ProfessionalServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: ProfessionalServiceMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 

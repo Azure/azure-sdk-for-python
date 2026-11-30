@@ -6,22 +6,25 @@
 # Changes may cause incorrect behavior and will be lost if the code is regenerated.
 # --------------------------------------------------------------------------
 import pytest
-from azure.mgmt.professionalservice import ProfessionalServiceClient
+from azure.mgmt.professionalservice.aio import ProfessionalServiceMgmtClient
 
-from devtools_testutils import AzureMgmtRecordedTestCase, RandomNameResourceGroupPreparer, recorded_by_proxy
+from devtools_testutils import AzureMgmtRecordedTestCase, RandomNameResourceGroupPreparer
+from devtools_testutils.aio import recorded_by_proxy_async
 
 AZURE_LOCATION = "eastus"
 
 
 @pytest.mark.skip("you may need to update the auto-generated test case before run it")
-class TestProfessionalServiceOperations(AzureMgmtRecordedTestCase):
+class TestProfessionalServiceMgmtProfessionalServiceOperationStatusesOperationsAsync(AzureMgmtRecordedTestCase):
     def setup_method(self, method):
-        self.client = self.create_mgmt_client(ProfessionalServiceClient)
+        self.client = self.create_mgmt_client(ProfessionalServiceMgmtClient, is_async=True)
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
-    @recorded_by_proxy
-    def test_operations_list(self, resource_group):
-        response = self.client.operations.list()
-        result = [r for r in response]
+    @recorded_by_proxy_async
+    async def test_professional_service_operation_statuses_get_subscription_operation_status(self, resource_group):
+        response = await self.client.professional_service_operation_statuses.get_subscription_operation_status(
+            operation_id="str",
+        )
+
         # please add some check logic here by yourself
         # ...

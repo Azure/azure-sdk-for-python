@@ -6,30 +6,31 @@
 # Changes may cause incorrect behavior and will be lost if the code is regenerated.
 # --------------------------------------------------------------------------
 import pytest
-from azure.mgmt.professionalservice import ProfessionalServiceClient
+from azure.mgmt.professionalservice.aio import ProfessionalServiceMgmtClient
 
-from devtools_testutils import AzureMgmtRecordedTestCase, RandomNameResourceGroupPreparer, recorded_by_proxy
+from devtools_testutils import AzureMgmtRecordedTestCase, RandomNameResourceGroupPreparer
+from devtools_testutils.aio import recorded_by_proxy_async
 
 AZURE_LOCATION = "eastus"
 
 
 @pytest.mark.skip("you may need to update the auto-generated test case before run it")
-class TestProfessionalServiceProfessionalServiceSubscriptionLevelGlobalOperations(AzureMgmtRecordedTestCase):
+class TestProfessionalServiceMgmtProfessionalServiceSubscriptionLevelGlobalOperationsAsync(AzureMgmtRecordedTestCase):
     def setup_method(self, method):
-        self.client = self.create_mgmt_client(ProfessionalServiceClient)
+        self.client = self.create_mgmt_client(ProfessionalServiceMgmtClient, is_async=True)
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
-    @recorded_by_proxy
-    def test_professional_service_subscription_level_global_list_by_azure_subscription(self, resource_group):
+    @recorded_by_proxy_async
+    async def test_professional_service_subscription_level_global_list_by_azure_subscription(self, resource_group):
         response = self.client.professional_service_subscription_level_global.list_by_azure_subscription()
-        result = [r for r in response]
+        result = [r async for r in response]
         # please add some check logic here by yourself
         # ...
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
-    @recorded_by_proxy
-    def test_professional_service_subscription_level_global_check_name_availability(self, resource_group):
-        response = self.client.professional_service_subscription_level_global.check_name_availability(
+    @recorded_by_proxy_async
+    async def test_professional_service_subscription_level_global_check_name_availability(self, resource_group):
+        response = await self.client.professional_service_subscription_level_global.check_name_availability(
             body={"name": "str", "type": "str"},
         )
 
@@ -37,9 +38,9 @@ class TestProfessionalServiceProfessionalServiceSubscriptionLevelGlobalOperation
         # ...
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
-    @recorded_by_proxy
-    def test_professional_service_subscription_level_global_validate_purchase(self, resource_group):
-        response = self.client.professional_service_subscription_level_global.validate_purchase(
+    @recorded_by_proxy_async
+    async def test_professional_service_subscription_level_global_validate_purchase(self, resource_group):
+        response = await self.client.professional_service_subscription_level_global.validate_purchase(
             resource_group_name=resource_group.name,
             body={
                 "location": "str",
@@ -76,9 +77,11 @@ class TestProfessionalServiceProfessionalServiceSubscriptionLevelGlobalOperation
         # ...
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
-    @recorded_by_proxy
-    def test_professional_service_subscription_level_global_validate_purchase_by_subscription(self, resource_group):
-        response = self.client.professional_service_subscription_level_global.validate_purchase_by_subscription(
+    @recorded_by_proxy_async
+    async def test_professional_service_subscription_level_global_validate_purchase_by_subscription(
+        self, resource_group
+    ):
+        response = await self.client.professional_service_subscription_level_global.validate_purchase_by_subscription(
             body={
                 "location": "str",
                 "properties": {

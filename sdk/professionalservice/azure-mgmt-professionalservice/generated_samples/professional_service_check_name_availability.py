@@ -9,7 +9,7 @@
 
 from azure.identity import DefaultAzureCredential
 
-from azure.mgmt.professionalservice import ProfessionalServiceClient
+from azure.mgmt.professionalservice import ProfessionalServiceMgmtClient
 
 """
 # PREREQUISITES
@@ -26,7 +26,7 @@ from azure.mgmt.professionalservice import ProfessionalServiceClient
 
 
 def main():
-    client = ProfessionalServiceClient(
+    client = ProfessionalServiceMgmtClient(
         credential=DefaultAzureCredential(),
         subscription_id="SUBSCRIPTION_ID",
     )

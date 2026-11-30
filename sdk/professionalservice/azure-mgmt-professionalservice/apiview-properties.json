@@ -56,5 +56,5 @@
         "azure.mgmt.professionalservice.operations.ProfessionalServiceOperationStatusesOperations.get_subscription_operation_status": "Microsoft.ProfessionalService.ProfessionalServiceOperationStatuses.getSubscriptionOperationStatus",
         "azure.mgmt.professionalservice.aio.operations.ProfessionalServiceOperationStatusesOperations.get_subscription_operation_status": "Microsoft.ProfessionalService.ProfessionalServiceOperationStatuses.getSubscriptionOperationStatus"
     },
-    "CrossLanguageVersion": "b3522c6881ff"
+    "CrossLanguageVersion": "9700bab1d9fd"
 }

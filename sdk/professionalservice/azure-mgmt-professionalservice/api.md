@@ -1,7 +1,7 @@
 ```py
 namespace azure.mgmt.professionalservice
 
-    class azure.mgmt.professionalservice.ProfessionalServiceClient: implements ContextManager 
+    class azure.mgmt.professionalservice.ProfessionalServiceMgmtClient: implements ContextManager 
         operations: Operations
         professional_service_operation_statuses: ProfessionalServiceOperationStatusesOperations
         professional_service_subscription_level: ProfessionalServiceSubscriptionLevelOperations
@@ -32,7 +32,7 @@ namespace azure.mgmt.professionalservice
 
 namespace azure.mgmt.professionalservice.aio
 
-    class azure.mgmt.professionalservice.aio.ProfessionalServiceClient: implements AsyncContextManager 
+    class azure.mgmt.professionalservice.aio.ProfessionalServiceMgmtClient: implements AsyncContextManager 
         operations: Operations
         professional_service_operation_statuses: ProfessionalServiceOperationStatusesOperations
         professional_service_subscription_level: ProfessionalServiceSubscriptionLevelOperations

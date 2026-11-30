@@ -18,7 +18,7 @@ from azure.mgmt.core.policies import AsyncARMAutoResourceProviderRegistrationPol
 from azure.mgmt.core.tools import get_arm_endpoints
 
 from .._utils.serialization import Deserializer, Serializer
-from ._configuration import ProfessionalServiceClientConfiguration
+from ._configuration import ProfessionalServiceMgmtClientConfiguration
 from .operations import (
     Operations,
     ProfessionalServiceOperationStatusesOperations,
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
 
 
-class ProfessionalServiceClient:  # pylint: disable=docstring-keyword-should-match-keyword-only
+class ProfessionalServiceMgmtClient:  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Microsoft.ProfessionalService Resource Provider - GA API.
 
     :ivar operations: Operations operations
@@ -85,7 +85,7 @@ class ProfessionalServiceClient:  # pylint: disable=docstring-keyword-should-mat
         if not base_url:
             base_url = _endpoints["resource_manager"]
         credential_scopes = kwargs.pop("credential_scopes", _endpoints["credential_scopes"])
-        self._config = ProfessionalServiceClientConfiguration(
+        self._config = ProfessionalServiceMgmtClientConfiguration(
             credential=credential,
             subscription_id=subscription_id,
             base_url=cast(str, base_url),
