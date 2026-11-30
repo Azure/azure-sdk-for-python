@@ -216,7 +216,7 @@ The following sections provide several code snippets covering some of the most c
 * [Downloading a blob](#downloading-a-blob "Downloading a blob")
 * [Enumerating blobs](#enumerating-blobs "Enumerating blobs")
 
-Note that a container must be created before to upload or download a blob.
+Note that a container must be created before uploading or downloading a blob.
 
 ### Create a container
 
