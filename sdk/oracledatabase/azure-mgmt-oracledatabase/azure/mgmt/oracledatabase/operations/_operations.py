@@ -9,7 +9,7 @@
 from collections.abc import MutableMapping
 from io import IOBase
 import json
-from typing import Any, Callable, Dict, IO, Iterator, List, Optional, TypeVar, Union, cast, overload
+from typing import Any, Callable, IO, Iterator, Optional, TypeVar, Union, cast, overload
 import urllib.parse
 
 from azure.core import PipelineClient
@@ -32,15 +32,15 @@ from azure.core.utils import case_insensitive_dict
 from azure.mgmt.core.exceptions import ARMErrorFormat
 from azure.mgmt.core.polling.arm_polling import ARMPolling
 
-from .. import models as _models
+from .. import models as _models, types as _types
 from .._configuration import OracleDatabaseMgmtClientConfiguration
 from .._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from .._utils.serialization import Deserializer, Serializer
 from .._validation import api_version_validation
 
 T = TypeVar("T")
-ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, Dict[str, Any]], Any]]
-JSON = MutableMapping[str, Any]
+ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, dict[str, Any]], Any]]
+List = list
 
 _SERIALIZER = Serializer()
 _SERIALIZER.client_side_validation = False
@@ -50,7 +50,7 @@ def build_operations_list_request(**kwargs: Any) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -71,7 +71,7 @@ def build_cloud_exadata_infrastructures_list_by_subscription_request(  # pylint:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -98,7 +98,7 @@ def build_cloud_exadata_infrastructures_create_or_update_request(  # pylint: dis
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -130,7 +130,7 @@ def build_cloud_exadata_infrastructures_get_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -161,7 +161,7 @@ def build_cloud_exadata_infrastructures_update_request(  # pylint: disable=name-
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -190,12 +190,9 @@ def build_cloud_exadata_infrastructures_update_request(  # pylint: disable=name-
 def build_cloud_exadata_infrastructures_delete_request(  # pylint: disable=name-too-long
     resource_group_name: str, cloudexadatainfrastructurename: str, subscription_id: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/cloudExadataInfrastructures/{cloudexadatainfrastructurename}"
     path_format_arguments = {
@@ -211,10 +208,7 @@ def build_cloud_exadata_infrastructures_delete_request(  # pylint: disable=name-
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_cloud_exadata_infrastructures_list_by_resource_group_request(  # pylint: disable=name-too-long
@@ -223,7 +217,7 @@ def build_cloud_exadata_infrastructures_list_by_resource_group_request(  # pylin
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -250,7 +244,7 @@ def build_cloud_exadata_infrastructures_add_storage_capacity_request(  # pylint:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -274,6 +268,39 @@ def build_cloud_exadata_infrastructures_add_storage_capacity_request(  # pylint:
     return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
 
 
+def build_cloud_exadata_infrastructures_configure_exascale_request(  # pylint: disable=name-too-long
+    resource_group_name: str, cloudexadatainfrastructurename: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/cloudExadataInfrastructures/{cloudexadatainfrastructurename}/configureExascale"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "cloudexadatainfrastructurename": _SERIALIZER.url(
+            "cloudexadatainfrastructurename", cloudexadatainfrastructurename, "str"
+        ),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
 def build_db_servers_get_request(
     resource_group_name: str,
     cloudexadatainfrastructurename: str,
@@ -284,7 +311,7 @@ def build_db_servers_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -315,7 +342,7 @@ def build_db_servers_list_by_parent_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -345,7 +372,7 @@ def build_cloud_vm_clusters_list_by_subscription_request(  # pylint: disable=nam
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -372,7 +399,7 @@ def build_cloud_vm_clusters_create_or_update_request(  # pylint: disable=name-to
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -402,7 +429,7 @@ def build_cloud_vm_clusters_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -431,7 +458,7 @@ def build_cloud_vm_clusters_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -458,12 +485,9 @@ def build_cloud_vm_clusters_update_request(
 def build_cloud_vm_clusters_delete_request(
     resource_group_name: str, cloudvmclustername: str, subscription_id: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/cloudVmClusters/{cloudvmclustername}"
     path_format_arguments = {
@@ -477,10 +501,7 @@ def build_cloud_vm_clusters_delete_request(
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_cloud_vm_clusters_list_by_resource_group_request(  # pylint: disable=name-too-long
@@ -489,7 +510,7 @@ def build_cloud_vm_clusters_list_by_resource_group_request(  # pylint: disable=n
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -519,7 +540,7 @@ def build_cloud_vm_clusters_add_vms_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -550,7 +571,7 @@ def build_cloud_vm_clusters_remove_vms_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -581,7 +602,7 @@ def build_cloud_vm_clusters_list_private_ip_addresses_request(  # pylint: disabl
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -616,7 +637,7 @@ def build_virtual_network_addresses_create_or_update_request(  # pylint: disable
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -651,7 +672,7 @@ def build_virtual_network_addresses_get_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -681,12 +702,9 @@ def build_virtual_network_addresses_delete_request(  # pylint: disable=name-too-
     subscription_id: str,
     **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/cloudVmClusters/{cloudvmclustername}/virtualNetworkAddresses/{virtualnetworkaddressname}"
     path_format_arguments = {
@@ -701,10 +719,7 @@ def build_virtual_network_addresses_delete_request(  # pylint: disable=name-too-
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_virtual_network_addresses_list_by_parent_request(  # pylint: disable=name-too-long
@@ -713,7 +728,7 @@ def build_virtual_network_addresses_list_by_parent_request(  # pylint: disable=n
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -741,7 +756,7 @@ def build_system_versions_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -769,7 +784,7 @@ def build_system_versions_list_by_location_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -796,7 +811,7 @@ def build_oracle_subscriptions_list_by_subscription_request(  # pylint: disable=
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -823,7 +838,7 @@ def build_oracle_subscriptions_create_or_update_request(  # pylint: disable=name
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -849,7 +864,7 @@ def build_oracle_subscriptions_get_request(subscription_id: str, **kwargs: Any) 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -876,7 +891,7 @@ def build_oracle_subscriptions_update_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -901,12 +916,9 @@ def build_oracle_subscriptions_update_request(  # pylint: disable=name-too-long
 def build_oracle_subscriptions_delete_request(  # pylint: disable=name-too-long
     subscription_id: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/oracleSubscriptions/default"
     path_format_arguments = {
@@ -918,10 +930,7 @@ def build_oracle_subscriptions_delete_request(  # pylint: disable=name-too-long
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_oracle_subscriptions_list_cloud_account_details_request(  # pylint: disable=name-too-long
@@ -930,7 +939,7 @@ def build_oracle_subscriptions_list_cloud_account_details_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -958,7 +967,7 @@ def build_oracle_subscriptions_list_saas_subscription_details_request(  # pylint
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -984,7 +993,7 @@ def build_oracle_subscriptions_list_activation_links_request(  # pylint: disable
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1011,9 +1020,7 @@ def build_oracle_subscriptions_add_azure_subscriptions_request(  # pylint: disab
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/oracleSubscriptions/default/addAzureSubscriptions"
     path_format_arguments = {
@@ -1028,7 +1035,6 @@ def build_oracle_subscriptions_add_azure_subscriptions_request(  # pylint: disab
     # Construct headers
     if content_type is not None:
         _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
 
     return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
 
@@ -1039,7 +1045,7 @@ def build_db_nodes_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1068,7 +1074,7 @@ def build_db_nodes_list_by_parent_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1097,7 +1103,7 @@ def build_db_nodes_action_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1128,7 +1134,7 @@ def build_gi_versions_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1156,12 +1162,13 @@ def build_gi_versions_list_by_location_request(  # pylint: disable=name-too-long
     *,
     shape: Optional[Union[str, _models.SystemShapes]] = None,
     zone: Optional[str] = None,
+    shape_attribute: Optional[str] = None,
     **kwargs: Any
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1179,6 +1186,8 @@ def build_gi_versions_list_by_location_request(  # pylint: disable=name-too-long
         _params["shape"] = _SERIALIZER.query("shape", shape, "str")
     if zone is not None:
         _params["zone"] = _SERIALIZER.query("zone", zone, "str")
+    if shape_attribute is not None:
+        _params["shapeAttribute"] = _SERIALIZER.query("shape_attribute", shape_attribute, "str")
 
     # Construct headers
     _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
@@ -1193,12 +1202,15 @@ def build_gi_minor_versions_list_by_parent_request(  # pylint: disable=name-too-
     *,
     shape_family: Optional[Union[str, _models.ShapeFamily]] = None,
     zone: Optional[str] = None,
+    shape: Optional[str] = None,
+    is_gi_version_for_provisioning: Optional[bool] = None,
+    sort_order: Optional[Union[str, _models.GiMinorVersionSortOrder]] = None,
     **kwargs: Any
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1217,6 +1229,14 @@ def build_gi_minor_versions_list_by_parent_request(  # pylint: disable=name-too-
         _params["shapeFamily"] = _SERIALIZER.query("shape_family", shape_family, "str")
     if zone is not None:
         _params["zone"] = _SERIALIZER.query("zone", zone, "str")
+    if shape is not None:
+        _params["shape"] = _SERIALIZER.query("shape", shape, "str")
+    if is_gi_version_for_provisioning is not None:
+        _params["isGiVersionForProvisioning"] = _SERIALIZER.query(
+            "is_gi_version_for_provisioning", is_gi_version_for_provisioning, "bool"
+        )
+    if sort_order is not None:
+        _params["sortOrder"] = _SERIALIZER.query("sort_order", sort_order, "str")
 
     # Construct headers
     _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
@@ -1230,7 +1250,7 @@ def build_gi_minor_versions_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1259,7 +1279,7 @@ def build_db_system_shapes_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1282,12 +1302,17 @@ def build_db_system_shapes_get_request(
 
 
 def build_db_system_shapes_list_by_location_request(  # pylint: disable=name-too-long
-    location: str, subscription_id: str, *, zone: Optional[str] = None, **kwargs: Any
+    location: str,
+    subscription_id: str,
+    *,
+    zone: Optional[str] = None,
+    shape_attribute: Optional[str] = None,
+    **kwargs: Any
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1303,6 +1328,8 @@ def build_db_system_shapes_list_by_location_request(  # pylint: disable=name-too
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
     if zone is not None:
         _params["zone"] = _SERIALIZER.query("zone", zone, "str")
+    if shape_attribute is not None:
+        _params["shapeAttribute"] = _SERIALIZER.query("shape_attribute", shape_attribute, "str")
 
     # Construct headers
     _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
@@ -1316,7 +1343,7 @@ def build_dns_private_views_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1344,7 +1371,7 @@ def build_dns_private_views_list_by_location_request(  # pylint: disable=name-to
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1371,7 +1398,7 @@ def build_dns_private_zones_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1399,7 +1426,7 @@ def build_dns_private_zones_list_by_location_request(  # pylint: disable=name-to
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1426,7 +1453,7 @@ def build_flex_components_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1454,7 +1481,7 @@ def build_flex_components_list_by_parent_request(  # pylint: disable=name-too-lo
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1483,7 +1510,7 @@ def build_autonomous_databases_list_by_subscription_request(  # pylint: disable=
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1510,7 +1537,7 @@ def build_autonomous_databases_create_or_update_request(  # pylint: disable=name
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1540,7 +1567,7 @@ def build_autonomous_databases_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1565,12 +1592,9 @@ def build_autonomous_databases_get_request(
 def build_autonomous_databases_delete_request(  # pylint: disable=name-too-long
     resource_group_name: str, autonomousdatabasename: str, subscription_id: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/autonomousDatabases/{autonomousdatabasename}"
     path_format_arguments = {
@@ -1584,10 +1608,7 @@ def build_autonomous_databases_delete_request(  # pylint: disable=name-too-long
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_autonomous_databases_update_request(  # pylint: disable=name-too-long
@@ -1597,7 +1618,7 @@ def build_autonomous_databases_update_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1627,7 +1648,7 @@ def build_autonomous_databases_list_by_resource_group_request(  # pylint: disabl
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1655,7 +1676,7 @@ def build_autonomous_databases_switchover_request(  # pylint: disable=name-too-l
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1686,7 +1707,7 @@ def build_autonomous_databases_failover_request(  # pylint: disable=name-too-lon
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1717,7 +1738,7 @@ def build_autonomous_databases_generate_wallet_request(  # pylint: disable=name-
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1748,7 +1769,7 @@ def build_autonomous_databases_restore_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1778,7 +1799,7 @@ def build_autonomous_databases_shrink_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1807,11 +1828,42 @@ def build_autonomous_databases_change_disaster_recovery_configuration_request(  
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/autonomousDatabases/{autonomousdatabasename}/changeDisasterRecoveryConfiguration"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "autonomousdatabasename": _SERIALIZER.url("autonomousdatabasename", autonomousdatabasename, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_autonomous_databases_action_request(  # pylint: disable=name-too-long
+    resource_group_name: str, autonomousdatabasename: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/autonomousDatabases/{autonomousdatabasename}/action"
     path_format_arguments = {
         "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
         "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
@@ -1838,7 +1890,7 @@ def build_autonomous_database_backups_create_or_update_request(  # pylint: disab
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1869,7 +1921,7 @@ def build_autonomous_database_backups_get_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1895,12 +1947,9 @@ def build_autonomous_database_backups_get_request(  # pylint: disable=name-too-l
 def build_autonomous_database_backups_delete_request(  # pylint: disable=name-too-long
     resource_group_name: str, autonomousdatabasename: str, adbbackupid: str, subscription_id: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/autonomousDatabases/{autonomousdatabasename}/autonomousDatabaseBackups/{adbbackupid}"
     path_format_arguments = {
@@ -1915,10 +1964,7 @@ def build_autonomous_database_backups_delete_request(  # pylint: disable=name-to
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_autonomous_database_backups_update_request(  # pylint: disable=name-too-long
@@ -1928,7 +1974,7 @@ def build_autonomous_database_backups_update_request(  # pylint: disable=name-to
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1959,7 +2005,7 @@ def build_autonomous_database_backups_list_by_parent_request(  # pylint: disable
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1987,7 +2033,7 @@ def build_autonomous_database_character_sets_get_request(  # pylint: disable=nam
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2015,7 +2061,7 @@ def build_autonomous_database_character_sets_list_by_location_request(  # pylint
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2044,7 +2090,7 @@ def build_autonomous_database_national_character_sets_get_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2072,7 +2118,7 @@ def build_autonomous_database_national_character_sets_list_by_location_request( 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2099,7 +2145,7 @@ def build_autonomous_database_versions_get_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2127,7 +2173,7 @@ def build_autonomous_database_versions_list_by_location_request(  # pylint: disa
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2154,7 +2200,7 @@ def build_exadb_vm_clusters_list_by_subscription_request(  # pylint: disable=nam
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2181,7 +2227,7 @@ def build_exadb_vm_clusters_create_or_update_request(  # pylint: disable=name-to
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2211,7 +2257,7 @@ def build_exadb_vm_clusters_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2240,7 +2286,7 @@ def build_exadb_vm_clusters_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2267,12 +2313,9 @@ def build_exadb_vm_clusters_update_request(
 def build_exadb_vm_clusters_delete_request(
     resource_group_name: str, exadb_vm_cluster_name: str, subscription_id: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/exadbVmClusters/{exadbVmClusterName}"
     path_format_arguments = {
@@ -2286,10 +2329,7 @@ def build_exadb_vm_clusters_delete_request(
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_exadb_vm_clusters_list_by_resource_group_request(  # pylint: disable=name-too-long
@@ -2298,7 +2338,7 @@ def build_exadb_vm_clusters_list_by_resource_group_request(  # pylint: disable=n
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2328,7 +2368,7 @@ def build_exadb_vm_clusters_remove_vms_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2362,7 +2402,7 @@ def build_exascale_db_nodes_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2391,7 +2431,7 @@ def build_exascale_db_nodes_list_by_parent_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2424,7 +2464,7 @@ def build_exascale_db_nodes_action_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2455,7 +2495,7 @@ def build_exascale_db_storage_vaults_get_request(  # pylint: disable=name-too-lo
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2486,7 +2526,7 @@ def build_exascale_db_storage_vaults_create_request(  # pylint: disable=name-too
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2519,7 +2559,7 @@ def build_exascale_db_storage_vaults_update_request(  # pylint: disable=name-too
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2548,12 +2588,9 @@ def build_exascale_db_storage_vaults_update_request(  # pylint: disable=name-too
 def build_exascale_db_storage_vaults_delete_request(  # pylint: disable=name-too-long
     resource_group_name: str, exascale_db_storage_vault_name: str, subscription_id: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/exascaleDbStorageVaults/{exascaleDbStorageVaultName}"
     path_format_arguments = {
@@ -2569,10 +2606,7 @@ def build_exascale_db_storage_vaults_delete_request(  # pylint: disable=name-too
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_exascale_db_storage_vaults_list_by_resource_group_request(  # pylint: disable=name-too-long
@@ -2581,7 +2615,7 @@ def build_exascale_db_storage_vaults_list_by_resource_group_request(  # pylint: 
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2608,7 +2642,7 @@ def build_exascale_db_storage_vaults_list_by_subscription_request(  # pylint: di
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2025-03-01"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2628,7 +2662,1278 @@ def build_exascale_db_storage_vaults_list_by_subscription_request(  # pylint: di
     return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
 
 
-class Operations:
+def build_network_anchors_list_by_subscription_request(  # pylint: disable=name-too-long
+    subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/networkAnchors"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_network_anchors_create_or_update_request(  # pylint: disable=name-too-long
+    resource_group_name: str, network_anchor_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/networkAnchors/{networkAnchorName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "networkAnchorName": _SERIALIZER.url("network_anchor_name", network_anchor_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PUT", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_network_anchors_get_request(
+    resource_group_name: str, network_anchor_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/networkAnchors/{networkAnchorName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "networkAnchorName": _SERIALIZER.url("network_anchor_name", network_anchor_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_network_anchors_update_request(
+    resource_group_name: str, network_anchor_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/networkAnchors/{networkAnchorName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "networkAnchorName": _SERIALIZER.url("network_anchor_name", network_anchor_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PATCH", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_network_anchors_delete_request(
+    resource_group_name: str, network_anchor_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/networkAnchors/{networkAnchorName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "networkAnchorName": _SERIALIZER.url("network_anchor_name", network_anchor_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
+
+
+def build_network_anchors_list_by_resource_group_request(  # pylint: disable=name-too-long
+    resource_group_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/networkAnchors"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_resource_anchors_list_by_subscription_request(  # pylint: disable=name-too-long
+    subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/resourceAnchors"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_resource_anchors_create_or_update_request(  # pylint: disable=name-too-long
+    resource_group_name: str, resource_anchor_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/resourceAnchors/{resourceAnchorName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "resourceAnchorName": _SERIALIZER.url("resource_anchor_name", resource_anchor_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PUT", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_resource_anchors_get_request(
+    resource_group_name: str, resource_anchor_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/resourceAnchors/{resourceAnchorName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "resourceAnchorName": _SERIALIZER.url("resource_anchor_name", resource_anchor_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_resource_anchors_update_request(
+    resource_group_name: str, resource_anchor_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/resourceAnchors/{resourceAnchorName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "resourceAnchorName": _SERIALIZER.url("resource_anchor_name", resource_anchor_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PATCH", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_resource_anchors_delete_request(
+    resource_group_name: str, resource_anchor_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/resourceAnchors/{resourceAnchorName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "resourceAnchorName": _SERIALIZER.url("resource_anchor_name", resource_anchor_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
+
+
+def build_resource_anchors_list_by_resource_group_request(  # pylint: disable=name-too-long
+    resource_group_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = (
+        "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/resourceAnchors"
+    )
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_db_systems_list_by_subscription_request(  # pylint: disable=name-too-long
+    subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/dbSystems"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_db_systems_create_or_update_request(  # pylint: disable=name-too-long
+    resource_group_name: str, db_system_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/dbSystems/{dbSystemName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "dbSystemName": _SERIALIZER.url("db_system_name", db_system_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PUT", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_db_systems_get_request(
+    resource_group_name: str, db_system_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/dbSystems/{dbSystemName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "dbSystemName": _SERIALIZER.url("db_system_name", db_system_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_db_systems_update_request(
+    resource_group_name: str, db_system_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/dbSystems/{dbSystemName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "dbSystemName": _SERIALIZER.url("db_system_name", db_system_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PATCH", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_db_systems_delete_request(
+    resource_group_name: str, db_system_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/dbSystems/{dbSystemName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "dbSystemName": _SERIALIZER.url("db_system_name", db_system_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
+
+
+def build_db_systems_list_by_resource_group_request(  # pylint: disable=name-too-long
+    resource_group_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/dbSystems"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_db_versions_get_request(
+    location: str, dbversionsname: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/locations/{location}/dbSystemDbVersions/{dbversionsname}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "location": _SERIALIZER.url("location", location, "str"),
+        "dbversionsname": _SERIALIZER.url("dbversionsname", dbversionsname, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_db_versions_list_by_location_request(  # pylint: disable=name-too-long
+    location: str,
+    subscription_id: str,
+    *,
+    db_system_shape: Optional[Union[str, _models.BaseDbSystemShapes]] = None,
+    db_system_id: Optional[str] = None,
+    storage_management: Optional[Union[str, _models.StorageManagementType]] = None,
+    is_upgrade_supported: Optional[bool] = None,
+    is_database_software_image_supported: Optional[bool] = None,
+    shape_family: Optional[Union[str, _models.ShapeFamilyType]] = None,
+    **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/locations/{location}/dbSystemDbVersions"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "location": _SERIALIZER.url("location", location, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+    if db_system_shape is not None:
+        _params["dbSystemShape"] = _SERIALIZER.query("db_system_shape", db_system_shape, "str")
+    if db_system_id is not None:
+        _params["dbSystemId"] = _SERIALIZER.query("db_system_id", db_system_id, "str")
+    if storage_management is not None:
+        _params["storageManagement"] = _SERIALIZER.query("storage_management", storage_management, "str")
+    if is_upgrade_supported is not None:
+        _params["isUpgradeSupported"] = _SERIALIZER.query("is_upgrade_supported", is_upgrade_supported, "bool")
+    if is_database_software_image_supported is not None:
+        _params["isDatabaseSoftwareImageSupported"] = _SERIALIZER.query(
+            "is_database_software_image_supported", is_database_software_image_supported, "bool"
+        )
+    if shape_family is not None:
+        _params["shapeFamily"] = _SERIALIZER.query("shape_family", shape_family, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_database_editions_get_request(
+    location: str, databaseeditionname: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/locations/{location}/databaseEditions/{databaseeditionname}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "location": _SERIALIZER.url("location", location, "str"),
+        "databaseeditionname": _SERIALIZER.url("databaseeditionname", databaseeditionname, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_database_editions_list_by_location_request(  # pylint: disable=name-too-long
+    location: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/locations/{location}/databaseEditions"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "location": _SERIALIZER.url("location", location, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_database_system_shape_resources_get_request(  # pylint: disable=name-too-long
+    location: str, databasesystemshapename: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/locations/{location}/databaseSystemShapes/{databasesystemshapename}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "location": _SERIALIZER.url("location", location, "str"),
+        "databasesystemshapename": _SERIALIZER.url("databasesystemshapename", databasesystemshapename, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_database_system_shape_resources_list_by_location_request(  # pylint: disable=name-too-long
+    location: str,
+    subscription_id: str,
+    *,
+    shape_attribute: Optional[str] = None,
+    zone: Optional[str] = None,
+    availability_domain: Optional[str] = None,
+    database_shape_family: Optional[str] = None,
+    database_edition: Optional[str] = None,
+    **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/locations/{location}/databaseSystemShapes"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "location": _SERIALIZER.url("location", location, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+    if shape_attribute is not None:
+        _params["shapeAttribute"] = _SERIALIZER.query("shape_attribute", shape_attribute, "str")
+    if zone is not None:
+        _params["zone"] = _SERIALIZER.query("zone", zone, "str")
+    if availability_domain is not None:
+        _params["availabilityDomain"] = _SERIALIZER.query("availability_domain", availability_domain, "str")
+    if database_shape_family is not None:
+        _params["databaseShapeFamily"] = _SERIALIZER.query("database_shape_family", database_shape_family, "str")
+    if database_edition is not None:
+        _params["databaseEdition"] = _SERIALIZER.query("database_edition", database_edition, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_list_by_subscription_request(  # pylint: disable=name-too-long
+    subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/goldenGateConnections"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_create_or_update_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_connection_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections/{goldenGateConnectionName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateConnectionName": _SERIALIZER.url("golden_gate_connection_name", golden_gate_connection_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PUT", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_get_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_connection_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections/{goldenGateConnectionName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateConnectionName": _SERIALIZER.url("golden_gate_connection_name", golden_gate_connection_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_update_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_connection_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections/{goldenGateConnectionName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateConnectionName": _SERIALIZER.url("golden_gate_connection_name", golden_gate_connection_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PATCH", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_delete_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_connection_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections/{goldenGateConnectionName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateConnectionName": _SERIALIZER.url("golden_gate_connection_name", golden_gate_connection_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
+
+
+def build_golden_gate_connections_list_by_resource_group_request(  # pylint: disable=name-too-long
+    resource_group_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_assign_deployment_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_connection_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections/{goldenGateConnectionName}/assignDeployment"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateConnectionName": _SERIALIZER.url("golden_gate_connection_name", golden_gate_connection_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_unassign_deployment_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_connection_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections/{goldenGateConnectionName}/unassignDeployment"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateConnectionName": _SERIALIZER.url("golden_gate_connection_name", golden_gate_connection_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_list_assigned_deployments_by_parent_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_connection_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections/{goldenGateConnectionName}/assignedDeployments"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateConnectionName": _SERIALIZER.url("golden_gate_connection_name", golden_gate_connection_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_connections_get_assigned_deployment_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_connection_name: str, assignment_id: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateConnections/{goldenGateConnectionName}/assignedDeployments/{assignmentId}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateConnectionName": _SERIALIZER.url("golden_gate_connection_name", golden_gate_connection_name, "str"),
+        "assignmentId": _SERIALIZER.url("assignment_id", assignment_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_list_by_subscription_request(  # pylint: disable=name-too-long
+    subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/providers/Oracle.Database/goldenGateDeployments"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_create_or_update_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_deployment_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments/{goldenGateDeploymentName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateDeploymentName": _SERIALIZER.url("golden_gate_deployment_name", golden_gate_deployment_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PUT", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_get_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_deployment_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments/{goldenGateDeploymentName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateDeploymentName": _SERIALIZER.url("golden_gate_deployment_name", golden_gate_deployment_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_update_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_deployment_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments/{goldenGateDeploymentName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateDeploymentName": _SERIALIZER.url("golden_gate_deployment_name", golden_gate_deployment_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="PATCH", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_delete_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_deployment_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments/{goldenGateDeploymentName}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateDeploymentName": _SERIALIZER.url("golden_gate_deployment_name", golden_gate_deployment_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
+
+
+def build_golden_gate_deployments_list_by_resource_group_request(  # pylint: disable=name-too-long
+    resource_group_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_assign_connection_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_deployment_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments/{goldenGateDeploymentName}/assignConnection"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateDeploymentName": _SERIALIZER.url("golden_gate_deployment_name", golden_gate_deployment_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_unassign_connection_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_deployment_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments/{goldenGateDeploymentName}/unassignConnection"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateDeploymentName": _SERIALIZER.url("golden_gate_deployment_name", golden_gate_deployment_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_list_assigned_connections_by_parent_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_deployment_name: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments/{goldenGateDeploymentName}/assignedConnections"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateDeploymentName": _SERIALIZER.url("golden_gate_deployment_name", golden_gate_deployment_name, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_golden_gate_deployments_get_assigned_connection_request(  # pylint: disable=name-too-long
+    resource_group_name: str, golden_gate_deployment_name: str, assignment_id: str, subscription_id: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-06-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Oracle.Database/goldenGateDeployments/{goldenGateDeploymentName}/assignedConnections/{assignmentId}"
+    path_format_arguments = {
+        "subscriptionId": _SERIALIZER.url("subscription_id", subscription_id, "str"),
+        "resourceGroupName": _SERIALIZER.url("resource_group_name", resource_group_name, "str"),
+        "goldenGateDeploymentName": _SERIALIZER.url("golden_gate_deployment_name", golden_gate_deployment_name, "str"),
+        "assignmentId": _SERIALIZER.url("assignment_id", assignment_id, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+class Operations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2692,7 +3997,10 @@ class Operations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2705,7 +4013,10 @@ class Operations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.Operation], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.Operation],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -2721,7 +4032,10 @@ class Operations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -2729,7 +4043,7 @@ class Operations:
         return ItemPaged(get_next, extract_data)
 
 
-class CloudExadataInfrastructuresOperations:
+class CloudExadataInfrastructuresOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2795,7 +4109,10 @@ class CloudExadataInfrastructuresOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2808,7 +4125,10 @@ class CloudExadataInfrastructuresOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.CloudExadataInfrastructure], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.CloudExadataInfrastructure],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -2824,7 +4144,10 @@ class CloudExadataInfrastructuresOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -2835,7 +4158,7 @@ class CloudExadataInfrastructuresOperations:
         self,
         resource_group_name: str,
         cloudexadatainfrastructurename: str,
-        resource: Union[_models.CloudExadataInfrastructure, JSON, IO[bytes]],
+        resource: Union[_models.CloudExadataInfrastructure, _types.CloudExadataInfrastructure, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -2874,6 +4197,7 @@ class CloudExadataInfrastructuresOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2887,7 +4211,10 @@ class CloudExadataInfrastructuresOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -2897,7 +4224,7 @@ class CloudExadataInfrastructuresOperations:
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -2938,7 +4265,7 @@ class CloudExadataInfrastructuresOperations:
         self,
         resource_group_name: str,
         cloudexadatainfrastructurename: str,
-        resource: JSON,
+        resource: _types.CloudExadataInfrastructure,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2951,7 +4278,7 @@ class CloudExadataInfrastructuresOperations:
         :param cloudexadatainfrastructurename: CloudExadataInfrastructure name. Required.
         :type cloudexadatainfrastructurename: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.oracledatabase.types.CloudExadataInfrastructure
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2996,7 +4323,7 @@ class CloudExadataInfrastructuresOperations:
         self,
         resource_group_name: str,
         cloudexadatainfrastructurename: str,
-        resource: Union[_models.CloudExadataInfrastructure, JSON, IO[bytes]],
+        resource: Union[_models.CloudExadataInfrastructure, _types.CloudExadataInfrastructure, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.CloudExadataInfrastructure]:
         """Create a CloudExadataInfrastructure.
@@ -3006,10 +4333,10 @@ class CloudExadataInfrastructuresOperations:
         :type resource_group_name: str
         :param cloudexadatainfrastructurename: CloudExadataInfrastructure name. Required.
         :type cloudexadatainfrastructurename: str
-        :param resource: Resource create parameters. Is one of the following types:
-         CloudExadataInfrastructure, JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.oracledatabase.models.CloudExadataInfrastructure or JSON or
-         IO[bytes]
+        :param resource: Resource create parameters. Is either a CloudExadataInfrastructure type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.CloudExadataInfrastructure or
+         ~azure.mgmt.oracledatabase.types.CloudExadataInfrastructure or IO[bytes]
         :return: An instance of LROPoller that returns CloudExadataInfrastructure. The
          CloudExadataInfrastructure is compatible with MutableMapping
         :rtype:
@@ -3110,6 +4437,7 @@ class CloudExadataInfrastructuresOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3124,11 +4452,14 @@ class CloudExadataInfrastructuresOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CloudExadataInfrastructure, response.json())
 
@@ -3141,7 +4472,7 @@ class CloudExadataInfrastructuresOperations:
         self,
         resource_group_name: str,
         cloudexadatainfrastructurename: str,
-        properties: Union[_models.CloudExadataInfrastructureUpdate, JSON, IO[bytes]],
+        properties: Union[_models.CloudExadataInfrastructureUpdate, _types.CloudExadataInfrastructureUpdate, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -3180,6 +4511,7 @@ class CloudExadataInfrastructuresOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3193,7 +4525,10 @@ class CloudExadataInfrastructuresOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -3201,7 +4536,7 @@ class CloudExadataInfrastructuresOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3242,7 +4577,7 @@ class CloudExadataInfrastructuresOperations:
         self,
         resource_group_name: str,
         cloudexadatainfrastructurename: str,
-        properties: JSON,
+        properties: _types.CloudExadataInfrastructureUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3255,7 +4590,7 @@ class CloudExadataInfrastructuresOperations:
         :param cloudexadatainfrastructurename: CloudExadataInfrastructure name. Required.
         :type cloudexadatainfrastructurename: str
         :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.oracledatabase.types.CloudExadataInfrastructureUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3300,7 +4635,7 @@ class CloudExadataInfrastructuresOperations:
         self,
         resource_group_name: str,
         cloudexadatainfrastructurename: str,
-        properties: Union[_models.CloudExadataInfrastructureUpdate, JSON, IO[bytes]],
+        properties: Union[_models.CloudExadataInfrastructureUpdate, _types.CloudExadataInfrastructureUpdate, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.CloudExadataInfrastructure]:
         """Update a CloudExadataInfrastructure.
@@ -3310,10 +4645,10 @@ class CloudExadataInfrastructuresOperations:
         :type resource_group_name: str
         :param cloudexadatainfrastructurename: CloudExadataInfrastructure name. Required.
         :type cloudexadatainfrastructurename: str
-        :param properties: The resource properties to be updated. Is one of the following types:
-         CloudExadataInfrastructureUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.oracledatabase.models.CloudExadataInfrastructureUpdate or JSON or
-         IO[bytes]
+        :param properties: The resource properties to be updated. Is either a
+         CloudExadataInfrastructureUpdate type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.CloudExadataInfrastructureUpdate or
+         ~azure.mgmt.oracledatabase.types.CloudExadataInfrastructureUpdate or IO[bytes]
         :return: An instance of LROPoller that returns CloudExadataInfrastructure. The
          CloudExadataInfrastructure is compatible with MutableMapping
         :rtype:
@@ -3401,6 +4736,7 @@ class CloudExadataInfrastructuresOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3414,7 +4750,10 @@ class CloudExadataInfrastructuresOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -3422,7 +4761,7 @@ class CloudExadataInfrastructuresOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3543,7 +4882,10 @@ class CloudExadataInfrastructuresOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -3556,7 +4898,10 @@ class CloudExadataInfrastructuresOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.CloudExadataInfrastructure], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.CloudExadataInfrastructure],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -3572,7 +4917,10 @@ class CloudExadataInfrastructuresOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -3608,6 +4956,7 @@ class CloudExadataInfrastructuresOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3621,7 +4970,10 @@ class CloudExadataInfrastructuresOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -3629,7 +4981,7 @@ class CloudExadataInfrastructuresOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3673,14 +5025,314 @@ class CloudExadataInfrastructuresOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
+            deserialized = _deserialize(_models.CloudExadataInfrastructure, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.CloudExadataInfrastructure].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.CloudExadataInfrastructure](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2025-08-01-preview",
+        params_added_on={
+            "2025-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "cloudexadatainfrastructurename",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _configure_exascale_initial(
+        self,
+        resource_group_name: str,
+        cloudexadatainfrastructurename: str,
+        body: Union[
+            _models.ConfigureExascaleCloudExadataInfrastructureDetails,
+            _types.ConfigureExascaleCloudExadataInfrastructureDetails,
+            IO[bytes],
+        ],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_cloud_exadata_infrastructures_configure_exascale_request(
+            resource_group_name=resource_group_name,
+            cloudexadatainfrastructurename=cloudexadatainfrastructurename,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_configure_exascale(
+        self,
+        resource_group_name: str,
+        cloudexadatainfrastructurename: str,
+        body: _models.ConfigureExascaleCloudExadataInfrastructureDetails,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.CloudExadataInfrastructure]:
+        """Configures Exascale on Cloud exadata infrastructure resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cloudexadatainfrastructurename: CloudExadataInfrastructure name. Required.
+        :type cloudexadatainfrastructurename: str
+        :param body: The content of the action request. Required.
+        :type body:
+         ~azure.mgmt.oracledatabase.models.ConfigureExascaleCloudExadataInfrastructureDetails
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns CloudExadataInfrastructure. The
+         CloudExadataInfrastructure is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.CloudExadataInfrastructure]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_configure_exascale(
+        self,
+        resource_group_name: str,
+        cloudexadatainfrastructurename: str,
+        body: _types.ConfigureExascaleCloudExadataInfrastructureDetails,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.CloudExadataInfrastructure]:
+        """Configures Exascale on Cloud exadata infrastructure resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cloudexadatainfrastructurename: CloudExadataInfrastructure name. Required.
+        :type cloudexadatainfrastructurename: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.types.ConfigureExascaleCloudExadataInfrastructureDetails
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns CloudExadataInfrastructure. The
+         CloudExadataInfrastructure is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.CloudExadataInfrastructure]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_configure_exascale(
+        self,
+        resource_group_name: str,
+        cloudexadatainfrastructurename: str,
+        body: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.CloudExadataInfrastructure]:
+        """Configures Exascale on Cloud exadata infrastructure resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cloudexadatainfrastructurename: CloudExadataInfrastructure name. Required.
+        :type cloudexadatainfrastructurename: str
+        :param body: The content of the action request. Required.
+        :type body: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns CloudExadataInfrastructure. The
+         CloudExadataInfrastructure is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.CloudExadataInfrastructure]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-08-01-preview",
+        params_added_on={
+            "2025-08-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "cloudexadatainfrastructurename",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_configure_exascale(
+        self,
+        resource_group_name: str,
+        cloudexadatainfrastructurename: str,
+        body: Union[
+            _models.ConfigureExascaleCloudExadataInfrastructureDetails,
+            _types.ConfigureExascaleCloudExadataInfrastructureDetails,
+            IO[bytes],
+        ],
+        **kwargs: Any
+    ) -> LROPoller[_models.CloudExadataInfrastructure]:
+        """Configures Exascale on Cloud exadata infrastructure resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cloudexadatainfrastructurename: CloudExadataInfrastructure name. Required.
+        :type cloudexadatainfrastructurename: str
+        :param body: The content of the action request. Is either a
+         ConfigureExascaleCloudExadataInfrastructureDetails type or a IO[bytes] type. Required.
+        :type body:
+         ~azure.mgmt.oracledatabase.models.ConfigureExascaleCloudExadataInfrastructureDetails or
+         ~azure.mgmt.oracledatabase.types.ConfigureExascaleCloudExadataInfrastructureDetails or
+         IO[bytes]
+        :return: An instance of LROPoller that returns CloudExadataInfrastructure. The
+         CloudExadataInfrastructure is compatible with MutableMapping
+        :rtype:
+         ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.CloudExadataInfrastructure]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.CloudExadataInfrastructure] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._configure_exascale_initial(
+                resource_group_name=resource_group_name,
+                cloudexadatainfrastructurename=cloudexadatainfrastructurename,
+                body=body,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
             deserialized = _deserialize(_models.CloudExadataInfrastructure, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -3707,25 +5359,7 @@ class CloudExadataInfrastructuresOperations:
         )
 
 
-class ListActionsOperations:
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
-        :attr:`list_actions` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-
-class DbServersOperations:
+class DbServersOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -3786,6 +5420,7 @@ class DbServersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3800,11 +5435,14 @@ class DbServersOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DbServer, response.json())
 
@@ -3870,7 +5508,10 @@ class DbServersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -3883,7 +5524,10 @@ class DbServersOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DbServer], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DbServer],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -3899,7 +5543,10 @@ class DbServersOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -3907,7 +5554,7 @@ class DbServersOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class CloudVmClustersOperations:
+class CloudVmClustersOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -3972,7 +5619,10 @@ class CloudVmClustersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -3985,7 +5635,10 @@ class CloudVmClustersOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.CloudVmCluster], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.CloudVmCluster],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -4001,7 +5654,10 @@ class CloudVmClustersOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -4012,7 +5668,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        resource: Union[_models.CloudVmCluster, JSON, IO[bytes]],
+        resource: Union[_models.CloudVmCluster, _types.CloudVmCluster, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -4051,6 +5707,7 @@ class CloudVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4064,7 +5721,10 @@ class CloudVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -4074,7 +5734,7 @@ class CloudVmClustersOperations:
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -4114,7 +5774,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        resource: JSON,
+        resource: _types.CloudVmCluster,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -4127,7 +5787,7 @@ class CloudVmClustersOperations:
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.oracledatabase.types.CloudVmCluster
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -4170,7 +5830,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        resource: Union[_models.CloudVmCluster, JSON, IO[bytes]],
+        resource: Union[_models.CloudVmCluster, _types.CloudVmCluster, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.CloudVmCluster]:
         """Create a CloudVmCluster.
@@ -4180,9 +5840,10 @@ class CloudVmClustersOperations:
         :type resource_group_name: str
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
-        :param resource: Resource create parameters. Is one of the following types: CloudVmCluster,
-         JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.oracledatabase.models.CloudVmCluster or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a CloudVmCluster type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.CloudVmCluster or
+         ~azure.mgmt.oracledatabase.types.CloudVmCluster or IO[bytes]
         :return: An instance of LROPoller that returns CloudVmCluster. The CloudVmCluster is compatible
          with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.CloudVmCluster]
@@ -4279,6 +5940,7 @@ class CloudVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4293,11 +5955,14 @@ class CloudVmClustersOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CloudVmCluster, response.json())
 
@@ -4310,7 +5975,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        properties: Union[_models.CloudVmClusterUpdate, JSON, IO[bytes]],
+        properties: Union[_models.CloudVmClusterUpdate, _types.CloudVmClusterUpdate, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -4349,6 +6014,7 @@ class CloudVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4362,7 +6028,10 @@ class CloudVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -4370,7 +6039,7 @@ class CloudVmClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -4410,7 +6079,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        properties: JSON,
+        properties: _types.CloudVmClusterUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -4423,7 +6092,7 @@ class CloudVmClustersOperations:
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
         :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.oracledatabase.types.CloudVmClusterUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -4466,7 +6135,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        properties: Union[_models.CloudVmClusterUpdate, JSON, IO[bytes]],
+        properties: Union[_models.CloudVmClusterUpdate, _types.CloudVmClusterUpdate, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.CloudVmCluster]:
         """Update a CloudVmCluster.
@@ -4476,9 +6145,10 @@ class CloudVmClustersOperations:
         :type resource_group_name: str
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
-        :param properties: The resource properties to be updated. Is one of the following types:
-         CloudVmClusterUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.oracledatabase.models.CloudVmClusterUpdate or JSON or IO[bytes]
+        :param properties: The resource properties to be updated. Is either a CloudVmClusterUpdate type
+         or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.CloudVmClusterUpdate or
+         ~azure.mgmt.oracledatabase.types.CloudVmClusterUpdate or IO[bytes]
         :return: An instance of LROPoller that returns CloudVmCluster. The CloudVmCluster is compatible
          with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.CloudVmCluster]
@@ -4563,6 +6233,7 @@ class CloudVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4576,7 +6247,10 @@ class CloudVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -4584,7 +6258,7 @@ class CloudVmClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -4700,7 +6374,10 @@ class CloudVmClustersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -4713,7 +6390,10 @@ class CloudVmClustersOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.CloudVmCluster], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.CloudVmCluster],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -4729,7 +6409,10 @@ class CloudVmClustersOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -4740,7 +6423,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        body: Union[_models.AddRemoveDbNode, JSON, IO[bytes]],
+        body: Union[_models.AddRemoveDbNode, _types.AddRemoveDbNode, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -4779,6 +6462,7 @@ class CloudVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -4792,7 +6476,10 @@ class CloudVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -4800,7 +6487,7 @@ class CloudVmClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -4840,7 +6527,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        body: JSON,
+        body: _types.AddRemoveDbNode,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -4853,7 +6540,7 @@ class CloudVmClustersOperations:
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.AddRemoveDbNode
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -4896,7 +6583,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        body: Union[_models.AddRemoveDbNode, JSON, IO[bytes]],
+        body: Union[_models.AddRemoveDbNode, _types.AddRemoveDbNode, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.CloudVmCluster]:
         """Add VMs to the VM Cluster.
@@ -4906,9 +6593,10 @@ class CloudVmClustersOperations:
         :type resource_group_name: str
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
-        :param body: The content of the action request. Is one of the following types: AddRemoveDbNode,
-         JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.AddRemoveDbNode or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a AddRemoveDbNode type or a IO[bytes]
+         type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AddRemoveDbNode or
+         ~azure.mgmt.oracledatabase.types.AddRemoveDbNode or IO[bytes]
         :return: An instance of LROPoller that returns CloudVmCluster. The CloudVmCluster is compatible
          with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.CloudVmCluster]
@@ -4937,14 +6625,10 @@ class CloudVmClustersOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.CloudVmCluster, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -4974,7 +6658,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        body: Union[_models.AddRemoveDbNode, JSON, IO[bytes]],
+        body: Union[_models.AddRemoveDbNode, _types.AddRemoveDbNode, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -5013,6 +6697,7 @@ class CloudVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -5026,7 +6711,10 @@ class CloudVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -5034,7 +6722,7 @@ class CloudVmClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -5074,7 +6762,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        body: JSON,
+        body: _types.AddRemoveDbNode,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -5087,7 +6775,7 @@ class CloudVmClustersOperations:
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.AddRemoveDbNode
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -5130,7 +6818,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        body: Union[_models.AddRemoveDbNode, JSON, IO[bytes]],
+        body: Union[_models.AddRemoveDbNode, _types.AddRemoveDbNode, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.CloudVmCluster]:
         """Remove VMs from the VM Cluster.
@@ -5140,9 +6828,10 @@ class CloudVmClustersOperations:
         :type resource_group_name: str
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
-        :param body: The content of the action request. Is one of the following types: AddRemoveDbNode,
-         JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.AddRemoveDbNode or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a AddRemoveDbNode type or a IO[bytes]
+         type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AddRemoveDbNode or
+         ~azure.mgmt.oracledatabase.types.AddRemoveDbNode or IO[bytes]
         :return: An instance of LROPoller that returns CloudVmCluster. The CloudVmCluster is compatible
          with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.CloudVmCluster]
@@ -5171,14 +6860,10 @@ class CloudVmClustersOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.CloudVmCluster, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -5236,7 +6921,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        body: JSON,
+        body: _types.PrivateIpAddressesFilter,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -5249,7 +6934,7 @@ class CloudVmClustersOperations:
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.PrivateIpAddressesFilter
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -5290,7 +6975,7 @@ class CloudVmClustersOperations:
         self,
         resource_group_name: str,
         cloudvmclustername: str,
-        body: Union[_models.PrivateIpAddressesFilter, JSON, IO[bytes]],
+        body: Union[_models.PrivateIpAddressesFilter, _types.PrivateIpAddressesFilter, IO[bytes]],
         **kwargs: Any
     ) -> List[_models.PrivateIpAddressProperties]:
         """List Private IP Addresses by the provided filter.
@@ -5300,9 +6985,10 @@ class CloudVmClustersOperations:
         :type resource_group_name: str
         :param cloudvmclustername: CloudVmCluster name. Required.
         :type cloudvmclustername: str
-        :param body: The content of the action request. Is one of the following types:
-         PrivateIpAddressesFilter, JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.PrivateIpAddressesFilter or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a PrivateIpAddressesFilter type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.PrivateIpAddressesFilter or
+         ~azure.mgmt.oracledatabase.types.PrivateIpAddressesFilter or IO[bytes]
         :return: list of PrivateIpAddressProperties
         :rtype: list[~azure.mgmt.oracledatabase.models.PrivateIpAddressProperties]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -5343,6 +7029,7 @@ class CloudVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -5357,11 +7044,14 @@ class CloudVmClustersOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(List[_models.PrivateIpAddressProperties], response.json())
 
@@ -5371,7 +7061,7 @@ class CloudVmClustersOperations:
         return deserialized  # type: ignore
 
 
-class VirtualNetworkAddressesOperations:
+class VirtualNetworkAddressesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -5393,7 +7083,7 @@ class VirtualNetworkAddressesOperations:
         resource_group_name: str,
         cloudvmclustername: str,
         virtualnetworkaddressname: str,
-        resource: Union[_models.VirtualNetworkAddress, JSON, IO[bytes]],
+        resource: Union[_models.VirtualNetworkAddress, _types.VirtualNetworkAddress, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -5433,6 +7123,7 @@ class VirtualNetworkAddressesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -5446,7 +7137,10 @@ class VirtualNetworkAddressesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -5456,7 +7150,7 @@ class VirtualNetworkAddressesOperations:
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -5500,7 +7194,7 @@ class VirtualNetworkAddressesOperations:
         resource_group_name: str,
         cloudvmclustername: str,
         virtualnetworkaddressname: str,
-        resource: JSON,
+        resource: _types.VirtualNetworkAddress,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -5515,7 +7209,7 @@ class VirtualNetworkAddressesOperations:
         :param virtualnetworkaddressname: Virtual IP address hostname. Required.
         :type virtualnetworkaddressname: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.oracledatabase.types.VirtualNetworkAddress
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -5562,7 +7256,7 @@ class VirtualNetworkAddressesOperations:
         resource_group_name: str,
         cloudvmclustername: str,
         virtualnetworkaddressname: str,
-        resource: Union[_models.VirtualNetworkAddress, JSON, IO[bytes]],
+        resource: Union[_models.VirtualNetworkAddress, _types.VirtualNetworkAddress, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.VirtualNetworkAddress]:
         """Create a VirtualNetworkAddress.
@@ -5574,9 +7268,10 @@ class VirtualNetworkAddressesOperations:
         :type cloudvmclustername: str
         :param virtualnetworkaddressname: Virtual IP address hostname. Required.
         :type virtualnetworkaddressname: str
-        :param resource: Resource create parameters. Is one of the following types:
-         VirtualNetworkAddress, JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.oracledatabase.models.VirtualNetworkAddress or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a VirtualNetworkAddress type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.VirtualNetworkAddress or
+         ~azure.mgmt.oracledatabase.types.VirtualNetworkAddress or IO[bytes]
         :return: An instance of LROPoller that returns VirtualNetworkAddress. The VirtualNetworkAddress
          is compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.VirtualNetworkAddress]
@@ -5679,6 +7374,7 @@ class VirtualNetworkAddressesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -5693,11 +7389,14 @@ class VirtualNetworkAddressesOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.VirtualNetworkAddress, response.json())
 
@@ -5736,6 +7435,7 @@ class VirtualNetworkAddressesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -5749,7 +7449,10 @@ class VirtualNetworkAddressesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -5757,7 +7460,7 @@ class VirtualNetworkAddressesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -5883,7 +7586,10 @@ class VirtualNetworkAddressesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -5896,7 +7602,10 @@ class VirtualNetworkAddressesOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.VirtualNetworkAddress], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.VirtualNetworkAddress],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -5912,7 +7621,10 @@ class VirtualNetworkAddressesOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -5920,7 +7632,7 @@ class VirtualNetworkAddressesOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class SystemVersionsOperations:
+class SystemVersionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -5975,6 +7687,7 @@ class SystemVersionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -5989,11 +7702,14 @@ class SystemVersionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.SystemVersion, response.json())
 
@@ -6053,7 +7769,10 @@ class SystemVersionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -6066,7 +7785,10 @@ class SystemVersionsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.SystemVersion], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.SystemVersion],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -6082,7 +7804,10 @@ class SystemVersionsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -6090,7 +7815,7 @@ class SystemVersionsOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class OracleSubscriptionsOperations:
+class OracleSubscriptionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -6155,7 +7880,10 @@ class OracleSubscriptionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -6168,7 +7896,10 @@ class OracleSubscriptionsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.OracleSubscription], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.OracleSubscription],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -6184,7 +7915,10 @@ class OracleSubscriptionsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -6192,7 +7926,7 @@ class OracleSubscriptionsOperations:
         return ItemPaged(get_next, extract_data)
 
     def _create_or_update_initial(
-        self, resource: Union[_models.OracleSubscription, JSON, IO[bytes]], **kwargs: Any
+        self, resource: Union[_models.OracleSubscription, _types.OracleSubscription, IO[bytes]], **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -6228,6 +7962,7 @@ class OracleSubscriptionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -6241,7 +7976,10 @@ class OracleSubscriptionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -6251,7 +7989,7 @@ class OracleSubscriptionsOperations:
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -6277,12 +8015,12 @@ class OracleSubscriptionsOperations:
 
     @overload
     def begin_create_or_update(
-        self, resource: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, resource: _types.OracleSubscription, *, content_type: str = "application/json", **kwargs: Any
     ) -> LROPoller[_models.OracleSubscription]:
         """Create a OracleSubscription.
 
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.oracledatabase.types.OracleSubscription
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -6311,13 +8049,14 @@ class OracleSubscriptionsOperations:
 
     @distributed_trace
     def begin_create_or_update(
-        self, resource: Union[_models.OracleSubscription, JSON, IO[bytes]], **kwargs: Any
+        self, resource: Union[_models.OracleSubscription, _types.OracleSubscription, IO[bytes]], **kwargs: Any
     ) -> LROPoller[_models.OracleSubscription]:
         """Create a OracleSubscription.
 
-        :param resource: Resource create parameters. Is one of the following types: OracleSubscription,
-         JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.oracledatabase.models.OracleSubscription or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a OracleSubscription type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.OracleSubscription or
+         ~azure.mgmt.oracledatabase.types.OracleSubscription or IO[bytes]
         :return: An instance of LROPoller that returns OracleSubscription. The OracleSubscription is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.OracleSubscription]
@@ -6405,6 +8144,7 @@ class OracleSubscriptionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -6419,11 +8159,14 @@ class OracleSubscriptionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.OracleSubscription, response.json())
 
@@ -6433,7 +8176,9 @@ class OracleSubscriptionsOperations:
         return deserialized  # type: ignore
 
     def _update_initial(
-        self, properties: Union[_models.OracleSubscriptionUpdate, JSON, IO[bytes]], **kwargs: Any
+        self,
+        properties: Union[_models.OracleSubscriptionUpdate, _types.OracleSubscriptionUpdate, IO[bytes]],
+        **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -6469,6 +8214,7 @@ class OracleSubscriptionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -6482,7 +8228,10 @@ class OracleSubscriptionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -6490,7 +8239,7 @@ class OracleSubscriptionsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -6516,12 +8265,12 @@ class OracleSubscriptionsOperations:
 
     @overload
     def begin_update(
-        self, properties: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, properties: _types.OracleSubscriptionUpdate, *, content_type: str = "application/json", **kwargs: Any
     ) -> LROPoller[_models.OracleSubscription]:
         """Update a OracleSubscription.
 
         :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.oracledatabase.types.OracleSubscriptionUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -6550,14 +8299,16 @@ class OracleSubscriptionsOperations:
 
     @distributed_trace
     def begin_update(
-        self, properties: Union[_models.OracleSubscriptionUpdate, JSON, IO[bytes]], **kwargs: Any
+        self,
+        properties: Union[_models.OracleSubscriptionUpdate, _types.OracleSubscriptionUpdate, IO[bytes]],
+        **kwargs: Any
     ) -> LROPoller[_models.OracleSubscription]:
         """Update a OracleSubscription.
 
-        :param properties: The resource properties to be updated. Is one of the following types:
-         OracleSubscriptionUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.oracledatabase.models.OracleSubscriptionUpdate or JSON or
-         IO[bytes]
+        :param properties: The resource properties to be updated. Is either a OracleSubscriptionUpdate
+         type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.OracleSubscriptionUpdate or
+         ~azure.mgmt.oracledatabase.types.OracleSubscriptionUpdate or IO[bytes]
         :return: An instance of LROPoller that returns OracleSubscription. The OracleSubscription is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.OracleSubscription]
@@ -6638,6 +8389,7 @@ class OracleSubscriptionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -6651,7 +8403,10 @@ class OracleSubscriptionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -6659,7 +8414,7 @@ class OracleSubscriptionsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -6736,6 +8491,7 @@ class OracleSubscriptionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -6749,7 +8505,10 @@ class OracleSubscriptionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -6757,7 +8516,7 @@ class OracleSubscriptionsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -6842,6 +8601,7 @@ class OracleSubscriptionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -6855,7 +8615,10 @@ class OracleSubscriptionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -6863,7 +8626,7 @@ class OracleSubscriptionsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -6949,6 +8712,7 @@ class OracleSubscriptionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -6962,7 +8726,10 @@ class OracleSubscriptionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -6970,7 +8737,7 @@ class OracleSubscriptionsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -7032,10 +8799,34 @@ class OracleSubscriptionsOperations:
 
     @api_version_validation(
         method_added_on="2024-06-01-preview",
-        params_added_on={"2024-06-01-preview": ["api_version", "subscription_id", "content_type", "accept"]},
+        params_added_on={"2024-06-01-preview": ["api_version", "subscription_id", "content_type"]},
+        api_versions_list=[
+            "2024-06-01-preview",
+            "2024-06-01",
+            "2024-08-01-preview",
+            "2024-10-01-preview",
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _add_azure_subscriptions_initial(
-        self, body: Union[_models.AzureSubscriptions, JSON, IO[bytes]], **kwargs: Any
+        self, body: Union[_models.AzureSubscriptions, _types.AzureSubscriptions, IO[bytes]], **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -7071,6 +8862,7 @@ class OracleSubscriptionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -7084,14 +8876,17 @@ class OracleSubscriptionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
         response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
         response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -7116,12 +8911,12 @@ class OracleSubscriptionsOperations:
 
     @overload
     def begin_add_azure_subscriptions(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AzureSubscriptions, *, content_type: str = "application/json", **kwargs: Any
     ) -> LROPoller[None]:
         """Add Azure Subscriptions.
 
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.AzureSubscriptions
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -7149,16 +8944,41 @@ class OracleSubscriptionsOperations:
     @distributed_trace
     @api_version_validation(
         method_added_on="2024-06-01-preview",
-        params_added_on={"2024-06-01-preview": ["api_version", "subscription_id", "content_type", "accept"]},
+        params_added_on={"2024-06-01-preview": ["api_version", "subscription_id", "content_type"]},
+        api_versions_list=[
+            "2024-06-01-preview",
+            "2024-06-01",
+            "2024-08-01-preview",
+            "2024-10-01-preview",
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_add_azure_subscriptions(
-        self, body: Union[_models.AzureSubscriptions, JSON, IO[bytes]], **kwargs: Any
+        self, body: Union[_models.AzureSubscriptions, _types.AzureSubscriptions, IO[bytes]], **kwargs: Any
     ) -> LROPoller[None]:
         """Add Azure Subscriptions.
 
-        :param body: The content of the action request. Is one of the following types:
-         AzureSubscriptions, JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.AzureSubscriptions or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a AzureSubscriptions type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AzureSubscriptions or
+         ~azure.mgmt.oracledatabase.types.AzureSubscriptions or IO[bytes]
         :return: An instance of LROPoller that returns None
         :rtype: ~azure.core.polling.LROPoller[None]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -7204,7 +9024,7 @@ class OracleSubscriptionsOperations:
         return LROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
 
 
-class DbNodesOperations:
+class DbNodesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -7263,6 +9083,7 @@ class DbNodesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -7277,11 +9098,14 @@ class DbNodesOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DbNode, response.json())
 
@@ -7347,7 +9171,10 @@ class DbNodesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -7360,7 +9187,10 @@ class DbNodesOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DbNode], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DbNode],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -7376,7 +9206,10 @@ class DbNodesOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -7388,7 +9221,7 @@ class DbNodesOperations:
         resource_group_name: str,
         cloudvmclustername: str,
         dbnodeocid: str,
-        body: Union[_models.DbNodeAction, JSON, IO[bytes]],
+        body: Union[_models.DbNodeAction, _types.DbNodeAction, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -7428,6 +9261,7 @@ class DbNodesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -7441,7 +9275,10 @@ class DbNodesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -7449,7 +9286,7 @@ class DbNodesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -7493,7 +9330,7 @@ class DbNodesOperations:
         resource_group_name: str,
         cloudvmclustername: str,
         dbnodeocid: str,
-        body: JSON,
+        body: _types.DbNodeAction,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -7508,7 +9345,7 @@ class DbNodesOperations:
         :param dbnodeocid: DbNode OCID. Required.
         :type dbnodeocid: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.DbNodeAction
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -7555,7 +9392,7 @@ class DbNodesOperations:
         resource_group_name: str,
         cloudvmclustername: str,
         dbnodeocid: str,
-        body: Union[_models.DbNodeAction, JSON, IO[bytes]],
+        body: Union[_models.DbNodeAction, _types.DbNodeAction, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.DbNode]:
         """VM actions on DbNode of VM Cluster by the provided filter.
@@ -7567,9 +9404,10 @@ class DbNodesOperations:
         :type cloudvmclustername: str
         :param dbnodeocid: DbNode OCID. Required.
         :type dbnodeocid: str
-        :param body: The content of the action request. Is one of the following types: DbNodeAction,
-         JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.DbNodeAction or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a DbNodeAction type or a IO[bytes]
+         type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.DbNodeAction or
+         ~azure.mgmt.oracledatabase.types.DbNodeAction or IO[bytes]
         :return: An instance of LROPoller that returns DbNode. The DbNode is compatible with
          MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbNode]
@@ -7599,14 +9437,10 @@ class DbNodesOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.DbNode, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -7633,7 +9467,7 @@ class DbNodesOperations:
         )
 
 
-class GiVersionsOperations:
+class GiVersionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -7688,6 +9522,7 @@ class GiVersionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -7702,11 +9537,14 @@ class GiVersionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.GiVersion, response.json())
 
@@ -7719,8 +9557,29 @@ class GiVersionsOperations:
     @api_version_validation(
         method_added_on="2024-12-01-preview",
         params_added_on={
-            "2024-12-01-preview": ["api_version", "subscription_id", "location", "shape", "zone", "accept"]
+            "2024-12-01-preview": ["api_version", "subscription_id", "location", "shape", "zone", "accept"],
+            "2025-08-01-preview": ["shape_attribute"],
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_location(
         self,
@@ -7728,6 +9587,7 @@ class GiVersionsOperations:
         *,
         shape: Optional[Union[str, _models.SystemShapes]] = None,
         zone: Optional[str] = None,
+        shape_attribute: Optional[str] = None,
         **kwargs: Any
     ) -> ItemPaged["_models.GiVersion"]:
         """List GiVersion resources by SubscriptionLocationResource.
@@ -7735,10 +9595,13 @@ class GiVersionsOperations:
         :param location: The name of the Azure region. Required.
         :type location: str
         :keyword shape: If provided, filters the results for the given shape. Known values are:
-         "Exadata.X9M", "Exadata.X11M", and "ExaDbXS". Default value is None.
+         "Exadata.X9M", "Exadata.X11M", "Exadata.X11MV", and "ExaDbXS". Default value is None.
         :paramtype shape: str or ~azure.mgmt.oracledatabase.models.SystemShapes
         :keyword zone: Filters the result for the given Azure Availability Zone. Default value is None.
         :paramtype zone: str
+        :keyword shape_attribute: Filters the result for the given Shape Attribute, such as
+         BLOCK_STORAGE or SMART_STORAGE. Default value is None.
+        :paramtype shape_attribute: str
         :return: An iterator like instance of GiVersion
         :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.GiVersion]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -7764,6 +9627,7 @@ class GiVersionsOperations:
                     subscription_id=self._config.subscription_id,
                     shape=shape,
                     zone=zone,
+                    shape_attribute=shape_attribute,
                     api_version=self._config.api_version,
                     headers=_headers,
                     params=_params,
@@ -7786,7 +9650,10 @@ class GiVersionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -7799,7 +9666,10 @@ class GiVersionsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.GiVersion], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.GiVersion],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -7815,7 +9685,10 @@ class GiVersionsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -7823,7 +9696,7 @@ class GiVersionsOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class GiMinorVersionsOperations:
+class GiMinorVersionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -7852,8 +9725,29 @@ class GiMinorVersionsOperations:
                 "shape_family",
                 "zone",
                 "accept",
-            ]
+            ],
+            "2026-04-01-preview": ["shape", "is_gi_version_for_provisioning", "sort_order"],
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_parent(
         self,
@@ -7862,6 +9756,9 @@ class GiMinorVersionsOperations:
         *,
         shape_family: Optional[Union[str, _models.ShapeFamily]] = None,
         zone: Optional[str] = None,
+        shape: Optional[str] = None,
+        is_gi_version_for_provisioning: Optional[bool] = None,
+        sort_order: Optional[Union[str, _models.GiMinorVersionSortOrder]] = None,
         **kwargs: Any
     ) -> ItemPaged["_models.GiMinorVersion"]:
         """List GiMinorVersion resources by GiVersion.
@@ -7876,6 +9773,15 @@ class GiMinorVersionsOperations:
         :paramtype shape_family: str or ~azure.mgmt.oracledatabase.models.ShapeFamily
         :keyword zone: Filters the result for the given Azure Availability Zone. Default value is None.
         :paramtype zone: str
+        :keyword shape: If provided, filters the results to the set of GI minor versions supported for
+         the given shape. Default value is None.
+        :paramtype shape: str
+        :keyword is_gi_version_for_provisioning: If true, filters the results to GI minor versions
+         supported during VM cluster provisioning. Default value is None.
+        :paramtype is_gi_version_for_provisioning: bool
+        :keyword sort_order: Sort order for the returned GI minor versions. Known values are: "ASC" and
+         "DESC". Default value is None.
+        :paramtype sort_order: str or ~azure.mgmt.oracledatabase.models.GiMinorVersionSortOrder
         :return: An iterator like instance of GiMinorVersion
         :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.GiMinorVersion]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -7902,6 +9808,9 @@ class GiMinorVersionsOperations:
                     subscription_id=self._config.subscription_id,
                     shape_family=shape_family,
                     zone=zone,
+                    shape=shape,
+                    is_gi_version_for_provisioning=is_gi_version_for_provisioning,
+                    sort_order=sort_order,
                     api_version=self._config.api_version,
                     headers=_headers,
                     params=_params,
@@ -7924,7 +9833,10 @@ class GiMinorVersionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -7937,7 +9849,10 @@ class GiMinorVersionsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.GiMinorVersion], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.GiMinorVersion],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -7953,7 +9868,10 @@ class GiMinorVersionsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -7973,6 +9891,26 @@ class GiMinorVersionsOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def get(
         self, location: str, giversionname: str, gi_minor_version_name: str, **kwargs: Any
@@ -8016,6 +9954,7 @@ class GiMinorVersionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -8030,11 +9969,14 @@ class GiMinorVersionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.GiMinorVersion, response.json())
 
@@ -8044,7 +9986,7 @@ class GiMinorVersionsOperations:
         return deserialized  # type: ignore
 
 
-class DbSystemShapesOperations:
+class DbSystemShapesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -8099,6 +10041,7 @@ class DbSystemShapesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -8113,11 +10056,14 @@ class DbSystemShapesOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DbSystemShape, response.json())
 
@@ -8129,10 +10075,33 @@ class DbSystemShapesOperations:
     @distributed_trace
     @api_version_validation(
         method_added_on="2024-12-01-preview",
-        params_added_on={"2024-12-01-preview": ["api_version", "subscription_id", "location", "zone", "accept"]},
+        params_added_on={
+            "2024-12-01-preview": ["api_version", "subscription_id", "location", "zone", "accept"],
+            "2025-08-01-preview": ["shape_attribute"],
+        },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_location(
-        self, location: str, *, zone: Optional[str] = None, **kwargs: Any
+        self, location: str, *, zone: Optional[str] = None, shape_attribute: Optional[str] = None, **kwargs: Any
     ) -> ItemPaged["_models.DbSystemShape"]:
         """List DbSystemShape resources by SubscriptionLocationResource.
 
@@ -8140,6 +10109,9 @@ class DbSystemShapesOperations:
         :type location: str
         :keyword zone: Filters the result for the given Azure Availability Zone. Default value is None.
         :paramtype zone: str
+        :keyword shape_attribute: Filters the result for the given Shape Attribute, such as
+         BLOCK_STORAGE or SMART_STORAGE. Default value is None.
+        :paramtype shape_attribute: str
         :return: An iterator like instance of DbSystemShape
         :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.DbSystemShape]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -8164,6 +10136,7 @@ class DbSystemShapesOperations:
                     location=location,
                     subscription_id=self._config.subscription_id,
                     zone=zone,
+                    shape_attribute=shape_attribute,
                     api_version=self._config.api_version,
                     headers=_headers,
                     params=_params,
@@ -8186,7 +10159,10 @@ class DbSystemShapesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -8199,7 +10175,10 @@ class DbSystemShapesOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DbSystemShape], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DbSystemShape],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -8215,7 +10194,10 @@ class DbSystemShapesOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -8223,7 +10205,7 @@ class DbSystemShapesOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class DnsPrivateViewsOperations:
+class DnsPrivateViewsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -8278,6 +10260,7 @@ class DnsPrivateViewsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -8292,11 +10275,14 @@ class DnsPrivateViewsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DnsPrivateView, response.json())
 
@@ -8356,7 +10342,10 @@ class DnsPrivateViewsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -8369,7 +10358,10 @@ class DnsPrivateViewsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DnsPrivateView], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DnsPrivateView],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -8385,7 +10377,10 @@ class DnsPrivateViewsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -8393,7 +10388,7 @@ class DnsPrivateViewsOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class DnsPrivateZonesOperations:
+class DnsPrivateZonesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -8448,6 +10443,7 @@ class DnsPrivateZonesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -8462,11 +10458,14 @@ class DnsPrivateZonesOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DnsPrivateZone, response.json())
 
@@ -8526,7 +10525,10 @@ class DnsPrivateZonesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -8539,7 +10541,10 @@ class DnsPrivateZonesOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DnsPrivateZone], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.DnsPrivateZone],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -8555,7 +10560,10 @@ class DnsPrivateZonesOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -8563,7 +10571,7 @@ class DnsPrivateZonesOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class FlexComponentsOperations:
+class FlexComponentsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -8586,6 +10594,25 @@ class FlexComponentsOperations:
         params_added_on={
             "2025-01-01-preview": ["api_version", "subscription_id", "location", "flex_component_name", "accept"]
         },
+        api_versions_list=[
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def get(self, location: str, flex_component_name: str, **kwargs: Any) -> _models.FlexComponent:
         """Get a FlexComponent.
@@ -8624,6 +10651,7 @@ class FlexComponentsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -8638,11 +10666,14 @@ class FlexComponentsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.FlexComponent, response.json())
 
@@ -8655,6 +10686,25 @@ class FlexComponentsOperations:
     @api_version_validation(
         method_added_on="2025-01-01-preview",
         params_added_on={"2025-01-01-preview": ["api_version", "subscription_id", "location", "shape", "accept"]},
+        api_versions_list=[
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_parent(
         self, location: str, *, shape: Optional[Union[str, _models.SystemShapes]] = None, **kwargs: Any
@@ -8664,7 +10714,7 @@ class FlexComponentsOperations:
         :param location: The name of the Azure region. Required.
         :type location: str
         :keyword shape: If provided, filters the results for the given shape. Known values are:
-         "Exadata.X9M", "Exadata.X11M", and "ExaDbXS". Default value is None.
+         "Exadata.X9M", "Exadata.X11M", "Exadata.X11MV", and "ExaDbXS". Default value is None.
         :paramtype shape: str or ~azure.mgmt.oracledatabase.models.SystemShapes
         :return: An iterator like instance of FlexComponent
         :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.FlexComponent]
@@ -8712,7 +10762,10 @@ class FlexComponentsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -8725,7 +10778,10 @@ class FlexComponentsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.FlexComponent], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.FlexComponent],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -8741,7 +10797,10 @@ class FlexComponentsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -8749,7 +10808,7 @@ class FlexComponentsOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class AutonomousDatabasesOperations:
+class AutonomousDatabasesOperations:  # pylint: disable=docstring-missing-param,too-many-public-methods
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -8814,7 +10873,10 @@ class AutonomousDatabasesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -8827,7 +10889,10 @@ class AutonomousDatabasesOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.AutonomousDatabase], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.AutonomousDatabase],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -8843,7 +10908,10 @@ class AutonomousDatabasesOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -8854,7 +10922,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        resource: Union[_models.AutonomousDatabase, JSON, IO[bytes]],
+        resource: Union[_models.AutonomousDatabase, _types.AutonomousDatabase, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -8893,6 +10961,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -8906,7 +10975,10 @@ class AutonomousDatabasesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -8916,7 +10988,7 @@ class AutonomousDatabasesOperations:
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -8956,7 +11028,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        resource: JSON,
+        resource: _types.AutonomousDatabase,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -8969,7 +11041,7 @@ class AutonomousDatabasesOperations:
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.oracledatabase.types.AutonomousDatabase
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -9012,7 +11084,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        resource: Union[_models.AutonomousDatabase, JSON, IO[bytes]],
+        resource: Union[_models.AutonomousDatabase, _types.AutonomousDatabase, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.AutonomousDatabase]:
         """Create a AutonomousDatabase.
@@ -9022,9 +11094,10 @@ class AutonomousDatabasesOperations:
         :type resource_group_name: str
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
-        :param resource: Resource create parameters. Is one of the following types: AutonomousDatabase,
-         JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.oracledatabase.models.AutonomousDatabase or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a AutonomousDatabase type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.AutonomousDatabase or
+         ~azure.mgmt.oracledatabase.types.AutonomousDatabase or IO[bytes]
         :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
@@ -9121,6 +11194,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -9135,11 +11209,14 @@ class AutonomousDatabasesOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AutonomousDatabase, response.json())
 
@@ -9175,6 +11252,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -9188,7 +11266,10 @@ class AutonomousDatabasesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -9196,7 +11277,7 @@ class AutonomousDatabasesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -9264,7 +11345,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        properties: Union[_models.AutonomousDatabaseUpdate, JSON, IO[bytes]],
+        properties: Union[_models.AutonomousDatabaseUpdate, _types.AutonomousDatabaseUpdate, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -9303,6 +11384,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -9316,7 +11398,10 @@ class AutonomousDatabasesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -9324,7 +11409,7 @@ class AutonomousDatabasesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -9364,7 +11449,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        properties: JSON,
+        properties: _types.AutonomousDatabaseUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -9377,7 +11462,7 @@ class AutonomousDatabasesOperations:
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
         :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.oracledatabase.types.AutonomousDatabaseUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -9420,7 +11505,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        properties: Union[_models.AutonomousDatabaseUpdate, JSON, IO[bytes]],
+        properties: Union[_models.AutonomousDatabaseUpdate, _types.AutonomousDatabaseUpdate, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.AutonomousDatabase]:
         """Update a AutonomousDatabase.
@@ -9430,10 +11515,10 @@ class AutonomousDatabasesOperations:
         :type resource_group_name: str
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
-        :param properties: The resource properties to be updated. Is one of the following types:
-         AutonomousDatabaseUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseUpdate or JSON or
-         IO[bytes]
+        :param properties: The resource properties to be updated. Is either a AutonomousDatabaseUpdate
+         type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseUpdate or
+         ~azure.mgmt.oracledatabase.types.AutonomousDatabaseUpdate or IO[bytes]
         :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
@@ -9545,7 +11630,10 @@ class AutonomousDatabasesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -9558,7 +11646,10 @@ class AutonomousDatabasesOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.AutonomousDatabase], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.AutonomousDatabase],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -9574,7 +11665,10 @@ class AutonomousDatabasesOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -9585,7 +11679,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.PeerDbDetails, JSON, IO[bytes]],
+        body: Union[_models.PeerDbDetails, _types.PeerDbDetails, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -9624,6 +11718,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -9637,7 +11732,10 @@ class AutonomousDatabasesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -9645,7 +11743,7 @@ class AutonomousDatabasesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -9685,7 +11783,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: JSON,
+        body: _types.PeerDbDetails,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -9698,7 +11796,7 @@ class AutonomousDatabasesOperations:
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.PeerDbDetails
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -9741,7 +11839,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.PeerDbDetails, JSON, IO[bytes]],
+        body: Union[_models.PeerDbDetails, _types.PeerDbDetails, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.AutonomousDatabase]:
         """Perform switchover action on Autonomous Database.
@@ -9751,9 +11849,10 @@ class AutonomousDatabasesOperations:
         :type resource_group_name: str
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
-        :param body: The content of the action request. Is one of the following types: PeerDbDetails,
-         JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.PeerDbDetails or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a PeerDbDetails type or a IO[bytes]
+         type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.PeerDbDetails or
+         ~azure.mgmt.oracledatabase.types.PeerDbDetails or IO[bytes]
         :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
@@ -9782,14 +11881,10 @@ class AutonomousDatabasesOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.AutonomousDatabase, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -9819,7 +11914,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.PeerDbDetails, JSON, IO[bytes]],
+        body: Union[_models.PeerDbDetails, _types.PeerDbDetails, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -9858,6 +11953,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -9871,7 +11967,10 @@ class AutonomousDatabasesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -9879,7 +11978,7 @@ class AutonomousDatabasesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -9919,7 +12018,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: JSON,
+        body: _types.PeerDbDetails,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -9932,7 +12031,7 @@ class AutonomousDatabasesOperations:
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.PeerDbDetails
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -9975,7 +12074,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.PeerDbDetails, JSON, IO[bytes]],
+        body: Union[_models.PeerDbDetails, _types.PeerDbDetails, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.AutonomousDatabase]:
         """Perform failover action on Autonomous Database.
@@ -9985,9 +12084,10 @@ class AutonomousDatabasesOperations:
         :type resource_group_name: str
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
-        :param body: The content of the action request. Is one of the following types: PeerDbDetails,
-         JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.PeerDbDetails or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a PeerDbDetails type or a IO[bytes]
+         type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.PeerDbDetails or
+         ~azure.mgmt.oracledatabase.types.PeerDbDetails or IO[bytes]
         :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
@@ -10016,14 +12116,10 @@ class AutonomousDatabasesOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.AutonomousDatabase, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -10082,7 +12178,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: JSON,
+        body: _types.GenerateAutonomousDatabaseWalletDetails,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -10095,7 +12191,7 @@ class AutonomousDatabasesOperations:
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.GenerateAutonomousDatabaseWalletDetails
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -10138,7 +12234,9 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.GenerateAutonomousDatabaseWalletDetails, JSON, IO[bytes]],
+        body: Union[
+            _models.GenerateAutonomousDatabaseWalletDetails, _types.GenerateAutonomousDatabaseWalletDetails, IO[bytes]
+        ],
         **kwargs: Any
     ) -> _models.AutonomousDatabaseWalletFile:
         """Generate wallet action on Autonomous Database.
@@ -10148,10 +12246,10 @@ class AutonomousDatabasesOperations:
         :type resource_group_name: str
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
-        :param body: The content of the action request. Is one of the following types:
-         GenerateAutonomousDatabaseWalletDetails, JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.GenerateAutonomousDatabaseWalletDetails or JSON
-         or IO[bytes]
+        :param body: The content of the action request. Is either a
+         GenerateAutonomousDatabaseWalletDetails type or a IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.GenerateAutonomousDatabaseWalletDetails or
+         ~azure.mgmt.oracledatabase.types.GenerateAutonomousDatabaseWalletDetails or IO[bytes]
         :return: AutonomousDatabaseWalletFile. The AutonomousDatabaseWalletFile is compatible with
          MutableMapping
         :rtype: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseWalletFile
@@ -10193,6 +12291,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -10207,11 +12306,14 @@ class AutonomousDatabasesOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AutonomousDatabaseWalletFile, response.json())
 
@@ -10224,7 +12326,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.RestoreAutonomousDatabaseDetails, JSON, IO[bytes]],
+        body: Union[_models.RestoreAutonomousDatabaseDetails, _types.RestoreAutonomousDatabaseDetails, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -10263,6 +12365,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -10276,7 +12379,10 @@ class AutonomousDatabasesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -10284,7 +12390,7 @@ class AutonomousDatabasesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -10324,7 +12430,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: JSON,
+        body: _types.RestoreAutonomousDatabaseDetails,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -10337,7 +12443,7 @@ class AutonomousDatabasesOperations:
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.RestoreAutonomousDatabaseDetails
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -10380,7 +12486,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.RestoreAutonomousDatabaseDetails, JSON, IO[bytes]],
+        body: Union[_models.RestoreAutonomousDatabaseDetails, _types.RestoreAutonomousDatabaseDetails, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.AutonomousDatabase]:
         """Restores an Autonomous Database based on the provided request parameters.
@@ -10390,10 +12496,10 @@ class AutonomousDatabasesOperations:
         :type resource_group_name: str
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
-        :param body: The content of the action request. Is one of the following types:
-         RestoreAutonomousDatabaseDetails, JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.RestoreAutonomousDatabaseDetails or JSON or
-         IO[bytes]
+        :param body: The content of the action request. Is either a RestoreAutonomousDatabaseDetails
+         type or a IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.RestoreAutonomousDatabaseDetails or
+         ~azure.mgmt.oracledatabase.types.RestoreAutonomousDatabaseDetails or IO[bytes]
         :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
@@ -10422,14 +12528,10 @@ class AutonomousDatabasesOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.AutonomousDatabase, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -10482,6 +12584,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -10495,7 +12598,10 @@ class AutonomousDatabasesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -10503,7 +12609,7 @@ class AutonomousDatabasesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -10547,14 +12653,10 @@ class AutonomousDatabasesOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.AutonomousDatabase, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -10592,12 +12694,35 @@ class AutonomousDatabasesOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-10-01-preview",
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _change_disaster_recovery_configuration_initial(  # pylint: disable=name-too-long
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.DisasterRecoveryConfigurationDetails, JSON, IO[bytes]],
+        body: Union[
+            _models.DisasterRecoveryConfigurationDetails, _types.DisasterRecoveryConfigurationDetails, IO[bytes]
+        ],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -10636,6 +12761,7 @@ class AutonomousDatabasesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -10649,7 +12775,10 @@ class AutonomousDatabasesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -10657,7 +12786,7 @@ class AutonomousDatabasesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -10697,7 +12826,7 @@ class AutonomousDatabasesOperations:
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: JSON,
+        body: _types.DisasterRecoveryConfigurationDetails,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -10710,7 +12839,7 @@ class AutonomousDatabasesOperations:
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.DisasterRecoveryConfigurationDetails
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -10761,12 +12890,35 @@ class AutonomousDatabasesOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-10-01-preview",
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_change_disaster_recovery_configuration(  # pylint: disable=name-too-long
         self,
         resource_group_name: str,
         autonomousdatabasename: str,
-        body: Union[_models.DisasterRecoveryConfigurationDetails, JSON, IO[bytes]],
+        body: Union[
+            _models.DisasterRecoveryConfigurationDetails, _types.DisasterRecoveryConfigurationDetails, IO[bytes]
+        ],
         **kwargs: Any
     ) -> LROPoller[_models.AutonomousDatabase]:
         """Perform ChangeDisasterRecoveryConfiguration action on Autonomous Database.
@@ -10776,10 +12928,10 @@ class AutonomousDatabasesOperations:
         :type resource_group_name: str
         :param autonomousdatabasename: The database name. Required.
         :type autonomousdatabasename: str
-        :param body: The content of the action request. Is one of the following types:
-         DisasterRecoveryConfigurationDetails, JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.DisasterRecoveryConfigurationDetails or JSON or
-         IO[bytes]
+        :param body: The content of the action request. Is either a
+         DisasterRecoveryConfigurationDetails type or a IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.DisasterRecoveryConfigurationDetails or
+         ~azure.mgmt.oracledatabase.types.DisasterRecoveryConfigurationDetails or IO[bytes]
         :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
@@ -10808,14 +12960,303 @@ class AutonomousDatabasesOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
+            deserialized = _deserialize(_models.AutonomousDatabase, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.AutonomousDatabase].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.AutonomousDatabase](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2025-06-01-preview",
+        params_added_on={
+            "2025-06-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "autonomousdatabasename",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _action_initial(
+        self,
+        resource_group_name: str,
+        autonomousdatabasename: str,
+        body: Union[_models.AutonomousDatabaseLifecycleAction, _types.AutonomousDatabaseLifecycleAction, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_autonomous_databases_action_request(
+            resource_group_name=resource_group_name,
+            autonomousdatabasename=autonomousdatabasename,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_action(
+        self,
+        resource_group_name: str,
+        autonomousdatabasename: str,
+        body: _models.AutonomousDatabaseLifecycleAction,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AutonomousDatabase]:
+        """Perform Lifecycle Management Action on Autonomous Database.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param autonomousdatabasename: The database name. Required.
+        :type autonomousdatabasename: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseLifecycleAction
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_action(
+        self,
+        resource_group_name: str,
+        autonomousdatabasename: str,
+        body: _types.AutonomousDatabaseLifecycleAction,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AutonomousDatabase]:
+        """Perform Lifecycle Management Action on Autonomous Database.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param autonomousdatabasename: The database name. Required.
+        :type autonomousdatabasename: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.types.AutonomousDatabaseLifecycleAction
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_action(
+        self,
+        resource_group_name: str,
+        autonomousdatabasename: str,
+        body: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AutonomousDatabase]:
+        """Perform Lifecycle Management Action on Autonomous Database.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param autonomousdatabasename: The database name. Required.
+        :type autonomousdatabasename: str
+        :param body: The content of the action request. Required.
+        :type body: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-06-01-preview",
+        params_added_on={
+            "2025-06-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "autonomousdatabasename",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_action(
+        self,
+        resource_group_name: str,
+        autonomousdatabasename: str,
+        body: Union[_models.AutonomousDatabaseLifecycleAction, _types.AutonomousDatabaseLifecycleAction, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.AutonomousDatabase]:
+        """Perform Lifecycle Management Action on Autonomous Database.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param autonomousdatabasename: The database name. Required.
+        :type autonomousdatabasename: str
+        :param body: The content of the action request. Is either a AutonomousDatabaseLifecycleAction
+         type or a IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseLifecycleAction or
+         ~azure.mgmt.oracledatabase.types.AutonomousDatabaseLifecycleAction or IO[bytes]
+        :return: An instance of LROPoller that returns AutonomousDatabase. The AutonomousDatabase is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AutonomousDatabase]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.AutonomousDatabase] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._action_initial(
+                resource_group_name=resource_group_name,
+                autonomousdatabasename=autonomousdatabasename,
+                body=body,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
             deserialized = _deserialize(_models.AutonomousDatabase, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -10842,7 +13283,7 @@ class AutonomousDatabasesOperations:
         )
 
 
-class AutonomousDatabaseBackupsOperations:
+class AutonomousDatabaseBackupsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -10864,7 +13305,7 @@ class AutonomousDatabaseBackupsOperations:
         resource_group_name: str,
         autonomousdatabasename: str,
         adbbackupid: str,
-        resource: Union[_models.AutonomousDatabaseBackup, JSON, IO[bytes]],
+        resource: Union[_models.AutonomousDatabaseBackup, _types.AutonomousDatabaseBackup, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -10904,6 +13345,7 @@ class AutonomousDatabaseBackupsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -10917,7 +13359,10 @@ class AutonomousDatabaseBackupsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -10927,7 +13372,7 @@ class AutonomousDatabaseBackupsOperations:
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -10972,7 +13417,7 @@ class AutonomousDatabaseBackupsOperations:
         resource_group_name: str,
         autonomousdatabasename: str,
         adbbackupid: str,
-        resource: JSON,
+        resource: _types.AutonomousDatabaseBackup,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -10987,7 +13432,7 @@ class AutonomousDatabaseBackupsOperations:
         :param adbbackupid: AutonomousDatabaseBackup id. Required.
         :type adbbackupid: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.oracledatabase.types.AutonomousDatabaseBackup
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -11036,7 +13481,7 @@ class AutonomousDatabaseBackupsOperations:
         resource_group_name: str,
         autonomousdatabasename: str,
         adbbackupid: str,
-        resource: Union[_models.AutonomousDatabaseBackup, JSON, IO[bytes]],
+        resource: Union[_models.AutonomousDatabaseBackup, _types.AutonomousDatabaseBackup, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.AutonomousDatabaseBackup]:
         """Create a AutonomousDatabaseBackup.
@@ -11048,9 +13493,10 @@ class AutonomousDatabaseBackupsOperations:
         :type autonomousdatabasename: str
         :param adbbackupid: AutonomousDatabaseBackup id. Required.
         :type adbbackupid: str
-        :param resource: Resource create parameters. Is one of the following types:
-         AutonomousDatabaseBackup, JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseBackup or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a AutonomousDatabaseBackup type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseBackup or
+         ~azure.mgmt.oracledatabase.types.AutonomousDatabaseBackup or IO[bytes]
         :return: An instance of LROPoller that returns AutonomousDatabaseBackup. The
          AutonomousDatabaseBackup is compatible with MutableMapping
         :rtype:
@@ -11155,6 +13601,7 @@ class AutonomousDatabaseBackupsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -11169,11 +13616,14 @@ class AutonomousDatabaseBackupsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AutonomousDatabaseBackup, response.json())
 
@@ -11212,6 +13662,7 @@ class AutonomousDatabaseBackupsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -11225,7 +13676,10 @@ class AutonomousDatabaseBackupsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -11233,7 +13687,7 @@ class AutonomousDatabaseBackupsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -11307,7 +13761,7 @@ class AutonomousDatabaseBackupsOperations:
         resource_group_name: str,
         autonomousdatabasename: str,
         adbbackupid: str,
-        properties: Union[_models.AutonomousDatabaseBackupUpdate, JSON, IO[bytes]],
+        properties: Union[_models.AutonomousDatabaseBackupUpdate, _types.AutonomousDatabaseBackupUpdate, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -11347,6 +13801,7 @@ class AutonomousDatabaseBackupsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -11360,7 +13815,10 @@ class AutonomousDatabaseBackupsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -11368,7 +13826,7 @@ class AutonomousDatabaseBackupsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -11413,7 +13871,7 @@ class AutonomousDatabaseBackupsOperations:
         resource_group_name: str,
         autonomousdatabasename: str,
         adbbackupid: str,
-        properties: JSON,
+        properties: _types.AutonomousDatabaseBackupUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -11428,7 +13886,7 @@ class AutonomousDatabaseBackupsOperations:
         :param adbbackupid: AutonomousDatabaseBackup id. Required.
         :type adbbackupid: str
         :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.oracledatabase.types.AutonomousDatabaseBackupUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -11477,7 +13935,7 @@ class AutonomousDatabaseBackupsOperations:
         resource_group_name: str,
         autonomousdatabasename: str,
         adbbackupid: str,
-        properties: Union[_models.AutonomousDatabaseBackupUpdate, JSON, IO[bytes]],
+        properties: Union[_models.AutonomousDatabaseBackupUpdate, _types.AutonomousDatabaseBackupUpdate, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.AutonomousDatabaseBackup]:
         """Update a AutonomousDatabaseBackup.
@@ -11489,10 +13947,10 @@ class AutonomousDatabaseBackupsOperations:
         :type autonomousdatabasename: str
         :param adbbackupid: AutonomousDatabaseBackup id. Required.
         :type adbbackupid: str
-        :param properties: The resource properties to be updated. Is one of the following types:
-         AutonomousDatabaseBackupUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseBackupUpdate or JSON or
-         IO[bytes]
+        :param properties: The resource properties to be updated. Is either a
+         AutonomousDatabaseBackupUpdate type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.AutonomousDatabaseBackupUpdate or
+         ~azure.mgmt.oracledatabase.types.AutonomousDatabaseBackupUpdate or IO[bytes]
         :return: An instance of LROPoller that returns AutonomousDatabaseBackup. The
          AutonomousDatabaseBackup is compatible with MutableMapping
         :rtype:
@@ -11610,7 +14068,10 @@ class AutonomousDatabaseBackupsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -11623,7 +14084,10 @@ class AutonomousDatabaseBackupsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.AutonomousDatabaseBackup], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.AutonomousDatabaseBackup],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -11639,7 +14103,10 @@ class AutonomousDatabaseBackupsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -11647,7 +14114,7 @@ class AutonomousDatabaseBackupsOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class AutonomousDatabaseCharacterSetsOperations:  # pylint: disable=name-too-long
+class AutonomousDatabaseCharacterSetsOperations:  # pylint: disable=docstring-missing-param,name-too-long
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -11703,6 +14170,7 @@ class AutonomousDatabaseCharacterSetsOperations:  # pylint: disable=name-too-lon
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -11717,11 +14185,14 @@ class AutonomousDatabaseCharacterSetsOperations:  # pylint: disable=name-too-lon
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AutonomousDatabaseCharacterSet, response.json())
 
@@ -11782,7 +14253,10 @@ class AutonomousDatabaseCharacterSetsOperations:  # pylint: disable=name-too-lon
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -11795,7 +14269,10 @@ class AutonomousDatabaseCharacterSetsOperations:  # pylint: disable=name-too-lon
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.AutonomousDatabaseCharacterSet], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.AutonomousDatabaseCharacterSet],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -11811,7 +14288,10 @@ class AutonomousDatabaseCharacterSetsOperations:  # pylint: disable=name-too-lon
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -11819,7 +14299,7 @@ class AutonomousDatabaseCharacterSetsOperations:  # pylint: disable=name-too-lon
         return ItemPaged(get_next, extract_data)
 
 
-class AutonomousDatabaseNationalCharacterSetsOperations:  # pylint: disable=name-too-long
+class AutonomousDatabaseNationalCharacterSetsOperations:  # pylint: disable=docstring-missing-param,name-too-long
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -11877,6 +14357,7 @@ class AutonomousDatabaseNationalCharacterSetsOperations:  # pylint: disable=name
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -11891,11 +14372,14 @@ class AutonomousDatabaseNationalCharacterSetsOperations:  # pylint: disable=name
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AutonomousDatabaseNationalCharacterSet, response.json())
 
@@ -11958,7 +14442,10 @@ class AutonomousDatabaseNationalCharacterSetsOperations:  # pylint: disable=name
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -11972,7 +14459,8 @@ class AutonomousDatabaseNationalCharacterSetsOperations:  # pylint: disable=name
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
             list_of_elem = _deserialize(
-                List[_models.AutonomousDatabaseNationalCharacterSet], deserialized.get("value", [])
+                List[_models.AutonomousDatabaseNationalCharacterSet],
+                deserialized.get("value", []),
             )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
@@ -11989,7 +14477,10 @@ class AutonomousDatabaseNationalCharacterSetsOperations:  # pylint: disable=name
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -11997,7 +14488,7 @@ class AutonomousDatabaseNationalCharacterSetsOperations:  # pylint: disable=name
         return ItemPaged(get_next, extract_data)
 
 
-class AutonomousDatabaseVersionsOperations:
+class AutonomousDatabaseVersionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -12052,6 +14543,7 @@ class AutonomousDatabaseVersionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -12066,11 +14558,14 @@ class AutonomousDatabaseVersionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AutonomousDbVersion, response.json())
 
@@ -12130,7 +14625,10 @@ class AutonomousDatabaseVersionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -12143,7 +14641,10 @@ class AutonomousDatabaseVersionsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.AutonomousDbVersion], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.AutonomousDbVersion],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -12159,7 +14660,10 @@ class AutonomousDatabaseVersionsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -12167,7 +14671,7 @@ class AutonomousDatabaseVersionsOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class ExadbVmClustersOperations:
+class ExadbVmClustersOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -12188,6 +14692,26 @@ class ExadbVmClustersOperations:
     @api_version_validation(
         method_added_on="2024-12-01-preview",
         params_added_on={"2024-12-01-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_subscription(self, **kwargs: Any) -> ItemPaged["_models.ExadbVmCluster"]:
         """List ExadbVmCluster resources by subscription ID.
@@ -12236,7 +14760,10 @@ class ExadbVmClustersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -12249,7 +14776,10 @@ class ExadbVmClustersOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.ExadbVmCluster], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.ExadbVmCluster],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -12265,7 +14795,10 @@ class ExadbVmClustersOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -12284,12 +14817,32 @@ class ExadbVmClustersOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _create_or_update_initial(
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        resource: Union[_models.ExadbVmCluster, JSON, IO[bytes]],
+        resource: Union[_models.ExadbVmCluster, _types.ExadbVmCluster, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -12328,6 +14881,7 @@ class ExadbVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -12341,7 +14895,10 @@ class ExadbVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -12351,7 +14908,7 @@ class ExadbVmClustersOperations:
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -12391,7 +14948,7 @@ class ExadbVmClustersOperations:
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        resource: JSON,
+        resource: _types.ExadbVmCluster,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -12404,7 +14961,7 @@ class ExadbVmClustersOperations:
         :param exadb_vm_cluster_name: The name of the ExadbVmCluster. Required.
         :type exadb_vm_cluster_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.oracledatabase.types.ExadbVmCluster
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -12455,12 +15012,32 @@ class ExadbVmClustersOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_create_or_update(
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        resource: Union[_models.ExadbVmCluster, JSON, IO[bytes]],
+        resource: Union[_models.ExadbVmCluster, _types.ExadbVmCluster, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ExadbVmCluster]:
         """Create a ExadbVmCluster.
@@ -12470,9 +15047,10 @@ class ExadbVmClustersOperations:
         :type resource_group_name: str
         :param exadb_vm_cluster_name: The name of the ExadbVmCluster. Required.
         :type exadb_vm_cluster_name: str
-        :param resource: Resource create parameters. Is one of the following types: ExadbVmCluster,
-         JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.oracledatabase.models.ExadbVmCluster or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a ExadbVmCluster type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.ExadbVmCluster or
+         ~azure.mgmt.oracledatabase.types.ExadbVmCluster or IO[bytes]
         :return: An instance of LROPoller that returns ExadbVmCluster. The ExadbVmCluster is compatible
          with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ExadbVmCluster]
@@ -12542,6 +15120,26 @@ class ExadbVmClustersOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def get(self, resource_group_name: str, exadb_vm_cluster_name: str, **kwargs: Any) -> _models.ExadbVmCluster:
         """Get a ExadbVmCluster.
@@ -12581,6 +15179,7 @@ class ExadbVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -12595,11 +15194,14 @@ class ExadbVmClustersOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.ExadbVmCluster, response.json())
 
@@ -12620,12 +15222,32 @@ class ExadbVmClustersOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _update_initial(
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        properties: Union[_models.ExadbVmClusterUpdate, JSON, IO[bytes]],
+        properties: Union[_models.ExadbVmClusterUpdate, _types.ExadbVmClusterUpdate, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -12664,6 +15286,7 @@ class ExadbVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -12677,7 +15300,10 @@ class ExadbVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -12685,7 +15311,7 @@ class ExadbVmClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -12725,7 +15351,7 @@ class ExadbVmClustersOperations:
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        properties: JSON,
+        properties: _types.ExadbVmClusterUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -12738,7 +15364,7 @@ class ExadbVmClustersOperations:
         :param exadb_vm_cluster_name: The name of the ExadbVmCluster. Required.
         :type exadb_vm_cluster_name: str
         :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.oracledatabase.types.ExadbVmClusterUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -12789,12 +15415,32 @@ class ExadbVmClustersOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_update(
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        properties: Union[_models.ExadbVmClusterUpdate, JSON, IO[bytes]],
+        properties: Union[_models.ExadbVmClusterUpdate, _types.ExadbVmClusterUpdate, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ExadbVmCluster]:
         """Update a ExadbVmCluster.
@@ -12804,9 +15450,10 @@ class ExadbVmClustersOperations:
         :type resource_group_name: str
         :param exadb_vm_cluster_name: The name of the ExadbVmCluster. Required.
         :type exadb_vm_cluster_name: str
-        :param properties: The resource properties to be updated. Is one of the following types:
-         ExadbVmClusterUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.oracledatabase.models.ExadbVmClusterUpdate or JSON or IO[bytes]
+        :param properties: The resource properties to be updated. Is either a ExadbVmClusterUpdate type
+         or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.ExadbVmClusterUpdate or
+         ~azure.mgmt.oracledatabase.types.ExadbVmClusterUpdate or IO[bytes]
         :return: An instance of LROPoller that returns ExadbVmCluster. The ExadbVmCluster is compatible
          with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ExadbVmCluster]
@@ -12867,14 +15514,28 @@ class ExadbVmClustersOperations:
     @api_version_validation(
         method_added_on="2024-12-01-preview",
         params_added_on={
-            "2024-12-01-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "exadb_vm_cluster_name",
-                "accept",
-            ]
+            "2024-12-01-preview": ["api_version", "subscription_id", "resource_group_name", "exadb_vm_cluster_name"]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _delete_initial(self, resource_group_name: str, exadb_vm_cluster_name: str, **kwargs: Any) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -12903,6 +15564,7 @@ class ExadbVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -12916,7 +15578,10 @@ class ExadbVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -12924,7 +15589,7 @@ class ExadbVmClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -12935,14 +15600,28 @@ class ExadbVmClustersOperations:
     @api_version_validation(
         method_added_on="2024-12-01-preview",
         params_added_on={
-            "2024-12-01-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "exadb_vm_cluster_name",
-                "accept",
-            ]
+            "2024-12-01-preview": ["api_version", "subscription_id", "resource_group_name", "exadb_vm_cluster_name"]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_delete(self, resource_group_name: str, exadb_vm_cluster_name: str, **kwargs: Any) -> LROPoller[None]:
         """Delete a ExadbVmCluster.
@@ -13004,6 +15683,26 @@ class ExadbVmClustersOperations:
     @api_version_validation(
         method_added_on="2024-12-01-preview",
         params_added_on={"2024-12-01-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_resource_group(self, resource_group_name: str, **kwargs: Any) -> ItemPaged["_models.ExadbVmCluster"]:
         """List ExadbVmCluster resources by resource group.
@@ -13056,7 +15755,10 @@ class ExadbVmClustersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -13069,7 +15771,10 @@ class ExadbVmClustersOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.ExadbVmCluster], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.ExadbVmCluster],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -13085,7 +15790,10 @@ class ExadbVmClustersOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -13104,12 +15812,36 @@ class ExadbVmClustersOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _remove_vms_initial(
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        body: Union[_models.RemoveVirtualMachineFromExadbVmClusterDetails, JSON, IO[bytes]],
+        body: Union[
+            _models.RemoveVirtualMachineFromExadbVmClusterDetails,
+            _types.RemoveVirtualMachineFromExadbVmClusterDetails,
+            IO[bytes],
+        ],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -13148,6 +15880,7 @@ class ExadbVmClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -13161,7 +15894,10 @@ class ExadbVmClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -13169,7 +15905,7 @@ class ExadbVmClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -13209,7 +15945,7 @@ class ExadbVmClustersOperations:
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        body: JSON,
+        body: _types.RemoveVirtualMachineFromExadbVmClusterDetails,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -13222,7 +15958,7 @@ class ExadbVmClustersOperations:
         :param exadb_vm_cluster_name: The name of the ExadbVmCluster. Required.
         :type exadb_vm_cluster_name: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.RemoveVirtualMachineFromExadbVmClusterDetails
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -13273,12 +16009,36 @@ class ExadbVmClustersOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_remove_vms(
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
-        body: Union[_models.RemoveVirtualMachineFromExadbVmClusterDetails, JSON, IO[bytes]],
+        body: Union[
+            _models.RemoveVirtualMachineFromExadbVmClusterDetails,
+            _types.RemoveVirtualMachineFromExadbVmClusterDetails,
+            IO[bytes],
+        ],
         **kwargs: Any
     ) -> LROPoller[_models.ExadbVmCluster]:
         """Remove VMs from the VM Cluster.
@@ -13288,10 +16048,10 @@ class ExadbVmClustersOperations:
         :type resource_group_name: str
         :param exadb_vm_cluster_name: The name of the ExadbVmCluster. Required.
         :type exadb_vm_cluster_name: str
-        :param body: The content of the action request. Is one of the following types:
-         RemoveVirtualMachineFromExadbVmClusterDetails, JSON, IO[bytes] Required.
+        :param body: The content of the action request. Is either a
+         RemoveVirtualMachineFromExadbVmClusterDetails type or a IO[bytes] type. Required.
         :type body: ~azure.mgmt.oracledatabase.models.RemoveVirtualMachineFromExadbVmClusterDetails or
-         JSON or IO[bytes]
+         ~azure.mgmt.oracledatabase.types.RemoveVirtualMachineFromExadbVmClusterDetails or IO[bytes]
         :return: An instance of LROPoller that returns ExadbVmCluster. The ExadbVmCluster is compatible
          with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ExadbVmCluster]
@@ -13320,14 +16080,10 @@ class ExadbVmClustersOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.ExadbVmCluster, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -13354,7 +16110,7 @@ class ExadbVmClustersOperations:
         )
 
 
-class ExascaleDbNodesOperations:
+class ExascaleDbNodesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -13384,6 +16140,26 @@ class ExascaleDbNodesOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def get(
         self, resource_group_name: str, exadb_vm_cluster_name: str, exascale_db_node_name: str, **kwargs: Any
@@ -13428,6 +16204,7 @@ class ExascaleDbNodesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -13442,11 +16219,14 @@ class ExascaleDbNodesOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.ExascaleDbNode, response.json())
 
@@ -13467,6 +16247,26 @@ class ExascaleDbNodesOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_parent(
         self, resource_group_name: str, exadb_vm_cluster_name: str, **kwargs: Any
@@ -13524,7 +16324,10 @@ class ExascaleDbNodesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -13537,7 +16340,10 @@ class ExascaleDbNodesOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.ExascaleDbNode], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.ExascaleDbNode],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -13553,7 +16359,10 @@ class ExascaleDbNodesOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -13573,13 +16382,33 @@ class ExascaleDbNodesOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _action_initial(
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
         exascale_db_node_name: str,
-        body: Union[_models.DbNodeAction, JSON, IO[bytes]],
+        body: Union[_models.DbNodeAction, _types.DbNodeAction, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -13619,6 +16448,7 @@ class ExascaleDbNodesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -13632,7 +16462,10 @@ class ExascaleDbNodesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -13640,7 +16473,7 @@ class ExascaleDbNodesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -13684,7 +16517,7 @@ class ExascaleDbNodesOperations:
         resource_group_name: str,
         exadb_vm_cluster_name: str,
         exascale_db_node_name: str,
-        body: JSON,
+        body: _types.DbNodeAction,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -13699,7 +16532,7 @@ class ExascaleDbNodesOperations:
         :param exascale_db_node_name: The name of the ExascaleDbNode. Required.
         :type exascale_db_node_name: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.oracledatabase.types.DbNodeAction
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -13754,13 +16587,33 @@ class ExascaleDbNodesOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_action(
         self,
         resource_group_name: str,
         exadb_vm_cluster_name: str,
         exascale_db_node_name: str,
-        body: Union[_models.DbNodeAction, JSON, IO[bytes]],
+        body: Union[_models.DbNodeAction, _types.DbNodeAction, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.DbActionResponse]:
         """VM actions on DbNode of ExadbVmCluster by the provided filter.
@@ -13772,9 +16625,10 @@ class ExascaleDbNodesOperations:
         :type exadb_vm_cluster_name: str
         :param exascale_db_node_name: The name of the ExascaleDbNode. Required.
         :type exascale_db_node_name: str
-        :param body: The content of the action request. Is one of the following types: DbNodeAction,
-         JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.oracledatabase.models.DbNodeAction or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a DbNodeAction type or a IO[bytes]
+         type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.DbNodeAction or
+         ~azure.mgmt.oracledatabase.types.DbNodeAction or IO[bytes]
         :return: An instance of LROPoller that returns DbActionResponse. The DbActionResponse is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbActionResponse]
@@ -13804,14 +16658,10 @@ class ExascaleDbNodesOperations:
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
-            response_headers = {}
             response = pipeline_response.http_response
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
             deserialized = _deserialize(_models.DbActionResponse, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -13838,7 +16688,7 @@ class ExascaleDbNodesOperations:
         )
 
 
-class ExascaleDbStorageVaultsOperations:
+class ExascaleDbStorageVaultsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -13867,6 +16717,26 @@ class ExascaleDbStorageVaultsOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def get(
         self, resource_group_name: str, exascale_db_storage_vault_name: str, **kwargs: Any
@@ -13908,6 +16778,7 @@ class ExascaleDbStorageVaultsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -13922,11 +16793,14 @@ class ExascaleDbStorageVaultsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.ExascaleDbStorageVault, response.json())
 
@@ -13947,12 +16821,32 @@ class ExascaleDbStorageVaultsOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _create_initial(
         self,
         resource_group_name: str,
         exascale_db_storage_vault_name: str,
-        resource: Union[_models.ExascaleDbStorageVault, JSON, IO[bytes]],
+        resource: Union[_models.ExascaleDbStorageVault, _types.ExascaleDbStorageVault, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -13991,6 +16885,7 @@ class ExascaleDbStorageVaultsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -14004,7 +16899,10 @@ class ExascaleDbStorageVaultsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -14014,7 +16912,7 @@ class ExascaleDbStorageVaultsOperations:
             )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -14054,7 +16952,7 @@ class ExascaleDbStorageVaultsOperations:
         self,
         resource_group_name: str,
         exascale_db_storage_vault_name: str,
-        resource: JSON,
+        resource: _types.ExascaleDbStorageVault,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -14067,7 +16965,7 @@ class ExascaleDbStorageVaultsOperations:
         :param exascale_db_storage_vault_name: The name of the ExascaleDbStorageVault. Required.
         :type exascale_db_storage_vault_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.oracledatabase.types.ExascaleDbStorageVault
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -14118,12 +17016,32 @@ class ExascaleDbStorageVaultsOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_create(
         self,
         resource_group_name: str,
         exascale_db_storage_vault_name: str,
-        resource: Union[_models.ExascaleDbStorageVault, JSON, IO[bytes]],
+        resource: Union[_models.ExascaleDbStorageVault, _types.ExascaleDbStorageVault, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ExascaleDbStorageVault]:
         """Create a ExascaleDbStorageVault.
@@ -14133,9 +17051,10 @@ class ExascaleDbStorageVaultsOperations:
         :type resource_group_name: str
         :param exascale_db_storage_vault_name: The name of the ExascaleDbStorageVault. Required.
         :type exascale_db_storage_vault_name: str
-        :param resource: Resource create parameters. Is one of the following types:
-         ExascaleDbStorageVault, JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.oracledatabase.models.ExascaleDbStorageVault or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a ExascaleDbStorageVault type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.ExascaleDbStorageVault or
+         ~azure.mgmt.oracledatabase.types.ExascaleDbStorageVault or IO[bytes]
         :return: An instance of LROPoller that returns ExascaleDbStorageVault. The
          ExascaleDbStorageVault is compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ExascaleDbStorageVault]
@@ -14205,12 +17124,32 @@ class ExascaleDbStorageVaultsOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _update_initial(
         self,
         resource_group_name: str,
         exascale_db_storage_vault_name: str,
-        properties: Union[_models.ExascaleDbStorageVaultTagsUpdate, JSON, IO[bytes]],
+        properties: Union[_models.ExascaleDbStorageVaultTagsUpdate, _types.ExascaleDbStorageVaultTagsUpdate, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -14249,6 +17188,7 @@ class ExascaleDbStorageVaultsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -14262,7 +17202,10 @@ class ExascaleDbStorageVaultsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -14270,7 +17213,7 @@ class ExascaleDbStorageVaultsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -14310,7 +17253,7 @@ class ExascaleDbStorageVaultsOperations:
         self,
         resource_group_name: str,
         exascale_db_storage_vault_name: str,
-        properties: JSON,
+        properties: _types.ExascaleDbStorageVaultTagsUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -14323,7 +17266,7 @@ class ExascaleDbStorageVaultsOperations:
         :param exascale_db_storage_vault_name: The name of the ExascaleDbStorageVault. Required.
         :type exascale_db_storage_vault_name: str
         :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.oracledatabase.types.ExascaleDbStorageVaultTagsUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -14374,12 +17317,32 @@ class ExascaleDbStorageVaultsOperations:
                 "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_update(
         self,
         resource_group_name: str,
         exascale_db_storage_vault_name: str,
-        properties: Union[_models.ExascaleDbStorageVaultTagsUpdate, JSON, IO[bytes]],
+        properties: Union[_models.ExascaleDbStorageVaultTagsUpdate, _types.ExascaleDbStorageVaultTagsUpdate, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.ExascaleDbStorageVault]:
         """Update a ExascaleDbStorageVault.
@@ -14389,10 +17352,10 @@ class ExascaleDbStorageVaultsOperations:
         :type resource_group_name: str
         :param exascale_db_storage_vault_name: The name of the ExascaleDbStorageVault. Required.
         :type exascale_db_storage_vault_name: str
-        :param properties: The resource properties to be updated. Is one of the following types:
-         ExascaleDbStorageVaultTagsUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.oracledatabase.models.ExascaleDbStorageVaultTagsUpdate or JSON or
-         IO[bytes]
+        :param properties: The resource properties to be updated. Is either a
+         ExascaleDbStorageVaultTagsUpdate type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.ExascaleDbStorageVaultTagsUpdate or
+         ~azure.mgmt.oracledatabase.types.ExascaleDbStorageVaultTagsUpdate or IO[bytes]
         :return: An instance of LROPoller that returns ExascaleDbStorageVault. The
          ExascaleDbStorageVault is compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ExascaleDbStorageVault]
@@ -14458,9 +17421,28 @@ class ExascaleDbStorageVaultsOperations:
                 "subscription_id",
                 "resource_group_name",
                 "exascale_db_storage_vault_name",
-                "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def _delete_initial(
         self, resource_group_name: str, exascale_db_storage_vault_name: str, **kwargs: Any
@@ -14491,6 +17473,7 @@ class ExascaleDbStorageVaultsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -14504,7 +17487,10 @@ class ExascaleDbStorageVaultsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -14512,7 +17498,7 @@ class ExascaleDbStorageVaultsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -14528,9 +17514,28 @@ class ExascaleDbStorageVaultsOperations:
                 "subscription_id",
                 "resource_group_name",
                 "exascale_db_storage_vault_name",
-                "accept",
             ]
         },
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def begin_delete(
         self, resource_group_name: str, exascale_db_storage_vault_name: str, **kwargs: Any
@@ -14594,6 +17599,26 @@ class ExascaleDbStorageVaultsOperations:
     @api_version_validation(
         method_added_on="2024-12-01-preview",
         params_added_on={"2024-12-01-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_resource_group(
         self, resource_group_name: str, **kwargs: Any
@@ -14648,7 +17673,10 @@ class ExascaleDbStorageVaultsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -14661,7 +17689,10 @@ class ExascaleDbStorageVaultsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.ExascaleDbStorageVault], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.ExascaleDbStorageVault],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -14677,7 +17708,10 @@ class ExascaleDbStorageVaultsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -14688,6 +17722,26 @@ class ExascaleDbStorageVaultsOperations:
     @api_version_validation(
         method_added_on="2024-12-01-preview",
         params_added_on={"2024-12-01-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=[
+            "2024-12-01-preview",
+            "2025-01-01-preview",
+            "2025-03-01",
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
     )
     def list_by_subscription(self, **kwargs: Any) -> ItemPaged["_models.ExascaleDbStorageVault"]:
         """List ExascaleDbStorageVault resources by subscription ID.
@@ -14736,7 +17790,10 @@ class ExascaleDbStorageVaultsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -14749,7 +17806,10 @@ class ExascaleDbStorageVaultsOperations:
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.ExascaleDbStorageVault], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.ExascaleDbStorageVault],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -14765,9 +17825,7417 @@ class ExascaleDbStorageVaultsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
 
         return ItemPaged(get_next, extract_data)
+
+
+class NetworkAnchorsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
+        :attr:`network_anchors` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={"2025-04-01-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def list_by_subscription(self, **kwargs: Any) -> ItemPaged["_models.NetworkAnchor"]:
+        """List NetworkAnchor resources by subscription ID.
+
+        :return: An iterator like instance of NetworkAnchor
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.NetworkAnchor]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_network_anchors_list_by_subscription_request(
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.NetworkAnchor],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "network_anchor_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        resource: Union[_models.NetworkAnchor, _types.NetworkAnchor, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_network_anchors_create_or_update_request(
+            resource_group_name=resource_group_name,
+            network_anchor_name=network_anchor_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        resource: _models.NetworkAnchor,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.NetworkAnchor]:
+        """Create a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.NetworkAnchor
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns NetworkAnchor. The NetworkAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        resource: _types.NetworkAnchor,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.NetworkAnchor]:
+        """Create a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.types.NetworkAnchor
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns NetworkAnchor. The NetworkAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.NetworkAnchor]:
+        """Create a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns NetworkAnchor. The NetworkAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "network_anchor_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        resource: Union[_models.NetworkAnchor, _types.NetworkAnchor, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.NetworkAnchor]:
+        """Create a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :param resource: Resource create parameters. Is either a NetworkAnchor type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.NetworkAnchor or
+         ~azure.mgmt.oracledatabase.types.NetworkAnchor or IO[bytes]
+        :return: An instance of LROPoller that returns NetworkAnchor. The NetworkAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.NetworkAnchor] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                network_anchor_name=network_anchor_name,
+                resource=resource,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.NetworkAnchor, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.NetworkAnchor].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.NetworkAnchor](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "network_anchor_name",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def get(self, resource_group_name: str, network_anchor_name: str, **kwargs: Any) -> _models.NetworkAnchor:
+        """Get a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :return: NetworkAnchor. The NetworkAnchor is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.NetworkAnchor
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.NetworkAnchor] = kwargs.pop("cls", None)
+
+        _request = build_network_anchors_get_request(
+            resource_group_name=resource_group_name,
+            network_anchor_name=network_anchor_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.NetworkAnchor, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "network_anchor_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _update_initial(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        properties: Union[_models.NetworkAnchorUpdate, _types.NetworkAnchorUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(properties, (IOBase, bytes)):
+            _content = properties
+        else:
+            _content = json.dumps(properties, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_network_anchors_update_request(
+            resource_group_name=resource_group_name,
+            network_anchor_name=network_anchor_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        properties: _models.NetworkAnchorUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.NetworkAnchor]:
+        """Update a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.NetworkAnchorUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns NetworkAnchor. The NetworkAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        properties: _types.NetworkAnchorUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.NetworkAnchor]:
+        """Update a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.types.NetworkAnchorUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns NetworkAnchor. The NetworkAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        properties: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.NetworkAnchor]:
+        """Update a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns NetworkAnchor. The NetworkAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "network_anchor_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_update(
+        self,
+        resource_group_name: str,
+        network_anchor_name: str,
+        properties: Union[_models.NetworkAnchorUpdate, _types.NetworkAnchorUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.NetworkAnchor]:
+        """Update a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :param properties: The resource properties to be updated. Is either a NetworkAnchorUpdate type
+         or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.NetworkAnchorUpdate or
+         ~azure.mgmt.oracledatabase.types.NetworkAnchorUpdate or IO[bytes]
+        :return: An instance of LROPoller that returns NetworkAnchor. The NetworkAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.NetworkAnchor] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._update_initial(
+                resource_group_name=resource_group_name,
+                network_anchor_name=network_anchor_name,
+                properties=properties,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.NetworkAnchor, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.NetworkAnchor].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.NetworkAnchor](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": ["api_version", "subscription_id", "resource_group_name", "network_anchor_name"]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _delete_initial(self, resource_group_name: str, network_anchor_name: str, **kwargs: Any) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_network_anchors_delete_request(
+            resource_group_name=resource_group_name,
+            network_anchor_name=network_anchor_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": ["api_version", "subscription_id", "resource_group_name", "network_anchor_name"]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_delete(self, resource_group_name: str, network_anchor_name: str, **kwargs: Any) -> LROPoller[None]:
+        """Delete a NetworkAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param network_anchor_name: The name of the NetworkAnchor. Required.
+        :type network_anchor_name: str
+        :return: An instance of LROPoller that returns None
+        :rtype: ~azure.core.polling.LROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._delete_initial(
+                resource_group_name=resource_group_name,
+                network_anchor_name=network_anchor_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={"2025-04-01-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def list_by_resource_group(self, resource_group_name: str, **kwargs: Any) -> ItemPaged["_models.NetworkAnchor"]:
+        """List NetworkAnchor resources by resource group.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :return: An iterator like instance of NetworkAnchor
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.NetworkAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.NetworkAnchor]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_network_anchors_list_by_resource_group_request(
+                    resource_group_name=resource_group_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.NetworkAnchor],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+
+class ResourceAnchorsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
+        :attr:`resource_anchors` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={"2025-04-01-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def list_by_subscription(self, **kwargs: Any) -> ItemPaged["_models.ResourceAnchor"]:
+        """List ResourceAnchor resources by subscription ID.
+
+        :return: An iterator like instance of ResourceAnchor
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.ResourceAnchor]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_resource_anchors_list_by_subscription_request(
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.ResourceAnchor],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "resource_anchor_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        resource: Union[_models.ResourceAnchor, _types.ResourceAnchor, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_resource_anchors_create_or_update_request(
+            resource_group_name=resource_group_name,
+            resource_anchor_name=resource_anchor_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        resource: _models.ResourceAnchor,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.ResourceAnchor]:
+        """Create a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.ResourceAnchor
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns ResourceAnchor. The ResourceAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        resource: _types.ResourceAnchor,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.ResourceAnchor]:
+        """Create a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.types.ResourceAnchor
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns ResourceAnchor. The ResourceAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.ResourceAnchor]:
+        """Create a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns ResourceAnchor. The ResourceAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "resource_anchor_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        resource: Union[_models.ResourceAnchor, _types.ResourceAnchor, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.ResourceAnchor]:
+        """Create a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :param resource: Resource create parameters. Is either a ResourceAnchor type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.ResourceAnchor or
+         ~azure.mgmt.oracledatabase.types.ResourceAnchor or IO[bytes]
+        :return: An instance of LROPoller that returns ResourceAnchor. The ResourceAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.ResourceAnchor] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                resource_anchor_name=resource_anchor_name,
+                resource=resource,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ResourceAnchor, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.ResourceAnchor].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.ResourceAnchor](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "resource_anchor_name",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def get(self, resource_group_name: str, resource_anchor_name: str, **kwargs: Any) -> _models.ResourceAnchor:
+        """Get a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :return: ResourceAnchor. The ResourceAnchor is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.ResourceAnchor
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.ResourceAnchor] = kwargs.pop("cls", None)
+
+        _request = build_resource_anchors_get_request(
+            resource_group_name=resource_group_name,
+            resource_anchor_name=resource_anchor_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.ResourceAnchor, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "resource_anchor_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _update_initial(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        properties: Union[_models.ResourceAnchorUpdate, _types.ResourceAnchorUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(properties, (IOBase, bytes)):
+            _content = properties
+        else:
+            _content = json.dumps(properties, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_resource_anchors_update_request(
+            resource_group_name=resource_group_name,
+            resource_anchor_name=resource_anchor_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        properties: _models.ResourceAnchorUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.ResourceAnchor]:
+        """Update a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.ResourceAnchorUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns ResourceAnchor. The ResourceAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        properties: _types.ResourceAnchorUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.ResourceAnchor]:
+        """Update a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.types.ResourceAnchorUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns ResourceAnchor. The ResourceAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        properties: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.ResourceAnchor]:
+        """Update a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns ResourceAnchor. The ResourceAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "resource_anchor_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_update(
+        self,
+        resource_group_name: str,
+        resource_anchor_name: str,
+        properties: Union[_models.ResourceAnchorUpdate, _types.ResourceAnchorUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.ResourceAnchor]:
+        """Update a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :param properties: The resource properties to be updated. Is either a ResourceAnchorUpdate type
+         or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.ResourceAnchorUpdate or
+         ~azure.mgmt.oracledatabase.types.ResourceAnchorUpdate or IO[bytes]
+        :return: An instance of LROPoller that returns ResourceAnchor. The ResourceAnchor is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.ResourceAnchor] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._update_initial(
+                resource_group_name=resource_group_name,
+                resource_anchor_name=resource_anchor_name,
+                properties=properties,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.ResourceAnchor, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.ResourceAnchor].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.ResourceAnchor](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": ["api_version", "subscription_id", "resource_group_name", "resource_anchor_name"]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _delete_initial(self, resource_group_name: str, resource_anchor_name: str, **kwargs: Any) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_resource_anchors_delete_request(
+            resource_group_name=resource_group_name,
+            resource_anchor_name=resource_anchor_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={
+            "2025-04-01-preview": ["api_version", "subscription_id", "resource_group_name", "resource_anchor_name"]
+        },
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_delete(self, resource_group_name: str, resource_anchor_name: str, **kwargs: Any) -> LROPoller[None]:
+        """Delete a ResourceAnchor.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param resource_anchor_name: The name of the ResourceAnchor. Required.
+        :type resource_anchor_name: str
+        :return: An instance of LROPoller that returns None
+        :rtype: ~azure.core.polling.LROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._delete_initial(
+                resource_group_name=resource_group_name,
+                resource_anchor_name=resource_anchor_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-04-01-preview",
+        params_added_on={"2025-04-01-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-06-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def list_by_resource_group(self, resource_group_name: str, **kwargs: Any) -> ItemPaged["_models.ResourceAnchor"]:
+        """List ResourceAnchor resources by resource group.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :return: An iterator like instance of ResourceAnchor
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.ResourceAnchor]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.ResourceAnchor]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_resource_anchors_list_by_resource_group_request(
+                    resource_group_name=resource_group_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.ResourceAnchor],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+
+class DbSystemsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
+        :attr:`db_systems` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={"2025-07-01-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def list_by_subscription(self, **kwargs: Any) -> ItemPaged["_models.DbSystem"]:
+        """List DbSystem resources by subscription ID.
+
+        :return: An iterator like instance of DbSystem
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.DbSystem]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_db_systems_list_by_subscription_request(
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.DbSystem],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "db_system_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        resource: Union[_models.DbSystem, _types.DbSystem, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_db_systems_create_or_update_request(
+            resource_group_name=resource_group_name,
+            db_system_name=db_system_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        resource: _models.DbSystem,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.DbSystem]:
+        """Create a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.DbSystem
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns DbSystem. The DbSystem is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        resource: _types.DbSystem,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.DbSystem]:
+        """Create a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.types.DbSystem
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns DbSystem. The DbSystem is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.DbSystem]:
+        """Create a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns DbSystem. The DbSystem is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "db_system_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        resource: Union[_models.DbSystem, _types.DbSystem, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.DbSystem]:
+        """Create a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :param resource: Resource create parameters. Is either a DbSystem type or a IO[bytes] type.
+         Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.DbSystem or
+         ~azure.mgmt.oracledatabase.types.DbSystem or IO[bytes]
+        :return: An instance of LROPoller that returns DbSystem. The DbSystem is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.DbSystem] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                db_system_name=db_system_name,
+                resource=resource,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.DbSystem, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.DbSystem].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.DbSystem](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": ["api_version", "subscription_id", "resource_group_name", "db_system_name", "accept"]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def get(self, resource_group_name: str, db_system_name: str, **kwargs: Any) -> _models.DbSystem:
+        """Get a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :return: DbSystem. The DbSystem is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.DbSystem
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.DbSystem] = kwargs.pop("cls", None)
+
+        _request = build_db_systems_get_request(
+            resource_group_name=resource_group_name,
+            db_system_name=db_system_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.DbSystem, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "db_system_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _update_initial(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        properties: Union[_models.DbSystemUpdate, _types.DbSystemUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(properties, (IOBase, bytes)):
+            _content = properties
+        else:
+            _content = json.dumps(properties, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_db_systems_update_request(
+            resource_group_name=resource_group_name,
+            db_system_name=db_system_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        properties: _models.DbSystemUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.DbSystem]:
+        """Update a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.DbSystemUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns DbSystem. The DbSystem is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        properties: _types.DbSystemUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.DbSystem]:
+        """Update a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.types.DbSystemUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns DbSystem. The DbSystem is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        properties: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.DbSystem]:
+        """Update a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns DbSystem. The DbSystem is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "db_system_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_update(
+        self,
+        resource_group_name: str,
+        db_system_name: str,
+        properties: Union[_models.DbSystemUpdate, _types.DbSystemUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.DbSystem]:
+        """Update a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :param properties: The resource properties to be updated. Is either a DbSystemUpdate type or a
+         IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.DbSystemUpdate or
+         ~azure.mgmt.oracledatabase.types.DbSystemUpdate or IO[bytes]
+        :return: An instance of LROPoller that returns DbSystem. The DbSystem is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.DbSystem] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._update_initial(
+                resource_group_name=resource_group_name,
+                db_system_name=db_system_name,
+                properties=properties,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.DbSystem, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.DbSystem].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.DbSystem](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": ["api_version", "subscription_id", "resource_group_name", "db_system_name"]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def _delete_initial(self, resource_group_name: str, db_system_name: str, **kwargs: Any) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_db_systems_delete_request(
+            resource_group_name=resource_group_name,
+            db_system_name=db_system_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": ["api_version", "subscription_id", "resource_group_name", "db_system_name"]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def begin_delete(self, resource_group_name: str, db_system_name: str, **kwargs: Any) -> LROPoller[None]:
+        """Delete a DbSystem.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param db_system_name: The name of the DbSystem. Required.
+        :type db_system_name: str
+        :return: An instance of LROPoller that returns None
+        :rtype: ~azure.core.polling.LROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._delete_initial(
+                resource_group_name=resource_group_name,
+                db_system_name=db_system_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={"2025-07-01-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def list_by_resource_group(self, resource_group_name: str, **kwargs: Any) -> ItemPaged["_models.DbSystem"]:
+        """List DbSystem resources by resource group.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :return: An iterator like instance of DbSystem
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.DbSystem]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.DbSystem]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_db_systems_list_by_resource_group_request(
+                    resource_group_name=resource_group_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.DbSystem],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+
+class DbVersionsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
+        :attr:`db_versions` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": ["api_version", "subscription_id", "location", "dbversionsname", "accept"]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def get(self, location: str, dbversionsname: str, **kwargs: Any) -> _models.DbVersion:
+        """Get a DbVersion.
+
+        :param location: The name of the Azure region. Required.
+        :type location: str
+        :param dbversionsname: DbVersion name. Required.
+        :type dbversionsname: str
+        :return: DbVersion. The DbVersion is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.DbVersion
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.DbVersion] = kwargs.pop("cls", None)
+
+        _request = build_db_versions_get_request(
+            location=location,
+            dbversionsname=dbversionsname,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.DbVersion, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-07-01-preview",
+        params_added_on={
+            "2025-07-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location",
+                "db_system_shape",
+                "db_system_id",
+                "storage_management",
+                "is_upgrade_supported",
+                "is_database_software_image_supported",
+                "shape_family",
+                "accept",
+            ]
+        },
+        api_versions_list=[
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-08-15-preview",
+            "2025-09-01",
+            "2025-11-01-preview",
+            "2025-11-15-preview",
+            "2025-12-01-preview",
+            "2026-01-01-preview",
+            "2026-02-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01-preview",
+            "2026-05-01-preview",
+            "2026-06-01",
+        ],
+    )
+    def list_by_location(
+        self,
+        location: str,
+        *,
+        db_system_shape: Optional[Union[str, _models.BaseDbSystemShapes]] = None,
+        db_system_id: Optional[str] = None,
+        storage_management: Optional[Union[str, _models.StorageManagementType]] = None,
+        is_upgrade_supported: Optional[bool] = None,
+        is_database_software_image_supported: Optional[bool] = None,
+        shape_family: Optional[Union[str, _models.ShapeFamilyType]] = None,
+        **kwargs: Any
+    ) -> ItemPaged["_models.DbVersion"]:
+        """List DbVersion resources by SubscriptionLocationResource.
+
+        :param location: The name of the Azure region. Required.
+        :type location: str
+        :keyword db_system_shape: If provided, filters the results to the set of database versions
+         which are supported for the given shape. e.g., VM.Standard.E5.Flex. Known values are:
+         "VM.Standard.x86" and "VM.BaseDB.x86". Default value is None.
+        :paramtype db_system_shape: str or ~azure.mgmt.oracledatabase.models.BaseDbSystemShapes
+        :keyword db_system_id: The DB system AzureId. If provided, filters the results to the set of
+         database versions which are supported for the DB system. Default value is None.
+        :paramtype db_system_id: str
+        :keyword storage_management: The DB system storage management option. Used to list database
+         versions available for that storage manager. Valid values are ASM and LVM. "LVM" Default value
+         is None.
+        :paramtype storage_management: str or ~azure.mgmt.oracledatabase.models.StorageManagementType
+        :keyword is_upgrade_supported: If true, filters the results to the set of database versions
+         which are supported for Upgrade. Default value is None.
+        :paramtype is_upgrade_supported: bool
+        :keyword is_database_software_image_supported: If true, filters the results to the set of
+         Oracle Database versions that are supported for the database software images. Default value is
+         None.
+        :paramtype is_database_software_image_supported: bool
+        :keyword shape_family: If provided, filters the results to the set of database versions which
+         are supported for the given shape family. Known values are: "EXADATA", "EXADB_XS",
+         "SINGLENODE", and "VIRTUALMACHINE". Default value is None.
+        :paramtype shape_family: str or ~azure.mgmt.oracledatabase.models.ShapeFamilyType
+        :return: An iterator like instance of DbVersion
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.DbVersion]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.DbVersion]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_db_versions_list_by_location_request(
+                    location=location,
+                    subscription_id=self._config.subscription_id,
+                    db_system_shape=db_system_shape,
+                    db_system_id=db_system_id,
+                    storage_management=storage_management,
+                    is_upgrade_supported=is_upgrade_supported,
+                    is_database_software_image_supported=is_database_software_image_supported,
+                    shape_family=shape_family,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.DbVersion],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+
+class DatabaseEditionsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
+        :attr:`database_editions` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-04-01-preview",
+        params_added_on={
+            "2026-04-01-preview": ["api_version", "subscription_id", "location", "databaseeditionname", "accept"]
+        },
+        api_versions_list=["2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def get(self, location: str, databaseeditionname: str, **kwargs: Any) -> _models.DatabaseEdition:
+        """Get a DatabaseEdition.
+
+        :param location: The name of the Azure region. Required.
+        :type location: str
+        :param databaseeditionname: DatabaseEdition name. Required.
+        :type databaseeditionname: str
+        :return: DatabaseEdition. The DatabaseEdition is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.DatabaseEdition
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.DatabaseEdition] = kwargs.pop("cls", None)
+
+        _request = build_database_editions_get_request(
+            location=location,
+            databaseeditionname=databaseeditionname,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.DatabaseEdition, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-04-01-preview",
+        params_added_on={"2026-04-01-preview": ["api_version", "subscription_id", "location", "accept"]},
+        api_versions_list=["2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def list_by_location(self, location: str, **kwargs: Any) -> ItemPaged["_models.DatabaseEdition"]:
+        """List DatabaseEdition resources by SubscriptionLocationResource.
+
+        :param location: The name of the Azure region. Required.
+        :type location: str
+        :return: An iterator like instance of DatabaseEdition
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.DatabaseEdition]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.DatabaseEdition]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_database_editions_list_by_location_request(
+                    location=location,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.DatabaseEdition],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+
+class DatabaseSystemShapeResourcesOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
+        :attr:`database_system_shape_resources` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-04-01-preview",
+        params_added_on={
+            "2026-04-01-preview": ["api_version", "subscription_id", "location", "databasesystemshapename", "accept"]
+        },
+        api_versions_list=["2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def get(self, location: str, databasesystemshapename: str, **kwargs: Any) -> _models.DatabaseSystemShape:
+        """Get a DatabaseSystemShape.
+
+        :param location: The name of the Azure region. Required.
+        :type location: str
+        :param databasesystemshapename: DatabaseSystemShape name. Required.
+        :type databasesystemshapename: str
+        :return: DatabaseSystemShape. The DatabaseSystemShape is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.DatabaseSystemShape
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.DatabaseSystemShape] = kwargs.pop("cls", None)
+
+        _request = build_database_system_shape_resources_get_request(
+            location=location,
+            databasesystemshapename=databasesystemshapename,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.DatabaseSystemShape, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-04-01-preview",
+        params_added_on={
+            "2026-04-01-preview": [
+                "api_version",
+                "subscription_id",
+                "location",
+                "shape_attribute",
+                "zone",
+                "availability_domain",
+                "database_shape_family",
+                "database_edition",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def list_by_location(
+        self,
+        location: str,
+        *,
+        shape_attribute: Optional[str] = None,
+        zone: Optional[str] = None,
+        availability_domain: Optional[str] = None,
+        database_shape_family: Optional[str] = None,
+        database_edition: Optional[str] = None,
+        **kwargs: Any
+    ) -> ItemPaged["_models.DatabaseSystemShape"]:
+        """List DatabaseSystemShape resources by SubscriptionLocationResource.
+
+        :param location: The name of the Azure region. Required.
+        :type location: str
+        :keyword shape_attribute: Filters the result for the given Shape Attribute, such as
+         BLOCK_STORAGE or SMART_STORAGE. Default value is None.
+        :paramtype shape_attribute: str
+        :keyword zone: Filters the result for the given Azure Availability Zone. Default value is None.
+        :paramtype zone: str
+        :keyword availability_domain: If provided, filters the result by availability domain. Example:
+         GWjz:US-ASHBURN-AD-1. Default value is None.
+        :paramtype availability_domain: str
+        :keyword database_shape_family: If provided, filters the result by database shape family.
+         Example: VIRTUALMACHINE. Default value is None.
+        :paramtype database_shape_family: str
+        :keyword database_edition: If provided, filters the result by database edition. Default value
+         is None.
+        :paramtype database_edition: str
+        :return: An iterator like instance of DatabaseSystemShape
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.DatabaseSystemShape]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.DatabaseSystemShape]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_database_system_shape_resources_list_by_location_request(
+                    location=location,
+                    subscription_id=self._config.subscription_id,
+                    shape_attribute=shape_attribute,
+                    zone=zone,
+                    availability_domain=availability_domain,
+                    database_shape_family=database_shape_family,
+                    database_edition=database_edition,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.DatabaseSystemShape],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+
+class GoldenGateConnectionsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
+        :attr:`golden_gate_connections` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={"2026-03-01-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def list_by_subscription(self, **kwargs: Any) -> ItemPaged["_models.GoldenGateConnection"]:
+        """List GoldenGateConnection resources by subscription ID.
+
+        :return: An iterator like instance of GoldenGateConnection
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.GoldenGateConnection]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_golden_gate_connections_list_by_subscription_request(
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.GoldenGateConnection],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        resource: Union[_models.GoldenGateConnection, _types.GoldenGateConnection, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_golden_gate_connections_create_or_update_request(
+            resource_group_name=resource_group_name,
+            golden_gate_connection_name=golden_gate_connection_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        resource: _models.GoldenGateConnection,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateConnection]:
+        """Create a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.GoldenGateConnection
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateConnection. The GoldenGateConnection
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        resource: _types.GoldenGateConnection,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateConnection]:
+        """Create a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.types.GoldenGateConnection
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateConnection. The GoldenGateConnection
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateConnection]:
+        """Create a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateConnection. The GoldenGateConnection
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        resource: Union[_models.GoldenGateConnection, _types.GoldenGateConnection, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateConnection]:
+        """Create a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param resource: Resource create parameters. Is either a GoldenGateConnection type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.GoldenGateConnection or
+         ~azure.mgmt.oracledatabase.types.GoldenGateConnection or IO[bytes]
+        :return: An instance of LROPoller that returns GoldenGateConnection. The GoldenGateConnection
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.GoldenGateConnection] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_connection_name=golden_gate_connection_name,
+                resource=resource,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.GoldenGateConnection, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.GoldenGateConnection].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.GoldenGateConnection](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def get(
+        self, resource_group_name: str, golden_gate_connection_name: str, **kwargs: Any
+    ) -> _models.GoldenGateConnection:
+        """Get a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :return: GoldenGateConnection. The GoldenGateConnection is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.GoldenGateConnection
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.GoldenGateConnection] = kwargs.pop("cls", None)
+
+        _request = build_golden_gate_connections_get_request(
+            resource_group_name=resource_group_name,
+            golden_gate_connection_name=golden_gate_connection_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.GoldenGateConnection, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _update_initial(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        properties: Union[_models.GoldenGateConnectionUpdate, _types.GoldenGateConnectionUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(properties, (IOBase, bytes)):
+            _content = properties
+        else:
+            _content = json.dumps(properties, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_golden_gate_connections_update_request(
+            resource_group_name=resource_group_name,
+            golden_gate_connection_name=golden_gate_connection_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        properties: _models.GoldenGateConnectionUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateConnection]:
+        """Update a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.GoldenGateConnectionUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateConnection. The GoldenGateConnection
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        properties: _types.GoldenGateConnectionUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateConnection]:
+        """Update a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.types.GoldenGateConnectionUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateConnection. The GoldenGateConnection
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        properties: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateConnection]:
+        """Update a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateConnection. The GoldenGateConnection
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_update(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        properties: Union[_models.GoldenGateConnectionUpdate, _types.GoldenGateConnectionUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateConnection]:
+        """Update a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param properties: The resource properties to be updated. Is either a
+         GoldenGateConnectionUpdate type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.GoldenGateConnectionUpdate or
+         ~azure.mgmt.oracledatabase.types.GoldenGateConnectionUpdate or IO[bytes]
+        :return: An instance of LROPoller that returns GoldenGateConnection. The GoldenGateConnection
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.GoldenGateConnection] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._update_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_connection_name=golden_gate_connection_name,
+                properties=properties,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.GoldenGateConnection, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.GoldenGateConnection].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.GoldenGateConnection](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _delete_initial(
+        self, resource_group_name: str, golden_gate_connection_name: str, **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_golden_gate_connections_delete_request(
+            resource_group_name=resource_group_name,
+            golden_gate_connection_name=golden_gate_connection_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_delete(
+        self, resource_group_name: str, golden_gate_connection_name: str, **kwargs: Any
+    ) -> LROPoller[None]:
+        """Delete a GoldenGateConnection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :return: An instance of LROPoller that returns None
+        :rtype: ~azure.core.polling.LROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._delete_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_connection_name=golden_gate_connection_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={"2026-03-01-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def list_by_resource_group(
+        self, resource_group_name: str, **kwargs: Any
+    ) -> ItemPaged["_models.GoldenGateConnection"]:
+        """List GoldenGateConnection resources by resource group.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :return: An iterator like instance of GoldenGateConnection
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.GoldenGateConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.GoldenGateConnection]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_golden_gate_connections_list_by_resource_group_request(
+                    resource_group_name=resource_group_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.GoldenGateConnection],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _assign_deployment_initial(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: Union[_models.AssignUnassignDeployment, _types.AssignUnassignDeployment, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_golden_gate_connections_assign_deployment_request(
+            resource_group_name=resource_group_name,
+            golden_gate_connection_name=golden_gate_connection_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_assign_deployment(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: _models.AssignUnassignDeployment,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedDeployment]:
+        """Assign a GoldenGate deployment to a connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AssignUnassignDeployment
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedDeployment. The AssignedDeployment is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_assign_deployment(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: _types.AssignUnassignDeployment,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedDeployment]:
+        """Assign a GoldenGate deployment to a connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.types.AssignUnassignDeployment
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedDeployment. The AssignedDeployment is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_assign_deployment(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedDeployment]:
+        """Assign a GoldenGate deployment to a connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param body: The content of the action request. Required.
+        :type body: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedDeployment. The AssignedDeployment is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_assign_deployment(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: Union[_models.AssignUnassignDeployment, _types.AssignUnassignDeployment, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedDeployment]:
+        """Assign a GoldenGate deployment to a connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param body: The content of the action request. Is either a AssignUnassignDeployment type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AssignUnassignDeployment or
+         ~azure.mgmt.oracledatabase.types.AssignUnassignDeployment or IO[bytes]
+        :return: An instance of LROPoller that returns AssignedDeployment. The AssignedDeployment is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.AssignedDeployment] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._assign_deployment_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_connection_name=golden_gate_connection_name,
+                body=body,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.AssignedDeployment, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.AssignedDeployment].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.AssignedDeployment](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _unassign_deployment_initial(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: Union[_models.AssignUnassignDeployment, _types.AssignUnassignDeployment, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_golden_gate_connections_unassign_deployment_request(
+            resource_group_name=resource_group_name,
+            golden_gate_connection_name=golden_gate_connection_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_unassign_deployment(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: _models.AssignUnassignDeployment,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedDeployment]:
+        """Unassign a GoldenGate deployment from a connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AssignUnassignDeployment
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedDeployment. The AssignedDeployment is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_unassign_deployment(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: _types.AssignUnassignDeployment,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedDeployment]:
+        """Unassign a GoldenGate deployment from a connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.types.AssignUnassignDeployment
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedDeployment. The AssignedDeployment is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_unassign_deployment(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedDeployment]:
+        """Unassign a GoldenGate deployment from a connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param body: The content of the action request. Required.
+        :type body: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedDeployment. The AssignedDeployment is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_unassign_deployment(
+        self,
+        resource_group_name: str,
+        golden_gate_connection_name: str,
+        body: Union[_models.AssignUnassignDeployment, _types.AssignUnassignDeployment, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedDeployment]:
+        """Unassign a GoldenGate deployment from a connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param body: The content of the action request. Is either a AssignUnassignDeployment type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AssignUnassignDeployment or
+         ~azure.mgmt.oracledatabase.types.AssignUnassignDeployment or IO[bytes]
+        :return: An instance of LROPoller that returns AssignedDeployment. The AssignedDeployment is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.AssignedDeployment] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._unassign_deployment_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_connection_name=golden_gate_connection_name,
+                body=body,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.AssignedDeployment, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.AssignedDeployment].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.AssignedDeployment](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def list_assigned_deployments_by_parent(
+        self, resource_group_name: str, golden_gate_connection_name: str, **kwargs: Any
+    ) -> ItemPaged["_models.AssignedDeployment"]:
+        """List assigned deployments by GoldenGate connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :return: An iterator like instance of AssignedDeployment
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.AssignedDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.AssignedDeployment]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_golden_gate_connections_list_assigned_deployments_by_parent_request(
+                    resource_group_name=resource_group_name,
+                    golden_gate_connection_name=golden_gate_connection_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.AssignedDeployment],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_connection_name",
+                "assignment_id",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def get_assigned_deployment(
+        self, resource_group_name: str, golden_gate_connection_name: str, assignment_id: str, **kwargs: Any
+    ) -> _models.AssignedDeployment:
+        """Get assigned deployment by GoldenGate connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_connection_name: The name of the GoldenGateConnection. Required.
+        :type golden_gate_connection_name: str
+        :param assignment_id: Assigned Deployment assignment OCID. Required.
+        :type assignment_id: str
+        :return: AssignedDeployment. The AssignedDeployment is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.AssignedDeployment
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.AssignedDeployment] = kwargs.pop("cls", None)
+
+        _request = build_golden_gate_connections_get_assigned_deployment_request(
+            resource_group_name=resource_group_name,
+            golden_gate_connection_name=golden_gate_connection_name,
+            assignment_id=assignment_id,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.AssignedDeployment, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+
+class GoldenGateDeploymentsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.oracledatabase.OracleDatabaseMgmtClient`'s
+        :attr:`golden_gate_deployments` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: OracleDatabaseMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={"2026-03-01-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def list_by_subscription(self, **kwargs: Any) -> ItemPaged["_models.GoldenGateDeployment"]:
+        """List GoldenGateDeployment resources by subscription ID.
+
+        :return: An iterator like instance of GoldenGateDeployment
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.GoldenGateDeployment]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_golden_gate_deployments_list_by_subscription_request(
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.GoldenGateDeployment],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        resource: Union[_models.GoldenGateDeployment, _types.GoldenGateDeployment, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_golden_gate_deployments_create_or_update_request(
+            resource_group_name=resource_group_name,
+            golden_gate_deployment_name=golden_gate_deployment_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        resource: _models.GoldenGateDeployment,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateDeployment]:
+        """Create a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.GoldenGateDeployment
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateDeployment. The GoldenGateDeployment
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        resource: _types.GoldenGateDeployment,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateDeployment]:
+        """Create a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.oracledatabase.types.GoldenGateDeployment
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateDeployment. The GoldenGateDeployment
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateDeployment]:
+        """Create a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateDeployment. The GoldenGateDeployment
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        resource: Union[_models.GoldenGateDeployment, _types.GoldenGateDeployment, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateDeployment]:
+        """Create a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param resource: Resource create parameters. Is either a GoldenGateDeployment type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.oracledatabase.models.GoldenGateDeployment or
+         ~azure.mgmt.oracledatabase.types.GoldenGateDeployment or IO[bytes]
+        :return: An instance of LROPoller that returns GoldenGateDeployment. The GoldenGateDeployment
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.GoldenGateDeployment] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_deployment_name=golden_gate_deployment_name,
+                resource=resource,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.GoldenGateDeployment, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.GoldenGateDeployment].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.GoldenGateDeployment](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def get(
+        self, resource_group_name: str, golden_gate_deployment_name: str, **kwargs: Any
+    ) -> _models.GoldenGateDeployment:
+        """Get a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :return: GoldenGateDeployment. The GoldenGateDeployment is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.GoldenGateDeployment
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.GoldenGateDeployment] = kwargs.pop("cls", None)
+
+        _request = build_golden_gate_deployments_get_request(
+            resource_group_name=resource_group_name,
+            golden_gate_deployment_name=golden_gate_deployment_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.GoldenGateDeployment, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _update_initial(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        properties: Union[_models.GoldenGateDeploymentUpdate, _types.GoldenGateDeploymentUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(properties, (IOBase, bytes)):
+            _content = properties
+        else:
+            _content = json.dumps(properties, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_golden_gate_deployments_update_request(
+            resource_group_name=resource_group_name,
+            golden_gate_deployment_name=golden_gate_deployment_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        properties: _models.GoldenGateDeploymentUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateDeployment]:
+        """Update a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.GoldenGateDeploymentUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateDeployment. The GoldenGateDeployment
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        properties: _types.GoldenGateDeploymentUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateDeployment]:
+        """Update a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.oracledatabase.types.GoldenGateDeploymentUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateDeployment. The GoldenGateDeployment
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        properties: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateDeployment]:
+        """Update a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns GoldenGateDeployment. The GoldenGateDeployment
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_update(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        properties: Union[_models.GoldenGateDeploymentUpdate, _types.GoldenGateDeploymentUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.GoldenGateDeployment]:
+        """Update a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param properties: The resource properties to be updated. Is either a
+         GoldenGateDeploymentUpdate type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.oracledatabase.models.GoldenGateDeploymentUpdate or
+         ~azure.mgmt.oracledatabase.types.GoldenGateDeploymentUpdate or IO[bytes]
+        :return: An instance of LROPoller that returns GoldenGateDeployment. The GoldenGateDeployment
+         is compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.GoldenGateDeployment] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._update_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_deployment_name=golden_gate_deployment_name,
+                properties=properties,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.GoldenGateDeployment, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.GoldenGateDeployment].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.GoldenGateDeployment](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _delete_initial(
+        self, resource_group_name: str, golden_gate_deployment_name: str, **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_golden_gate_deployments_delete_request(
+            resource_group_name=resource_group_name,
+            golden_gate_deployment_name=golden_gate_deployment_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_delete(
+        self, resource_group_name: str, golden_gate_deployment_name: str, **kwargs: Any
+    ) -> LROPoller[None]:
+        """Delete a GoldenGateDeployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :return: An instance of LROPoller that returns None
+        :rtype: ~azure.core.polling.LROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._delete_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_deployment_name=golden_gate_deployment_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={"2026-03-01-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def list_by_resource_group(
+        self, resource_group_name: str, **kwargs: Any
+    ) -> ItemPaged["_models.GoldenGateDeployment"]:
+        """List GoldenGateDeployment resources by resource group.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :return: An iterator like instance of GoldenGateDeployment
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.GoldenGateDeployment]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.GoldenGateDeployment]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_golden_gate_deployments_list_by_resource_group_request(
+                    resource_group_name=resource_group_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.GoldenGateDeployment],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _assign_connection_initial(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: Union[_models.AssignUnassignConnection, _types.AssignUnassignConnection, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_golden_gate_deployments_assign_connection_request(
+            resource_group_name=resource_group_name,
+            golden_gate_deployment_name=golden_gate_deployment_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_assign_connection(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: _models.AssignUnassignConnection,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedConnection]:
+        """Assign a GoldenGate connection to a deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AssignUnassignConnection
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedConnection. The AssignedConnection is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_assign_connection(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: _types.AssignUnassignConnection,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedConnection]:
+        """Assign a GoldenGate connection to a deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.types.AssignUnassignConnection
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedConnection. The AssignedConnection is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_assign_connection(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedConnection]:
+        """Assign a GoldenGate connection to a deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param body: The content of the action request. Required.
+        :type body: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedConnection. The AssignedConnection is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_assign_connection(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: Union[_models.AssignUnassignConnection, _types.AssignUnassignConnection, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedConnection]:
+        """Assign a GoldenGate connection to a deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param body: The content of the action request. Is either a AssignUnassignConnection type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AssignUnassignConnection or
+         ~azure.mgmt.oracledatabase.types.AssignUnassignConnection or IO[bytes]
+        :return: An instance of LROPoller that returns AssignedConnection. The AssignedConnection is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.AssignedConnection] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._assign_connection_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_deployment_name=golden_gate_deployment_name,
+                body=body,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.AssignedConnection, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.AssignedConnection].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.AssignedConnection](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def _unassign_connection_initial(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: Union[_models.AssignUnassignConnection, _types.AssignUnassignConnection, IO[bytes]],
+        **kwargs: Any
+    ) -> Iterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_golden_gate_deployments_unassign_connection_request(
+            resource_group_name=resource_group_name,
+            golden_gate_deployment_name=golden_gate_deployment_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def begin_unassign_connection(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: _models.AssignUnassignConnection,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedConnection]:
+        """Unassign a GoldenGate connection from a deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AssignUnassignConnection
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedConnection. The AssignedConnection is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_unassign_connection(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: _types.AssignUnassignConnection,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedConnection]:
+        """Unassign a GoldenGate connection from a deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param body: The content of the action request. Required.
+        :type body: ~azure.mgmt.oracledatabase.types.AssignUnassignConnection
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedConnection. The AssignedConnection is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_unassign_connection(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedConnection]:
+        """Unassign a GoldenGate connection from a deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param body: The content of the action request. Required.
+        :type body: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns AssignedConnection. The AssignedConnection is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def begin_unassign_connection(
+        self,
+        resource_group_name: str,
+        golden_gate_deployment_name: str,
+        body: Union[_models.AssignUnassignConnection, _types.AssignUnassignConnection, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.AssignedConnection]:
+        """Unassign a GoldenGate connection from a deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param body: The content of the action request. Is either a AssignUnassignConnection type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.oracledatabase.models.AssignUnassignConnection or
+         ~azure.mgmt.oracledatabase.types.AssignUnassignConnection or IO[bytes]
+        :return: An instance of LROPoller that returns AssignedConnection. The AssignedConnection is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.AssignedConnection] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._unassign_connection_initial(
+                resource_group_name=resource_group_name,
+                golden_gate_deployment_name=golden_gate_deployment_name,
+                body=body,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.AssignedConnection, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.AssignedConnection].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.AssignedConnection](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def list_assigned_connections_by_parent(
+        self, resource_group_name: str, golden_gate_deployment_name: str, **kwargs: Any
+    ) -> ItemPaged["_models.AssignedConnection"]:
+        """List assigned connections by GoldenGate deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :return: An iterator like instance of AssignedConnection
+        :rtype: ~azure.core.paging.ItemPaged[~azure.mgmt.oracledatabase.models.AssignedConnection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.AssignedConnection]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_golden_gate_deployments_list_assigned_connections_by_parent_request(
+                    resource_group_name=resource_group_name,
+                    golden_gate_deployment_name=golden_gate_deployment_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.AssignedConnection],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, iter(list_of_elem)
+
+        def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return ItemPaged(get_next, extract_data)
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-03-01-preview",
+        params_added_on={
+            "2026-03-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "golden_gate_deployment_name",
+                "assignment_id",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-03-01-preview", "2026-04-01-preview", "2026-05-01-preview", "2026-06-01"],
+    )
+    def get_assigned_connection(
+        self, resource_group_name: str, golden_gate_deployment_name: str, assignment_id: str, **kwargs: Any
+    ) -> _models.AssignedConnection:
+        """Get assigned connection by GoldenGate deployment.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param golden_gate_deployment_name: The name of the GoldenGateDeployment. Required.
+        :type golden_gate_deployment_name: str
+        :param assignment_id: Assigned Connection assignment OCID. Required.
+        :type assignment_id: str
+        :return: AssignedConnection. The AssignedConnection is compatible with MutableMapping
+        :rtype: ~azure.mgmt.oracledatabase.models.AssignedConnection
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.AssignedConnection] = kwargs.pop("cls", None)
+
+        _request = build_golden_gate_deployments_get_assigned_connection_request(
+            resource_group_name=resource_group_name,
+            golden_gate_deployment_name=golden_gate_deployment_name,
+            assignment_id=assignment_id,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.AssignedConnection, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore

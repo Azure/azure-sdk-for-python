@@ -17,6 +17,7 @@ For guidance on the samples README, visit the [sample guide](https://github.com/
 
 |**File Name**|**Description**|
 |----------------|-------------|
+|[multi_endpoint_routing.py][multi_endpoint_routing] | Route logs, spans, events, and metrics to multiple Application Insights resources (preview) |
 |[logging/basic.py][logging_basic] | Produce logs using basic logging configurations |
 |[logging/correlated_logs.py][correlated_logs] | Produce logs correlated with spans |
 |[logging/custom_event.py][custom_event] | Produce custom events using logs |
@@ -29,9 +30,11 @@ For guidance on the samples README, visit the [sample guide](https://github.com/
 |[tracing/azure_ai_inference.py][azure_ai_inference] | Instrument an app using Azure AI inference SDK |
 |[tracing/azure_blob_storage.py][azure_blob_storage] | Instrument an app using Azure Blob storage SDK |
 |[tracing/django/sample/manage.py][django] | Instrument a django app |
+|[tracing/http_django_browser_sdk_loader.py][http_django_browser_sdk_loader] | Instrument a Django app and inject Browser SDK snippet |
 |[tracing/db_psycopg2.py][db_psycopg2] | Instrument the PsycoPG2 library |
 |[tracing/http_fastapi.py][http_fastapi] | Instrument a FastAPI app |
 |[tracing/http_flask.py][http_flask] | Instrument a Flask app |
+|[tracing/http_httpx.py][http_httpx] | Instrument the HTTPX library |
 |[tracing/http_requests.py][http_requests] | Instrument the Requests library |
 |[tracing/http_urllib.py][http_urllib] | Instrument the URLLib library |
 |[tracing/http_urllib3.py][http_urllib3] | Instrument the URLLib library |
@@ -64,6 +67,7 @@ For guidance on the samples README, visit the [sample guide](https://github.com/
 To learn more, see the [Azure Monitor OpenTelemetry Distro documentation][distro_docs] and [OpenTelemetry documentation][otel_docs]
 
 <!-- Links -->
+[multi_endpoint_routing]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/monitor/azure-monitor-opentelemetry/samples/multi_endpoint_routing.py
 [distro_docs]: https://learn.microsoft.com/azure/azure-monitor/app/opentelemetry-enable?tabs=python
 [otel_docs]: https://opentelemetry.io/docs/
 [correlated_logs]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/logging/correlated_logs.py
@@ -78,9 +82,11 @@ To learn more, see the [Azure Monitor OpenTelemetry Distro documentation][distro
 [azure_ai_inference]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/azure_ai_inference.py
 [azure_blob_storage]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/azure_blob_storage.py
 [django]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/django/sample/manage.py
+[http_django_browser_sdk_loader]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/http_django_browser_sdk_loader.py
 [db_psycopg2]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/db_psycopg2.py
 [http_fastapi]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/http_fastapi.py
 [http_flask]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/http_flask.py
+[http_httpx]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/http_httpx.py
 [http_requests]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/http_requests.py
 [http_urllib]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/http_urllib.py
 [http_urllib3]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/monitor/azure-monitor-opentelemetry/samples/tracing/http_urllib3.py

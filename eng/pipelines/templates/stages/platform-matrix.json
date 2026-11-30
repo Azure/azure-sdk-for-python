@@ -9,7 +9,7 @@
       "ubuntu-24.04": { "OSVmImage": "env:LINUXVMIMAGE", "Pool": "env:LINUXPOOL" },
       "windows-2022": { "OSVmImage": "env:WINDOWSVMIMAGE", "Pool": "env:WINDOWSPOOL" }
     },
-    "PythonVersion": [ "3.10", "3.12" ],
+    "PythonVersion": [ "3.11", "3.12" ],
     "CoverageArg": "--disablecov",
     "TestSamples": "false"
   },
@@ -26,22 +26,11 @@
       }
     },
     {
-      "PyPyConfig": {
-        "ubuntu2404_pypy39": {
-          "OSVmImage": "env:LINUXVMIMAGE",
-          "Pool": "env:LINUXPOOL",
-          "PythonVersion": "pypy3.9",
-          "CoverageArg": "--disablecov",
-          "TestSamples": "false"
-        }
-      }
-    },
-    {
       "CoverageConfig": {
-        "ubuntu2404_39_coverage": {
+        "ubuntu2404_311_coverage": {
           "OSVmImage": "env:LINUXVMIMAGE",
           "Pool": "env:LINUXPOOL",
-          "PythonVersion": "3.9",
+          "PythonVersion": "3.11",
           "CoverageArg": "",
           "TestSamples": "false"
         }
@@ -53,6 +42,28 @@
           "OSVmImage": "env:LINUXVMIMAGE",
           "Pool": "env:LINUXPOOL",
           "PythonVersion": "3.13",
+          "CoverageArg": "--disablecov",
+          "TestSamples": "false"
+        }
+      }
+    },
+    {
+      "Config": {
+        "Ubuntu2404_314": {
+          "OSVmImage": "env:LINUXVMIMAGE",
+          "Pool": "env:LINUXPOOL",
+          "PythonVersion": "3.14",
+          "CoverageArg": "--disablecov",
+          "TestSamples": "false"
+        }
+      }
+    },
+    {
+      "Config": {
+        "Ubuntu2404_315": {
+          "OSVmImage": "env:LINUXVMIMAGE",
+          "Pool": "env:LINUXPOOL",
+          "PythonVersion": "3.15",
           "CoverageArg": "--disablecov",
           "TestSamples": "false"
         }

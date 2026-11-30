@@ -3,16 +3,16 @@
 
 """Internal class for multi execution context aggregator implementation in the Azure Cosmos database service.
 """
-
 from azure.cosmos._execution_context.aio.base_execution_context import _QueryExecutionContextBase
 from azure.cosmos._execution_context.aio import document_producer
-from azure.cosmos._execution_context.hybrid_search_aggregator import _retrieve_component_scores, _rewrite_query_infos, \
-    _compute_rrf_scores, _compute_ranks, _coalesce_duplicate_rids, _attach_parameters
+from azure.cosmos._execution_context.hybrid_search_aggregator import _rewrite_query_infos, \
+    _rank_results, _coalesce_duplicate_rids, _attach_parameters, \
+    _FULL_TEXT_SCORE_SCOPE_KEY, _FULL_TEXT_SCORE_SCOPE_LOCAL, _FULL_TEXT_SCORE_SCOPE_DEFAULT
 from azure.cosmos._routing import routing_range
 from azure.cosmos import exceptions
+from ..._constants import _Constants as Constants
 
 # pylint: disable=protected-access
-RRF_CONSTANT = 60
 
 
 class _Placeholders:
@@ -72,7 +72,11 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
     async def _run_hybrid_search(self):  # pylint: disable=too-many-branches, too-many-statements
         # Check if we need to run global statistics queries, and if so do for every partition in the container
         if self._hybrid_search_query_info['requiresGlobalStatistics']:
-            target_partition_key_ranges = await self._get_target_partition_key_range(target_all_ranges=True)
+            # When FullTextScoreScope is "Local", use only target ranges for statistics.
+            # When "Global" (default), use all ranges.
+            full_text_score_scope = self._options.get(_FULL_TEXT_SCORE_SCOPE_KEY, _FULL_TEXT_SCORE_SCOPE_DEFAULT)
+            use_all_ranges = full_text_score_scope != _FULL_TEXT_SCORE_SCOPE_LOCAL
+            target_partition_key_ranges = await self._get_target_partition_key_range(target_all_ranges=use_all_ranges)
             global_statistics_doc_producers = []
             global_statistics_query = self._attach_parameters(self._hybrid_search_query_info['globalStatisticsQuery'])
 
@@ -100,8 +104,10 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                 except exceptions.CosmosHttpResponseError as e:
                     if exceptions._partition_range_is_gone(e):
                         # repairing document producer context on partition split
-                        global_statistics_doc_producers = await self._repair_document_producer(global_statistics_query,
-                                                                                               target_all_ranges=True)
+                        global_statistics_doc_producers = await self._repair_document_producer(
+                            global_statistics_query,
+                            target_all_ranges=use_all_ranges
+                        )
                     else:
                         raise
                 except StopAsyncIteration:
@@ -163,35 +169,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
             self._format_final_results(drained_results)
             return
 
-        # Get the Components weights if any
-        if self._hybrid_search_query_info.get('componentWeights'):
-            component_weights = self._hybrid_search_query_info['componentWeights']
-        else:
-            # If no weights are provided, we default to 1.0 for all components
-            component_weights = [1.0] * len(self._hybrid_search_query_info['componentQueryInfos'])
-
-        # Sort drained results by _rid
-        drained_results.sort(key=lambda x: x['_rid'])
-
-        # Compose component scores matrix, where each tuple is (score, index)
-        component_scores = _retrieve_component_scores(drained_results)
-
-        # Sort by scores using component weights
-        for index, score_tuples in enumerate(component_scores):
-            # Negative Weights will change sorting from Descending to Ascending
-            ordering = self._hybrid_search_query_info['componentQueryInfos'][index]['orderBy'][0]
-            comparison_factor = not ordering.lower() == 'ascending'
-            #  pylint: disable=cell-var-from-loop
-            score_tuples.sort(key=lambda x: x[0], reverse=comparison_factor)
-
-        # Compute the ranks
-        ranks = _compute_ranks(component_scores)
-
-        # Compute the RRF scores and add them to output
-        _compute_rrf_scores(ranks, component_weights, drained_results)
-
-        # Finally, sort on the RRF scores to build the final result to return
-        drained_results.sort(key=lambda x: x['Score'], reverse=True)
+        _rank_results(drained_results, self._hybrid_search_query_info)
         self._format_final_results(drained_results)
 
     def _attach_parameters(self, query):
@@ -288,7 +266,11 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
 
     async def _get_target_partition_key_range(self, target_all_ranges):
         if target_all_ranges:
-            return [item async for item in self._client._ReadPartitionKeyRanges(collection_link=self._resource_link)]
+            feed_options = {}
+            if Constants.ContainerRID in self._options:
+                feed_options[Constants.ContainerRID] = self._options[Constants.ContainerRID]
+            return [item async for item in self._client._ReadPartitionKeyRanges(
+                collection_link=self._resource_link, feed_options=feed_options)]
         query_ranges = self._partitioned_query_ex_info.get_query_ranges()
         return await self._routing_provider.get_overlapping_ranges(
             self._resource_link,

@@ -46,6 +46,7 @@ from .constants import (
     OUTGOING_WINDOW,
     DEFAULT_AUTH_TIMEOUT,
     MESSAGE_DELIVERY_DONE_STATES,
+    LINK_MAX_MESSAGE_SIZE
 )
 
 from .management_operation import ManagementOperation
@@ -55,6 +56,18 @@ Outcomes = Union[Received, Rejected, Released, Accepted, Modified]
 
 
 _logger = logging.getLogger(__name__)
+
+
+def _get_mgmt_request_remaining_timeout(timeout, started):
+    if timeout and timeout > 0:
+        elapsed = time.monotonic() - started
+        remaining = timeout - elapsed
+        if remaining <= 0:
+            raise TimeoutError(
+                "Management request timed out after {:.3f} seconds (timeout: {} seconds).".format(elapsed, timeout)
+            )
+        return remaining
+    return timeout
 
 
 class AMQPClient(object):  # pylint: disable=too-many-instance-attributes
@@ -454,27 +467,64 @@ class AMQPClient(object):  # pylint: disable=too-many-instance-attributes
         :rtype: ~pyamqp.message.Message
         """
 
-        # The method also takes "status_code_field" and "status_description_field"
-        # keyword arguments as alternate names for the status code and description
-        # in the response body. Those two keyword arguments are used in Azure services only.
-        with self._mgmt_link_lock:
-            try:
-                mgmt_link = self._mgmt_links[node]
-            except KeyError:
-                mgmt_link = ManagementOperation(self._session, endpoint=node, **kwargs)
-                self._mgmt_links[node] = mgmt_link
-                mgmt_link.open()
-
-        while not self.client_ready():
-            time.sleep(0.05)
-
-        while not mgmt_link.ready():
-            self._connection.listen(wait=False)
+        started = time.monotonic()
+        mgmt_link = self.open_mgmt_link(
+            node=node,
+            timeout=_get_mgmt_request_remaining_timeout(timeout, started),
+            **kwargs
+        )
         operation_type = operation_type or b"empty"
         status, description, response = mgmt_link.execute(
-            message, operation=operation, operation_type=operation_type, timeout=timeout
+            message,
+            operation=operation,
+            operation_type=operation_type,
+            timeout=_get_mgmt_request_remaining_timeout(timeout, started),
         )
+        _get_mgmt_request_remaining_timeout(timeout, started)
         return status, description, response
+
+    def open_mgmt_link(self, node: Union[str, bytes] = "$management", timeout: float = 0, **kwargs):
+        """Open and wait for a management link without dispatching a request.
+
+        :param str or bytes node: Management target.
+        :param float timeout: Timeout in seconds.
+        :returns: The opened management link.
+        :rtype: ~pyamqp.management_link.ManagementOperation
+        """
+        start_time = time.monotonic()
+        mgmt_link = None
+        created_link = False
+        try:
+            with self._mgmt_link_lock:
+                try:
+                    mgmt_link = self._mgmt_links[node]
+                except KeyError:
+                    mgmt_link = ManagementOperation(self._session, endpoint=node, **kwargs)
+                    created_link = True
+                    self._mgmt_links[node] = mgmt_link
+                    mgmt_link.open()
+            while True:
+                _get_mgmt_request_remaining_timeout(timeout, start_time)
+                authenticated = self.auth_complete()
+                remaining = _get_mgmt_request_remaining_timeout(timeout, start_time)
+                if authenticated:
+                    break
+                time.sleep(min(0.05, remaining) if remaining else 0.05)
+
+            while not mgmt_link.ready():
+                _get_mgmt_request_remaining_timeout(timeout, start_time)
+                self._connection.listen(wait=False)
+            return mgmt_link
+        except Exception:
+            if created_link and mgmt_link is not None:
+                with self._mgmt_link_lock:
+                    if self._mgmt_links.get(node) is mgmt_link:
+                        self._mgmt_links.pop(node, None)
+                try:
+                    mgmt_link.close()
+                except Exception:  # pylint: disable=broad-except
+                    _logger.warning("Management link cleanup failed; preserving the original error.", exc_info=True)
+            raise
 
 
 class SendClient(AMQPClient):
@@ -576,7 +626,7 @@ class SendClient(AMQPClient):
     def __init__(self, hostname, target, **kwargs):
         self.target = target
         # Sender and Link settings
-        self._max_message_size = kwargs.pop("max_message_size", MAX_FRAME_SIZE_BYTES)
+        self._max_message_size = kwargs.pop("max_message_size", LINK_MAX_MESSAGE_SIZE)
         self._link_properties = kwargs.pop("link_properties", None)
         self._link_credit = kwargs.pop("link_credit", None)
         super(SendClient, self).__init__(hostname, **kwargs)
@@ -1023,7 +1073,9 @@ class ReceiveClient(AMQPClient):  # pylint:disable=too-many-instance-attributes
         delivery_tag: bytes,
         outcome: Literal["accepted"],
         *,
-        batchable: Optional[bool] = None
+        batchable: Optional[bool] = None,
+        await_outcome: bool = False,
+        outcome_timeout: Optional[float] = None
     ): ...
 
     @overload
@@ -1033,7 +1085,9 @@ class ReceiveClient(AMQPClient):  # pylint:disable=too-many-instance-attributes
         delivery_tag: bytes,
         outcome: Literal["released"],
         *,
-        batchable: Optional[bool] = None
+        batchable: Optional[bool] = None,
+        await_outcome: bool = False,
+        outcome_timeout: Optional[float] = None
     ): ...
 
     @overload
@@ -1044,7 +1098,9 @@ class ReceiveClient(AMQPClient):  # pylint:disable=too-many-instance-attributes
         outcome: Literal["rejected"],
         *,
         error: Optional[AMQPError] = None,
-        batchable: Optional[bool] = None
+        batchable: Optional[bool] = None,
+        await_outcome: bool = False,
+        outcome_timeout: Optional[float] = None
     ): ...
 
     @overload
@@ -1057,7 +1113,9 @@ class ReceiveClient(AMQPClient):  # pylint:disable=too-many-instance-attributes
         delivery_failed: Optional[bool] = None,
         undeliverable_here: Optional[bool] = None,
         message_annotations: Optional[Dict[Union[str, bytes], Any]] = None,
-        batchable: Optional[bool] = None
+        batchable: Optional[bool] = None,
+        await_outcome: bool = False,
+        outcome_timeout: Optional[float] = None
     ): ...
 
     @overload
@@ -1069,11 +1127,15 @@ class ReceiveClient(AMQPClient):  # pylint:disable=too-many-instance-attributes
         *,
         section_number: int,
         section_offset: int,
-        batchable: Optional[bool] = None
+        batchable: Optional[bool] = None,
+        await_outcome: bool = False,
+        outcome_timeout: Optional[float] = None
     ): ...
 
     def settle_messages(self, delivery_id: Union[int, Tuple[int, int]], delivery_tag: bytes, outcome: str, **kwargs):
         batchable = kwargs.pop("batchable", None)
+        await_outcome = kwargs.pop("await_outcome", False)
+        outcome_timeout = kwargs.pop("outcome_timeout", None)
         if outcome.lower() == "accepted":
             state: Outcomes = Accepted()
         elif outcome.lower() == "released":
@@ -1095,8 +1157,10 @@ class ReceiveClient(AMQPClient):  # pylint:disable=too-many-instance-attributes
             first_delivery_id=first,
             last_delivery_id=last,
             delivery_tag=delivery_tag,
-            settled=True,
+            settled=not await_outcome,
             delivery_state=state,
             batchable=batchable,
             wait=True,
+            await_outcome=await_outcome,
+            outcome_timeout=outcome_timeout,
         )

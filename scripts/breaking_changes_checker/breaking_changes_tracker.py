@@ -5,12 +5,51 @@
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------------------------
 
+import ast
 import jsondiff
 import re
 from enum import Enum
 from typing import Any, Dict, List, Union
-from copy import deepcopy
 from _models import ChangesChecker, Suppression, RegexSuppression, PostProcessingChecker
+
+
+def _normalize_property_type(annotation: str) -> frozenset:
+    aliases = {
+        "List": "list",
+        "Dict": "dict",
+        "Tuple": "tuple",
+        "Set": "set",
+        "FrozenSet": "frozenset",
+        "Type": "type",
+    }
+
+    def _members(node: ast.AST) -> frozenset:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return _normalize_property_type(node.value)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+            return _members(node.left) | _members(node.right)
+        if isinstance(node, ast.Subscript):
+            name = ast.unparse(node.value).removeprefix("typing.")
+            if name == "Literal":
+                items = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+                return frozenset({("Literal", frozenset(ast.dump(item) for item in items))})
+            if name == "Optional":
+                return _members(node.slice) | frozenset({"None"})
+            if name == "Union":
+                items = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+                return frozenset().union(*(_members(item) for item in items))
+            items = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+            return frozenset({(aliases.get(name, name), tuple(_members(item) for item in items))})
+        if isinstance(node, ast.List):
+            return frozenset({("arguments", tuple(_members(item) for item in node.elts))})
+        name = ast.unparse(node).removeprefix("typing.")
+        return frozenset({aliases.get(name, name)})
+
+    try:
+        node = ast.parse(annotation, mode="eval").body
+    except SyntaxError:
+        return frozenset({annotation})
+    return _members(node)
 
 
 class BreakingChangeType(str, Enum):
@@ -27,10 +66,13 @@ class BreakingChangeType(str, Enum):
     CHANGED_PARAMETER_DEFAULT_VALUE = "ChangedParameterDefaultValue"
     CHANGED_PARAMETER_ORDERING = "ChangedParameterOrdering"
     CHANGED_PARAMETER_KIND = "ChangedParameterKind"
+    CHANGED_PARAMETER_TYPE = "ChangedParameterType"
     CHANGED_FUNCTION_KIND = "ChangedFunctionKind"
     REMOVED_OR_RENAMED_MODULE = "RemovedOrRenamedModule"
     REMOVED_FUNCTION_KWARGS = "RemovedFunctionKwargs"
     REMOVED_OR_RENAMED_OPERATION_GROUP = "RemovedOrRenamedOperationGroup"
+    REQUIRED_PROPERTY = "RequiredProperty"
+    CHANGED_PROPERTY_TYPE = "ChangedPropertyType"
 
 
 class BreakingChangesTracker:
@@ -74,6 +116,10 @@ class BreakingChangesTracker:
         "Method `{}.{}` changed its parameter `{}` from `{}` to `{}`"
     CHANGED_PARAMETER_KIND_OF_FUNCTION_MSG = \
         "Function `{}` changed its parameter `{}` from `{}` to `{}`"
+    CHANGED_PARAMETER_TYPE_MSG = \
+        "Method `{}.{}` changed type of its parameter `{}` from `{}` to `{}`"
+    CHANGED_PARAMETER_TYPE_OF_FUNCTION_MSG = \
+        "Function `{}` changed type of its parameter `{}` from `{}` to `{}`"
     CHANGED_CLASS_FUNCTION_KIND_MSG = \
         "Method `{}.{}` changed from `{}` to `{}`"
     CHANGED_FUNCTION_KIND_MSG = \
@@ -86,6 +132,11 @@ class BreakingChangesTracker:
         "Function `{}` changed from accepting keyword arguments to not accepting them"
     REMOVED_OR_RENAMED_OPERATION_GROUP_MSG = \
         "Deleted or renamed client operation group `{}.{}`"
+    REMOVED_OR_RENAMED_OPERATION_GROUP_CLASS_MSG = \
+        "Deleted or renamed operation group `{}`"
+    REQUIRED_PROPERTY_MSG = "`{}.{}` is now required."
+    CHANGED_PROPERTY_TYPE_MSG = \
+        "Model `{}` changed type of property `{}` from `{}` to `{}`"
 
     def __init__(self, stable: Dict, current: Dict, package_name: str, **kwargs: Any) -> None:
         self.stable = stable
@@ -115,6 +166,52 @@ class BreakingChangesTracker:
         self.check_parameter_ordering()  # not part of diff
         self.run_post_processing()
 
+    def is_client(self, module_name: Any, class_name: Any) -> bool:
+        """Determine whether a class should be treated as a client.
+
+        For non management-plane SDKs (module namespace does not start with
+        ``azure.mgmt.``) any class whose name ends with ``Client`` is treated
+        as a client.
+
+        For management-plane SDKs the class name must end with ``Client`` AND
+        its ``__init__`` must accept a parameter named ``credential``. This
+        avoids misclassifying helper classes such as ``ARMPollingClient`` or
+        similar that happen to end with ``Client``.
+        """
+        if isinstance(class_name, jsondiff.Symbol) or not isinstance(class_name, str):
+            return False
+        if not class_name.endswith("Client"):
+            return False
+        if not isinstance(module_name, str) or not module_name.startswith("azure.mgmt."):
+            return True
+        # Management-plane SDK: also require a "credential" parameter in __init__.
+        # The class definition may live in either the stable or current snapshot
+        # depending on whether the class is being added, removed, or modified.
+        for source in (self.current, self.stable):
+            class_info = source.get(module_name, {}).get("class_nodes", {}).get(class_name)
+            if not class_info:
+                continue
+            init_method = class_info.get("methods", {}).get("__init__", {})
+            if isinstance(init_method, dict) and "credential" in init_method.get("parameters", {}):
+                return True
+        return False
+
+    def is_operation_group(self, module_name: Any, class_name: Any) -> bool:
+        """Determine whether a class should be treated as an operation group.
+
+        Operation group classes follow the codegen convention of a name ending
+        with ``Operations`` (case-insensitive, which also covers the default
+        ``Operations`` class) and being defined in an operations module (module
+        namespace ending with ``operations``). This mirrors the existing
+        ``attr_type.lower().endswith("operations")`` heuristic used elsewhere to
+        recognize operation group properties on clients.
+        """
+        if isinstance(class_name, jsondiff.Symbol) or not isinstance(class_name, str):
+            return False
+        if isinstance(module_name, jsondiff.Symbol) or not isinstance(module_name, str):
+            return False
+        return class_name.lower().endswith("operations") and module_name.endswith("operations")
+
     def run_post_processing(self) -> None:
         # Remove duplicate reporting of changes that apply to both sync and async package components
         self.run_async_cleanup(self.breaking_changes)
@@ -129,15 +226,31 @@ class BreakingChangesTracker:
         
     # Remove duplicate reporting of changes that apply to both sync and async package components
     def run_async_cleanup(self, changes_list: List) -> None:
-        # Create a list of all sync changes
-        non_aio_changes = [bc for bc in changes_list if "aio" not in bc[2]]
-        # Remove any aio change if there is a sync change that is the same
-        for change in non_aio_changes:
-            for c in changes_list:
-                if "aio" in c[2]:
-                    if change[1] == c[1] and change[3:] == c[3:]:
-                        changes_list.remove(c)
-                        break
+        def _make_hashable(item):
+            """Convert an item to a hashable type.
+
+            Lists become tuples, dicts become frozensets of items.
+            Other types are returned as-is (assumed hashable).
+            """
+            if isinstance(item, list):
+                return tuple(_make_hashable(i) for i in item)
+            if isinstance(item, dict):
+                return frozenset((_make_hashable(k), _make_hashable(v)) for k, v in item.items())
+            return item
+
+        def _make_key(bc):
+            return tuple(_make_hashable(x) for x in (bc[1],) + bc[3:])
+
+        # Build a set of keys from non-aio changes for O(1) lookup
+        non_aio_keys = set()
+        for bc in changes_list:
+            if "aio" not in bc[2]:
+                non_aio_keys.add(_make_key(bc))
+        # Keep only non-aio changes and aio changes that don't have a sync counterpart
+        changes_list[:] = [
+            bc for bc in changes_list
+            if "aio" not in bc[2] or _make_key(bc) not in non_aio_keys
+        ]
 
     def run_breaking_change_diff_checks(self) -> None:
         for module_name, module in self.diff.items():
@@ -193,6 +306,8 @@ class BreakingChangesTracker:
             if class_deleted:
                 continue  # class was deleted, abort other checks
             self.check_class_instance_attribute_removed_or_renamed(class_components)
+            self.check_property_required(class_components)
+            self.check_property_type_changed(class_components)
 
             for method_name, method_components in class_components.get("methods", {}).items():
                 self._function_name = method_name
@@ -274,8 +389,14 @@ class BreakingChangesTracker:
                         diff[diff_type], stable_default
                     )
                 elif diff_type == "param_type":
+                    # Check if the parameter kind (positional vs keyword) has changed
                     self.check_parameter_type_changed(
                         diff["param_type"], stable_parameters_node
+                    )
+                elif diff_type == "type":
+                    # Check if the parameter type annotation has changed
+                    self.check_parameter_annotation_type_changed(
+                        diff["type"], stable_parameters_node
                     )
 
     def check_kwargs_removed(self, param_type: str, param_name: str) -> None:
@@ -362,7 +483,53 @@ class BreakingChangesTracker:
                 )
             )
 
+    def check_parameter_annotation_type_changed(self, diff: Any, stable_parameters_node: Dict) -> None:
+        stable_type = stable_parameters_node[self._parameter_name].get("type")
+        # `create_parameters` stores a missing annotation as Python None, while an
+        # explicit `None` annotation is stored as the string "None". Normalize the
+        # missing-annotation case to a distinct display so the message is unambiguous.
+        display_stable = "<no annotation>" if stable_type is None else stable_type
+        display_current = "<no annotation>" if diff is None else diff
+        if self._class_name:
+            self.breaking_changes.append(
+                (
+                    self.CHANGED_PARAMETER_TYPE_MSG, BreakingChangeType.CHANGED_PARAMETER_TYPE,
+                    self._module_name, self._class_name, self._function_name, self._parameter_name,
+                    display_stable, display_current
+                )
+            )
+        else:
+            self.breaking_changes.append(
+                (
+                    self.CHANGED_PARAMETER_TYPE_OF_FUNCTION_MSG, BreakingChangeType.CHANGED_PARAMETER_TYPE,
+                    self._module_name, self._function_name, self._parameter_name,
+                    display_stable, display_current
+                )
+            )
+
     def check_parameter_ordering(self) -> None:
+        def is_positional_reordering(stable_parameters: Dict, current_parameters: Dict) -> bool:
+            if len(stable_parameters) != len(current_parameters):
+                return False
+
+            positional_kinds = {"positional_only", "positional_or_keyword", "var_positional"}
+            stable_positional_params = [
+                name for name, param in stable_parameters.items()
+                if param["param_type"] in positional_kinds
+            ]
+            current_positional_params = [
+                name for name, param in current_parameters.items()
+                if param["param_type"] in positional_kinds
+            ]
+            current_positions = {
+                name: index for index, name in enumerate(current_positional_params)
+            }
+            return any(
+                index != current_positions[name]
+                for index, name in enumerate(stable_positional_params)
+                if name in current_positions
+            )
+
         modules = self.stable.keys() & self.current.keys()
 
         for module in modules:
@@ -375,41 +542,32 @@ class BreakingChangesTracker:
                     current_method_nodes = current_cls[cls]["methods"]
                     method_keys = stable_method_nodes.keys() & current_method_nodes.keys()
                     for method in method_keys:
-                        stable_params = stable_method_nodes[method]["parameters"].keys()
-                        current_params = current_method_nodes[method]["parameters"].keys()
-                        if len(stable_params) != len(current_params):
-                            # a parameter was deleted and that breaking change was already reported so skip
-                            continue
-                        for key1, key2 in zip(stable_params, current_params):
-                            if key1 != key2:
-                                self.breaking_changes.append(
-                                    (
-                                        self.CHANGED_PARAMETER_ORDERING_MSG,
-                                        BreakingChangeType.CHANGED_PARAMETER_ORDERING,
-                                        module, cls, method, list(stable_params), list(current_params)
-                                    )
+                        stable_parameters = stable_method_nodes[method]["parameters"]
+                        current_parameters = current_method_nodes[method]["parameters"]
+                        if is_positional_reordering(stable_parameters, current_parameters):
+                            self.breaking_changes.append(
+                                (
+                                    self.CHANGED_PARAMETER_ORDERING_MSG,
+                                    BreakingChangeType.CHANGED_PARAMETER_ORDERING,
+                                    module, cls, method,
+                                    list(stable_parameters), list(current_parameters)
                                 )
-                                break
+                            )
             if "function_nodes" in self.stable[module]:
                 stable_funcs = self.stable[module]["function_nodes"]
                 current_funcs = self.current[module]["function_nodes"]
                 func_nodes = stable_funcs.keys() & current_funcs.keys()
                 for func in func_nodes:
-                    stable_params = stable_funcs[func]["parameters"].keys()
-                    current_params = current_funcs[func]["parameters"].keys()
-                    if len(stable_params) != len(current_params):
-                        # a parameter was deleted and that breaking change was already reported so skip
-                        continue
-                    for key1, key2 in zip(stable_params, current_params):
-                        if key1 != key2:
-                            self.breaking_changes.append(
-                                (
-                                    self.CHANGED_PARAMETER_ORDERING_OF_FUNCTION_MSG,
-                                    BreakingChangeType.CHANGED_PARAMETER_ORDERING,
-                                    module, func, list(stable_params), list(current_params)
-                                )
+                    stable_parameters = stable_funcs[func]["parameters"]
+                    current_parameters = current_funcs[func]["parameters"]
+                    if is_positional_reordering(stable_parameters, current_parameters):
+                        self.breaking_changes.append(
+                            (
+                                self.CHANGED_PARAMETER_ORDERING_OF_FUNCTION_MSG,
+                                BreakingChangeType.CHANGED_PARAMETER_ORDERING,
+                                module, func, list(stable_parameters), list(current_parameters)
                             )
-                            break
+                        )
 
     def check_parameter_default_value_removed(
         self, default: Union[str, None],
@@ -531,7 +689,7 @@ class BreakingChangesTracker:
 
         for property in deleted_props:
             bc = None
-            if self._class_name.endswith("Client"):
+            if self.is_client(self._module_name, self._class_name):
                 property_type = self.stable[self._module_name]["class_nodes"][self._class_name]["properties"][property]["attr_type"]
                 # property_type is not always a string, such as client_side_validation which is a bool, so we need to check for strings
                 if property_type is not None and isinstance(property_type, str) and property_type.lower().endswith("operations"):
@@ -563,6 +721,86 @@ class BreakingChangesTracker:
             if bc:
                 self.breaking_changes.append(bc)
 
+    def check_property_required(self, components: Dict) -> None:
+        def _get_property_type(value: Any) -> Any:
+            return value.get("attr_type") if isinstance(value, dict) else value
+
+        def _is_nullable(annotation: Any) -> bool:
+            if annotation == "Optional":
+                return True
+            return isinstance(annotation, str) and "None" in _normalize_property_type(annotation)
+
+        stable_properties = self.stable[self._module_name]["class_nodes"][self._class_name].get("properties", {})
+        current_properties = self.current[self._module_name]["class_nodes"][self._class_name].get("properties", {})
+        for key in components.get("properties", {}):
+            if isinstance(key, jsondiff.Symbol) or key not in stable_properties or key not in current_properties:
+                continue
+            stable_type = _get_property_type(stable_properties[key])
+            current_type = _get_property_type(current_properties[key])
+
+            if _is_nullable(stable_type) and not _is_nullable(current_type):
+                bc = (
+                    self.REQUIRED_PROPERTY_MSG,
+                    BreakingChangeType.REQUIRED_PROPERTY,
+                    self._module_name,
+                    self._class_name,
+                    key,
+                )
+                self.breaking_changes.append(bc)
+
+    def check_property_type_changed(self, components: Dict) -> None:
+        def _get_property_type(value: Any) -> Any:
+            return value.get("attr_type") if isinstance(value, dict) else value
+
+        def _is_annotation(value: Any) -> bool:
+            return isinstance(value, dict) and value.get("is_annotation") is True
+
+        stable_class = self.stable[self._module_name]["class_nodes"][self._class_name]
+        if (
+            stable_class.get("type") == "Enum"
+            or self.is_client(self._module_name, self._class_name)
+            or self.is_operation_group(self._module_name, self._class_name)
+        ):
+            return
+
+        stable_properties = stable_class.get("properties", {})
+        current_properties = self.current[self._module_name]["class_nodes"][self._class_name].get("properties", {})
+        for key in components.get("properties", {}):
+            if isinstance(key, jsondiff.Symbol) or key not in stable_properties or key not in current_properties:
+                continue
+            stable_type = _get_property_type(stable_properties[key])
+            current_type = _get_property_type(current_properties[key])
+            if not isinstance(stable_type, str) or not isinstance(current_type, str) or stable_type == current_type:
+                continue
+            if stable_type in {"Optional", "Union"} or current_type in {"Optional", "Union"}:
+                continue
+            if stable_type == key and not _is_annotation(stable_properties[key]):
+                continue
+            if current_type == key and not _is_annotation(current_properties[key]):
+                continue
+
+            stable_members = _normalize_property_type(stable_type)
+            current_members = _normalize_property_type(current_type)
+            if stable_members == current_members:
+                continue
+            if (
+                 "None" in stable_members
+                 and stable_members - {"None"} == current_members
+                 and any(
+                     change[1] == BreakingChangeType.REQUIRED_PROPERTY
+                     and change[2:] == (self._module_name, self._class_name, key)
+                     for change in self.breaking_changes
+                 )
+             ):
+                 continue
+
+            bc = (
+                self.CHANGED_PROPERTY_TYPE_MSG,
+                BreakingChangeType.CHANGED_PROPERTY_TYPE,
+                self._module_name, self._class_name, key, stable_type, current_type,
+            )
+            self.breaking_changes.append(bc)
+
     def check_class_removed_or_renamed(self, class_components: Dict) -> Union[bool, None]:
         if isinstance(self._class_name, jsondiff.Symbol):
             deleted_classes = []
@@ -572,10 +810,16 @@ class BreakingChangesTracker:
                 deleted_classes = self.stable[self._module_name]["class_nodes"]
 
             for name in deleted_classes:
-                if name.endswith("Client"):
+                if self.is_client(self._module_name, name):
                     bc = (
                         self.REMOVED_OR_RENAMED_CLIENT_MSG,
                         BreakingChangeType.REMOVED_OR_RENAMED_CLIENT,
+                        self._module_name, name
+                    )
+                elif self.is_operation_group(self._module_name, name):
+                    bc = (
+                        self.REMOVED_OR_RENAMED_OPERATION_GROUP_CLASS_MSG,
+                        BreakingChangeType.REMOVED_OR_RENAMED_OPERATION_GROUP,
                         self._module_name, name
                     )
                 else:
@@ -599,7 +843,7 @@ class BreakingChangesTracker:
                 methods_deleted = stable_methods_node
 
             for method in methods_deleted:
-                if self._class_name.endswith("Client"):
+                if self.is_client(self._module_name, self._class_name):
                     bc = (
                         self.REMOVED_OR_RENAMED_CLIENT_METHOD_MSG,
                         BreakingChangeType.REMOVED_OR_RENAMED_CLIENT_METHOD,
@@ -652,28 +896,42 @@ class BreakingChangesTracker:
         ignored = []
         # Match all ignore rules that should apply to this package
         for ignored_package, ignore_rules in ignore_changes.items():
-            if re.findall(ignored_package, self.package_name):
+            if re.search(ignored_package, self.package_name):
                 ignored.extend(ignore_rules)
 
-        # Remove ignored changes from list of reportable changes
-        bc_copy = deepcopy(changes_list)
-        for bc in bc_copy:
+        if not ignored:
+            return
+
+        # Pre-create Suppression objects once instead of recreating per change
+        suppressions = [Suppression(*rule) for rule in ignored]
+
+        # Filter out ignored changes in a single pass instead of deepcopy + list.remove()
+        filtered = []
+        for bc in changes_list:
             _, bc_type, module_name, *args = bc
             class_name = args[0] if args else None
             function_name = args[1] if len(args) > 1 else None
             parameter_name = args[2] if len(args) > 2 else None
 
-            for rule in ignored:
-                suppression = Suppression(*rule)
-
+            should_keep = True
+            for suppression in suppressions:
+                if (
+                    bc_type == "AddedClassMethod"
+                    and self.is_operation_group(module_name, class_name)
+                ):
+                    continue
                 if suppression.parameter_or_property_name is not None:
                     # If the ignore rule is for a property or parameter, we should check up to that level on the original change
                     if self.match((bc_type, module_name, class_name, function_name, parameter_name), suppression):
-                        changes_list.remove(bc)
+                        should_keep = False
                         break
                 elif self.match((bc_type, module_name, class_name, function_name), suppression):
-                    changes_list.remove(bc)
+                    should_keep = False
                     break
+            if should_keep:
+                filtered.append(bc)
+
+        changes_list[:] = filtered
 
     def report_changes(self) -> None:
         ignore_changes = self.ignore if self.ignore else {}

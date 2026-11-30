@@ -1,6 +1,6 @@
 # Release History
 
-## 2.2.1 (Unreleased)
+## 2.5.2 (Unreleased)
 
 ### Features Added
 
@@ -9,6 +9,70 @@
 ### Bugs Fixed
 
 ### Other Changes
+
+## 2.5.1 (2026-10-30)
+
+### Bugs Fixed
+
+- Fixed a resource leak where replica clients that were no longer part of the auto-failover set were not closed during client refresh. ([#47922](https://github.com/Azure/azure-sdk-for-python/pull/47922))
+- Fixed auto-failover replica discovery so that a DNS SRV lookup timeout (for either the origin or replica records) is distinguished from an empty replica list. A timeout now correctly triggers the longer fallback refresh interval, while an empty result refreshes at the normal interval. ([#47922](https://github.com/Azure/azure-sdk-for-python/pull/47922))
+- Fixed a thread-safety issue by publishing refreshed secret values through a new configuration mapping instead of mutating the existing mapping while readers may be iterating. ([#47922](https://github.com/Azure/azure-sdk-for-python/pull/47922))
+- Fixed `refresh_on` handling so that a single-string watched setting is treated as a key with the default (no) label instead of being incorrectly unpacked character-by-character. ([#47922](https://github.com/Azure/azure-sdk-for-python/pull/47922))
+- Fixed a `KeyError` when loading with an endpoint and credential (no connection string). ([#47922](https://github.com/Azure/azure-sdk-for-python/pull/47922))
+- Fixed feature flag processing so that an empty feature flag list clears previously loaded feature flags. ([#49152](https://github.com/Azure/azure-sdk-for-python/pull/49152))
+- Fixed feature flag refresh so that the `on_refresh_success` callback is invoked when the refreshed feature flag list is empty. ([#49216](https://github.com/Azure/azure-sdk-for-python/pull/49216))
+
+### Other Changes
+
+- Bumped minimum dependency on `azure-core` to `>=1.31.0`.
+
+## 2.5.0 (2026-05-22)
+
+### Features Added
+
+- Added `refresh_enabled` parameter to the `load` method. Defaults to `True` if `refresh_on` is set. When set to `True` without `refresh_on` keys, all selected key-values are monitored for changes. When set to `False`, calling `refresh` will be a no-op.
+- Added the ability to monitor all selected key-values for refresh with the `refresh_enabled` kwarg. When this kwarg is set to `True`, and `refresh_on` is not specified, changes to any selected key-values will trigger configuration reload.
+
+### Other Changes
+
+- Switched feature flag refresh to use page-based etag checking instead of per-flag etag checking, reducing the number of requests needed to detect changes.
+
+## 2.4.0 (2026-02-17)
+
+### Features Added
+
+- Added startup retry, if the initial load fails, the provider will retry until the startup timeout is reached. By default the retry period is 100s, and can be configured via the `startup_timeout` kwarg on the `load` method.
+- Adds support for adding `audience` to the kwargs for `load` allowing it to specify the audience for the request.
+- Added support for snapshot references. Configuration settings that reference a snapshot are automatically resolved and expanded during `load`.
+
+### Bugs Fixed
+
+- Fixes a bug where `feature_flag_selects` could be passed in as `None` which resulted in an exception on load, doing this now results in loading the default feature flags.
+- Fixes a bug where `feature_flag_selects` couldn't load snapshots.
+
+## 2.3.1 (2025-11-13)
+
+### Bugs Fixed
+
+* Fixed a bug where calling the refresh method would always trigger it.
+
+## 2.3.0 (2025-11-12)
+
+### Features Added
+
+* Added support for Azure App Configuration Snapshots, `SettingSelector` now has a `snapshot_name` parameter.
+* Added support for forced refresh of configurations when using Key Vault references. Adds `secret_refresh_interval` to the `AzureAppConfigurationProvider` `load` method. This allows the provider to refresh Key Vault secrets at a specified interval. Is set to 60 seconds by default, and can only be set if using Key Vault references.
+* Added support for async `on_refresh_success`.
+* Added support for Configuration Setting Mapping, new `configuration_mapper` parameter to the `load` method, allows for a callback to be added to modify configurations.
+
+### Bugs Fixed
+
+* Fixed a bug where feature flags were using the configuration refresh timer instead of the feature flag refresh timer.
+* When loading duplicate configurations only the priority configuration will be processed.
+
+### Other Changes
+
+* Updated Request Tracing
 
 ## 2.2.0 (2025-08-08)
 

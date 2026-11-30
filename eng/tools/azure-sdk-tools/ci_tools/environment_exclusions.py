@@ -40,15 +40,17 @@ MUST_RUN_ENVS = ["bandit"]
 # all of our checks default to ON, other than the below
 CHECK_DEFAULTS = {"black": False}
 
+
 def is_check_enabled(package_path: str, check: str, default: Any = True) -> bool:
     """
     Single-use function to evaluate whether or not a given check should run against a package.
 
     In order:
-     - Checks <CHECK>_OPT_OUT for package name.
-     - Honors override variable if one is present: <PACKAGE_NAME>_<CHECK>. (Note the _ in the package name, `-` is not a valid env variable character.)
      - Checks for `ci_enabled` flag in pyproject.toml and skips all checks if set to false.
-     - Finally falls back to the pyproject.toml at package root (if one exists) for a tools setting enabling/disabling <check>.
+       Public and weekly analyze builds ignore this flag.
+     - Honors override variable if one is present: <PACKAGE_NAME>_<CHECK>. (Replace `-` with `_` in the package name.)
+     - Falls back to the pyproject.toml at package root (if one exists) for a tools setting enabling/disabling <check>.
+     - Rejects a disabled apistub check instead of allowing a package-level opt-out.
     """
     if package_path.endswith("setup.py"):
         package_path = os.path.dirname(package_path)
@@ -61,33 +63,16 @@ def is_check_enabled(package_path: str, check: str, default: Any = True) -> bool
         return False
 
     # now pull the new pyproject.toml configuration
-    config = get_config_setting(package_path, check.strip().lower(), default)
+    check = check.strip().lower()
+    config = get_config_setting(package_path, check, default)
+    if check == "apistub" and not config:
+        raise ValueError(
+            f"apistub is required for {package_path} and cannot be disabled. "
+            "Remove 'apistub = false' from [tool.azure-sdk-build] in pyproject.toml "
+            "and any disabling <PACKAGE_NAME>_APISTUB environment override."
+        )
 
     return config
-
-
-def filter_tox_environment_string(namespace_argument: str, package_path: str) -> str:
-    """
-    Takes an incoming comma separated list of tox environments and package name. Resolves whether or not
-    each given tox environment should run, given comparison to single unified exclusion file in `environment_exclusions`.
-
-    :param namespace_argument: A namespace argument. This takes the form of a comma separated list: "whl,sdist,mindependency". "whl". "lint,pyright,sphinx".
-    :param package_path: The path to the package.
-    """
-    if package_path.endswith("setup.py"):
-        package_path = os.path.dirname(package_path)
-
-    if namespace_argument:
-        tox_envs = namespace_argument.strip().split(",")
-        filtered_set = []
-
-        for tox_env in [env.strip().lower() for env in tox_envs]:
-            check_enabled = is_check_enabled(package_path, tox_env, CHECK_DEFAULTS.get(tox_env, True))
-            if check_enabled or tox_env in MUST_RUN_ENVS:
-                filtered_set.append(tox_env)
-        return ",".join(filtered_set)
-
-    return namespace_argument
 
 
 def is_typing_ignored(package_name: str) -> bool:

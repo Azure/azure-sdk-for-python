@@ -9,7 +9,7 @@
 from collections.abc import MutableMapping
 from io import IOBase
 import json
-from typing import Any, Callable, Dict, IO, Iterable, List, Optional, TypeVar, Union, overload
+from typing import Any, Callable, IO, Optional, TypeVar, Union, overload
 import urllib.parse
 
 from azure.core import PipelineClient
@@ -29,15 +29,14 @@ from azure.core.rest import HttpRequest, HttpResponse
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.utils import case_insensitive_dict
 
-from .. import models as _models
+from .. import models as _models, types as _types
 from .._configuration import KeyVaultClientConfiguration
 from .._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from .._utils.serialization import Serializer
 from .._utils.utils import ClientMixinABC
 
-JSON = MutableMapping[str, Any]
 T = TypeVar("T")
-ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, Dict[str, Any]], Any]]
+ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, dict[str, Any]], Any]]
 
 _SERIALIZER = Serializer()
 _SERIALIZER.client_side_validation = False
@@ -49,7 +48,7 @@ def build_key_vault_get_certificates_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -74,7 +73,7 @@ def build_key_vault_delete_certificate_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -99,7 +98,7 @@ def build_key_vault_set_certificate_contacts_request(**kwargs: Any) -> HttpReque
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -120,7 +119,7 @@ def build_key_vault_get_certificate_contacts_request(**kwargs: Any) -> HttpReque
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -139,7 +138,7 @@ def build_key_vault_delete_certificate_contacts_request(**kwargs: Any) -> HttpRe
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -160,7 +159,7 @@ def build_key_vault_get_certificate_issuers_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -184,7 +183,7 @@ def build_key_vault_set_certificate_issuer_request(  # pylint: disable=name-too-
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -213,7 +212,7 @@ def build_key_vault_update_certificate_issuer_request(  # pylint: disable=name-t
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -241,7 +240,7 @@ def build_key_vault_get_certificate_issuer_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -267,7 +266,7 @@ def build_key_vault_delete_certificate_issuer_request(  # pylint: disable=name-t
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -294,7 +293,7 @@ def build_key_vault_create_certificate_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -323,7 +322,7 @@ def build_key_vault_import_certificate_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -351,7 +350,7 @@ def build_key_vault_get_certificate_versions_request(  # pylint: disable=name-to
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -379,7 +378,7 @@ def build_key_vault_get_certificate_policy_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -406,7 +405,7 @@ def build_key_vault_update_certificate_policy_request(  # pylint: disable=name-t
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -435,7 +434,7 @@ def build_key_vault_update_certificate_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -464,7 +463,7 @@ def build_key_vault_get_certificate_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -492,7 +491,7 @@ def build_key_vault_update_certificate_operation_request(  # pylint: disable=nam
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -520,7 +519,7 @@ def build_key_vault_get_certificate_operation_request(  # pylint: disable=name-t
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -546,7 +545,7 @@ def build_key_vault_delete_certificate_operation_request(  # pylint: disable=nam
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -573,7 +572,7 @@ def build_key_vault_merge_certificate_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -601,7 +600,7 @@ def build_key_vault_backup_certificate_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -626,7 +625,7 @@ def build_key_vault_restore_certificate_request(**kwargs: Any) -> HttpRequest:  
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -649,7 +648,7 @@ def build_key_vault_get_deleted_certificates_request(  # pylint: disable=name-to
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -674,7 +673,7 @@ def build_key_vault_get_deleted_certificate_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -697,12 +696,9 @@ def build_key_vault_get_deleted_certificate_request(  # pylint: disable=name-too
 def build_key_vault_purge_deleted_certificate_request(  # pylint: disable=name-too-long
     certificate_name: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     # Construct URL
     _url = "/deletedcertificates/{certificate-name}"
     path_format_arguments = {
@@ -714,10 +710,7 @@ def build_key_vault_purge_deleted_certificate_request(  # pylint: disable=name-t
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_key_vault_recover_deleted_certificate_request(  # pylint: disable=name-too-long
@@ -726,7 +719,7 @@ def build_key_vault_recover_deleted_certificate_request(  # pylint: disable=name
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -746,14 +739,14 @@ def build_key_vault_recover_deleted_certificate_request(  # pylint: disable=name
     return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
 
 
-class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
+class _KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     ClientMixinABC[PipelineClient[HttpRequest, HttpResponse], KeyVaultClientConfiguration]
 ):
 
     @distributed_trace
     def get_certificates(
         self, *, maxresults: Optional[int] = None, include_pending: Optional[bool] = None, **kwargs: Any
-    ) -> Iterable["_models.CertificateItem"]:
+    ) -> ItemPaged["_models.CertificateItem"]:
         """List certificates in a specified key vault.
 
         The GetCertificates operation returns the set of certificates resources in the specified key
@@ -773,7 +766,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[List[_models.CertificateItem]] = kwargs.pop("cls", None)
+        cls: ClsType[list[_models.CertificateItem]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -811,7 +804,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "vaultBaseUrl": self._serialize.url(
@@ -824,7 +820,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.CertificateItem], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                list[_models.CertificateItem],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -840,7 +839,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+                error = _failsafe_deserialize(
+                    _models.KeyVaultError,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error)
 
             return pipeline_response
@@ -888,6 +890,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -902,11 +905,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeletedCertificateBundle, response.json())
 
@@ -936,7 +942,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def set_certificate_contacts(
-        self, contacts: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, contacts: _types.Contacts, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.Contacts:
         """Sets the certificate contacts for the specified key vault.
 
@@ -944,7 +950,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         certificates/managecontacts permission.
 
         :param contacts: The contacts for the key vault certificate. Required.
-        :type contacts: JSON
+        :type contacts: ~azure.keyvault.certificates._generated.types.Contacts
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -974,16 +980,17 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     def set_certificate_contacts(
-        self, contacts: Union[_models.Contacts, JSON, IO[bytes]], **kwargs: Any
+        self, contacts: Union[_models.Contacts, _types.Contacts, IO[bytes]], **kwargs: Any
     ) -> _models.Contacts:
         """Sets the certificate contacts for the specified key vault.
 
         Sets the certificate contacts for the specified key vault. This operation requires the
         certificates/managecontacts permission.
 
-        :param contacts: The contacts for the key vault certificate. Is one of the following types:
-         Contacts, JSON, IO[bytes] Required.
-        :type contacts: ~azure.keyvault.certificates._generated.models.Contacts or JSON or IO[bytes]
+        :param contacts: The contacts for the key vault certificate. Is either a Contacts type or a
+         IO[bytes] type. Required.
+        :type contacts: ~azure.keyvault.certificates._generated.models.Contacts or
+         ~azure.keyvault.certificates._generated.types.Contacts or IO[bytes]
         :return: Contacts. The Contacts is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.Contacts
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1023,6 +1030,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1037,11 +1045,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Contacts, response.json())
 
@@ -1086,6 +1097,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1100,11 +1112,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Contacts, response.json())
 
@@ -1149,6 +1164,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1163,11 +1179,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Contacts, response.json())
 
@@ -1179,7 +1198,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     @distributed_trace
     def get_certificate_issuers(
         self, *, maxresults: Optional[int] = None, **kwargs: Any
-    ) -> Iterable["_models.CertificateIssuerItem"]:
+    ) -> ItemPaged["_models.CertificateIssuerItem"]:
         """List certificate issuers for a specified key vault.
 
         The GetCertificateIssuers operation returns the set of certificate issuer resources in the
@@ -1197,7 +1216,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[List[_models.CertificateIssuerItem]] = kwargs.pop("cls", None)
+        cls: ClsType[list[_models.CertificateIssuerItem]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -1234,7 +1253,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "vaultBaseUrl": self._serialize.url(
@@ -1247,7 +1269,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.CertificateIssuerItem], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                list[_models.CertificateIssuerItem],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -1263,7 +1288,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+                error = _failsafe_deserialize(
+                    _models.KeyVaultError,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error)
 
             return pipeline_response
@@ -1300,7 +1328,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def set_certificate_issuer(
-        self, issuer_name: str, parameter: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        issuer_name: str,
+        parameter: _types.CertificateIssuerSetParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.IssuerBundle:
         """Sets the specified certificate issuer.
 
@@ -1312,7 +1345,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          identifiable or sensitive information. Required.
         :type issuer_name: str
         :param parameter: Certificate issuer set parameter. Required.
-        :type parameter: JSON
+        :type parameter: ~azure.keyvault.certificates._generated.types.CertificateIssuerSetParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1346,7 +1379,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     def set_certificate_issuer(
-        self, issuer_name: str, parameter: Union[_models.CertificateIssuerSetParameters, JSON, IO[bytes]], **kwargs: Any
+        self,
+        issuer_name: str,
+        parameter: Union[_models.CertificateIssuerSetParameters, _types.CertificateIssuerSetParameters, IO[bytes]],
+        **kwargs: Any
     ) -> _models.IssuerBundle:
         """Sets the specified certificate issuer.
 
@@ -1357,10 +1393,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          the purpose of running the service. The value provided should not include personally
          identifiable or sensitive information. Required.
         :type issuer_name: str
-        :param parameter: Certificate issuer set parameter. Is one of the following types:
-         CertificateIssuerSetParameters, JSON, IO[bytes] Required.
+        :param parameter: Certificate issuer set parameter. Is either a CertificateIssuerSetParameters
+         type or a IO[bytes] type. Required.
         :type parameter: ~azure.keyvault.certificates._generated.models.CertificateIssuerSetParameters
-         or JSON or IO[bytes]
+         or ~azure.keyvault.certificates._generated.types.CertificateIssuerSetParameters or IO[bytes]
         :return: IssuerBundle. The IssuerBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.IssuerBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1401,6 +1437,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1415,11 +1452,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.IssuerBundle, response.json())
 
@@ -1457,7 +1497,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def update_certificate_issuer(
-        self, issuer_name: str, parameter: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        issuer_name: str,
+        parameter: _types.CertificateIssuerUpdateParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.IssuerBundle:
         """Updates the specified certificate issuer.
 
@@ -1467,7 +1512,8 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param issuer_name: The name of the issuer. Required.
         :type issuer_name: str
         :param parameter: Certificate issuer update parameter. Required.
-        :type parameter: JSON
+        :type parameter:
+         ~azure.keyvault.certificates._generated.types.CertificateIssuerUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1501,7 +1547,9 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     def update_certificate_issuer(
         self,
         issuer_name: str,
-        parameter: Union[_models.CertificateIssuerUpdateParameters, JSON, IO[bytes]],
+        parameter: Union[
+            _models.CertificateIssuerUpdateParameters, _types.CertificateIssuerUpdateParameters, IO[bytes]
+        ],
         **kwargs: Any
     ) -> _models.IssuerBundle:
         """Updates the specified certificate issuer.
@@ -1511,11 +1559,11 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         :param issuer_name: The name of the issuer. Required.
         :type issuer_name: str
-        :param parameter: Certificate issuer update parameter. Is one of the following types:
-         CertificateIssuerUpdateParameters, JSON, IO[bytes] Required.
+        :param parameter: Certificate issuer update parameter. Is either a
+         CertificateIssuerUpdateParameters type or a IO[bytes] type. Required.
         :type parameter:
-         ~azure.keyvault.certificates._generated.models.CertificateIssuerUpdateParameters or JSON or
-         IO[bytes]
+         ~azure.keyvault.certificates._generated.models.CertificateIssuerUpdateParameters or
+         ~azure.keyvault.certificates._generated.types.CertificateIssuerUpdateParameters or IO[bytes]
         :return: IssuerBundle. The IssuerBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.IssuerBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1556,6 +1604,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1570,11 +1619,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.IssuerBundle, response.json())
 
@@ -1623,6 +1675,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1637,11 +1690,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.IssuerBundle, response.json())
 
@@ -1689,6 +1745,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1703,11 +1760,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.IssuerBundle, response.json())
 
@@ -1746,7 +1806,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def create_certificate(
-        self, certificate_name: str, parameters: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        certificate_name: str,
+        parameters: _types.CertificateCreateParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.CertificateOperation:
         """Creates a new certificate.
 
@@ -1758,7 +1823,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          personally identifiable or sensitive information. Required.
         :type certificate_name: str
         :param parameters: The parameters to create a certificate. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.certificates._generated.types.CertificateCreateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1794,7 +1859,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     def create_certificate(
         self,
         certificate_name: str,
-        parameters: Union[_models.CertificateCreateParameters, JSON, IO[bytes]],
+        parameters: Union[_models.CertificateCreateParameters, _types.CertificateCreateParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.CertificateOperation:
         """Creates a new certificate.
@@ -1806,10 +1871,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          globally for the purpose of running the service. The value provided should not include
          personally identifiable or sensitive information. Required.
         :type certificate_name: str
-        :param parameters: The parameters to create a certificate. Is one of the following types:
-         CertificateCreateParameters, JSON, IO[bytes] Required.
+        :param parameters: The parameters to create a certificate. Is either a
+         CertificateCreateParameters type or a IO[bytes] type. Required.
         :type parameters: ~azure.keyvault.certificates._generated.models.CertificateCreateParameters or
-         JSON or IO[bytes]
+         ~azure.keyvault.certificates._generated.types.CertificateCreateParameters or IO[bytes]
         :return: CertificateOperation. The CertificateOperation is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.CertificateOperation
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1850,6 +1915,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1864,11 +1930,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateOperation, response.json())
 
@@ -1909,7 +1978,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def import_certificate(
-        self, certificate_name: str, parameters: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        certificate_name: str,
+        parameters: _types.CertificateImportParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.CertificateBundle:
         """Imports a certificate into a specified key vault.
 
@@ -1923,7 +1997,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          personally identifiable or sensitive information. Required.
         :type certificate_name: str
         :param parameters: The parameters to import the certificate. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.certificates._generated.types.CertificateImportParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1961,7 +2035,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     def import_certificate(
         self,
         certificate_name: str,
-        parameters: Union[_models.CertificateImportParameters, JSON, IO[bytes]],
+        parameters: Union[_models.CertificateImportParameters, _types.CertificateImportParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.CertificateBundle:
         """Imports a certificate into a specified key vault.
@@ -1975,10 +2049,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          globally for the purpose of running the service. The value provided should not include
          personally identifiable or sensitive information. Required.
         :type certificate_name: str
-        :param parameters: The parameters to import the certificate. Is one of the following types:
-         CertificateImportParameters, JSON, IO[bytes] Required.
+        :param parameters: The parameters to import the certificate. Is either a
+         CertificateImportParameters type or a IO[bytes] type. Required.
         :type parameters: ~azure.keyvault.certificates._generated.models.CertificateImportParameters or
-         JSON or IO[bytes]
+         ~azure.keyvault.certificates._generated.types.CertificateImportParameters or IO[bytes]
         :return: CertificateBundle. The CertificateBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.CertificateBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2019,6 +2093,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2033,11 +2108,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateBundle, response.json())
 
@@ -2049,7 +2127,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     @distributed_trace
     def get_certificate_versions(
         self, certificate_name: str, *, maxresults: Optional[int] = None, **kwargs: Any
-    ) -> Iterable["_models.CertificateItem"]:
+    ) -> ItemPaged["_models.CertificateItem"]:
         """List the versions of a certificate.
 
         The GetCertificateVersions operation returns the versions of a certificate in the specified key
@@ -2068,7 +2146,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[List[_models.CertificateItem]] = kwargs.pop("cls", None)
+        cls: ClsType[list[_models.CertificateItem]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -2106,7 +2184,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "vaultBaseUrl": self._serialize.url(
@@ -2119,7 +2200,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.CertificateItem], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                list[_models.CertificateItem],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -2135,7 +2219,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+                error = _failsafe_deserialize(
+                    _models.KeyVaultError,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error)
 
             return pipeline_response
@@ -2181,6 +2268,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2195,11 +2283,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificatePolicy, response.json())
 
@@ -2236,7 +2327,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def update_certificate_policy(
-        self, certificate_name: str, certificate_policy: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        certificate_name: str,
+        certificate_policy: _types.CertificatePolicy,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.CertificatePolicy:
         """Updates the policy for a certificate.
 
@@ -2246,7 +2342,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param certificate_name: The name of the certificate in the given vault. Required.
         :type certificate_name: str
         :param certificate_policy: The policy for the certificate. Required.
-        :type certificate_policy: JSON
+        :type certificate_policy: ~azure.keyvault.certificates._generated.types.CertificatePolicy
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2285,7 +2381,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     def update_certificate_policy(
         self,
         certificate_name: str,
-        certificate_policy: Union[_models.CertificatePolicy, JSON, IO[bytes]],
+        certificate_policy: Union[_models.CertificatePolicy, _types.CertificatePolicy, IO[bytes]],
         **kwargs: Any
     ) -> _models.CertificatePolicy:
         """Updates the policy for a certificate.
@@ -2295,10 +2391,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         :param certificate_name: The name of the certificate in the given vault. Required.
         :type certificate_name: str
-        :param certificate_policy: The policy for the certificate. Is one of the following types:
-         CertificatePolicy, JSON, IO[bytes] Required.
+        :param certificate_policy: The policy for the certificate. Is either a CertificatePolicy type
+         or a IO[bytes] type. Required.
         :type certificate_policy: ~azure.keyvault.certificates._generated.models.CertificatePolicy or
-         JSON or IO[bytes]
+         ~azure.keyvault.certificates._generated.types.CertificatePolicy or IO[bytes]
         :return: CertificatePolicy. The CertificatePolicy is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.CertificatePolicy
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2339,6 +2435,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2353,11 +2450,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificatePolicy, response.json())
 
@@ -2401,7 +2501,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         certificate_name: str,
         certificate_version: str,
-        parameters: JSON,
+        parameters: _types.CertificateUpdateParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2417,7 +2517,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param certificate_version: The version of the certificate. Required.
         :type certificate_version: str
         :param parameters: The parameters for certificate update. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.certificates._generated.types.CertificateUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2461,7 +2561,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         certificate_name: str,
         certificate_version: str,
-        parameters: Union[_models.CertificateUpdateParameters, JSON, IO[bytes]],
+        parameters: Union[_models.CertificateUpdateParameters, _types.CertificateUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.CertificateBundle:
         """Updates the specified attributes associated with the given certificate.
@@ -2474,10 +2574,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :type certificate_name: str
         :param certificate_version: The version of the certificate. Required.
         :type certificate_version: str
-        :param parameters: The parameters for certificate update. Is one of the following types:
-         CertificateUpdateParameters, JSON, IO[bytes] Required.
+        :param parameters: The parameters for certificate update. Is either a
+         CertificateUpdateParameters type or a IO[bytes] type. Required.
         :type parameters: ~azure.keyvault.certificates._generated.models.CertificateUpdateParameters or
-         JSON or IO[bytes]
+         ~azure.keyvault.certificates._generated.types.CertificateUpdateParameters or IO[bytes]
         :return: CertificateBundle. The CertificateBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.CertificateBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2519,6 +2619,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2533,11 +2634,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateBundle, response.json())
 
@@ -2591,6 +2695,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2605,11 +2710,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateBundle, response.json())
 
@@ -2649,7 +2757,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     def update_certificate_operation(
         self,
         certificate_name: str,
-        certificate_operation: JSON,
+        certificate_operation: _types.CertificateOperationUpdateParameter,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2662,7 +2770,8 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param certificate_name: The name of the certificate. Required.
         :type certificate_name: str
         :param certificate_operation: The certificate operation response. Required.
-        :type certificate_operation: JSON
+        :type certificate_operation:
+         ~azure.keyvault.certificates._generated.types.CertificateOperationUpdateParameter
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2701,7 +2810,9 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     def update_certificate_operation(
         self,
         certificate_name: str,
-        certificate_operation: Union[_models.CertificateOperationUpdateParameter, JSON, IO[bytes]],
+        certificate_operation: Union[
+            _models.CertificateOperationUpdateParameter, _types.CertificateOperationUpdateParameter, IO[bytes]
+        ],
         **kwargs: Any
     ) -> _models.CertificateOperation:
         """Updates a certificate operation.
@@ -2711,11 +2822,11 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         :param certificate_name: The name of the certificate. Required.
         :type certificate_name: str
-        :param certificate_operation: The certificate operation response. Is one of the following
-         types: CertificateOperationUpdateParameter, JSON, IO[bytes] Required.
+        :param certificate_operation: The certificate operation response. Is either a
+         CertificateOperationUpdateParameter type or a IO[bytes] type. Required.
         :type certificate_operation:
-         ~azure.keyvault.certificates._generated.models.CertificateOperationUpdateParameter or JSON or
-         IO[bytes]
+         ~azure.keyvault.certificates._generated.models.CertificateOperationUpdateParameter or
+         ~azure.keyvault.certificates._generated.types.CertificateOperationUpdateParameter or IO[bytes]
         :return: CertificateOperation. The CertificateOperation is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.CertificateOperation
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2756,6 +2867,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2770,11 +2882,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateOperation, response.json())
 
@@ -2822,6 +2937,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2836,11 +2952,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateOperation, response.json())
 
@@ -2889,6 +3008,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2903,11 +3023,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateOperation, response.json())
 
@@ -2945,7 +3068,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def merge_certificate(
-        self, certificate_name: str, parameters: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        certificate_name: str,
+        parameters: _types.CertificateMergeParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.CertificateBundle:
         """Merges a certificate or a certificate chain with a key pair existing on the server.
 
@@ -2956,7 +3084,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param certificate_name: The name of the certificate. Required.
         :type certificate_name: str
         :param parameters: The parameters to merge certificate. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.certificates._generated.types.CertificateMergeParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2991,7 +3119,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     def merge_certificate(
         self,
         certificate_name: str,
-        parameters: Union[_models.CertificateMergeParameters, JSON, IO[bytes]],
+        parameters: Union[_models.CertificateMergeParameters, _types.CertificateMergeParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.CertificateBundle:
         """Merges a certificate or a certificate chain with a key pair existing on the server.
@@ -3002,10 +3130,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         :param certificate_name: The name of the certificate. Required.
         :type certificate_name: str
-        :param parameters: The parameters to merge certificate. Is one of the following types:
-         CertificateMergeParameters, JSON, IO[bytes] Required.
+        :param parameters: The parameters to merge certificate. Is either a CertificateMergeParameters
+         type or a IO[bytes] type. Required.
         :type parameters: ~azure.keyvault.certificates._generated.models.CertificateMergeParameters or
-         JSON or IO[bytes]
+         ~azure.keyvault.certificates._generated.types.CertificateMergeParameters or IO[bytes]
         :return: CertificateBundle. The CertificateBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.CertificateBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3046,6 +3174,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3060,11 +3189,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateBundle, response.json())
 
@@ -3113,6 +3245,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3127,11 +3260,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.BackupCertificateResult, response.json())
 
@@ -3161,7 +3297,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def restore_certificate(
-        self, parameters: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, parameters: _types.CertificateRestoreParameters, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.CertificateBundle:
         """Restores a backed up certificate to a vault.
 
@@ -3169,7 +3305,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         certificates/restore permission.
 
         :param parameters: The parameters to restore the certificate. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.certificates._generated.types.CertificateRestoreParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3199,17 +3335,19 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     def restore_certificate(
-        self, parameters: Union[_models.CertificateRestoreParameters, JSON, IO[bytes]], **kwargs: Any
+        self,
+        parameters: Union[_models.CertificateRestoreParameters, _types.CertificateRestoreParameters, IO[bytes]],
+        **kwargs: Any
     ) -> _models.CertificateBundle:
         """Restores a backed up certificate to a vault.
 
         Restores a backed up certificate, and all its versions, to a vault. This operation requires the
         certificates/restore permission.
 
-        :param parameters: The parameters to restore the certificate. Is one of the following types:
-         CertificateRestoreParameters, JSON, IO[bytes] Required.
+        :param parameters: The parameters to restore the certificate. Is either a
+         CertificateRestoreParameters type or a IO[bytes] type. Required.
         :type parameters: ~azure.keyvault.certificates._generated.models.CertificateRestoreParameters
-         or JSON or IO[bytes]
+         or ~azure.keyvault.certificates._generated.types.CertificateRestoreParameters or IO[bytes]
         :return: CertificateBundle. The CertificateBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.certificates._generated.models.CertificateBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3249,6 +3387,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3263,11 +3402,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateBundle, response.json())
 
@@ -3279,7 +3421,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     @distributed_trace
     def get_deleted_certificates(
         self, *, maxresults: Optional[int] = None, include_pending: Optional[bool] = None, **kwargs: Any
-    ) -> Iterable["_models.DeletedCertificateItem"]:
+    ) -> ItemPaged["_models.DeletedCertificateItem"]:
         """Lists the deleted certificates in the specified vault currently available for recovery.
 
         The GetDeletedCertificates operation retrieves the certificates in the current vault which are
@@ -3301,7 +3443,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[List[_models.DeletedCertificateItem]] = kwargs.pop("cls", None)
+        cls: ClsType[list[_models.DeletedCertificateItem]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -3339,7 +3481,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "vaultBaseUrl": self._serialize.url(
@@ -3352,7 +3497,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DeletedCertificateItem], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                list[_models.DeletedCertificateItem],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -3368,7 +3516,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+                error = _failsafe_deserialize(
+                    _models.KeyVaultError,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error)
 
             return pipeline_response
@@ -3416,6 +3567,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3430,11 +3582,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeletedCertificateBundle, response.json())
 
@@ -3494,7 +3649,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if cls:
@@ -3541,6 +3699,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3555,11 +3714,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CertificateBundle, response.json())
 

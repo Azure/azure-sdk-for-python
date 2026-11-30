@@ -8,6 +8,9 @@ from typing import Dict, List, Union
 from typing_extensions import overload, override
 
 from azure.ai.evaluation._evaluators._common._base_prompty_eval import PromptyEvaluatorBase
+from azure.ai.evaluation._evaluators._common import hoist_messages_to_conversation
+from azure.ai.evaluation._evaluators._common._decision_rubric import rubric_strategy
+from azure.ai.evaluation._exceptions import ErrorTarget
 from azure.ai.evaluation._model_configurations import Conversation
 
 logger = logging.getLogger(__name__)
@@ -28,11 +31,17 @@ class RetrievalEvaluator(PromptyEvaluatorBase[Union[str, float]]):
     has failed to surface the most relevant context chunks at the top of the list
     and/or introduced bias and ignored factual correctness.
 
-    :param model_config: Configuration for the Azure OpenAI model.
+    :param model_config: Configuration for the Azure OpenAI model, or a decision model configuration with
+        ``type="decision"``, ``azure_endpoint`` and ``azure_deployment``.
     :type model_config: Union[~azure.ai.evaluation.AzureOpenAIModelConfiguration,
         ~azure.ai.evaluation.OpenAIModelConfiguration]
     :param threshold: The threshold for the evaluation. Default is 3.
     :type threshold: float
+    :param credential: The credential for authenticating to Azure AI service.
+    :type credential: ~azure.core.credentials.TokenCredential
+    :keyword is_reasoning_model: If True, the evaluator will use reasoning model configuration (o1/o3 models).
+        This will adjust parameters like max_completion_tokens and remove unsupported parameters. Default is False.
+    :paramtype is_reasoning_model: bool
     :return: A function that evaluates and generates metrics for "chat" scenario.
     :rtype: Callable
 
@@ -72,13 +81,15 @@ class RetrievalEvaluator(PromptyEvaluatorBase[Union[str, float]]):
     """
 
     _PROMPTY_FILE = "retrieval.prompty"
+    _DECISION_FILE = "retrieval.decision.yaml"
     _RESULT_KEY = "retrieval"
+    _supports_decision_models = True
 
     id = "azureai://built-in/evaluators/retrieval"
     """Evaluator identifier, experimental and to be used only with evaluation in cloud."""
 
     @override
-    def __init__(self, model_config, *, threshold: float = 3, credential=None):
+    def __init__(self, model_config, *, threshold: float = 3, credential=None, **kwargs):
         current_dir = os.path.dirname(__file__)
         prompty_path = os.path.join(current_dir, self._PROMPTY_FILE)
         self._threshold = threshold
@@ -90,6 +101,12 @@ class RetrievalEvaluator(PromptyEvaluatorBase[Union[str, float]]):
             threshold=threshold,
             credential=credential,
             _higher_is_better=self._higher_is_better,
+            **kwargs,
+        )
+        self._decision = (
+            rubric_strategy(self, os.path.join(current_dir, self._DECISION_FILE), ErrorTarget.RETRIEVAL_EVALUATOR)
+            if self._uses_decision_model
+            else None
         )
 
     @overload
@@ -140,3 +157,17 @@ class RetrievalEvaluator(PromptyEvaluatorBase[Union[str, float]]):
         :rtype: :rtype: Dict[str, Union[float, Dict[str, List[str, float]]]]
         """
         return super().__call__(*args, **kwargs)
+
+    @override
+    def _convert_kwargs_to_eval_input(self, **kwargs):
+        """Normalize a bare ``messages=[...]`` kwarg (plus optional scalar
+        ``context`` / ``ground_truth`` / ``tool_definitions``) into
+        ``conversation={...}`` so the base ``_derive_conversation_converter``
+        can extract per-turn q/r for the judge."""
+        hoist_messages_to_conversation(kwargs)
+        return super()._convert_kwargs_to_eval_input(**kwargs)
+
+    @override
+    async def _do_decision_eval(self, eval_input: Dict) -> Dict[str, Union[str, float]]:
+        state = {key: eval_input[key] for key in ("query", "context") if eval_input.get(key) is not None}
+        return await self._decision.evaluate(state)

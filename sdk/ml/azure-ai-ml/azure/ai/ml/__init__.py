@@ -29,6 +29,7 @@ from .entities._load_functions import (
     load_connection,
     load_data,
     load_datastore,
+    load_deployment_template,
     load_environment,
     load_feature_set,
     load_feature_store,
@@ -67,6 +68,7 @@ __all__ = [
     "load_compute",
     "load_data",
     "load_datastore",
+    "load_deployment_template",
     "load_feature_set",
     "load_feature_store",
     "load_feature_store_entity",
@@ -110,7 +112,7 @@ def __getattr__(name: str):
 
     if requested:
         if not getattr(__getattr__, "warning_issued", False):
-            logging.warning(
+            module_logger.warning(
                 " %s will be removed from the azure.ai.ml namespace in a future release."
                 " Please use the azure.ai.ml.entities namespace instead.",
                 name,

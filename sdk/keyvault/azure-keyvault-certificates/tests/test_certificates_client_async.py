@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # ------------------------------------
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
@@ -8,9 +9,9 @@ import logging
 import json
 from unittest.mock import Mock, patch
 
-from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
+from azure.core.exceptions import HttpResponseError, ResourceExistsError, ResourceNotFoundError, ServiceRequestError
 from azure.core.pipeline.policies import SansIOHTTPPolicy
-from devtools_testutils import set_bodiless_matcher
+from devtools_testutils import set_bodiless_matcher, set_custom_default_matcher
 from devtools_testutils.aio import recorded_by_proxy_async
 from azure.keyvault.certificates import (
     AdministratorContact,
@@ -35,9 +36,9 @@ from azure.keyvault.certificates._shared.client_base import DEFAULT_VERSION
 import pytest
 
 from _shared.test_case_async import KeyVaultTestCase
-from _async_test_case import get_decorator, AsyncCertificatesClientPreparer
+from _async_test_case import AsyncCertificatesClientPreparer
+from _test_case import get_decorator
 from certs import CERT_CONTENT_PASSWORD_ENCODED, CERT_CONTENT_NOT_PASSWORD_ENCODED
-
 
 all_api_versions = get_decorator()
 only_latest = get_decorator(api_versions=[DEFAULT_VERSION])
@@ -214,6 +215,16 @@ class TestCertificateClient(KeyVaultTestCase):
             if not hasattr(ex, "message") or "not found" not in ex.message.lower():
                 raise ex
 
+    # An async E2E test for PlatformManaged is intentionally omitted: the async
+    # ``create_certificate`` awaits the LRO to completion, whereas the sync
+    # ``begin_create_certificate`` returns a poller without blocking. PlatformManaged
+    # uses an asynchronous OneCert backend whose issuer registration is not always
+    # available in test environments, so awaiting completion is not reliable. The
+    # wrapper round-trip (CertificatePolicy.platform_managed -> bundle -> policy)
+    # is identical between sync and async and is covered by tests in
+    # test_platform_managed.py, and the sync E2E in test_certificates_client.py
+    # confirms the service request shape.
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize("api_version", all_api_versions)
     @AsyncCertificatesClientPreparer()
@@ -311,8 +322,8 @@ class TestCertificateClient(KeyVaultTestCase):
     @recorded_by_proxy_async
     async def test_crud_contacts(self, client, **kwargs):
         contact_list = [
-            CertificateContact(email="admin@contoso.com", name="John Doe", phone="1111111111"),
-            CertificateContact(email="admin2@contoso.com", name="John Doe2", phone="2222222222"),
+            CertificateContact(email="admin@contoso.example.invalid", name="John Doe", phone="1111111111"),
+            CertificateContact(email="admin2@contoso.example.invalid", name="John Doe2", phone="2222222222"),
         ]
 
         # create certificate contacts
@@ -340,7 +351,7 @@ class TestCertificateClient(KeyVaultTestCase):
     @AsyncCertificatesClientPreparer()
     @recorded_by_proxy_async
     async def test_recover_and_purge(self, client, **kwargs):
-        set_bodiless_matcher()
+        set_custom_default_matcher(compare_bodies=False, ignored_headers="Accept")
         certs = {}
         # create certificates to recover
         for i in range(LIST_TEST_SIZE):
@@ -506,7 +517,7 @@ class TestCertificateClient(KeyVaultTestCase):
     async def test_backup_restore(self, client, **kwargs):
         cert_name = self.get_resource_name("cert")
         policy = CertificatePolicy.get_default()
-        policy._san_user_principal_names = ["john.doe@domain.com"]
+        policy._san_user_principal_names = ["john.doe@example.invalid"]
 
         # create certificate
         await client.create_certificate(certificate_name=cert_name, policy=policy)
@@ -534,7 +545,9 @@ class TestCertificateClient(KeyVaultTestCase):
     async def test_crud_issuer(self, client, **kwargs):
         issuer_name = self.get_resource_name("issuer")
         admin_contacts = [
-            AdministratorContact(first_name="John", last_name="Doe", email="admin@microsoft.com", phone="4255555555")
+            AdministratorContact(
+                first_name="John", last_name="Doe", email="admin@microsoft.example.invalid", phone="4255555555"
+            )
         ]
 
         # create certificate issuer
@@ -585,7 +598,9 @@ class TestCertificateClient(KeyVaultTestCase):
 
         # update certificate issuer
         admin_contacts = [
-            AdministratorContact(first_name="Jane", last_name="Doe", email="admin@microsoft.com", phone="4255555555")
+            AdministratorContact(
+                first_name="Jane", last_name="Doe", email="admin@microsoft.example.invalid", phone="4255555555"
+            )
         ]
 
         expected = CertificateIssuer(
@@ -790,6 +805,43 @@ class TestCertificateClient(KeyVaultTestCase):
     @pytest.mark.parametrize("api_version", only_latest)
     @AsyncCertificatesClientPreparer()
     @recorded_by_proxy_async
+    async def test_create_certificate_with_san_ip_and_uris(self, client, **kwargs):
+        """Verify certificates with only san_ip_addresses or san_uris (no subject/dns) can be created."""
+        # Certificate with only IP addresses in SANs
+        ip_cert_name = self.get_resource_name("sanIpCert")
+        ip_policy = CertificatePolicy(
+            issuer_name=WellKnownIssuerNames.self,
+            san_ip_addresses=["10.0.0.1", "192.168.1.1"],
+            content_type=CertificateContentType.pkcs12,
+        )
+        ip_cert = await client.create_certificate(certificate_name=ip_cert_name, policy=ip_policy)
+        assert ip_cert.name == ip_cert_name
+        returned_ip_policy = await client.get_certificate_policy(ip_cert_name)
+        assert set(returned_ip_policy.san_ip_addresses) == {"10.0.0.1", "192.168.1.1"}
+        assert not returned_ip_policy.san_dns_names
+        assert not returned_ip_policy.san_uris
+        await client.delete_certificate(ip_cert_name)
+
+        # Certificate with only URIs in SANs
+        uri_cert_name = self.get_resource_name("sanUriCert")
+        uri_policy = CertificatePolicy(
+            issuer_name=WellKnownIssuerNames.self,
+            san_uris=["https://service.example.com/api"],
+            content_type=CertificateContentType.pkcs12,
+        )
+        uri_cert = await client.create_certificate(certificate_name=uri_cert_name, policy=uri_policy)
+        assert uri_cert.name == uri_cert_name
+        returned_uri_policy = await client.get_certificate_policy(uri_cert_name)
+        assert returned_uri_policy.san_uris
+        assert not returned_uri_policy.san_dns_names
+        assert not returned_uri_policy.san_ip_addresses
+        await client.delete_certificate(uri_cert_name)
+        await client.close()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("api_version", only_latest)
+    @AsyncCertificatesClientPreparer()
+    @recorded_by_proxy_async
     async def test_unknown_issuer_response(self, client, **kwargs):
         """When a certificate is created with an unknown issuer, the poller result should be a CertificateOperation"""
         cert_name = self.get_resource_name("unknownIssuer")
@@ -825,6 +877,24 @@ async def test_policy_expected_errors_for_create_cert():
     with pytest.raises(ValueError, match=NO_SAN_OR_SUBJECT):
         policy = CertificatePolicy(issuer_name=WellKnownIssuerNames.self)
         await client.create_certificate("...", policy=policy)
+
+    # san_ip_addresses alone should be accepted (no ValueError)
+    policy = CertificatePolicy(issuer_name=WellKnownIssuerNames.self, san_ip_addresses=["10.0.0.1"])
+    try:
+        await client.create_certificate("...", policy=policy)
+    except ValueError:
+        pytest.fail("create_certificate should not raise ValueError for san_ip_addresses-only policy")
+    except (HttpResponseError, ServiceRequestError):
+        pass  # Expected: network/auth error since we are using a fake client
+
+    # san_uris alone should be accepted (no ValueError)
+    policy = CertificatePolicy(issuer_name=WellKnownIssuerNames.self, san_uris=["https://example.com"])
+    try:
+        await client.create_certificate("...", policy=policy)
+    except ValueError:
+        pytest.fail("create_certificate should not raise ValueError for san_uris-only policy")
+    except (HttpResponseError, ServiceRequestError):
+        pass  # Expected: network/auth error since we are using a fake client
 
 
 def test_service_headers_allowed_in_logs():

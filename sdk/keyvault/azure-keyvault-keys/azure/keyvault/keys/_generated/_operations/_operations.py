@@ -9,7 +9,7 @@
 from collections.abc import MutableMapping
 from io import IOBase
 import json
-from typing import Any, Callable, Dict, IO, Iterable, List, Optional, TypeVar, Union, overload
+from typing import Any, Callable, IO, Optional, TypeVar, Union, overload
 import urllib.parse
 
 from azure.core import PipelineClient
@@ -29,16 +29,15 @@ from azure.core.rest import HttpRequest, HttpResponse
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.utils import case_insensitive_dict
 
-from .. import models as _models
+from .. import models as _models, types as _types
 from .._configuration import KeyVaultClientConfiguration
 from .._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from .._utils.serialization import Serializer
 from .._utils.utils import ClientMixinABC
 from .._validation import api_version_validation
 
-JSON = MutableMapping[str, Any]
 T = TypeVar("T")
-ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, Dict[str, Any]], Any]]
+ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, dict[str, Any]], Any]]
 
 _SERIALIZER = Serializer()
 _SERIALIZER.client_side_validation = False
@@ -49,7 +48,7 @@ def build_key_vault_create_key_request(key_name: str, **kwargs: Any) -> HttpRequ
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -75,7 +74,7 @@ def build_key_vault_rotate_key_request(key_name: str, **kwargs: Any) -> HttpRequ
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -100,7 +99,7 @@ def build_key_vault_import_key_request(key_name: str, **kwargs: Any) -> HttpRequ
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -126,7 +125,7 @@ def build_key_vault_delete_key_request(key_name: str, **kwargs: Any) -> HttpRequ
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -151,7 +150,7 @@ def build_key_vault_update_key_request(key_name: str, key_version: str, **kwargs
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -178,7 +177,7 @@ def build_key_vault_get_key_request(key_name: str, key_version: str, **kwargs: A
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -205,7 +204,7 @@ def build_key_vault_get_key_versions_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -231,7 +230,7 @@ def build_key_vault_get_keys_request(*, maxresults: Optional[int] = None, **kwar
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -252,7 +251,7 @@ def build_key_vault_backup_key_request(key_name: str, **kwargs: Any) -> HttpRequ
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -277,7 +276,7 @@ def build_key_vault_restore_key_request(**kwargs: Any) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -299,7 +298,7 @@ def build_key_vault_encrypt_request(key_name: str, key_version: str, **kwargs: A
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -327,7 +326,7 @@ def build_key_vault_decrypt_request(key_name: str, key_version: str, **kwargs: A
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -355,7 +354,7 @@ def build_key_vault_sign_request(key_name: str, key_version: str, **kwargs: Any)
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -383,7 +382,7 @@ def build_key_vault_verify_request(key_name: str, key_version: str, **kwargs: An
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -411,11 +410,69 @@ def build_key_vault_wrap_key_request(key_name: str, key_version: str, **kwargs: 
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
     _url = "/keys/{key-name}/{key-version}/wrapkey"
+    path_format_arguments = {
+        "key-name": _SERIALIZER.url("key_name", key_name, "str"),
+        "key-version": _SERIALIZER.url("key_version", key_version, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_key_vault_secure_wrap_key_request(key_name: str, key_version: str, **kwargs: Any) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/keys/{key-name}/{key-version}/securewrapkey"
+    path_format_arguments = {
+        "key-name": _SERIALIZER.url("key_name", key_name, "str"),
+        "key-version": _SERIALIZER.url("key_version", key_version, "str"),
+    }
+
+    _url: str = _url.format(**path_format_arguments)  # type: ignore
+
+    # Construct parameters
+    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
+
+    # Construct headers
+    if content_type is not None:
+        _headers["Content-Type"] = _SERIALIZER.header("content_type", content_type, "str")
+    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
+
+    return HttpRequest(method="POST", url=_url, params=_params, headers=_headers, **kwargs)
+
+
+def build_key_vault_secure_unwrap_key_request(  # pylint: disable=name-too-long
+    key_name: str, key_version: str, **kwargs: Any
+) -> HttpRequest:
+    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
+
+    content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
+    accept = _headers.pop("Accept", "application/json")
+
+    # Construct URL
+    _url = "/keys/{key-name}/{key-version}/secureunwrapkey"
     path_format_arguments = {
         "key-name": _SERIALIZER.url("key_name", key_name, "str"),
         "key-version": _SERIALIZER.url("key_version", key_version, "str"),
@@ -439,7 +496,7 @@ def build_key_vault_unwrap_key_request(key_name: str, key_version: str, **kwargs
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -467,7 +524,7 @@ def build_key_vault_release_request(key_name: str, key_version: str, **kwargs: A
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -494,7 +551,7 @@ def build_key_vault_get_deleted_keys_request(*, maxresults: Optional[int] = None
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -515,7 +572,7 @@ def build_key_vault_get_deleted_key_request(key_name: str, **kwargs: Any) -> Htt
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -538,12 +595,9 @@ def build_key_vault_get_deleted_key_request(key_name: str, **kwargs: Any) -> Htt
 def build_key_vault_purge_deleted_key_request(  # pylint: disable=name-too-long
     key_name: str, **kwargs: Any
 ) -> HttpRequest:
-    _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
-    accept = _headers.pop("Accept", "application/json")
-
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     # Construct URL
     _url = "/deletedkeys/{key-name}"
     path_format_arguments = {
@@ -555,10 +609,7 @@ def build_key_vault_purge_deleted_key_request(  # pylint: disable=name-too-long
     # Construct parameters
     _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
 
-    # Construct headers
-    _headers["Accept"] = _SERIALIZER.header("accept", accept, "str")
-
-    return HttpRequest(method="DELETE", url=_url, params=_params, headers=_headers, **kwargs)
+    return HttpRequest(method="DELETE", url=_url, params=_params, **kwargs)
 
 
 def build_key_vault_recover_deleted_key_request(  # pylint: disable=name-too-long
@@ -567,7 +618,7 @@ def build_key_vault_recover_deleted_key_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -593,7 +644,7 @@ def build_key_vault_get_key_rotation_policy_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -620,7 +671,7 @@ def build_key_vault_update_key_rotation_policy_request(  # pylint: disable=name-
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -647,7 +698,7 @@ def build_key_vault_get_random_bytes_request(**kwargs: Any) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -670,7 +721,7 @@ def build_key_vault_get_key_attestation_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "7.6"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-04-01"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -691,7 +742,7 @@ def build_key_vault_get_key_attestation_request(  # pylint: disable=name-too-lon
     return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
 
 
-class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
+class _KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     ClientMixinABC[PipelineClient[HttpRequest, HttpResponse], KeyVaultClientConfiguration]
 ):
 
@@ -727,7 +778,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def create_key(
-        self, key_name: str, parameters: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        key_name: str,
+        parameters: _types.KeyCreateParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.KeyBundle:
         """Creates a new key, stores it, then returns key parameters and attributes to the client.
 
@@ -741,7 +797,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          Required.
         :type key_name: str
         :param parameters: The parameters to create a key. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyCreateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -777,7 +833,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     def create_key(
-        self, key_name: str, parameters: Union[_models.KeyCreateParameters, JSON, IO[bytes]], **kwargs: Any
+        self,
+        key_name: str,
+        parameters: Union[_models.KeyCreateParameters, _types.KeyCreateParameters, IO[bytes]],
+        **kwargs: Any
     ) -> _models.KeyBundle:
         """Creates a new key, stores it, then returns key parameters and attributes to the client.
 
@@ -790,10 +849,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          The value provided should not include personally identifiable or sensitive information.
          Required.
         :type key_name: str
-        :param parameters: The parameters to create a key. Is one of the following types:
-         KeyCreateParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyCreateParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters to create a key. Is either a KeyCreateParameters type or a
+         IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyCreateParameters or
+         ~azure.keyvault.keys._generated.types.KeyCreateParameters or IO[bytes]
         :return: KeyBundle. The KeyBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -834,6 +893,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -848,11 +908,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyBundle, response.json())
 
@@ -902,6 +965,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -916,11 +980,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyBundle, response.json())
 
@@ -961,7 +1028,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def import_key(
-        self, key_name: str, parameters: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        key_name: str,
+        parameters: _types.KeyImportParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.KeyBundle:
         """Imports an externally created key, stores it, and returns key parameters and attributes to the
         client.
@@ -975,7 +1047,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          identifiable or sensitive information. Required.
         :type key_name: str
         :param parameters: The parameters to import a key. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyImportParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1011,7 +1083,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     def import_key(
-        self, key_name: str, parameters: Union[_models.KeyImportParameters, JSON, IO[bytes]], **kwargs: Any
+        self,
+        key_name: str,
+        parameters: Union[_models.KeyImportParameters, _types.KeyImportParameters, IO[bytes]],
+        **kwargs: Any
     ) -> _models.KeyBundle:
         """Imports an externally created key, stores it, and returns key parameters and attributes to the
         client.
@@ -1024,10 +1099,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          the purpose of running the service. The value provided should not include personally
          identifiable or sensitive information. Required.
         :type key_name: str
-        :param parameters: The parameters to import a key. Is one of the following types:
-         KeyImportParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyImportParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters to import a key. Is either a KeyImportParameters type or a
+         IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyImportParameters or
+         ~azure.keyvault.keys._generated.types.KeyImportParameters or IO[bytes]
         :return: KeyBundle. The KeyBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1068,6 +1143,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1082,11 +1158,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyBundle, response.json())
 
@@ -1136,6 +1215,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1150,11 +1230,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeletedKeyBundle, response.json())
 
@@ -1199,7 +1282,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: JSON,
+        parameters: _types.KeyUpdateParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1216,7 +1299,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_version: The version of the key to update. Required.
         :type key_version: str
         :param parameters: The parameters of the key to update. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1261,7 +1344,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: Union[_models.KeyUpdateParameters, JSON, IO[bytes]],
+        parameters: Union[_models.KeyUpdateParameters, _types.KeyUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.KeyBundle:
         """The update key operation changes specified attributes of a stored key and can be applied to any
@@ -1275,10 +1358,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :type key_name: str
         :param key_version: The version of the key to update. Required.
         :type key_version: str
-        :param parameters: The parameters of the key to update. Is one of the following types:
-         KeyUpdateParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyUpdateParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters of the key to update. Is either a KeyUpdateParameters type or
+         a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyUpdateParameters or
+         ~azure.keyvault.keys._generated.types.KeyUpdateParameters or IO[bytes]
         :return: KeyBundle. The KeyBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1320,6 +1403,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1334,11 +1418,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyBundle, response.json())
 
@@ -1391,6 +1478,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1405,11 +1493,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyBundle, response.json())
 
@@ -1421,7 +1512,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     @distributed_trace
     def get_key_versions(
         self, key_name: str, *, maxresults: Optional[int] = None, **kwargs: Any
-    ) -> Iterable["_models.KeyItem"]:
+    ) -> ItemPaged["_models.KeyItem"]:
         """Retrieves a list of individual key versions with the same key name.
 
         The full key identifier, attributes, and tags are provided in the response. This operation
@@ -1439,7 +1530,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[List[_models.KeyItem]] = kwargs.pop("cls", None)
+        cls: ClsType[list[_models.KeyItem]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -1477,7 +1568,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "vaultBaseUrl": self._serialize.url(
@@ -1490,7 +1584,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.KeyItem], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                list[_models.KeyItem],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -1506,7 +1603,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+                error = _failsafe_deserialize(
+                    _models.KeyVaultError,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error)
 
             return pipeline_response
@@ -1514,7 +1614,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         return ItemPaged(get_next, extract_data)
 
     @distributed_trace
-    def get_keys(self, *, maxresults: Optional[int] = None, **kwargs: Any) -> Iterable["_models.KeyItem"]:
+    def get_keys(self, *, maxresults: Optional[int] = None, **kwargs: Any) -> ItemPaged["_models.KeyItem"]:
         """List keys in the specified vault.
 
         Retrieves a list of the keys in the Key Vault as JSON Web Key structures that contain the
@@ -1532,7 +1632,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[List[_models.KeyItem]] = kwargs.pop("cls", None)
+        cls: ClsType[list[_models.KeyItem]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -1569,7 +1669,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "vaultBaseUrl": self._serialize.url(
@@ -1582,7 +1685,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.KeyItem], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                list[_models.KeyItem],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -1598,7 +1704,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+                error = _failsafe_deserialize(
+                    _models.KeyVaultError,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error)
 
             return pipeline_response
@@ -1653,6 +1762,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1667,11 +1777,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.BackupKeyResult, response.json())
 
@@ -1709,7 +1822,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def restore_key(
-        self, parameters: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, parameters: _types.KeyRestoreParameters, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.KeyBundle:
         """Restores a backed up key to a vault.
 
@@ -1725,7 +1838,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         in the target Key Vault. This operation requires the keys/restore permission.
 
         :param parameters: The parameters to restore the key. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyRestoreParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1763,7 +1876,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     def restore_key(
-        self, parameters: Union[_models.KeyRestoreParameters, JSON, IO[bytes]], **kwargs: Any
+        self, parameters: Union[_models.KeyRestoreParameters, _types.KeyRestoreParameters, IO[bytes]], **kwargs: Any
     ) -> _models.KeyBundle:
         """Restores a backed up key to a vault.
 
@@ -1778,10 +1891,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         same Microsoft Azure Subscription as the source Key Vault The user must have RESTORE permission
         in the target Key Vault. This operation requires the keys/restore permission.
 
-        :param parameters: The parameters to restore the key. Is one of the following types:
-         KeyRestoreParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyRestoreParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters to restore the key. Is either a KeyRestoreParameters type or
+         a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyRestoreParameters or
+         ~azure.keyvault.keys._generated.types.KeyRestoreParameters or IO[bytes]
         :return: KeyBundle. The KeyBundle is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyBundle
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1821,6 +1934,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1835,11 +1949,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyBundle, response.json())
 
@@ -1888,7 +2005,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: JSON,
+        parameters: _types.KeyOperationsParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1909,7 +2026,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_version: The version of the key. Required.
         :type key_version: str
         :param parameters: The parameters for the encryption operation. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyOperationsParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1958,7 +2075,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: Union[_models.KeyOperationsParameters, JSON, IO[bytes]],
+        parameters: Union[_models.KeyOperationsParameters, _types.KeyOperationsParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.KeyOperationResult:
         """Encrypts an arbitrary sequence of bytes using an encryption key that is stored in a key vault.
@@ -1976,10 +2093,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :type key_name: str
         :param key_version: The version of the key. Required.
         :type key_version: str
-        :param parameters: The parameters for the encryption operation. Is one of the following types:
-         KeyOperationsParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyOperationsParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters for the encryption operation. Is either a
+         KeyOperationsParameters type or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyOperationsParameters or
+         ~azure.keyvault.keys._generated.types.KeyOperationsParameters or IO[bytes]
         :return: KeyOperationResult. The KeyOperationResult is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyOperationResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2021,6 +2138,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2035,11 +2153,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyOperationResult, response.json())
 
@@ -2090,7 +2211,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: JSON,
+        parameters: _types.KeyOperationsParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2113,7 +2234,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_version: The version of the key. Required.
         :type key_version: str
         :param parameters: The parameters for the decryption operation. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyOperationsParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2164,7 +2285,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: Union[_models.KeyOperationsParameters, JSON, IO[bytes]],
+        parameters: Union[_models.KeyOperationsParameters, _types.KeyOperationsParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.KeyOperationResult:
         """Decrypts a single block of encrypted data.
@@ -2184,10 +2305,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :type key_name: str
         :param key_version: The version of the key. Required.
         :type key_version: str
-        :param parameters: The parameters for the decryption operation. Is one of the following types:
-         KeyOperationsParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyOperationsParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters for the decryption operation. Is either a
+         KeyOperationsParameters type or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyOperationsParameters or
+         ~azure.keyvault.keys._generated.types.KeyOperationsParameters or IO[bytes]
         :return: KeyOperationResult. The KeyOperationResult is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyOperationResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2229,6 +2350,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2243,11 +2365,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyOperationResult, response.json())
 
@@ -2291,7 +2416,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: JSON,
+        parameters: _types.KeySignParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2307,7 +2432,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_version: The version of the key. Required.
         :type key_version: str
         :param parameters: The parameters for the signing operation. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeySignParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2351,7 +2476,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: Union[_models.KeySignParameters, JSON, IO[bytes]],
+        parameters: Union[_models.KeySignParameters, _types.KeySignParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.KeyOperationResult:
         """Creates a signature from a digest using the specified key.
@@ -2364,9 +2489,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :type key_name: str
         :param key_version: The version of the key. Required.
         :type key_version: str
-        :param parameters: The parameters for the signing operation. Is one of the following types:
-         KeySignParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeySignParameters or JSON or IO[bytes]
+        :param parameters: The parameters for the signing operation. Is either a KeySignParameters type
+         or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeySignParameters or
+         ~azure.keyvault.keys._generated.types.KeySignParameters or IO[bytes]
         :return: KeyOperationResult. The KeyOperationResult is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyOperationResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2408,6 +2534,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2422,11 +2549,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyOperationResult, response.json())
 
@@ -2472,7 +2602,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: JSON,
+        parameters: _types.KeyVerifyParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2490,7 +2620,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_version: The version of the key. Required.
         :type key_version: str
         :param parameters: The parameters for verify operations. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyVerifyParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2536,7 +2666,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: Union[_models.KeyVerifyParameters, JSON, IO[bytes]],
+        parameters: Union[_models.KeyVerifyParameters, _types.KeyVerifyParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.KeyVerifyResult:
         """Verifies a signature using a specified key.
@@ -2551,10 +2681,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :type key_name: str
         :param key_version: The version of the key. Required.
         :type key_version: str
-        :param parameters: The parameters for verify operations. Is one of the following types:
-         KeyVerifyParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyVerifyParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters for verify operations. Is either a KeyVerifyParameters type
+         or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyVerifyParameters or
+         ~azure.keyvault.keys._generated.types.KeyVerifyParameters or IO[bytes]
         :return: KeyVerifyResult. The KeyVerifyResult is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyVerifyResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2596,6 +2726,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2610,11 +2741,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyVerifyResult, response.json())
 
@@ -2661,7 +2795,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: JSON,
+        parameters: _types.KeyOperationsParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2680,7 +2814,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_version: The version of the key. Required.
         :type key_version: str
         :param parameters: The parameters for wrap operation. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyOperationsParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2727,7 +2861,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: Union[_models.KeyOperationsParameters, JSON, IO[bytes]],
+        parameters: Union[_models.KeyOperationsParameters, _types.KeyOperationsParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.KeyOperationResult:
         """Wraps a symmetric key using a specified key.
@@ -2743,10 +2877,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :type key_name: str
         :param key_version: The version of the key. Required.
         :type key_version: str
-        :param parameters: The parameters for wrap operation. Is one of the following types:
-         KeyOperationsParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyOperationsParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters for wrap operation. Is either a KeyOperationsParameters type
+         or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyOperationsParameters or
+         ~azure.keyvault.keys._generated.types.KeyOperationsParameters or IO[bytes]
         :return: KeyOperationResult. The KeyOperationResult is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyOperationResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2788,6 +2922,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2802,13 +2937,440 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyOperationResult, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def secure_wrap_key(
+        self,
+        key_name: str,
+        key_version: str,
+        parameters: _models.SecureKeyWrapOperationParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.SecureKeyOperationResult:
+        """Creates a new 256 bit AES key within the trusted execution environment and wraps this key using
+        a specified key.
+
+        The SECURE WRAP operation creates a new 256 bit AES key within the trusted execution
+        environment(TEE) and encrypts the same with a key encryption key that has previously been
+        stored in an Azure Key Vault. The WRAP operation is only strictly necessary for symmetric keys
+        stored in Azure Key Vault since protection with an asymmetric key can be performed using the
+        public portion of the key. This operation is supported for asymmetric keys as a convenience for
+        callers that have a key-reference but do not have access to the public key material. This
+        operation requires the keys/wrapKey permission.
+
+        :param key_name: The name of the key. Required.
+        :type key_name: str
+        :param key_version: The version of the key. Required.
+        :type key_version: str
+        :param parameters: The parameters for wrap operation. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.SecureKeyWrapOperationParameters
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: SecureKeyOperationResult. The SecureKeyOperationResult is compatible with
+         MutableMapping
+        :rtype: ~azure.keyvault.keys._generated.models.SecureKeyOperationResult
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def secure_wrap_key(
+        self,
+        key_name: str,
+        key_version: str,
+        parameters: _types.SecureKeyWrapOperationParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.SecureKeyOperationResult:
+        """Creates a new 256 bit AES key within the trusted execution environment and wraps this key using
+        a specified key.
+
+        The SECURE WRAP operation creates a new 256 bit AES key within the trusted execution
+        environment(TEE) and encrypts the same with a key encryption key that has previously been
+        stored in an Azure Key Vault. The WRAP operation is only strictly necessary for symmetric keys
+        stored in Azure Key Vault since protection with an asymmetric key can be performed using the
+        public portion of the key. This operation is supported for asymmetric keys as a convenience for
+        callers that have a key-reference but do not have access to the public key material. This
+        operation requires the keys/wrapKey permission.
+
+        :param key_name: The name of the key. Required.
+        :type key_name: str
+        :param key_version: The version of the key. Required.
+        :type key_version: str
+        :param parameters: The parameters for wrap operation. Required.
+        :type parameters: ~azure.keyvault.keys._generated.types.SecureKeyWrapOperationParameters
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: SecureKeyOperationResult. The SecureKeyOperationResult is compatible with
+         MutableMapping
+        :rtype: ~azure.keyvault.keys._generated.models.SecureKeyOperationResult
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def secure_wrap_key(
+        self,
+        key_name: str,
+        key_version: str,
+        parameters: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.SecureKeyOperationResult:
+        """Creates a new 256 bit AES key within the trusted execution environment and wraps this key using
+        a specified key.
+
+        The SECURE WRAP operation creates a new 256 bit AES key within the trusted execution
+        environment(TEE) and encrypts the same with a key encryption key that has previously been
+        stored in an Azure Key Vault. The WRAP operation is only strictly necessary for symmetric keys
+        stored in Azure Key Vault since protection with an asymmetric key can be performed using the
+        public portion of the key. This operation is supported for asymmetric keys as a convenience for
+        callers that have a key-reference but do not have access to the public key material. This
+        operation requires the keys/wrapKey permission.
+
+        :param key_name: The name of the key. Required.
+        :type key_name: str
+        :param key_version: The version of the key. Required.
+        :type key_version: str
+        :param parameters: The parameters for wrap operation. Required.
+        :type parameters: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: SecureKeyOperationResult. The SecureKeyOperationResult is compatible with
+         MutableMapping
+        :rtype: ~azure.keyvault.keys._generated.models.SecureKeyOperationResult
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-01-01-preview",
+        params_added_on={"2026-01-01-preview": ["key_name", "key_version", "content_type", "accept", "api_version"]},
+        api_versions_list=["2026-01-01-preview", "2026-03-01-preview", "2026-04-01"],
+    )
+    def secure_wrap_key(
+        self,
+        key_name: str,
+        key_version: str,
+        parameters: Union[_models.SecureKeyWrapOperationParameters, _types.SecureKeyWrapOperationParameters, IO[bytes]],
+        **kwargs: Any
+    ) -> _models.SecureKeyOperationResult:
+        """Creates a new 256 bit AES key within the trusted execution environment and wraps this key using
+        a specified key.
+
+        The SECURE WRAP operation creates a new 256 bit AES key within the trusted execution
+        environment(TEE) and encrypts the same with a key encryption key that has previously been
+        stored in an Azure Key Vault. The WRAP operation is only strictly necessary for symmetric keys
+        stored in Azure Key Vault since protection with an asymmetric key can be performed using the
+        public portion of the key. This operation is supported for asymmetric keys as a convenience for
+        callers that have a key-reference but do not have access to the public key material. This
+        operation requires the keys/wrapKey permission.
+
+        :param key_name: The name of the key. Required.
+        :type key_name: str
+        :param key_version: The version of the key. Required.
+        :type key_version: str
+        :param parameters: The parameters for wrap operation. Is either a
+         SecureKeyWrapOperationParameters type or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.SecureKeyWrapOperationParameters or
+         ~azure.keyvault.keys._generated.types.SecureKeyWrapOperationParameters or IO[bytes]
+        :return: SecureKeyOperationResult. The SecureKeyOperationResult is compatible with
+         MutableMapping
+        :rtype: ~azure.keyvault.keys._generated.models.SecureKeyOperationResult
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.SecureKeyOperationResult] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(parameters, (IOBase, bytes)):
+            _content = parameters
+        else:
+            _content = json.dumps(parameters, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_key_vault_secure_wrap_key_request(
+            key_name=key_name,
+            key_version=key_version,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "vaultBaseUrl": self._serialize.url(
+                "self._config.vault_base_url", self._config.vault_base_url, "str", skip_quote=True
+            ),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.SecureKeyOperationResult, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    def secure_unwrap_key(
+        self,
+        key_name: str,
+        key_version: str,
+        parameters: _models.SecureKeyUnWrapOperationParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.SecureKeyOperationResult:
+        """Securely unwraps a previously wrapped symmetric key using a specified key, ensuring TEE
+        attestation via Microsoft Azure Attestation (MAA) before unwrapping.
+
+        The SECURE UNWRAP operation supports decryption of a symmetric key using the target key
+        encryption key. This operation is the reverse of the SECURE WRAP operation. The SECURE UNWRAP
+        operation applies to asymmetric and symmetric keys stored in Azure Key Vault since it uses the
+        private portion of the key. This operation requires the keys/unwrapKey permission. The SECURE
+        UNWRAP operation ensures that MAA (Microsoft Azure Attestation Service) is used to attest the
+        TEE (Trusted Execution Environment) before the key is unwrapped.
+
+        :param key_name: The name of the key. Required.
+        :type key_name: str
+        :param key_version: The version of the key. Required.
+        :type key_version: str
+        :param parameters: The parameters for unwrap operation. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.SecureKeyUnWrapOperationParameters
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: SecureKeyOperationResult. The SecureKeyOperationResult is compatible with
+         MutableMapping
+        :rtype: ~azure.keyvault.keys._generated.models.SecureKeyOperationResult
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def secure_unwrap_key(
+        self,
+        key_name: str,
+        key_version: str,
+        parameters: _types.SecureKeyUnWrapOperationParameters,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.SecureKeyOperationResult:
+        """Securely unwraps a previously wrapped symmetric key using a specified key, ensuring TEE
+        attestation via Microsoft Azure Attestation (MAA) before unwrapping.
+
+        The SECURE UNWRAP operation supports decryption of a symmetric key using the target key
+        encryption key. This operation is the reverse of the SECURE WRAP operation. The SECURE UNWRAP
+        operation applies to asymmetric and symmetric keys stored in Azure Key Vault since it uses the
+        private portion of the key. This operation requires the keys/unwrapKey permission. The SECURE
+        UNWRAP operation ensures that MAA (Microsoft Azure Attestation Service) is used to attest the
+        TEE (Trusted Execution Environment) before the key is unwrapped.
+
+        :param key_name: The name of the key. Required.
+        :type key_name: str
+        :param key_version: The version of the key. Required.
+        :type key_version: str
+        :param parameters: The parameters for unwrap operation. Required.
+        :type parameters: ~azure.keyvault.keys._generated.types.SecureKeyUnWrapOperationParameters
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: SecureKeyOperationResult. The SecureKeyOperationResult is compatible with
+         MutableMapping
+        :rtype: ~azure.keyvault.keys._generated.models.SecureKeyOperationResult
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def secure_unwrap_key(
+        self,
+        key_name: str,
+        key_version: str,
+        parameters: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.SecureKeyOperationResult:
+        """Securely unwraps a previously wrapped symmetric key using a specified key, ensuring TEE
+        attestation via Microsoft Azure Attestation (MAA) before unwrapping.
+
+        The SECURE UNWRAP operation supports decryption of a symmetric key using the target key
+        encryption key. This operation is the reverse of the SECURE WRAP operation. The SECURE UNWRAP
+        operation applies to asymmetric and symmetric keys stored in Azure Key Vault since it uses the
+        private portion of the key. This operation requires the keys/unwrapKey permission. The SECURE
+        UNWRAP operation ensures that MAA (Microsoft Azure Attestation Service) is used to attest the
+        TEE (Trusted Execution Environment) before the key is unwrapped.
+
+        :param key_name: The name of the key. Required.
+        :type key_name: str
+        :param key_version: The version of the key. Required.
+        :type key_version: str
+        :param parameters: The parameters for unwrap operation. Required.
+        :type parameters: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: SecureKeyOperationResult. The SecureKeyOperationResult is compatible with
+         MutableMapping
+        :rtype: ~azure.keyvault.keys._generated.models.SecureKeyOperationResult
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-01-01-preview",
+        params_added_on={"2026-01-01-preview": ["key_name", "key_version", "content_type", "accept", "api_version"]},
+        api_versions_list=["2026-01-01-preview", "2026-03-01-preview", "2026-04-01"],
+    )
+    def secure_unwrap_key(
+        self,
+        key_name: str,
+        key_version: str,
+        parameters: Union[
+            _models.SecureKeyUnWrapOperationParameters, _types.SecureKeyUnWrapOperationParameters, IO[bytes]
+        ],
+        **kwargs: Any
+    ) -> _models.SecureKeyOperationResult:
+        """Securely unwraps a previously wrapped symmetric key using a specified key, ensuring TEE
+        attestation via Microsoft Azure Attestation (MAA) before unwrapping.
+
+        The SECURE UNWRAP operation supports decryption of a symmetric key using the target key
+        encryption key. This operation is the reverse of the SECURE WRAP operation. The SECURE UNWRAP
+        operation applies to asymmetric and symmetric keys stored in Azure Key Vault since it uses the
+        private portion of the key. This operation requires the keys/unwrapKey permission. The SECURE
+        UNWRAP operation ensures that MAA (Microsoft Azure Attestation Service) is used to attest the
+        TEE (Trusted Execution Environment) before the key is unwrapped.
+
+        :param key_name: The name of the key. Required.
+        :type key_name: str
+        :param key_version: The version of the key. Required.
+        :type key_version: str
+        :param parameters: The parameters for unwrap operation. Is either a
+         SecureKeyUnWrapOperationParameters type or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.SecureKeyUnWrapOperationParameters or
+         ~azure.keyvault.keys._generated.types.SecureKeyUnWrapOperationParameters or IO[bytes]
+        :return: SecureKeyOperationResult. The SecureKeyOperationResult is compatible with
+         MutableMapping
+        :rtype: ~azure.keyvault.keys._generated.models.SecureKeyOperationResult
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.SecureKeyOperationResult] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(parameters, (IOBase, bytes)):
+            _content = parameters
+        else:
+            _content = json.dumps(parameters, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_key_vault_secure_unwrap_key_request(
+            key_name=key_name,
+            key_version=key_version,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "vaultBaseUrl": self._serialize.url(
+                "self._config.vault_base_url", self._config.vault_base_url, "str", skip_quote=True
+            ),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.SecureKeyOperationResult, response.json())
 
         if cls:
             return cls(pipeline_response, deserialized, {})  # type: ignore
@@ -2851,7 +3413,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: JSON,
+        parameters: _types.KeyOperationsParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2868,7 +3430,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_version: The version of the key. Required.
         :type key_version: str
         :param parameters: The parameters for the key operation. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyOperationsParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2913,7 +3475,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: Union[_models.KeyOperationsParameters, JSON, IO[bytes]],
+        parameters: Union[_models.KeyOperationsParameters, _types.KeyOperationsParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.KeyOperationResult:
         """Unwraps a symmetric key using the specified key that was initially used for wrapping that key.
@@ -2927,10 +3489,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :type key_name: str
         :param key_version: The version of the key. Required.
         :type key_version: str
-        :param parameters: The parameters for the key operation. Is one of the following types:
-         KeyOperationsParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyOperationsParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters for the key operation. Is either a KeyOperationsParameters
+         type or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyOperationsParameters or
+         ~azure.keyvault.keys._generated.types.KeyOperationsParameters or IO[bytes]
         :return: KeyOperationResult. The KeyOperationResult is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyOperationResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2972,6 +3534,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2986,11 +3549,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyOperationResult, response.json())
 
@@ -3034,7 +3600,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: JSON,
+        parameters: _types.KeyReleaseParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3050,7 +3616,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
          Required.
         :type key_version: str
         :param parameters: The parameters for the key release operation. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.KeyReleaseParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3094,7 +3660,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         self,
         key_name: str,
         key_version: str,
-        parameters: Union[_models.KeyReleaseParameters, JSON, IO[bytes]],
+        parameters: Union[_models.KeyReleaseParameters, _types.KeyReleaseParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.KeyReleaseResult:
         """Releases a key.
@@ -3107,10 +3673,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_version: Adding the version parameter retrieves a specific version of a key.
          Required.
         :type key_version: str
-        :param parameters: The parameters for the key release operation. Is one of the following types:
-         KeyReleaseParameters, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.KeyReleaseParameters or JSON or
-         IO[bytes]
+        :param parameters: The parameters for the key release operation. Is either a
+         KeyReleaseParameters type or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.KeyReleaseParameters or
+         ~azure.keyvault.keys._generated.types.KeyReleaseParameters or IO[bytes]
         :return: KeyReleaseResult. The KeyReleaseResult is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyReleaseResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3152,6 +3718,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3166,11 +3733,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyReleaseResult, response.json())
 
@@ -3182,7 +3752,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
     @distributed_trace
     def get_deleted_keys(
         self, *, maxresults: Optional[int] = None, **kwargs: Any
-    ) -> Iterable["_models.DeletedKeyItem"]:
+    ) -> ItemPaged["_models.DeletedKeyItem"]:
         """Lists the deleted keys in the specified vault.
 
         Retrieves a list of the keys in the Key Vault as JSON Web Key structures that contain the
@@ -3201,7 +3771,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[List[_models.DeletedKeyItem]] = kwargs.pop("cls", None)
+        cls: ClsType[list[_models.DeletedKeyItem]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -3238,7 +3808,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "vaultBaseUrl": self._serialize.url(
@@ -3251,7 +3824,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.DeletedKeyItem], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                list[_models.DeletedKeyItem],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, iter(list_of_elem)
@@ -3267,7 +3843,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+                error = _failsafe_deserialize(
+                    _models.KeyVaultError,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error)
 
             return pipeline_response
@@ -3314,6 +3893,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3328,11 +3908,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.DeletedKeyBundle, response.json())
 
@@ -3390,7 +3973,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if cls:
@@ -3437,6 +4023,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3451,11 +4038,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyBundle, response.json())
 
@@ -3503,6 +4093,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3517,11 +4108,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyRotationPolicy, response.json())
 
@@ -3558,7 +4152,12 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def update_key_rotation_policy(
-        self, key_name: str, key_rotation_policy: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        key_name: str,
+        key_rotation_policy: _types.KeyRotationPolicy,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.KeyRotationPolicy:
         """Updates the rotation policy for a key.
 
@@ -3568,7 +4167,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         :param key_name: The name of the key in the given vault. Required.
         :type key_name: str
         :param key_rotation_policy: The policy for the key. Required.
-        :type key_rotation_policy: JSON
+        :type key_rotation_policy: ~azure.keyvault.keys._generated.types.KeyRotationPolicy
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3600,7 +4199,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     def update_key_rotation_policy(
-        self, key_name: str, key_rotation_policy: Union[_models.KeyRotationPolicy, JSON, IO[bytes]], **kwargs: Any
+        self,
+        key_name: str,
+        key_rotation_policy: Union[_models.KeyRotationPolicy, _types.KeyRotationPolicy, IO[bytes]],
+        **kwargs: Any
     ) -> _models.KeyRotationPolicy:
         """Updates the rotation policy for a key.
 
@@ -3609,10 +4211,10 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
         :param key_name: The name of the key in the given vault. Required.
         :type key_name: str
-        :param key_rotation_policy: The policy for the key. Is one of the following types:
-         KeyRotationPolicy, JSON, IO[bytes] Required.
-        :type key_rotation_policy: ~azure.keyvault.keys._generated.models.KeyRotationPolicy or JSON or
-         IO[bytes]
+        :param key_rotation_policy: The policy for the key. Is either a KeyRotationPolicy type or a
+         IO[bytes] type. Required.
+        :type key_rotation_policy: ~azure.keyvault.keys._generated.models.KeyRotationPolicy or
+         ~azure.keyvault.keys._generated.types.KeyRotationPolicy or IO[bytes]
         :return: KeyRotationPolicy. The KeyRotationPolicy is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.KeyRotationPolicy
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3653,6 +4255,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3667,11 +4270,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyRotationPolicy, response.json())
 
@@ -3700,14 +4306,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @overload
     def get_random_bytes(
-        self, parameters: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, parameters: _types.GetRandomBytesRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.RandomBytes:
         """Get the requested number of bytes containing random values.
 
         Get the requested number of bytes containing random values from a managed HSM.
 
         :param parameters: The request object to get random bytes. Required.
-        :type parameters: JSON
+        :type parameters: ~azure.keyvault.keys._generated.types.GetRandomBytesRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3736,16 +4342,16 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     def get_random_bytes(
-        self, parameters: Union[_models.GetRandomBytesRequest, JSON, IO[bytes]], **kwargs: Any
+        self, parameters: Union[_models.GetRandomBytesRequest, _types.GetRandomBytesRequest, IO[bytes]], **kwargs: Any
     ) -> _models.RandomBytes:
         """Get the requested number of bytes containing random values.
 
         Get the requested number of bytes containing random values from a managed HSM.
 
-        :param parameters: The request object to get random bytes. Is one of the following types:
-         GetRandomBytesRequest, JSON, IO[bytes] Required.
-        :type parameters: ~azure.keyvault.keys._generated.models.GetRandomBytesRequest or JSON or
-         IO[bytes]
+        :param parameters: The request object to get random bytes. Is either a GetRandomBytesRequest
+         type or a IO[bytes] type. Required.
+        :type parameters: ~azure.keyvault.keys._generated.models.GetRandomBytesRequest or
+         ~azure.keyvault.keys._generated.types.GetRandomBytesRequest or IO[bytes]
         :return: RandomBytes. The RandomBytes is compatible with MutableMapping
         :rtype: ~azure.keyvault.keys._generated.models.RandomBytes
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3785,6 +4391,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3799,11 +4406,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.RandomBytes, response.json())
 
@@ -3814,8 +4424,17 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="7.6",
-        params_added_on={"7.6": ["api_version", "key_name", "key_version", "accept"]},
+        method_added_on="7.6-preview.2",
+        params_added_on={"7.6-preview.2": ["key_name", "key_version", "accept", "api_version"]},
+        api_versions_list=[
+            "7.6-preview.2",
+            "7.6",
+            "2025-06-01-preview",
+            "2025-07-01",
+            "2026-01-01-preview",
+            "2026-03-01-preview",
+            "2026-04-01",
+        ],
     )
     def get_key_attestation(self, key_name: str, key_version: str, **kwargs: Any) -> _models.KeyBundle:
         """Gets the public part of a stored key along with its attestation blob.
@@ -3860,6 +4479,7 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3874,11 +4494,14 @@ class KeyVaultClientOperationsMixin(  # pylint: disable=too-many-public-methods
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.KeyVaultError, response.json())
+            error = _failsafe_deserialize(
+                _models.KeyVaultError,
+                response,
+            )
             raise HttpResponseError(response=response, model=error)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.KeyBundle, response.json())
 

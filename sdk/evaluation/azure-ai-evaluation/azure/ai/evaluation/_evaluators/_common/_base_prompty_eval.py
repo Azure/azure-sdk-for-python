@@ -3,37 +3,30 @@
 # ---------------------------------------------------------
 
 import math
-import re
-import os
-from typing import Dict, Optional, TypeVar, Union
+from typing import Any, Dict, TypeVar, Union
 
-if os.getenv("AI_EVALS_USE_PF_PROMPTY", "false").lower() == "true":
-    from promptflow.core._flow import AsyncPrompty
-else:
-    from azure.ai.evaluation._legacy.prompty import AsyncPrompty
 from typing_extensions import override
 
-from azure.core.credentials import TokenCredential
-from azure.ai.evaluation._common.constants import PROMPT_BASED_REASON_EVALUATORS
-from azure.ai.evaluation._constants import EVALUATION_PASS_FAIL_MAPPING
 from azure.ai.evaluation._exceptions import EvaluationException, ErrorBlame, ErrorCategory, ErrorTarget
-from ..._common.utils import construct_prompty_model_config, validate_model_config, parse_quality_evaluator_reason_score
-from . import EvaluatorBase
 
-try:
-    from ..._user_agent import UserAgentSingleton
-except ImportError:
-
-    class UserAgentSingleton:
-        @property
-        def value(self) -> str:
-            return "None"
-
+# The message-preprocessing helpers now live in ``azure.ai.evaluation._common.utils`` (single source of
+# truth). They are imported here so this module can use them and so callers that historically imported
+# them from this module keep working. ``_drop_mcp_approval_messages`` / ``_normalize_function_call_types``
+# are re-exported only (used indirectly via ``_preprocess_messages``).
+from ..._common.utils import (  # noqa: F401  # pylint: disable=unused-import
+    _is_intermediate_response,
+    _drop_mcp_approval_messages,
+    _normalize_function_call_types,
+    _preprocess_messages,
+)
+from ._base_model_eval import ModelEvaluatorBase
+from ._prompty_strategy import PromptyEvaluationStrategy
+from ._model_runners import AsyncPrompty, UserAgentSingleton  # noqa: F401  # pylint: disable=unused-import
 
 T = TypeVar("T")
 
 
-class PromptyEvaluatorBase(EvaluatorBase[T]):
+class PromptyEvaluatorBase(ModelEvaluatorBase[T]):
     """Base class for all evaluators that make use of context as an input. It's also assumed that such evaluators
     make use of a prompty file, and return their results as a dictionary, with a single key-value pair
     linking the result name to a float value (unless multi-turn evaluation occurs, in which case the
@@ -49,69 +42,13 @@ class PromptyEvaluatorBase(EvaluatorBase[T]):
     :param ignore_queries: If True, queries will be ignored in conversation evaluations. Default is False.
         Useful since some evaluators of this format are response-only.
     :type ignore_queries: bool
-    :keyword is_reasoning_model: This parameter is in preview. If True, updates the config parameters in prompty file based on reasoning models. Defaults to False.
+    :keyword is_reasoning_model: This parameter is in preview. If True, updates the config parameters in
+        prompty file based on reasoning models. Defaults to False.
     :type is_reasoning_model: bool
     """
 
-    _LLM_CALL_TIMEOUT = 600
-    _DEFAULT_OPEN_API_VERSION = "2024-02-15-preview"
-
-    def __init__(
-        self,
-        *,
-        result_key: str,
-        prompty_file: str,
-        model_config: dict,
-        eval_last_turn: bool = False,
-        threshold: int = 3,
-        credential: Optional[TokenCredential] = None,
-        _higher_is_better: bool = False,
-        **kwargs,
-    ) -> None:
-        self._result_key = result_key
-        self._is_reasoning_model = kwargs.get("is_reasoning_model", False)
-        self._prompty_file = prompty_file
-        self._threshold = threshold
-        self._higher_is_better = _higher_is_better
-        super().__init__(eval_last_turn=eval_last_turn, threshold=threshold, _higher_is_better=_higher_is_better)
-
-        subclass_name = self.__class__.__name__
-        user_agent = f"{UserAgentSingleton().value} (type=evaluator subtype={subclass_name})"
-        prompty_model_config = construct_prompty_model_config(
-            validate_model_config(model_config),
-            self._DEFAULT_OPEN_API_VERSION,
-            user_agent,
-        )
-
-        self._flow = AsyncPrompty.load(
-            source=self._prompty_file,
-            model=prompty_model_config,
-            token_credential=credential,
-            is_reasoning_model=self._is_reasoning_model,
-        )
-
-    # __call__ not overridden here because child classes have such varied signatures that there's no point
-    # defining a default here.
-    def _get_binary_result(self, score: float) -> str:
-        """Get the binary result based on the score.
-
-        :param score: The score to evaluate.
-        :type score: float
-        :return: The binary result.
-        :rtype: str
-        """
-        if math.isnan(score):
-            return "unknown"
-        if self._higher_is_better:
-            if score >= self._threshold:
-                return EVALUATION_PASS_FAIL_MAPPING[True]
-            else:
-                return EVALUATION_PASS_FAIL_MAPPING[False]
-        else:
-            if score <= self._threshold:
-                return EVALUATION_PASS_FAIL_MAPPING[True]
-            else:
-                return EVALUATION_PASS_FAIL_MAPPING[False]
+    # __init__ and __call__ are inherited: the constructor from ModelEvaluatorBase, and __call__ is not defined
+    # because child classes have such varied signatures that there's no point defining a default here.
 
     @override
     async def _do_eval(self, eval_input: Dict) -> Dict[str, Union[float, str]]:  # type: ignore[override]
@@ -132,36 +69,42 @@ class PromptyEvaluatorBase(EvaluatorBase[T]):
                 category=ErrorCategory.INVALID_VALUE,
                 target=ErrorTarget.CONVERSATION,
             )
-        llm_output = await self._flow(timeout=self._LLM_CALL_TIMEOUT, **eval_input)
 
-        score = math.nan
-        if llm_output:
-            # Parse out score and reason from evaluators known to possess them.
-            if self._result_key in PROMPT_BASED_REASON_EVALUATORS:
-                score, reason = parse_quality_evaluator_reason_score(llm_output)
-                binary_result = self._get_binary_result(score)
-                return {
-                    self._result_key: float(score),
-                    f"gpt_{self._result_key}": float(score),
-                    f"{self._result_key}_reason": reason,
-                    f"{self._result_key}_result": binary_result,
-                    f"{self._result_key}_threshold": self._threshold,
-                }
-            match = re.search(r"\d", llm_output)
-            if match:
-                score = float(match.group())
-                binary_result = self._get_binary_result(score)
-            return {
-                self._result_key: float(score),
-                f"gpt_{self._result_key}": float(score),
-                f"{self._result_key}_result": binary_result,
-                f"{self._result_key}_threshold": self._threshold,
-            }
+        # Check for intermediate response
+        if _is_intermediate_response(eval_input.get("response")):
+            return self._return_not_applicable_result(
+                "Intermediate response. Please provide the agent's final response for evaluation.",
+                self._threshold,
+            )
 
-        binary_result = self._get_binary_result(score)
-        return {
-            self._result_key: float(score),
-            f"gpt_{self._result_key}": float(score),
-            f"{self._result_key}_result": binary_result,
-            f"{self._result_key}_threshold": self._threshold,
-        }
+        # Preprocess messages if they are lists
+        if isinstance(eval_input.get("response"), list):
+            eval_input["response"] = _preprocess_messages(eval_input["response"])
+        if isinstance(eval_input.get("query"), list):
+            eval_input["query"] = _preprocess_messages(eval_input["query"])
+
+        if self._uses_decision_model:
+            return await self._do_decision_eval(eval_input)
+
+        return await PromptyEvaluationStrategy(
+            self._prompty_model_runner,
+            result_key=self._result_key,
+            threshold=self._threshold,
+            timeout=self._LLM_CALL_TIMEOUT,
+            strict=False,
+            missing_score=math.nan,
+            higher_is_better=self._higher_is_better,
+        ).evaluate(eval_input)
+
+    async def _do_decision_eval(self, eval_input: Dict) -> Dict[str, Any]:
+        """Evaluate the prepared input with the evaluator's decision model.
+
+        Decision-capable evaluators that use this class's ``_do_eval`` override this to send the inputs their
+        prompt renders.
+
+        :param eval_input: The validated and preprocessed input.
+        :type eval_input: Dict
+        :return: The evaluation result.
+        :rtype: Dict
+        """
+        raise NotImplementedError(f"{type(self).__name__} does not define its decision model inputs.")

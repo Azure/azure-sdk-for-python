@@ -4,9 +4,14 @@
 from dataclasses import dataclass, fields
 from typing import Dict, no_type_check
 
-from opentelemetry.sdk._logs import LogRecord
-from opentelemetry.sdk.trace import Event, ReadableSpan
+from opentelemetry._logs import LogRecord
+from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.semconv._incubating.attributes import gen_ai_attributes
+from opentelemetry.semconv.attributes.db_attributes import (
+    DB_OPERATION_NAME,
+    DB_QUERY_TEXT,
+    DB_SYSTEM_NAME,
+)
 from opentelemetry.semconv.attributes.http_attributes import (
     HTTP_REQUEST_METHOD,
     HTTP_RESPONSE_STATUS_CODE,
@@ -59,8 +64,7 @@ class _RequestData(_TelemetryData):
         if span.attributes:
             attributes = span.attributes
             url = trace_utils._get_url_for_http_request(attributes)
-            status_code = attributes.get(HTTP_RESPONSE_STATUS_CODE) or \
-                attributes.get(SpanAttributes.HTTP_STATUS_CODE)
+            status_code = attributes.get(HTTP_RESPONSE_STATUS_CODE) or attributes.get(SpanAttributes.HTTP_STATUS_CODE)
             if status_code:
                 try:
                     status_code = int(status_code)
@@ -115,16 +119,22 @@ class _DependencyData(_TelemetryData):
                         url,
                     )
                     data = url
-                elif SpanAttributes.DB_SYSTEM in attributes:
-                    db_system = attributes[SpanAttributes.DB_SYSTEM]
+                elif DB_SYSTEM_NAME in attributes or SpanAttributes.DB_SYSTEM in attributes:
+                    db_system = attributes.get(DB_SYSTEM_NAME) or attributes.get(SpanAttributes.DB_SYSTEM)
                     dependency_type = db_system
                     target = trace_utils._get_target_for_db_dependency(
                         target,
                         db_system,
                         attributes,
                     )
-                    if SpanAttributes.DB_STATEMENT in attributes:
+                    # Use query text when available, otherwise fall back to the operation name.
+                    # Support both stable and deprecated semantic conventions.
+                    if DB_QUERY_TEXT in attributes:
+                        data = attributes[DB_QUERY_TEXT]
+                    elif SpanAttributes.DB_STATEMENT in attributes:
                         data = attributes[SpanAttributes.DB_STATEMENT]
+                    elif DB_OPERATION_NAME in attributes:
+                        data = attributes[DB_OPERATION_NAME]
                     elif SpanAttributes.DB_OPERATION in attributes:
                         data = attributes[SpanAttributes.DB_OPERATION]
                 elif SpanAttributes.MESSAGING_SYSTEM in attributes:
@@ -177,7 +187,7 @@ class _ExceptionData(_TelemetryData):
 
     @staticmethod
     @no_type_check
-    def _from_span_event(span_event: Event):
+    def _from_span_event(span_event: LogRecord):
         return _ExceptionData(
             message=str(span_event.attributes.get(SpanAttributes.EXCEPTION_MESSAGE, "")),
             stack_trace=str(span_event.attributes.get(SpanAttributes.EXCEPTION_STACKTRACE, "")),

@@ -13,6 +13,7 @@ from typing import (
     Callable,
     Dict,
     List,
+    Literal,
     IO,
     Iterable,
     Iterator,
@@ -27,6 +28,7 @@ from azure.core.credentials import AzureNamedKeyCredential, AzureSasCredential, 
 from azure.core.paging import ItemPaged
 from azure.core.pipeline.transport import HttpResponse
 from azure.core.tracing.decorator import distributed_trace
+from azure.storage.blob._session import SessionProvider
 from ._blob_client import BlobClient
 from ._blob_service_client import BlobServiceClient
 from ._download import StorageStreamDownloader
@@ -66,10 +68,13 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_block_size: int = 4 * 1024 * 1024,
         max_page_size: int = 4 * 1024 * 1024,
         max_chunk_get_size: int = 4 * 1024 * 1024,
-        max_single_put_size: int = 64 * 1024 * 1024,
-        max_single_get_size: int = 32 * 1024 * 1024,
+        max_single_put_size: int = 4 * 1024 * 1024,
+        max_single_get_size: int = 4 * 1024 * 1024,
         min_large_block_upload_threshold: int = 4 * 1024 * 1024 + 1,
         use_byte_buffer: Optional[bool] = None,
+        use_session: bool = False,
+        session_provider: Optional[SessionProvider] = None,
+        session_account_name: Optional[str] = None,
         **kwargs: Any,
     ) -> None: ...
     def __enter__(self) -> Self: ...
@@ -91,8 +96,8 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_block_size: int = 4 * 1024 * 1024,
         max_page_size: int = 4 * 1024 * 1024,
         max_chunk_get_size: int = 4 * 1024 * 1024,
-        max_single_put_size: int = 64 * 1024 * 1024,
-        max_single_get_size: int = 32 * 1024 * 1024,
+        max_single_put_size: int = 4 * 1024 * 1024,
+        max_single_get_size: int = 4 * 1024 * 1024,
         min_large_block_upload_threshold: int = 4 * 1024 * 1024 + 1,
         use_byte_buffer: Optional[bool] = None,
         **kwargs: Any,
@@ -112,8 +117,8 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_block_size: int = 4 * 1024 * 1024,
         max_page_size: int = 4 * 1024 * 1024,
         max_chunk_get_size: int = 4 * 1024 * 1024,
-        max_single_put_size: int = 64 * 1024 * 1024,
-        max_single_get_size: int = 32 * 1024 * 1024,
+        max_single_put_size: int = 4 * 1024 * 1024,
+        max_single_get_size: int = 4 * 1024 * 1024,
         min_large_block_upload_threshold: int = 4 * 1024 * 1024 + 1,
         use_byte_buffer: Optional[bool] = None,
         **kwargs: Any,
@@ -144,8 +149,6 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
-        etag: Optional[str] = None,
-        match_condition: Optional[MatchConditions] = None,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> None: ...
@@ -157,8 +160,6 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         *,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
-        etag: Optional[str] = None,
-        match_condition: Optional[MatchConditions] = None,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> BlobLeaseClient: ...
@@ -177,9 +178,6 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         *,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
-        if_unmodified_since: Optional[datetime] = None,
-        etag: Optional[str] = None,
-        match_condition: Optional[MatchConditions] = None,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> Dict[str, Union[str, datetime]]: ...
@@ -207,12 +205,24 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         name_starts_with: Optional[str] = None,
         include: Optional[Union[str, List[str]]] = None,
         *,
+        results_per_page: Optional[int] = None,
+        response_format: Literal["auto", "xml", "arrow"] = "auto",
+        start_from: Optional[str] = None,
+        end_before: Optional[str] = None,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> ItemPaged[BlobProperties]: ...
     @distributed_trace
     def list_blob_names(
-        self, *, name_starts_with: Optional[str] = None, timeout: Optional[int] = None, **kwargs: Any
+        self,
+        *,
+        name_starts_with: Optional[str] = None,
+        results_per_page: Optional[int] = None,
+        response_format: Literal["auto", "xml", "arrow"] = "auto",
+        start_from: Optional[str] = None,
+        end_before: Optional[str] = None,
+        timeout: Optional[int] = None,
+        **kwargs: Any,
     ) -> ItemPaged[str]: ...
     @distributed_trace
     def walk_blobs(
@@ -221,6 +231,9 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         include: Optional[Union[List[str], str]] = None,
         delimiter: str = "/",
         *,
+        response_format: Literal["auto", "xml", "arrow"] = "auto",
+        start_from: Optional[str] = None,
+        end_before: Optional[str] = None,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> ItemPaged[Union[BlobProperties, BlobPrefix]]: ...
@@ -244,7 +257,7 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         *,
         overwrite: Optional[bool] = None,
         content_settings: Optional[ContentSettings] = None,
-        validate_content: Optional[bool] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
@@ -286,7 +299,7 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         length: Optional[int] = None,
         *,
         version_id: Optional[str] = None,
-        validate_content: Optional[bool] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
@@ -297,6 +310,7 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_concurrency: Optional[int] = None,
         encoding: str,
         progress_hook: Optional[Callable[[int, int], None]] = None,
+        disable_etag_lock: bool = False,
         timeout: Optional[int] = None,
     ) -> StorageStreamDownloader[str]: ...
     @overload
@@ -307,7 +321,7 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         length: Optional[int] = None,
         *,
         version_id: Optional[str] = None,
-        validate_content: Optional[bool] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
@@ -318,6 +332,7 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_concurrency: Optional[int] = None,
         encoding: None = None,
         progress_hook: Optional[Callable[[int, int], None]] = None,
+        disable_etag_lock: bool = False,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> StorageStreamDownloader[bytes]: ...
@@ -329,7 +344,7 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         length: Optional[int] = None,
         *,
         version_id: Optional[str] = None,
-        validate_content: Optional[bool] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
@@ -340,6 +355,7 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):
         max_concurrency: Optional[int] = None,
         encoding: Optional[str] = None,
         progress_hook: Optional[Callable[[int, int], None]] = None,
+        disable_etag_lock: bool = False,
         timeout: Optional[int] = None,
         **kwargs: Any,
     ) -> Union[StorageStreamDownloader[str], StorageStreamDownloader[bytes]]: ...

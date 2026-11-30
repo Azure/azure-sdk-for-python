@@ -2,9 +2,11 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 # ------------------------------------
+# cspell:ignore tzset
 import base64
 import os
 import sys
+import time
 
 from unittest import mock
 import pytest
@@ -63,6 +65,8 @@ def record_imds_test(request):
 @pytest.fixture()
 def live_service_principal():
     """Fixture for live Identity tests. Skips them when environment configuration is incomplete."""
+    if os.environ.get("AZURE_SKIP_SP_LIVE_TESTS", "False").lower() == "true":
+        pytest.skip("Skipping live service principal tests as per AZURE_SKIP_SP_LIVE_TESTS environment variable.")
     missing_variables = [
         v
         for v in (
@@ -198,6 +202,19 @@ def event_loop():
 
     yield loop
     loop.close()
+
+
+@pytest.fixture()
+def time_zone(request):
+    """Set the process time zone to the parametrized value, restoring the original on teardown"""
+
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset is not available on this platform")
+
+    with mock.patch.dict(os.environ, {"TZ": request.param}):
+        time.tzset()
+        yield request.param
+    time.tzset()
 
 
 @pytest.fixture(scope="session", autouse=True)

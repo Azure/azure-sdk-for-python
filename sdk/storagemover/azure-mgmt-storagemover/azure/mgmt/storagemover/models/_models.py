@@ -63,7 +63,7 @@ class ProxyResource(Resource):
     """
 
 
-class Agent(ProxyResource):
+class Agent(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Agent resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -137,7 +137,7 @@ class Agent(ProxyResource):
             super().__setattr__(key, value)
 
 
-class AgentProperties(_Model):
+class AgentProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """AgentProperties.
 
     :ivar description: A description for the Agent.
@@ -238,7 +238,7 @@ class AgentProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AgentPropertiesErrorDetails(_Model):
+class AgentPropertiesErrorDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """AgentPropertiesErrorDetails.
 
     :ivar code: Error code reported by Agent.
@@ -271,7 +271,7 @@ class AgentPropertiesErrorDetails(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AgentUpdateParameters(_Model):
+class AgentUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Agent resource.
 
     :ivar properties:
@@ -320,7 +320,7 @@ class AgentUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class AgentUpdateProperties(_Model):
+class AgentUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """AgentUpdateProperties.
 
     :ivar description: A description for the Agent.
@@ -361,19 +361,21 @@ class AgentUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Credentials(_Model):
+class Credentials(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Credentials.
 
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
-    AzureKeyVaultSmbCredentials
+    AzureKeyVaultS3WithHmacCredentials, AzureKeyVaultSmbCredentials
 
-    :ivar type: The Credentials type. Required. "AzureKeyVaultSmb"
+    :ivar type: The Credentials type. Required. Known values are: "AzureKeyVaultSmb" and
+     "AzureKeyVaultS3WithHMAC".
     :vartype type: str or ~azure.mgmt.storagemover.models.CredentialType
     """
 
     __mapping__: dict[str, _Model] = {}
     type: str = rest_discriminator(name="type", visibility=["read", "create"])
-    """The Credentials type. Required. \"AzureKeyVaultSmb\""""
+    """The Credentials type. Required. Known values are: \"AzureKeyVaultSmb\" and
+     \"AzureKeyVaultS3WithHMAC\"."""
 
     @overload
     def __init__(
@@ -393,7 +395,57 @@ class Credentials(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AzureKeyVaultSmbCredentials(Credentials, discriminator="AzureKeyVaultSmb"):
+class AzureKeyVaultS3WithHmacCredentials(
+    Credentials, discriminator="AzureKeyVaultS3WithHMAC"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The Azure Key Vault secret URIs which store the credentials.
+
+    :ivar access_key_uri: The Azure Key Vault secret URI which stores the username. Use empty
+     string to clean-up existing value.
+    :vartype access_key_uri: str
+    :ivar secret_key_uri: The Azure Key Vault secret URI which stores the password. Use empty
+     string to clean-up existing value.
+    :vartype secret_key_uri: str
+    :ivar type: The Credentials type. Required. AZURE_KEY_VAULT_S3_WITH_HMAC.
+    :vartype type: str or ~azure.mgmt.storagemover.models.AZURE_KEY_VAULT_S3_WITH_HMAC
+    """
+
+    access_key_uri: Optional[str] = rest_field(
+        name="accessKeyUri", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The Azure Key Vault secret URI which stores the username. Use empty string to clean-up existing
+     value."""
+    secret_key_uri: Optional[str] = rest_field(
+        name="secretKeyUri", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The Azure Key Vault secret URI which stores the password. Use empty string to clean-up existing
+     value."""
+    type: Literal[CredentialType.AZURE_KEY_VAULT_S3_WITH_HMAC] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """The Credentials type. Required. AZURE_KEY_VAULT_S3_WITH_HMAC."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        access_key_uri: Optional[str] = None,
+        secret_key_uri: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type = CredentialType.AZURE_KEY_VAULT_S3_WITH_HMAC  # type: ignore
+
+
+class AzureKeyVaultSmbCredentials(
+    Credentials, discriminator="AzureKeyVaultSmb"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Azure Key Vault secret URIs which store the credentials.
 
     :ivar username_uri: The Azure Key Vault secret URI which stores the username. Use empty string
@@ -402,7 +454,7 @@ class AzureKeyVaultSmbCredentials(Credentials, discriminator="AzureKeyVaultSmb")
     :ivar password_uri: The Azure Key Vault secret URI which stores the password. Use empty string
      to clean-up existing value.
     :vartype password_uri: str
-    :ivar type: The Credentials type. Required.
+    :ivar type: The Credentials type. Required. AZURE_KEY_VAULT_SMB.
     :vartype type: str or ~azure.mgmt.storagemover.models.AZURE_KEY_VAULT_SMB
     """
 
@@ -417,7 +469,7 @@ class AzureKeyVaultSmbCredentials(Credentials, discriminator="AzureKeyVaultSmb")
     """The Azure Key Vault secret URI which stores the password. Use empty string to clean-up existing
      value."""
     type: Literal[CredentialType.AZURE_KEY_VAULT_SMB] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Credentials type. Required."""
+    """The Credentials type. Required. AZURE_KEY_VAULT_SMB."""
 
     @overload
     def __init__(
@@ -435,23 +487,27 @@ class AzureKeyVaultSmbCredentials(Credentials, discriminator="AzureKeyVaultSmb")
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, type=CredentialType.AZURE_KEY_VAULT_SMB, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.type = CredentialType.AZURE_KEY_VAULT_SMB  # type: ignore
 
 
-class EndpointBaseProperties(_Model):
+class EndpointBaseProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The resource specific properties for the Storage Mover resource.
 
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
     AzureMultiCloudConnectorEndpointProperties, AzureStorageBlobContainerEndpointProperties,
     AzureStorageNfsFileShareEndpointProperties, AzureStorageSmbFileShareEndpointProperties,
-    NfsMountEndpointProperties, SmbMountEndpointProperties
+    NfsMountEndpointProperties, S3WithHmacEndpointProperties, SmbMountEndpointProperties
 
     :ivar endpoint_type: The Endpoint resource type. Required. Known values are:
      "AzureStorageBlobContainer", "NfsMount", "AzureStorageSmbFileShare", "SmbMount",
-     "AzureMultiCloudConnector", and "AzureStorageNfsFileShare".
+     "AzureMultiCloudConnector", "AzureStorageNfsFileShare", and "S3WithHMAC".
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.EndpointType
     :ivar description: A description for the Endpoint.
     :vartype description: str
+    :ivar endpoint_kind: The Endpoint resource kind source or target. Known values are: "Source"
+     and "Target".
+    :vartype endpoint_kind: str or ~azure.mgmt.storagemover.models.EndpointKind
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
@@ -460,10 +516,14 @@ class EndpointBaseProperties(_Model):
     __mapping__: dict[str, _Model] = {}
     endpoint_type: str = rest_discriminator(name="endpointType", visibility=["read", "create"])
     """The Endpoint resource type. Required. Known values are: \"AzureStorageBlobContainer\",
-     \"NfsMount\", \"AzureStorageSmbFileShare\", \"SmbMount\", \"AzureMultiCloudConnector\", and
-     \"AzureStorageNfsFileShare\"."""
+     \"NfsMount\", \"AzureStorageSmbFileShare\", \"SmbMount\", \"AzureMultiCloudConnector\",
+     \"AzureStorageNfsFileShare\", and \"S3WithHMAC\"."""
     description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """A description for the Endpoint."""
+    endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = rest_field(
+        name="endpointKind", visibility=["read", "create"]
+    )
+    """The Endpoint resource kind source or target. Known values are: \"Source\" and \"Target\"."""
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
         name="provisioningState", visibility=["read"]
     )
@@ -476,6 +536,7 @@ class EndpointBaseProperties(_Model):
         *,
         endpoint_type: str,
         description: Optional[str] = None,
+        endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = None,
     ) -> None: ...
 
     @overload
@@ -491,11 +552,14 @@ class EndpointBaseProperties(_Model):
 
 class AzureMultiCloudConnectorEndpointProperties(
     EndpointBaseProperties, discriminator="AzureMultiCloudConnector"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """The properties of Azure MultiCloudConnector endpoint.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
+    :ivar endpoint_kind: The Endpoint resource kind source or target. Known values are: "Source"
+     and "Target".
+    :vartype endpoint_kind: str or ~azure.mgmt.storagemover.models.EndpointKind
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
@@ -504,7 +568,7 @@ class AzureMultiCloudConnectorEndpointProperties(
     :vartype multi_cloud_connector_id: str
     :ivar aws_s3_bucket_id: The AWS S3 bucket ARM resource Id. Required.
     :vartype aws_s3_bucket_id: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. AZURE_MULTI_CLOUD_CONNECTOR.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.AZURE_MULTI_CLOUD_CONNECTOR
     """
 
@@ -513,7 +577,7 @@ class AzureMultiCloudConnectorEndpointProperties(
     aws_s3_bucket_id: str = rest_field(name="awsS3BucketId", visibility=["read", "create", "update", "delete", "query"])
     """The AWS S3 bucket ARM resource Id. Required."""
     endpoint_type: Literal[EndpointType.AZURE_MULTI_CLOUD_CONNECTOR] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. AZURE_MULTI_CLOUD_CONNECTOR."""
 
     @overload
     def __init__(
@@ -522,6 +586,7 @@ class AzureMultiCloudConnectorEndpointProperties(
         multi_cloud_connector_id: str,
         aws_s3_bucket_id: str,
         description: Optional[str] = None,
+        endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = None,
     ) -> None: ...
 
     @overload
@@ -532,10 +597,11 @@ class AzureMultiCloudConnectorEndpointProperties(
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.AZURE_MULTI_CLOUD_CONNECTOR, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.AZURE_MULTI_CLOUD_CONNECTOR  # type: ignore
 
 
-class EndpointBaseUpdateProperties(_Model):
+class EndpointBaseUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Endpoint resource, which contains information about file sources and targets.
 
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
@@ -543,11 +609,11 @@ class EndpointBaseUpdateProperties(_Model):
     AzureStorageBlobContainerEndpointUpdateProperties,
     AzureStorageNfsFileShareEndpointUpdateProperties,
     AzureStorageSmbFileShareEndpointUpdateProperties, NfsMountEndpointUpdateProperties,
-    SmbMountEndpointUpdateProperties
+    S3WithHmacEndpointUpdateProperties, SmbMountEndpointUpdateProperties
 
     :ivar endpoint_type: The Endpoint resource type. Required. Known values are:
      "AzureStorageBlobContainer", "NfsMount", "AzureStorageSmbFileShare", "SmbMount",
-     "AzureMultiCloudConnector", and "AzureStorageNfsFileShare".
+     "AzureMultiCloudConnector", "AzureStorageNfsFileShare", and "S3WithHMAC".
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.EndpointType
     :ivar description: A description for the Endpoint.
     :vartype description: str
@@ -556,8 +622,8 @@ class EndpointBaseUpdateProperties(_Model):
     __mapping__: dict[str, _Model] = {}
     endpoint_type: str = rest_discriminator(name="endpointType", visibility=["read", "create"])
     """The Endpoint resource type. Required. Known values are: \"AzureStorageBlobContainer\",
-     \"NfsMount\", \"AzureStorageSmbFileShare\", \"SmbMount\", \"AzureMultiCloudConnector\", and
-     \"AzureStorageNfsFileShare\"."""
+     \"NfsMount\", \"AzureStorageSmbFileShare\", \"SmbMount\", \"AzureMultiCloudConnector\",
+     \"AzureStorageNfsFileShare\", and \"S3WithHMAC\"."""
     description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """A description for the Endpoint."""
 
@@ -582,17 +648,17 @@ class EndpointBaseUpdateProperties(_Model):
 
 class AzureMultiCloudConnectorEndpointUpdateProperties(
     EndpointBaseUpdateProperties, discriminator="AzureMultiCloudConnector"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """The properties of Azure Storage NFS file share endpoint to update.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. AZURE_MULTI_CLOUD_CONNECTOR.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.AZURE_MULTI_CLOUD_CONNECTOR
     """
 
     endpoint_type: Literal[EndpointType.AZURE_MULTI_CLOUD_CONNECTOR] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. AZURE_MULTI_CLOUD_CONNECTOR."""
 
     @overload
     def __init__(
@@ -609,16 +675,20 @@ class AzureMultiCloudConnectorEndpointUpdateProperties(
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.AZURE_MULTI_CLOUD_CONNECTOR, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.AZURE_MULTI_CLOUD_CONNECTOR  # type: ignore
 
 
 class AzureStorageBlobContainerEndpointProperties(
     EndpointBaseProperties, discriminator="AzureStorageBlobContainer"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """The properties of Azure Storage blob container endpoint.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
+    :ivar endpoint_kind: The Endpoint resource kind source or target. Known values are: "Source"
+     and "Target".
+    :vartype endpoint_kind: str or ~azure.mgmt.storagemover.models.EndpointKind
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
@@ -628,8 +698,21 @@ class AzureStorageBlobContainerEndpointProperties(
     :ivar blob_container_name: The name of the Storage blob container that is the target
      destination. Required.
     :vartype blob_container_name: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. AZURE_STORAGE_BLOB_CONTAINER.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.AZURE_STORAGE_BLOB_CONTAINER
+    :ivar enable_cross_tenant_transfer: Opt-in flag enabling this endpoint to be used as one side
+     of a cross-tenant data transfer pair. When set to true, RBAC for the endpoint's managed
+     identity is granted on the customer's storage account so that authorization can be performed
+     entirely in the tenant where this endpoint lives. Defaults to false. Can be updated via PATCH.
+    :vartype enable_cross_tenant_transfer: bool
+    :ivar allowed_storage_accounts: Full ARM resource IDs of partner-tenant storage accounts that
+     are allowed to be the other side of a cross-tenant data transfer pair with this endpoint. For a
+     source endpoint this lists allowed target storage accounts; for a target endpoint this lists
+     allowed source storage accounts. The full list is replaced on PATCH (omit an entry to remove
+     it; include an entry to add it). Mutual presence in both endpoints' allow lists is re-validated
+     at every job run start, so removing an entry blocks future runs that reference the removed
+     storage account.
+    :vartype allowed_storage_accounts: list[str]
     """
 
     storage_account_resource_id: str = rest_field(name="storageAccountResourceId", visibility=["read", "create"])
@@ -637,7 +720,23 @@ class AzureStorageBlobContainerEndpointProperties(
     blob_container_name: str = rest_field(name="blobContainerName", visibility=["read", "create"])
     """The name of the Storage blob container that is the target destination. Required."""
     endpoint_type: Literal[EndpointType.AZURE_STORAGE_BLOB_CONTAINER] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. AZURE_STORAGE_BLOB_CONTAINER."""
+    enable_cross_tenant_transfer: Optional[bool] = rest_field(
+        name="enableCrossTenantTransfer", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Opt-in flag enabling this endpoint to be used as one side of a cross-tenant data transfer pair.
+     When set to true, RBAC for the endpoint's managed identity is granted on the customer's storage
+     account so that authorization can be performed entirely in the tenant where this endpoint
+     lives. Defaults to false. Can be updated via PATCH."""
+    allowed_storage_accounts: Optional[list[str]] = rest_field(
+        name="allowedStorageAccounts", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Full ARM resource IDs of partner-tenant storage accounts that are allowed to be the other side
+     of a cross-tenant data transfer pair with this endpoint. For a source endpoint this lists
+     allowed target storage accounts; for a target endpoint this lists allowed source storage
+     accounts. The full list is replaced on PATCH (omit an entry to remove it; include an entry to
+     add it). Mutual presence in both endpoints' allow lists is re-validated at every job run start,
+     so removing an entry blocks future runs that reference the removed storage account."""
 
     @overload
     def __init__(
@@ -646,6 +745,9 @@ class AzureStorageBlobContainerEndpointProperties(
         storage_account_resource_id: str,
         blob_container_name: str,
         description: Optional[str] = None,
+        endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = None,
+        enable_cross_tenant_transfer: Optional[bool] = None,
+        allowed_storage_accounts: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -656,28 +758,50 @@ class AzureStorageBlobContainerEndpointProperties(
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.AZURE_STORAGE_BLOB_CONTAINER, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.AZURE_STORAGE_BLOB_CONTAINER  # type: ignore
 
 
 class AzureStorageBlobContainerEndpointUpdateProperties(
     EndpointBaseUpdateProperties, discriminator="AzureStorageBlobContainer"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """AzureStorageBlobContainerEndpointUpdateProperties.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. AZURE_STORAGE_BLOB_CONTAINER.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.AZURE_STORAGE_BLOB_CONTAINER
+    :ivar enable_cross_tenant_transfer: Opt-in flag enabling this endpoint to be used as one side
+     of a cross-tenant data transfer pair. Defaults to false.
+    :vartype enable_cross_tenant_transfer: bool
+    :ivar allowed_storage_accounts: Replaces the list of partner-tenant storage account ARM IDs
+     allowed to be the other side of a cross-tenant data transfer pair with this endpoint. Omit an
+     entry to remove it; include an entry to add it. Removing an entry blocks future job runs that
+     reference that storage account.
+    :vartype allowed_storage_accounts: list[str]
     """
 
     endpoint_type: Literal[EndpointType.AZURE_STORAGE_BLOB_CONTAINER] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. AZURE_STORAGE_BLOB_CONTAINER."""
+    enable_cross_tenant_transfer: Optional[bool] = rest_field(
+        name="enableCrossTenantTransfer", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Opt-in flag enabling this endpoint to be used as one side of a cross-tenant data transfer pair.
+     Defaults to false."""
+    allowed_storage_accounts: Optional[list[str]] = rest_field(
+        name="allowedStorageAccounts", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Replaces the list of partner-tenant storage account ARM IDs allowed to be the other side of a
+     cross-tenant data transfer pair with this endpoint. Omit an entry to remove it; include an
+     entry to add it. Removing an entry blocks future job runs that reference that storage account."""
 
     @overload
     def __init__(
         self,
         *,
         description: Optional[str] = None,
+        enable_cross_tenant_transfer: Optional[bool] = None,
+        allowed_storage_accounts: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -688,16 +812,20 @@ class AzureStorageBlobContainerEndpointUpdateProperties(
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.AZURE_STORAGE_BLOB_CONTAINER, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.AZURE_STORAGE_BLOB_CONTAINER  # type: ignore
 
 
 class AzureStorageNfsFileShareEndpointProperties(
     EndpointBaseProperties, discriminator="AzureStorageNfsFileShare"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """The properties of Azure Storage NFS file share endpoint.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
+    :ivar endpoint_kind: The Endpoint resource kind source or target. Known values are: "Source"
+     and "Target".
+    :vartype endpoint_kind: str or ~azure.mgmt.storagemover.models.EndpointKind
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
@@ -705,7 +833,7 @@ class AzureStorageNfsFileShareEndpointProperties(
     :vartype storage_account_resource_id: str
     :ivar file_share_name: The name of the Azure Storage NFS file share. Required.
     :vartype file_share_name: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. AZURE_STORAGE_NFS_FILE_SHARE.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.AZURE_STORAGE_NFS_FILE_SHARE
     """
 
@@ -714,7 +842,7 @@ class AzureStorageNfsFileShareEndpointProperties(
     file_share_name: str = rest_field(name="fileShareName", visibility=["read", "create"])
     """The name of the Azure Storage NFS file share. Required."""
     endpoint_type: Literal[EndpointType.AZURE_STORAGE_NFS_FILE_SHARE] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. AZURE_STORAGE_NFS_FILE_SHARE."""
 
     @overload
     def __init__(
@@ -723,6 +851,7 @@ class AzureStorageNfsFileShareEndpointProperties(
         storage_account_resource_id: str,
         file_share_name: str,
         description: Optional[str] = None,
+        endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = None,
     ) -> None: ...
 
     @overload
@@ -733,22 +862,23 @@ class AzureStorageNfsFileShareEndpointProperties(
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.AZURE_STORAGE_NFS_FILE_SHARE, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.AZURE_STORAGE_NFS_FILE_SHARE  # type: ignore
 
 
 class AzureStorageNfsFileShareEndpointUpdateProperties(
     EndpointBaseUpdateProperties, discriminator="AzureStorageNfsFileShare"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """The properties of Azure Storage NFS file share endpoint to update.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. AZURE_STORAGE_NFS_FILE_SHARE.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.AZURE_STORAGE_NFS_FILE_SHARE
     """
 
     endpoint_type: Literal[EndpointType.AZURE_STORAGE_NFS_FILE_SHARE] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. AZURE_STORAGE_NFS_FILE_SHARE."""
 
     @overload
     def __init__(
@@ -765,16 +895,20 @@ class AzureStorageNfsFileShareEndpointUpdateProperties(
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.AZURE_STORAGE_NFS_FILE_SHARE, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.AZURE_STORAGE_NFS_FILE_SHARE  # type: ignore
 
 
 class AzureStorageSmbFileShareEndpointProperties(
     EndpointBaseProperties, discriminator="AzureStorageSmbFileShare"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """The properties of Azure Storage SMB file share endpoint.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
+    :ivar endpoint_kind: The Endpoint resource kind source or target. Known values are: "Source"
+     and "Target".
+    :vartype endpoint_kind: str or ~azure.mgmt.storagemover.models.EndpointKind
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
@@ -782,8 +916,21 @@ class AzureStorageSmbFileShareEndpointProperties(
     :vartype storage_account_resource_id: str
     :ivar file_share_name: The name of the Azure Storage file share. Required.
     :vartype file_share_name: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. AZURE_STORAGE_SMB_FILE_SHARE.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.AZURE_STORAGE_SMB_FILE_SHARE
+    :ivar enable_cross_tenant_transfer: Opt-in flag enabling this endpoint to be used as one side
+     of a cross-tenant data transfer pair. When set to true, RBAC for the endpoint's managed
+     identity is granted on the customer's storage account so that authorization can be performed
+     entirely in the tenant where this endpoint lives. Defaults to false. Can be updated via PATCH.
+    :vartype enable_cross_tenant_transfer: bool
+    :ivar allowed_storage_accounts: Full ARM resource IDs of partner-tenant storage accounts that
+     are allowed to be the other side of a cross-tenant data transfer pair with this endpoint. For a
+     source endpoint this lists allowed target storage accounts; for a target endpoint this lists
+     allowed source storage accounts. The full list is replaced on PATCH (omit an entry to remove
+     it; include an entry to add it). Mutual presence in both endpoints' allow lists is re-validated
+     at every job run start, so removing an entry blocks future runs that reference the removed
+     storage account.
+    :vartype allowed_storage_accounts: list[str]
     """
 
     storage_account_resource_id: str = rest_field(name="storageAccountResourceId", visibility=["read", "create"])
@@ -791,7 +938,23 @@ class AzureStorageSmbFileShareEndpointProperties(
     file_share_name: str = rest_field(name="fileShareName", visibility=["read", "create"])
     """The name of the Azure Storage file share. Required."""
     endpoint_type: Literal[EndpointType.AZURE_STORAGE_SMB_FILE_SHARE] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. AZURE_STORAGE_SMB_FILE_SHARE."""
+    enable_cross_tenant_transfer: Optional[bool] = rest_field(
+        name="enableCrossTenantTransfer", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Opt-in flag enabling this endpoint to be used as one side of a cross-tenant data transfer pair.
+     When set to true, RBAC for the endpoint's managed identity is granted on the customer's storage
+     account so that authorization can be performed entirely in the tenant where this endpoint
+     lives. Defaults to false. Can be updated via PATCH."""
+    allowed_storage_accounts: Optional[list[str]] = rest_field(
+        name="allowedStorageAccounts", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Full ARM resource IDs of partner-tenant storage accounts that are allowed to be the other side
+     of a cross-tenant data transfer pair with this endpoint. For a source endpoint this lists
+     allowed target storage accounts; for a target endpoint this lists allowed source storage
+     accounts. The full list is replaced on PATCH (omit an entry to remove it; include an entry to
+     add it). Mutual presence in both endpoints' allow lists is re-validated at every job run start,
+     so removing an entry blocks future runs that reference the removed storage account."""
 
     @overload
     def __init__(
@@ -800,6 +963,9 @@ class AzureStorageSmbFileShareEndpointProperties(
         storage_account_resource_id: str,
         file_share_name: str,
         description: Optional[str] = None,
+        endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = None,
+        enable_cross_tenant_transfer: Optional[bool] = None,
+        allowed_storage_accounts: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -810,28 +976,50 @@ class AzureStorageSmbFileShareEndpointProperties(
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.AZURE_STORAGE_SMB_FILE_SHARE, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.AZURE_STORAGE_SMB_FILE_SHARE  # type: ignore
 
 
 class AzureStorageSmbFileShareEndpointUpdateProperties(
     EndpointBaseUpdateProperties, discriminator="AzureStorageSmbFileShare"
-):  # pylint: disable=name-too-long
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """The properties of Azure Storage SMB file share endpoint to update.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. AZURE_STORAGE_SMB_FILE_SHARE.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.AZURE_STORAGE_SMB_FILE_SHARE
+    :ivar enable_cross_tenant_transfer: Opt-in flag enabling this endpoint to be used as one side
+     of a cross-tenant data transfer pair. Defaults to false.
+    :vartype enable_cross_tenant_transfer: bool
+    :ivar allowed_storage_accounts: Replaces the list of partner-tenant storage account ARM IDs
+     allowed to be the other side of a cross-tenant data transfer pair with this endpoint. Omit an
+     entry to remove it; include an entry to add it. Removing an entry blocks future job runs that
+     reference that storage account.
+    :vartype allowed_storage_accounts: list[str]
     """
 
     endpoint_type: Literal[EndpointType.AZURE_STORAGE_SMB_FILE_SHARE] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. AZURE_STORAGE_SMB_FILE_SHARE."""
+    enable_cross_tenant_transfer: Optional[bool] = rest_field(
+        name="enableCrossTenantTransfer", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Opt-in flag enabling this endpoint to be used as one side of a cross-tenant data transfer pair.
+     Defaults to false."""
+    allowed_storage_accounts: Optional[list[str]] = rest_field(
+        name="allowedStorageAccounts", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Replaces the list of partner-tenant storage account ARM IDs allowed to be the other side of a
+     cross-tenant data transfer pair with this endpoint. Omit an entry to remove it; include an
+     entry to add it. Removing an entry blocks future job runs that reference that storage account."""
 
     @overload
     def __init__(
         self,
         *,
         description: Optional[str] = None,
+        enable_cross_tenant_transfer: Optional[bool] = None,
+        allowed_storage_accounts: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -842,10 +1030,116 @@ class AzureStorageSmbFileShareEndpointUpdateProperties(
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.AZURE_STORAGE_SMB_FILE_SHARE, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.AZURE_STORAGE_SMB_FILE_SHARE  # type: ignore
 
 
-class Endpoint(ProxyResource):
+class Connection(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The Connection resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.storagemover.models.SystemData
+    :ivar properties: Connection properties. Required.
+    :vartype properties: ~azure.mgmt.storagemover.models.ConnectionProperties
+    """
+
+    properties: "_models.ConnectionProperties" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Connection properties. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: "_models.ConnectionProperties",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ConnectionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties of the Connection resource.
+
+    :ivar description: A description for the Connection.
+    :vartype description: str
+    :ivar connection_status: The connection status. Known values are: "Approved", "Rejected",
+     "Disconnected", "Pending", and "Stale".
+    :vartype connection_status: str or ~azure.mgmt.storagemover.models.ConnectionStatus
+    :ivar private_link_service_id: The PrivateLinkServiceId for the connection. Required.
+    :vartype private_link_service_id: str
+    :ivar private_endpoint_name: The PrivateEndpointName associated with the connection.
+    :vartype private_endpoint_name: str
+    :ivar private_endpoint_resource_id: The privateEndpoint resource Id.
+    :vartype private_endpoint_resource_id: str
+    :ivar job_list: List of job definitions associated with this connection.
+    :vartype job_list: list[str]
+    :ivar provisioning_state: The provisioning state of this resource. Known values are:
+     "Succeeded", "Canceled", "Failed", and "Deleting".
+    :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
+    """
+
+    description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """A description for the Connection."""
+    connection_status: Optional[Union[str, "_models.ConnectionStatus"]] = rest_field(
+        name="connectionStatus", visibility=["read"]
+    )
+    """The connection status. Known values are: \"Approved\", \"Rejected\", \"Disconnected\",
+     \"Pending\", and \"Stale\"."""
+    private_link_service_id: str = rest_field(
+        name="privateLinkServiceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The PrivateLinkServiceId for the connection. Required."""
+    private_endpoint_name: Optional[str] = rest_field(name="privateEndpointName", visibility=["read"])
+    """The PrivateEndpointName associated with the connection."""
+    private_endpoint_resource_id: Optional[str] = rest_field(name="privateEndpointResourceId", visibility=["read"])
+    """The privateEndpoint resource Id."""
+    job_list: Optional[list[str]] = rest_field(
+        name="jobList", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """List of job definitions associated with this connection."""
+    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """The provisioning state of this resource. Known values are: \"Succeeded\", \"Canceled\",
+     \"Failed\", and \"Deleting\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        private_link_service_id: str,
+        description: Optional[str] = None,
+        job_list: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class Endpoint(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Endpoint resource, which contains information about file sources and targets.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -895,7 +1189,7 @@ class Endpoint(ProxyResource):
         super().__init__(*args, **kwargs)
 
 
-class EndpointBaseUpdateParameters(_Model):
+class EndpointBaseUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Endpoint resource.
 
     :ivar properties: The Endpoint resource, which contains information about file sources and
@@ -977,7 +1271,7 @@ class ErrorDetail(_Model):
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -1005,7 +1299,7 @@ class ErrorResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class JobDefinition(ProxyResource):
+class JobDefinition(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Job Definition resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1045,6 +1339,15 @@ class JobDefinition(ProxyResource):
         "agent_resource_id",
         "source_target_map",
         "provisioning_state",
+        "connections",
+        "schedule",
+        "data_integrity_validation",
+        "preserve_permissions",
+        "is_cross_tenant_job",
+        "cross_tenant_endpoint_tenant_id",
+        "cross_tenant_endpoint_resource_id",
+        "sync_mode",
+        "mover_synced_until",
     ]
 
     @overload
@@ -1083,13 +1386,14 @@ class JobDefinition(ProxyResource):
             super().__setattr__(key, value)
 
 
-class JobDefinitionProperties(_Model):
+class JobDefinitionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Job definition properties.
 
     :ivar description: A description for the Job Definition. OnPremToCloud is for migrating data
      from on-premises to cloud. CloudToCloud is for migrating data between cloud to cloud.
     :vartype description: str
-    :ivar job_type: The type of the Job. Known values are: "OnPremToCloud" and "CloudToCloud".
+    :ivar job_type: The type of the Job. Known values are: "OnPremToCloud", "CloudToCloud", and
+     "OnPremToCloudAgentLess".
     :vartype job_type: str or ~azure.mgmt.storagemover.models.JobType
     :ivar copy_mode: Strategy to use for copy. Required. Known values are: "Additive" and "Mirror".
     :vartype copy_mode: str or ~azure.mgmt.storagemover.models.CopyMode
@@ -1125,6 +1429,33 @@ class JobDefinitionProperties(_Model):
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
+    :ivar connections: List of connections associated to this job.
+    :vartype connections: list[str]
+    :ivar schedule: Schedule information for the Job Definition.
+    :vartype schedule: ~azure.mgmt.storagemover.models.ScheduleInfo
+    :ivar data_integrity_validation: The checksum validation mode for the job definition. Known
+     values are: "SaveVerifyFileMD5", "SaveFileMD5", and "None".
+    :vartype data_integrity_validation: str or
+     ~azure.mgmt.storagemover.models.DataIntegrityValidation
+    :ivar preserve_permissions: Boolean to preserve permissions or not.
+    :vartype preserve_permissions: bool
+    :ivar is_cross_tenant_job: Indicates that this Job Definition is a cross-tenant job where the
+     counterpart endpoint resides in a different Azure AD tenant. When true,
+     ``crossTenantEndpointTenantId`` and ``crossTenantEndpointResourceId`` must be provided.
+     Defaults to false. Cannot be modified after the Job Definition is created.
+    :vartype is_cross_tenant_job: bool
+    :ivar cross_tenant_endpoint_tenant_id: The Azure AD tenant ID of the cross-tenant source
+     endpoint. Required when ``isCrossTenantJob`` is true. Cannot be modified after the Job
+     Definition is created.
+    :vartype cross_tenant_endpoint_tenant_id: str
+    :ivar cross_tenant_endpoint_resource_id: Full ARM resource ID of the cross-tenant (foreign)
+     endpoint. On the source-tenant copy this is the TARGET endpoint; on the target-tenant copy this
+     is the SOURCE endpoint.
+    :vartype cross_tenant_endpoint_resource_id: str
+    :ivar sync_mode: The synchronization mode for the Job Definition.
+    :vartype sync_mode: str
+    :ivar mover_synced_until: The last time the mover was synchronized.
+    :vartype mover_synced_until: ~datetime.datetime
     """
 
     description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -1133,7 +1464,8 @@ class JobDefinitionProperties(_Model):
     job_type: Optional[Union[str, "_models.JobType"]] = rest_field(
         name="jobType", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The type of the Job. Known values are: \"OnPremToCloud\" and \"CloudToCloud\"."""
+    """The type of the Job. Known values are: \"OnPremToCloud\", \"CloudToCloud\", and
+     \"OnPremToCloudAgentLess\"."""
     copy_mode: Union[str, "_models.CopyMode"] = rest_field(
         name="copyMode", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -1173,6 +1505,40 @@ class JobDefinitionProperties(_Model):
     )
     """The provisioning state of this resource. Known values are: \"Succeeded\", \"Canceled\",
      \"Failed\", and \"Deleting\"."""
+    connections: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """List of connections associated to this job."""
+    schedule: Optional["_models.ScheduleInfo"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Schedule information for the Job Definition."""
+    data_integrity_validation: Optional[Union[str, "_models.DataIntegrityValidation"]] = rest_field(
+        name="dataIntegrityValidation", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The checksum validation mode for the job definition. Known values are: \"SaveVerifyFileMD5\",
+     \"SaveFileMD5\", and \"None\"."""
+    preserve_permissions: Optional[bool] = rest_field(
+        name="preservePermissions", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Boolean to preserve permissions or not."""
+    is_cross_tenant_job: Optional[bool] = rest_field(name="isCrossTenantJob", visibility=["read", "create"])
+    """Indicates that this Job Definition is a cross-tenant job where the counterpart endpoint resides
+     in a different Azure AD tenant. When true, ``crossTenantEndpointTenantId`` and
+     ``crossTenantEndpointResourceId`` must be provided. Defaults to false. Cannot be modified after
+     the Job Definition is created."""
+    cross_tenant_endpoint_tenant_id: Optional[str] = rest_field(
+        name="crossTenantEndpointTenantId", visibility=["read", "create"]
+    )
+    """The Azure AD tenant ID of the cross-tenant source endpoint. Required when ``isCrossTenantJob``
+     is true. Cannot be modified after the Job Definition is created."""
+    cross_tenant_endpoint_resource_id: Optional[str] = rest_field(
+        name="crossTenantEndpointResourceId", visibility=["read", "create"]
+    )
+    """Full ARM resource ID of the cross-tenant (foreign) endpoint. On the source-tenant copy this is
+     the TARGET endpoint; on the target-tenant copy this is the SOURCE endpoint."""
+    sync_mode: Optional[str] = rest_field(name="syncMode", visibility=["read", "create", "update", "delete", "query"])
+    """The synchronization mode for the Job Definition."""
+    mover_synced_until: Optional[datetime.datetime] = rest_field(
+        name="moverSyncedUntil", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """The last time the mover was synchronized."""
 
     @overload
     def __init__(
@@ -1187,6 +1553,15 @@ class JobDefinitionProperties(_Model):
         target_subpath: Optional[str] = None,
         agent_name: Optional[str] = None,
         source_target_map: Optional["_models.JobDefinitionPropertiesSourceTargetMap"] = None,
+        connections: Optional[list[str]] = None,
+        schedule: Optional["_models.ScheduleInfo"] = None,
+        data_integrity_validation: Optional[Union[str, "_models.DataIntegrityValidation"]] = None,
+        preserve_permissions: Optional[bool] = None,
+        is_cross_tenant_job: Optional[bool] = None,
+        cross_tenant_endpoint_tenant_id: Optional[str] = None,
+        cross_tenant_endpoint_resource_id: Optional[str] = None,
+        sync_mode: Optional[str] = None,
+        mover_synced_until: Optional[datetime.datetime] = None,
     ) -> None: ...
 
     @overload
@@ -1210,7 +1585,7 @@ class JobDefinitionPropertiesSourceTargetMap(_Model):
     value: Optional[list["_models.SourceTargetMap"]] = rest_field(visibility=["read"])
 
 
-class JobDefinitionUpdateParameters(_Model):
+class JobDefinitionUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Job Definition resource.
 
     :ivar properties: Job definition properties.
@@ -1222,7 +1597,16 @@ class JobDefinitionUpdateParameters(_Model):
     )
     """Job definition properties."""
 
-    __flattened_items = ["description", "copy_mode", "agent_name"]
+    __flattened_items = [
+        "description",
+        "copy_mode",
+        "agent_name",
+        "connections",
+        "data_integrity_validation",
+        "schedule",
+        "sync_mode",
+        "mover_synced_until",
+    ]
 
     @overload
     def __init__(
@@ -1260,7 +1644,7 @@ class JobDefinitionUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class JobDefinitionUpdateProperties(_Model):
+class JobDefinitionUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Job definition properties.
 
     :ivar description: A description for the Job Definition.
@@ -1269,6 +1653,18 @@ class JobDefinitionUpdateProperties(_Model):
     :vartype copy_mode: str or ~azure.mgmt.storagemover.models.CopyMode
     :ivar agent_name: Name of the Agent to assign for new Job Runs of this Job Definition.
     :vartype agent_name: str
+    :ivar connections: List of connections associated to this job.
+    :vartype connections: list[str]
+    :ivar data_integrity_validation: Data Integrity Validation mode. Known values are:
+     "SaveVerifyFileMD5", "SaveFileMD5", and "None".
+    :vartype data_integrity_validation: str or
+     ~azure.mgmt.storagemover.models.DataIntegrityValidation
+    :ivar schedule: Schedule information for the Job Definition.
+    :vartype schedule: ~azure.mgmt.storagemover.models.ScheduleInfo
+    :ivar sync_mode: The synchronization mode for the Job Definition.
+    :vartype sync_mode: str
+    :ivar mover_synced_until: The last time the mover was synchronized.
+    :vartype mover_synced_until: ~datetime.datetime
     """
 
     description: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -1279,6 +1675,21 @@ class JobDefinitionUpdateProperties(_Model):
     """Strategy to use for copy. Known values are: \"Additive\" and \"Mirror\"."""
     agent_name: Optional[str] = rest_field(name="agentName", visibility=["read", "create", "update", "delete", "query"])
     """Name of the Agent to assign for new Job Runs of this Job Definition."""
+    connections: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """List of connections associated to this job."""
+    data_integrity_validation: Optional[Union[str, "_models.DataIntegrityValidation"]] = rest_field(
+        name="dataIntegrityValidation", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Data Integrity Validation mode. Known values are: \"SaveVerifyFileMD5\", \"SaveFileMD5\", and
+     \"None\"."""
+    schedule: Optional["_models.ScheduleInfo"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Schedule information for the Job Definition."""
+    sync_mode: Optional[str] = rest_field(name="syncMode", visibility=["read", "create", "update", "delete", "query"])
+    """The synchronization mode for the Job Definition."""
+    mover_synced_until: Optional[datetime.datetime] = rest_field(
+        name="moverSyncedUntil", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """The last time the mover was synchronized."""
 
     @overload
     def __init__(
@@ -1287,6 +1698,11 @@ class JobDefinitionUpdateProperties(_Model):
         description: Optional[str] = None,
         copy_mode: Optional[Union[str, "_models.CopyMode"]] = None,
         agent_name: Optional[str] = None,
+        connections: Optional[list[str]] = None,
+        data_integrity_validation: Optional[Union[str, "_models.DataIntegrityValidation"]] = None,
+        schedule: Optional["_models.ScheduleInfo"] = None,
+        sync_mode: Optional[str] = None,
+        mover_synced_until: Optional[datetime.datetime] = None,
     ) -> None: ...
 
     @overload
@@ -1300,7 +1716,7 @@ class JobDefinitionUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class JobRun(ProxyResource):
+class JobRun(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Job Run resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1330,6 +1746,8 @@ class JobRun(ProxyResource):
         "agent_resource_id",
         "execution_start_time",
         "execution_end_time",
+        "trigger_type",
+        "scheduled_execution_time",
         "last_status_update",
         "items_scanned",
         "items_excluded",
@@ -1351,6 +1769,7 @@ class JobRun(ProxyResource):
         "target_properties",
         "job_definition_properties",
         "error",
+        "warnings",
         "provisioning_state",
     ]
 
@@ -1390,7 +1809,7 @@ class JobRun(ProxyResource):
             super().__setattr__(key, value)
 
 
-class JobRunError(_Model):
+class JobRunError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error type.
 
     :ivar code: Error code of the given entry.
@@ -1448,6 +1867,11 @@ class JobRunProperties(_Model):
     :ivar execution_end_time: End time of the run. Null if Agent has not reported that the job has
      ended.
     :vartype execution_end_time: ~datetime.datetime
+    :ivar trigger_type: Trigger type for the job run. Default is manual. Known values are: "Manual"
+     and "Scheduled".
+    :vartype trigger_type: str or ~azure.mgmt.storagemover.models.TriggerType
+    :ivar scheduled_execution_time: Scheduled execution time. Null if Trigger type is manual.
+    :vartype scheduled_execution_time: ~datetime.datetime
     :ivar last_status_update: The last updated time of the Job Run.
     :vartype last_status_update: ~datetime.datetime
     :ivar items_scanned: Number of items scanned so far in source.
@@ -1500,6 +1924,8 @@ class JobRunProperties(_Model):
     :vartype job_definition_properties: any
     :ivar error: Error details.
     :vartype error: ~azure.mgmt.storagemover.models.JobRunError
+    :ivar warnings: Warning details.
+    :vartype warnings: list[~azure.mgmt.storagemover.models.JobRunWarning]
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
@@ -1524,6 +1950,13 @@ class JobRunProperties(_Model):
         name="executionEndTime", visibility=["read"], format="rfc3339"
     )
     """End time of the run. Null if Agent has not reported that the job has ended."""
+    trigger_type: Optional[Union[str, "_models.TriggerType"]] = rest_field(name="triggerType", visibility=["read"])
+    """Trigger type for the job run. Default is manual. Known values are: \"Manual\" and
+     \"Scheduled\"."""
+    scheduled_execution_time: Optional[datetime.datetime] = rest_field(
+        name="scheduledExecutionTime", visibility=["read"], format="rfc3339"
+    )
+    """Scheduled execution time. Null if Trigger type is manual."""
     last_status_update: Optional[datetime.datetime] = rest_field(
         name="lastStatusUpdate", visibility=["read"], format="rfc3339"
     )
@@ -1570,6 +2003,8 @@ class JobRunProperties(_Model):
     """Copy of parent Job Definition's properties at time of Job Run creation."""
     error: Optional["_models.JobRunError"] = rest_field(visibility=["read"])
     """Error details."""
+    warnings: Optional[list["_models.JobRunWarning"]] = rest_field(visibility=["read"])
+    """Warning details."""
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
         name="provisioningState", visibility=["read"]
     )
@@ -1588,7 +2023,45 @@ class JobRunResourceId(_Model):
     """Fully qualified resource id of the Job Run."""
 
 
-class ManagedServiceIdentity(_Model):
+class JobRunWarning(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Warning type.
+
+    :ivar code: Error code of the given entry.
+    :vartype code: str
+    :ivar message: Warning message of the given entry.
+    :vartype message: str
+    :ivar target: Target of the given error entry.
+    :vartype target: str
+    """
+
+    code: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Error code of the given entry."""
+    message: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Warning message of the given entry."""
+    target: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Target of the given error entry."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        code: Optional[str] = None,
+        message: Optional[str] = None,
+        target: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ManagedServiceIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Managed service identity (system assigned and/or user assigned identities).
 
     :ivar principal_id: The service principal ID of the system assigned identity. This property
@@ -1640,22 +2113,31 @@ class ManagedServiceIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NfsMountEndpointProperties(EndpointBaseProperties, discriminator="NfsMount"):
+class NfsMountEndpointProperties(
+    EndpointBaseProperties, discriminator="NfsMount"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of NFS share endpoint.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
+    :ivar endpoint_kind: The Endpoint resource kind source or target. Known values are: "Source"
+     and "Target".
+    :vartype endpoint_kind: str or ~azure.mgmt.storagemover.models.EndpointKind
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
     :ivar host: The host name or IP address of the server exporting the file system. Required.
     :vartype host: str
-    :ivar nfs_version: The NFS protocol version. Known values are: "NFSauto", "NFSv3", and "NFSv4".
+    :ivar nfs_version: The NFS protocol version. Known values are: "NFSauto", "NFSv3", "NFSv4", and
+     "NFSv4_1".
     :vartype nfs_version: str or ~azure.mgmt.storagemover.models.NfsVersion
     :ivar export: The directory being exported from the server. Required.
     :vartype export: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. NFS_MOUNT.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.NFS_MOUNT
+    :ivar source_type: Source type to differentiate NFSMount and FSX-SMB endpoints. Default is
+     NFSMount. Known values are: "NfsMount" and "FSX-EFS".
+    :vartype source_type: str or ~azure.mgmt.storagemover.models.NfsMountSourceType
     """
 
     host: str = rest_field(visibility=["read", "create"])
@@ -1663,11 +2145,16 @@ class NfsMountEndpointProperties(EndpointBaseProperties, discriminator="NfsMount
     nfs_version: Optional[Union[str, "_models.NfsVersion"]] = rest_field(
         name="nfsVersion", visibility=["read", "create"]
     )
-    """The NFS protocol version. Known values are: \"NFSauto\", \"NFSv3\", and \"NFSv4\"."""
+    """The NFS protocol version. Known values are: \"NFSauto\", \"NFSv3\", \"NFSv4\", and \"NFSv4_1\"."""
     export: str = rest_field(visibility=["read", "create"])
     """The directory being exported from the server. Required."""
     endpoint_type: Literal[EndpointType.NFS_MOUNT] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. NFS_MOUNT."""
+    source_type: Optional[Union[str, "_models.NfsMountSourceType"]] = rest_field(
+        name="sourceType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Source type to differentiate NFSMount and FSX-SMB endpoints. Default is NFSMount. Known values
+     are: \"NfsMount\" and \"FSX-EFS\"."""
 
     @overload
     def __init__(
@@ -1676,7 +2163,9 @@ class NfsMountEndpointProperties(EndpointBaseProperties, discriminator="NfsMount
         host: str,
         export: str,
         description: Optional[str] = None,
+        endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = None,
         nfs_version: Optional[Union[str, "_models.NfsVersion"]] = None,
+        source_type: Optional[Union[str, "_models.NfsMountSourceType"]] = None,
     ) -> None: ...
 
     @overload
@@ -1687,20 +2176,23 @@ class NfsMountEndpointProperties(EndpointBaseProperties, discriminator="NfsMount
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.NFS_MOUNT, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.NFS_MOUNT  # type: ignore
 
 
-class NfsMountEndpointUpdateProperties(EndpointBaseUpdateProperties, discriminator="NfsMount"):
+class NfsMountEndpointUpdateProperties(
+    EndpointBaseUpdateProperties, discriminator="NfsMount"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """NfsMountEndpointUpdateProperties.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. NFS_MOUNT.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.NFS_MOUNT
     """
 
     endpoint_type: Literal[EndpointType.NFS_MOUNT] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. NFS_MOUNT."""
 
     @overload
     def __init__(
@@ -1717,10 +2209,11 @@ class NfsMountEndpointUpdateProperties(EndpointBaseUpdateProperties, discriminat
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.NFS_MOUNT, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.NFS_MOUNT  # type: ignore
 
 
-class Operation(_Model):
+class Operation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """REST API Operation.
 
     :ivar name: The name of the operation, as per Resource-Based Access Control (RBAC). Examples:
@@ -1778,7 +2271,7 @@ class Operation(_Model):
 
 
 class OperationDisplay(_Model):
-    """Localized display information for and operation.
+    """Localized display information for an operation.
 
     :ivar provider: The localized friendly form of the resource provider name, e.g. "Microsoft
      Monitoring Insights" or "Microsoft Compute".
@@ -1808,7 +2301,7 @@ class OperationDisplay(_Model):
      views."""
 
 
-class Project(ProxyResource):
+class Project(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Project resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1869,7 +2362,7 @@ class Project(ProxyResource):
             super().__setattr__(key, value)
 
 
-class ProjectProperties(_Model):
+class ProjectProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Project properties.
 
     :ivar description: A description for the Project.
@@ -1905,7 +2398,7 @@ class ProjectProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ProjectUpdateParameters(_Model):
+class ProjectUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Project resource.
 
     :ivar properties: Project properties.
@@ -1955,7 +2448,7 @@ class ProjectUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class ProjectUpdateProperties(_Model):
+class ProjectUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Project properties.
 
     :ivar description: A description for the Project.
@@ -1983,7 +2476,7 @@ class ProjectUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Recurrence(_Model):
+class Recurrence(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The schedule recurrence.
 
     :ivar start_time: The start time of the schedule recurrence. Full hour and 30-minute intervals
@@ -2022,11 +2515,252 @@ class Recurrence(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SmbMountEndpointProperties(EndpointBaseProperties, discriminator="SmbMount"):
+class S3WithHmacEndpointProperties(
+    EndpointBaseProperties, discriminator="S3WithHMAC"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The properties of S3WithHmac share endpoint.
+
+    :ivar description: A description for the Endpoint.
+    :vartype description: str
+    :ivar endpoint_kind: The Endpoint resource kind source or target. Known values are: "Source"
+     and "Target".
+    :vartype endpoint_kind: str or ~azure.mgmt.storagemover.models.EndpointKind
+    :ivar provisioning_state: The provisioning state of this resource. Known values are:
+     "Succeeded", "Canceled", "Failed", and "Deleting".
+    :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
+    :ivar credentials: The Azure Key Vault credentials which stores the access key and secret key.
+     Use empty string to clean-up existing value.
+    :vartype credentials: ~azure.mgmt.storagemover.models.AzureKeyVaultS3WithHmacCredentials
+    :ivar source_uri: The  URI which points to the source.
+    :vartype source_uri: str
+    :ivar source_type: The source type of S3WithHmac endpoint. Known values are: "MINIO", "IBM",
+     "GCS", "ALIBABA", "DELL_EMC", and "OTHER".
+    :vartype source_type: str or ~azure.mgmt.storagemover.models.S3WithHmacSourceType
+    :ivar other_source_type_description: The description for other source type of S3WithHmac
+     endpoint.
+    :vartype other_source_type_description: str
+    :ivar endpoint_type: The Endpoint resource type. Required. S3_WITH_HMAC.
+    :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.S3_WITH_HMAC
+    """
+
+    credentials: Optional["_models.AzureKeyVaultS3WithHmacCredentials"] = rest_field(visibility=["read", "create"])
+    """The Azure Key Vault credentials which stores the access key and secret key. Use empty string to
+     clean-up existing value."""
+    source_uri: Optional[str] = rest_field(name="sourceUri", visibility=["read", "create"])
+    """The  URI which points to the source."""
+    source_type: Optional[Union[str, "_models.S3WithHmacSourceType"]] = rest_field(
+        name="sourceType", visibility=["read", "create"]
+    )
+    """The source type of S3WithHmac endpoint. Known values are: \"MINIO\", \"IBM\", \"GCS\",
+     \"ALIBABA\", \"DELL_EMC\", and \"OTHER\"."""
+    other_source_type_description: Optional[str] = rest_field(
+        name="otherSourceTypeDescription", visibility=["read", "create"]
+    )
+    """The description for other source type of S3WithHmac endpoint."""
+    endpoint_type: Literal[EndpointType.S3_WITH_HMAC] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """The Endpoint resource type. Required. S3_WITH_HMAC."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        description: Optional[str] = None,
+        endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = None,
+        credentials: Optional["_models.AzureKeyVaultS3WithHmacCredentials"] = None,
+        source_uri: Optional[str] = None,
+        source_type: Optional[Union[str, "_models.S3WithHmacSourceType"]] = None,
+        other_source_type_description: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.S3_WITH_HMAC  # type: ignore
+
+
+class S3WithHmacEndpointUpdateProperties(
+    EndpointBaseUpdateProperties, discriminator="S3WithHMAC"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """S3WithHmacEndpointUpdateProperties.
+
+    :ivar description: A description for the Endpoint.
+    :vartype description: str
+    :ivar credentials: The Azure Key Vault secret URIs which store the required credentials to
+     access the S3.
+    :vartype credentials: ~azure.mgmt.storagemover.models.AzureKeyVaultS3WithHmacCredentials
+    :ivar endpoint_type: The Endpoint resource type. Required. S3_WITH_HMAC.
+    :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.S3_WITH_HMAC
+    """
+
+    credentials: Optional["_models.AzureKeyVaultS3WithHmacCredentials"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The Azure Key Vault secret URIs which store the required credentials to access the S3."""
+    endpoint_type: Literal[EndpointType.S3_WITH_HMAC] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """The Endpoint resource type. Required. S3_WITH_HMAC."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        description: Optional[str] = None,
+        credentials: Optional["_models.AzureKeyVaultS3WithHmacCredentials"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.S3_WITH_HMAC  # type: ignore
+
+
+class ScheduleInfo(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Schedule information for the Job Definition.
+
+    :ivar frequency: Type of schedule — Monthly, Weekly, or Daily. Known values are: "Monthly",
+     "Weekly", "Daily", "Onetime", "None", and "Hourly".
+    :vartype frequency: str or ~azure.mgmt.storagemover.models.Frequency
+    :ivar is_active: Whether the schedule is currently active.
+    :vartype is_active: bool
+    :ivar execution_time: Time of day to execute (hours and minutes).
+    :vartype execution_time: ~azure.mgmt.storagemover.models.SchedulerTime
+    :ivar start_date: Specific one-time execution date and time.
+    :vartype start_date: ~datetime.datetime
+    :ivar days_of_week: Days of the week for weekly schedules.
+    :vartype days_of_week: list[str]
+    :ivar days_of_month: Days of the month for monthly schedules.
+    :vartype days_of_month: list[int]
+    :ivar cron_expression: Optional CRON expression for advanced scheduling.
+    :vartype cron_expression: str
+    :ivar end_date: End time of the schedule (in UTC).
+    :vartype end_date: ~datetime.datetime
+    :ivar repeat_interval: Repeat interval used for sub-daily schedules.
+    :vartype repeat_interval: str
+    """
+
+    frequency: Optional[Union[str, "_models.Frequency"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Type of schedule — Monthly, Weekly, or Daily. Known values are: \"Monthly\", \"Weekly\",
+     \"Daily\", \"Onetime\", \"None\", and \"Hourly\"."""
+    is_active: Optional[bool] = rest_field(name="isActive", visibility=["read", "create", "update", "delete", "query"])
+    """Whether the schedule is currently active."""
+    execution_time: Optional["_models.SchedulerTime"] = rest_field(
+        name="executionTime", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Time of day to execute (hours and minutes)."""
+    start_date: Optional[datetime.datetime] = rest_field(
+        name="startDate", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """Specific one-time execution date and time."""
+    days_of_week: Optional[list[str]] = rest_field(
+        name="daysOfWeek", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Days of the week for weekly schedules."""
+    days_of_month: Optional[list[int]] = rest_field(
+        name="daysOfMonth", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Days of the month for monthly schedules."""
+    cron_expression: Optional[str] = rest_field(
+        name="cronExpression", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional CRON expression for advanced scheduling."""
+    end_date: Optional[datetime.datetime] = rest_field(
+        name="endDate", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """End time of the schedule (in UTC)."""
+    repeat_interval: Optional[str] = rest_field(
+        name="repeatInterval", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Repeat interval used for sub-daily schedules."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        frequency: Optional[Union[str, "_models.Frequency"]] = None,
+        is_active: Optional[bool] = None,
+        execution_time: Optional["_models.SchedulerTime"] = None,
+        start_date: Optional[datetime.datetime] = None,
+        days_of_week: Optional[list[str]] = None,
+        days_of_month: Optional[list[int]] = None,
+        cron_expression: Optional[str] = None,
+        end_date: Optional[datetime.datetime] = None,
+        repeat_interval: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SchedulerTime(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The time of day.
+
+    :ivar hour: The hour element of the time. Allowed values range from 0 (start of the selected
+     day) to 24 (end of the selected day). Hour value 24 cannot be combined with any other minute
+     value but 0.
+    :vartype hour: int
+    :ivar minute: The minute element of the time. Allowed values are 0 and 30. If not specified,
+     its value defaults to 0. Known values are: 0 and 30.
+    :vartype minute: int or ~azure.mgmt.storagemover.models.Minute
+    """
+
+    hour: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The hour element of the time. Allowed values range from 0 (start of the selected day) to 24
+     (end of the selected day). Hour value 24 cannot be combined with any other minute value but 0."""
+    minute: Optional[Union[int, "_models.Minute"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The minute element of the time. Allowed values are 0 and 30. If not specified, its value
+     defaults to 0. Known values are: 0 and 30."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        hour: Optional[int] = None,
+        minute: Optional[Union[int, "_models.Minute"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SmbMountEndpointProperties(
+    EndpointBaseProperties, discriminator="SmbMount"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of SMB share endpoint.
 
     :ivar description: A description for the Endpoint.
     :vartype description: str
+    :ivar endpoint_kind: The Endpoint resource kind source or target. Known values are: "Source"
+     and "Target".
+    :vartype endpoint_kind: str or ~azure.mgmt.storagemover.models.EndpointKind
     :ivar provisioning_state: The provisioning state of this resource. Known values are:
      "Succeeded", "Canceled", "Failed", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.storagemover.models.ProvisioningState
@@ -2037,8 +2771,11 @@ class SmbMountEndpointProperties(EndpointBaseProperties, discriminator="SmbMount
     :ivar credentials: The Azure Key Vault secret URIs which store the required credentials to
      access the SMB share.
     :vartype credentials: ~azure.mgmt.storagemover.models.AzureKeyVaultSmbCredentials
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. SMB_MOUNT.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.SMB_MOUNT
+    :ivar source_type: Source type to differentiate SMBMount and FSX-SMB endpoints. Default is
+     SMBMount. Known values are: "SmbMount" and "FSX-SMB".
+    :vartype source_type: str or ~azure.mgmt.storagemover.models.SmbMountSourceType
     """
 
     host: str = rest_field(visibility=["read", "create"])
@@ -2050,7 +2787,12 @@ class SmbMountEndpointProperties(EndpointBaseProperties, discriminator="SmbMount
     )
     """The Azure Key Vault secret URIs which store the required credentials to access the SMB share."""
     endpoint_type: Literal[EndpointType.SMB_MOUNT] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. SMB_MOUNT."""
+    source_type: Optional[Union[str, "_models.SmbMountSourceType"]] = rest_field(
+        name="sourceType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Source type to differentiate SMBMount and FSX-SMB endpoints. Default is SMBMount. Known values
+     are: \"SmbMount\" and \"FSX-SMB\"."""
 
     @overload
     def __init__(
@@ -2059,7 +2801,9 @@ class SmbMountEndpointProperties(EndpointBaseProperties, discriminator="SmbMount
         host: str,
         share_name: str,
         description: Optional[str] = None,
+        endpoint_kind: Optional[Union[str, "_models.EndpointKind"]] = None,
         credentials: Optional["_models.AzureKeyVaultSmbCredentials"] = None,
+        source_type: Optional[Union[str, "_models.SmbMountSourceType"]] = None,
     ) -> None: ...
 
     @overload
@@ -2070,10 +2814,13 @@ class SmbMountEndpointProperties(EndpointBaseProperties, discriminator="SmbMount
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.SMB_MOUNT, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.SMB_MOUNT  # type: ignore
 
 
-class SmbMountEndpointUpdateProperties(EndpointBaseUpdateProperties, discriminator="SmbMount"):
+class SmbMountEndpointUpdateProperties(
+    EndpointBaseUpdateProperties, discriminator="SmbMount"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of SMB share endpoint to update.
 
     :ivar description: A description for the Endpoint.
@@ -2081,7 +2828,7 @@ class SmbMountEndpointUpdateProperties(EndpointBaseUpdateProperties, discriminat
     :ivar credentials: The Azure Key Vault secret URIs which store the required credentials to
      access the SMB share.
     :vartype credentials: ~azure.mgmt.storagemover.models.AzureKeyVaultSmbCredentials
-    :ivar endpoint_type: The Endpoint resource type. Required.
+    :ivar endpoint_type: The Endpoint resource type. Required. SMB_MOUNT.
     :vartype endpoint_type: str or ~azure.mgmt.storagemover.models.SMB_MOUNT
     """
 
@@ -2090,7 +2837,7 @@ class SmbMountEndpointUpdateProperties(EndpointBaseUpdateProperties, discriminat
     )
     """The Azure Key Vault secret URIs which store the required credentials to access the SMB share."""
     endpoint_type: Literal[EndpointType.SMB_MOUNT] = rest_discriminator(name="endpointType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """The Endpoint resource type. Required."""
+    """The Endpoint resource type. Required. SMB_MOUNT."""
 
     @overload
     def __init__(
@@ -2108,10 +2855,11 @@ class SmbMountEndpointUpdateProperties(EndpointBaseUpdateProperties, discriminat
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, endpoint_type=EndpointType.SMB_MOUNT, **kwargs)
+        super().__init__(*args, **kwargs)
+        self.endpoint_type = EndpointType.SMB_MOUNT  # type: ignore
 
 
-class SourceEndpoint(_Model):
+class SourceEndpoint(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The source endpoint resource for source and target mapping.
 
     :ivar properties: The properties of the cloud source endpoint to migrate.
@@ -2141,7 +2889,7 @@ class SourceEndpoint(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SourceEndpointProperties(_Model):
+class SourceEndpointProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the cloud source endpoint to migrate.
 
     :ivar name: The name of the cloud source endpoint to migrate.
@@ -2182,7 +2930,7 @@ class SourceEndpointProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SourceTargetMap(_Model):
+class SourceTargetMap(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of cloud endpoints to migrate.
 
     :ivar source_endpoint: Required.
@@ -2219,7 +2967,7 @@ class SourceTargetMap(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2263,7 +3011,7 @@ class TrackedResource(Resource):
         super().__init__(*args, **kwargs)
 
 
-class StorageMover(TrackedResource):
+class StorageMover(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Storage Mover resource, which is a container for a group of Agents, Projects, and
     Endpoints.
 
@@ -2331,7 +3079,7 @@ class StorageMover(TrackedResource):
             super().__setattr__(key, value)
 
 
-class StorageMoverProperties(_Model):
+class StorageMoverProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The resource specific properties for the Storage Mover resource.
 
     :ivar description: A description for the Storage Mover.
@@ -2367,7 +3115,7 @@ class StorageMoverProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class StorageMoverUpdateParameters(_Model):
+class StorageMoverUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Storage Mover resource.
 
     :ivar properties: The resource specific properties for the Storage Mover resource.
@@ -2422,7 +3170,7 @@ class StorageMoverUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class StorageMoverUpdateProperties(_Model):
+class StorageMoverUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The resource specific properties for the Storage Mover resource.
 
     :ivar description: A description for the Storage Mover.
@@ -2450,7 +3198,7 @@ class StorageMoverUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.
@@ -2517,7 +3265,7 @@ class SystemData(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TargetEndpoint(_Model):
+class TargetEndpoint(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The target endpoint resource for source and target mapping.
 
     :ivar properties: The properties of the cloud target endpoint to migrate.
@@ -2547,7 +3295,7 @@ class TargetEndpoint(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TargetEndpointProperties(_Model):
+class TargetEndpointProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the cloud target endpoint to migrate.
 
     :ivar name: The name of the cloud target endpoint to migrate.
@@ -2598,7 +3346,7 @@ class TargetEndpointProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Time(_Model):
+class Time(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The time of day.
 
     :ivar hour: The hour element of the time. Allowed values range from 0 (start of the selected
@@ -2639,7 +3387,7 @@ class Time(_Model):
         super().__init__(*args, **kwargs)
 
 
-class UploadLimitSchedule(_Model):
+class UploadLimitSchedule(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The WAN-link upload limit schedule. Overlapping recurrences are not allowed.
 
     :ivar weekly_recurrences: The set of weekly repeating recurrences of the WAN-link upload limit
@@ -2670,7 +3418,7 @@ class UploadLimitSchedule(_Model):
         super().__init__(*args, **kwargs)
 
 
-class WeeklyRecurrence(Recurrence):
+class WeeklyRecurrence(Recurrence):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The weekly recurrence of the schedule.
 
     :ivar start_time: The start time of the schedule recurrence. Full hour and 30-minute intervals
@@ -2708,7 +3456,7 @@ class WeeklyRecurrence(Recurrence):
         super().__init__(*args, **kwargs)
 
 
-class UploadLimitWeeklyRecurrence(WeeklyRecurrence):
+class UploadLimitWeeklyRecurrence(WeeklyRecurrence):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The weekly recurrence of the WAN-link upload limit schedule. The start time must be earlier in
     the day than the end time. The recurrence must not span across multiple days.
 

@@ -32,12 +32,12 @@ def main():
 
     response = client.gi_minor_versions.get(
         location="eastus",
-        giversionname="giVersionName",
-        gi_minor_version_name="giMinorVersionName",
+        giversionname="resource1",
+        gi_minor_version_name="resource1",
     )
     print(response)
 
 
-# x-ms-original-file: 2025-03-01/GiMinorVersions_Get_MaximumSet_Gen.json
+# x-ms-original-file: 2026-06-01/GiMinorVersions_Get_MaximumSet_Gen.json
 if __name__ == "__main__":
     main()

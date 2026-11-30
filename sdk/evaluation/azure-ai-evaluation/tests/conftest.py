@@ -3,20 +3,26 @@ from .__openai_patcher import TestProxyConfig, TestProxyHttpxClientBase  # isort
 import re
 import os
 import json
+import hashlib
+import ssl
+import stat
 import multiprocessing
 import time
 from datetime import datetime, timedelta
+from io import BytesIO
 import jwt
 from copy import deepcopy
 from logging import Logger
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Final, Generator, Mapping, Literal, Optional
 from unittest.mock import patch
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, build_opener
+from zipfile import ZipFile
+import nltk
 import requests
 
 import pytest
-from ci_tools.variables import in_ci
 from devtools_testutils import (
     add_body_key_sanitizer,
     add_general_regex_sanitizer,
@@ -34,7 +40,6 @@ from azure.ai.evaluation._legacy._adapters.client import PFClient
 from pytest_mock import MockerFixture
 
 from azure.ai.evaluation import AzureOpenAIModelConfiguration, OpenAIModelConfiguration
-from azure.ai.evaluation._common.utils import ensure_nltk_data_downloaded
 from azure.ai.evaluation._constants import TokenScope
 from azure.ai.evaluation._azure._clients import LiteMLClient
 from azure.core.credentials import TokenCredential
@@ -43,6 +48,80 @@ PROMPTFLOW_ROOT = Path(__file__, "..", "..", "..").resolve()
 CONNECTION_FILE = (PROMPTFLOW_ROOT / "azure-ai-evaluation" / "connections.json").resolve()
 RECORDINGS_TEST_CONFIGS_ROOT = Path(PROMPTFLOW_ROOT / "azure-ai-evaluation/tests/test_configs").resolve()
 ZERO_GUID: Final[str] = "00000000-0000-0000-0000-000000000000"
+
+# Connection file keys
+KEY_AZURE_MODEL_CONFIG = "azure_openai_model_config"
+KEY_ONE_DP_AZURE_MODEL_CONFIG = "azure_openai_model_config_onedp"
+KEY_OPENAI_MODEL_CONFIG = "openai_model_config"
+KEY_AZURE_PROJECT_SCOPE = "azure_ai_project_scope"
+KEY_ONE_DP_PROJECT_SCOPE = "azure_ai_one_dp_project_scope"
+
+# Pin official test data so setup does not depend on NLTK's proxy-restricted downloader.
+_NLTK_TEST_PACKAGES = {
+    "corpora/wordnet.zip": ("cbda5ea6eef7f36a97a43d4a75f85e07fccbb4f23657d27b4ccbc93e2646ab59", False),
+    "misc/perluniprops.zip": ("57d54f591c4ed299b3cdf348eecf774ab2858f19e66955352d94ae555e2050ef", True),
+    "tokenizers/punkt.zip": ("51c3078994aeaf650bfc8e028be4fb42b4a0d177d41c012b6a983979653660ec", True),
+    "tokenizers/punkt_tab.zip": ("e57f64187974277726a3417ca6f181ec5403676c717672eef6a748a7b20e0106", True),
+}
+
+
+class _NoNltkRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _prepare_nltk_test_data(data_dir: Path) -> None:
+    for resource, (checksum, unpack) in _NLTK_TEST_PACKAGES.items():
+        archive_path = data_dir.joinpath(*resource.split("/"))
+        if archive_path.is_file():
+            contents = archive_path.read_bytes()
+        else:
+            url = f"https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/{resource}"
+            # Include the Windows system CA store, which contains the CI proxy's trusted root.
+            opener = build_opener(HTTPSHandler(context=ssl.create_default_context()), _NoNltkRedirects())
+            with opener.open(url, timeout=60) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"Unexpected HTTP status {response.status} for NLTK test data '{resource}'.")
+                contents = response.read()
+
+        if hashlib.sha256(contents).hexdigest() != checksum:
+            raise RuntimeError(f"SHA-256 checksum mismatch for NLTK test data '{resource}'.")
+
+        if not archive_path.is_file():
+            archive_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary_path = archive_path.with_suffix(".zip.tmp")
+            try:
+                temporary_path.write_bytes(contents)
+                temporary_path.replace(archive_path)
+            finally:
+                temporary_path.unlink(missing_ok=True)
+
+        if unpack:
+            with ZipFile(BytesIO(contents)) as archive:
+                members = archive.infolist()
+                for member in members:
+                    member_path = PurePosixPath(member.filename)
+                    if (
+                        not member_path.parts
+                        or member_path.parts[0] != archive_path.stem
+                        or ".." in member_path.parts
+                        or "\\" in member.filename
+                        or any(":" in part for part in member_path.parts)
+                    ):
+                        raise RuntimeError(f"Unexpected member in NLTK test data '{resource}': {member.filename!r}.")
+                if any(not (archive_path.parent / member.filename).exists() for member in members):
+                    archive.extractall(archive_path.parent)
+
+    _make_private_to_owner(data_dir)
+
+
+def _make_private_to_owner(data_dir: Path) -> None:
+    # On POSIX, NLTK 3.10.4 and later refuse data that another account can write to.
+    if os.name != "posix" or not data_dir.is_dir():
+        return
+    for path in (data_dir, *data_dir.rglob("*")):
+        if not path.is_symlink():
+            path.chmod(stat.S_IMODE(path.stat().st_mode) & ~(stat.S_IWGRP | stat.S_IWOTH))
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -66,18 +145,18 @@ class SanitizedValues:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def ensure_nltk_data() -> None:
-    """Ensures that nltk data has been downloaded."""
+def ensure_nltk_data() -> Generator[None, None, None]:
+    """Provision verified NLTK test data in the package cache without relaxing downloader security."""
+    cache_dir = Path(__file__).resolve().parent.parent / ".pytest_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    data_dir = cache_dir / "nltk_data"
+    with FileLock(cache_dir / "nltk_data.lock"):
+        _prepare_nltk_test_data(data_dir)
 
-    def try_download_nltk():
-        for _ in range(3):
-            ensure_nltk_data_downloaded()
-
-    if in_ci():
-        with FileLock(Path.home() / "azure_ai_evaluation_nltk_data.txt"):
-            try_download_nltk()
-    else:
-        try_download_nltk()
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("NLTK_DATA", str(data_dir), prepend=os.pathsep)
+        monkeypatch.setattr(nltk.data, "path", [str(data_dir), *nltk.data.path])
+        yield
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -203,6 +282,7 @@ def add_sanitizers(
 
         # removes some headers since they are causing some unnecessary mismatches in recordings
         headers_to_ignore = [
+            "accept-encoding",
             "ms-azure-ai-promptflow",
             "ms-azure-ai-promptflow-called-from",
             "x-ms-useragent",
@@ -210,6 +290,32 @@ def add_sanitizers(
             "x-stainless-read-timeout",
         ]
         add_remove_header_sanitizer(headers=",".join(headers_to_ignore))
+
+        # Sanitize the aml-user-token header to prevent recording mismatches
+        add_header_regex_sanitizer(key="aml-user-token", regex="^.*$", value="YOU SHALL NOT PASS")
+
+        # Sanitize the category field in sync_evals requests to handle taxonomy variations
+        # The category comes from risk_sub_type/taxonomy and can vary between live and playback
+        add_body_key_sanitizer(
+            json_path="$.data_source.source.content.item.properties.category", value="sanitized_category"
+        )
+        add_body_key_sanitizer(
+            json_path="$.data_source.source.content.item.properties.taxonomy", value="sanitized_taxonomy"
+        )
+
+        # Sanitize the response field in sync_evals requests to handle variable content
+        # The response can include conversation_objective which varies per attack
+        # Use (?s).+ regex so multi-line response values are fully replaced (default .+ doesn't match newlines).
+        add_body_key_sanitizer(
+            json_path="$.data_source.source.content.item.response", value="sanitized_response", regex="(?s).+"
+        )
+
+        # Sanitize the query field in sync_evals requests to handle dynamic adversarial prompts.
+        # The query contains generated attack text that varies between live and playback.
+        # Use (?s).+ regex so multi-line query values are fully replaced (default .+ doesn't match newlines).
+        add_body_key_sanitizer(
+            json_path="$.data_source.source.content.item.query", value="sanitized_query", regex="(?s).+"
+        )
 
     azure_workspace_triad_sanitizer()
     azureopenai_connection_sanitizer()
@@ -293,8 +399,9 @@ def simple_conversation():
 @pytest.fixture
 def redirect_openai_requests():
     """Route requests from the openai package to the test proxy."""
+    proxy_url = PROXY_URL() if callable(PROXY_URL) else PROXY_URL
     config = TestProxyConfig(
-        recording_id=get_recording_id(), recording_mode="record" if is_live() else "playback", proxy_url=PROXY_URL
+        recording_id=get_recording_id(), recording_mode="record" if is_live() else "playback", proxy_url=proxy_url
     )
 
     with TestProxyHttpxClientBase.record_with_proxy(config):
@@ -311,10 +418,57 @@ def recorded_test(
 @pytest.fixture(scope="session")
 def connection_file() -> Dict[str, Any]:
     if not CONNECTION_FILE.exists():
-        return {}
+        return _get_connection_from_env()
 
     with open(CONNECTION_FILE) as f:
         return json.load(f)
+
+
+def _get_connection_from_env() -> Dict[str, Any]:
+    """Get connection configuration from environment variables.
+
+    This is used when connections.json doesn't exist, typically in CI/CD pipelines
+    where test-resources.json ARM template provisions resources and sets environment variables.
+
+    Returns:
+        Dict[str, Any]: A dictionary matching the connections.json format, where each key
+            maps to a dict with a "value" key containing the actual configuration.
+            Example: {"azure_ai_project_scope": {"value": {"subscription_id": "...", ...}}}
+    """
+    connections = {}
+
+    # Build azure_ai_project_scope from environment variables if available
+    subscription_id = os.getenv("AZURE_AI_PROJECT_SUBSCRIPTION_ID")
+    resource_group_name = os.getenv("AZURE_AI_PROJECT_RESOURCE_GROUP_NAME")
+    project_name = os.getenv("AZURE_AI_PROJECT_NAME")
+
+    if subscription_id and resource_group_name and project_name:
+        connections[KEY_AZURE_PROJECT_SCOPE] = {
+            "value": {
+                "subscription_id": subscription_id,
+                "resource_group_name": resource_group_name,
+                "project_name": project_name,
+            }
+        }
+
+    # Build azure_openai_model_config from environment variables if available
+    azure_endpoint = os.getenv("AZURE_OPENAI_ENDPOINT")
+    api_version = os.getenv("AZURE_OPENAI_API_VERSION")
+    deployment_name = os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME")
+    api_key = os.getenv("AZURE_OPENAI_KEY")
+
+    if azure_endpoint and deployment_name:
+        connections[KEY_AZURE_MODEL_CONFIG] = {
+            "value": {
+                "azure_endpoint": azure_endpoint,
+                "api_version": api_version or "2023-07-01-preview",
+                "azure_deployment": deployment_name,
+            }
+        }
+        if api_key:
+            connections[KEY_AZURE_MODEL_CONFIG]["value"]["api_key"] = api_key
+
+    return connections
 
 
 def get_config(
@@ -362,15 +516,8 @@ def mock_project_scope() -> Dict[str, str]:
 
 
 @pytest.fixture(scope="session")
-def mock_onedp_project_scope() -> Dict[str, str]:
+def mock_onedp_project_scope() -> str:
     return "https://Sanitized.services.ai.azure.com/api/projects/00000"
-
-
-KEY_AZURE_MODEL_CONFIG = "azure_openai_model_config"
-KEY_ONE_DP_AZURE_MODEL_CONFIG = "azure_openai_model_config_onedp"
-KEY_OPENAI_MODEL_CONFIG = "openai_model_config"
-KEY_AZURE_PROJECT_SCOPE = "azure_ai_project_scope"
-KEY_ONE_DP_PROJECT_SCOPE = "azure_ai_one_dp_project_scope"
 
 
 @pytest.fixture(scope="session")
@@ -480,8 +627,10 @@ def mock_trace_destination_to_cloud(project_scope: dict):
 @pytest.fixture
 def mock_validate_trace_destination():
     """Mock validate trace destination config to use in unit tests."""
-
-    with patch("promptflow._sdk._tracing.TraceDestinationConfig.validate", return_value=None):
+    try:
+        with patch("promptflow._sdk._tracing.TraceDestinationConfig.validate", return_value=None):
+            yield
+    except (ModuleNotFoundError, AttributeError, ImportError):
         yield
 
 

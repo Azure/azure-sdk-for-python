@@ -1,5 +1,6 @@
 # Default Assets restore directory
 .assets
+.assets_distributed
 
 # Python cache
 __pycache__/
@@ -38,6 +39,7 @@ build/
 TestResults/
 ENV_DIR/
 .assets/
+/.github/aw/logs/
 
 # Perf test profiling
 cProfile-*.pstats
@@ -60,6 +62,7 @@ conda/assembled/
 conda/downloaded/
 conda/conda-env/
 scenario_*.txt
+.wheels
 
 # tox environment folders
 .tox/

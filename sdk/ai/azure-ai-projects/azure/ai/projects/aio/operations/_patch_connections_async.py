@@ -7,6 +7,7 @@
 
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
+
 from typing import Any, Optional, Union
 from azure.core.tracing.decorator_async import distributed_trace_async
 
@@ -29,7 +30,7 @@ class ConnectionsOperations(ConnectionsOperationsGenerated):
     async def get(self, name: str, *, include_credentials: Optional[bool] = False, **kwargs: Any) -> Connection:
         """Get a connection by name.
 
-        :param name: The name of the resource. Required.
+        :param name: The name of the connection. Required.
         :type name: str
         :keyword include_credentials: Whether to include credentials in the response. Default is False.
         :paramtype include_credentials: bool
@@ -37,7 +38,6 @@ class ConnectionsOperations(ConnectionsOperationsGenerated):
         :rtype: ~azure.ai.projects.models.Connection
         :raises ~azure.core.exceptions.HttpResponseError:
         """
-
         if include_credentials:
             return await super()._get_with_credentials(name, **kwargs)
 
@@ -60,7 +60,5 @@ class ConnectionsOperations(ConnectionsOperationsGenerated):
         """
         connections = super().list(connection_type=connection_type, default_connection=True, **kwargs)
         async for connection in connections:
-            if include_credentials:
-                connection = await super()._get_with_credentials(connection.name, **kwargs)
-            return connection
+            return await self.get(connection.name, include_credentials=include_credentials, **kwargs)
         raise ValueError(f"No default connection found for type: {connection_type}.")

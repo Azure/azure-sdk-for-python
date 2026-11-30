@@ -42,15 +42,17 @@ def main():
                     "usernameUri": "https://examples-azureKeyVault.vault.azure.net/secrets/examples-username",
                 },
                 "description": "Example SMB Mount Endpoint Description",
+                "endpointKind": "Source",
                 "endpointType": "SmbMount",
                 "host": "0.0.0.0",
                 "shareName": "examples-shareName",
+                "sourceType": "SmbMount",
             }
         },
     )
     print(response)
 
 
-# x-ms-original-file: 2025-07-01/Endpoints_CreateOrUpdate_SmbMount.json
+# x-ms-original-file: 2026-05-01/Endpoints_CreateOrUpdate_SmbMount.json
 if __name__ == "__main__":
     main()

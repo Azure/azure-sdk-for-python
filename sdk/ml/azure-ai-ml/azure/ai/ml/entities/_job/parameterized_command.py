@@ -10,7 +10,7 @@ from typing import Dict, Optional, Union
 
 from marshmallow import INCLUDE
 
-from azure.ai.ml._restclient.v2023_04_01_preview.models import SweepJob
+from azure.ai.ml._restclient.arm_ml_service.models import SweepJob
 from azure.ai.ml._schema.core.fields import ExperimentalField
 from azure.ai.ml.entities._assets import Environment
 
@@ -115,7 +115,19 @@ class ParameterizedCommand:
         return self._distribution
 
     @distribution.setter
-    def distribution(self, value: Union[dict, PyTorchDistribution, MpiDistribution]) -> None:
+    def distribution(
+        self,
+        value: Optional[
+            Union[
+                dict,
+                MpiDistribution,
+                TensorFlowDistribution,
+                PyTorchDistribution,
+                RayDistribution,
+                DistributionConfiguration,
+            ]
+        ],
+    ) -> None:
         """Sets the configuration for the distributed command component or job.
 
         :param value: The distribution configuration for distributed jobs.

@@ -3,11 +3,13 @@
 # Licensed under the MIT License.
 # ------------------------------------
 import functools
+from unittest import mock
 from unittest.mock import Mock, patch
 
 from azure.core.exceptions import ClientAuthenticationError, ServiceRequestError
 from azure.identity._constants import EnvironmentVariables
 from azure.identity._internal import AadClient, AadClientCertificate
+from azure.identity.aio._internal.aad_client import AadClient as AsyncAadClient
 
 import pytest
 from msal import TokenCache
@@ -49,6 +51,33 @@ def test_error_reporting():
         assert error_name in message and error_description in message
         assert transport.send.call_count == 1
         transport.send.reset_mock()
+
+
+def test_none_content_handling():
+    """Test that _process_response handles None content without raising TypeError"""
+    http_response = mock_response(status_code=200)
+    http_response.text = Mock(return_value="")
+
+    # Create a mock PipelineResponse with empty context
+    mock_pipeline_response = Mock()
+    mock_pipeline_response.context = {}
+    mock_pipeline_response.http_response = http_response
+    mock_pipeline_response.http_request = Mock()
+    mock_pipeline_response.http_request.body = {}
+
+    with patch("azure.identity._internal.aad_client_base.ContentDecodePolicy") as mock_policy:
+        mock_policy.CONTEXT_NAME = "content_decode_policy"
+        mock_policy.deserialize_from_http_generics = Mock(return_value=None)
+
+        transport = Mock()
+        client = AadClient("tenant id", "client id", transport=transport)
+
+        with pytest.raises(ClientAuthenticationError):
+            client._process_response(
+                mock_pipeline_response,
+                int(1234567890),
+                token_endpoint="https://login.microsoftonline.com/tenant/oauth2/v2.0/token",
+            )
 
 
 @pytest.mark.skip(reason="Adding body to HttpResponseError str. Not an issue bc we don't automatically log errors")
@@ -96,6 +125,7 @@ def test_request_url(authority):
         assert actual.scheme == "https"
         assert actual.netloc == expected_netloc
         assert actual.path.startswith("/" + tenant_id)
+        assert "x-ms-client-request-id" in request.headers
         return mock_response(json_payload={"token_type": "Bearer", "expires_in": 42, "access_token": "***"})
 
     client = AadClient(tenant_id, "client id", transport=Mock(send=send), authority=authority)
@@ -283,6 +313,61 @@ def test_shared_cache():
     assert client_b.get_cached_access_token([scope]) is None
 
 
+@pytest.mark.parametrize("client_class", (AadClient, AsyncAadClient))
+@pytest.mark.parametrize("enable_cae", (False, True))
+def test_app_only_cache_excludes_user_tokens(client_class, enable_cae):
+    cache = TokenCache()
+    tenant_id = "tenant"
+    client_id = "client-id"
+    scope = "scope"
+    authority = "https://localhost"
+    event = {
+        "client_id": client_id,
+        "scope": [scope],
+        "token_endpoint": f"{authority}/{tenant_id}/oauth2/v2.0/token",
+        "response": build_aad_response(access_token="user-token", uid="user", utid=tenant_id),
+    }
+    cache.add(event)
+    client = client_class(tenant_id, client_id, authority=authority, **{"cae_cache" if enable_cae else "cache": cache})
+
+    assert client.get_cached_access_token([scope], enable_cae=enable_cae) is None
+
+    event["response"] = build_aad_response(access_token="app-token")
+    cache.add(event)
+    token = client.get_cached_access_token([scope], enable_cae=enable_cae)
+    assert token is not None
+    assert token.token == "app-token"
+
+
+@pytest.mark.parametrize("client_class", (AadClient, AsyncAadClient))
+@pytest.mark.parametrize("enable_cae", (False, True))
+@pytest.mark.parametrize("home_account_id", (None, "user.tenant"))
+def test_access_token_cache_filters_environment(client_class, enable_cae, home_account_id):
+    cache = TokenCache()
+    tenant_id = "tenant"
+    client_id = "client-id"
+    scope = "scope"
+    authority = "https://localhost"
+    account_info = {"uid": "user", "utid": tenant_id} if home_account_id else {}
+    event = {
+        "client_id": client_id,
+        "scope": [scope],
+        "token_endpoint": f"https://other-authority/{tenant_id}/oauth2/v2.0/token",
+        "response": build_aad_response(access_token="other-authority-token", **account_info),
+    }
+    cache.add(event)
+    client = client_class(tenant_id, client_id, authority=authority, **{"cae_cache" if enable_cae else "cache": cache})
+
+    assert client.get_cached_access_token([scope], home_account_id=home_account_id, enable_cae=enable_cae) is None
+
+    event["token_endpoint"] = f"{authority}/{tenant_id}/oauth2/v2.0/token"
+    event["response"] = build_aad_response(access_token="expected-token", **account_info)
+    cache.add(event)
+    token = client.get_cached_access_token([scope], home_account_id=home_account_id, enable_cae=enable_cae)
+    assert token is not None
+    assert token.token == "expected-token"
+
+
 def test_multitenant_cache():
     client_id = "client-id"
     scope = "scope"
@@ -351,3 +436,36 @@ def test_claims(method, args):
         assert post_mock.call_count == 2
         data, _ = post_mock.call_args
         assert data[0]["claims"] == cae_merged_claims
+
+
+def test_get_cached_access_token_with_claims():
+    """When claims are provided, get_cached_access_token should return None even if a token is cached"""
+
+    client_id = "client-id"
+    scope = "scope"
+    cached_token = "cached-access-token"
+    tenant_id = "tenant"
+    authority = "https://localhost/" + tenant_id
+    claims = '{"access_token": {"nbf": {"essential": true, "value": "1234567890"}}}'
+
+    # Add a valid token to the cache
+    cache = TokenCache()
+    cache.add(
+        {
+            "response": build_aad_response(access_token=cached_token, expires_in=3600),
+            "client_id": client_id,
+            "scope": [scope],
+            "token_endpoint": "/".join((authority, tenant_id, "oauth2/v2.0/token")),
+        }
+    )
+
+    client = AadClient(tenant_id=tenant_id, client_id=client_id, authority=authority, cache=cache)
+
+    # Without claims, the cached token should be returned
+    token = client.get_cached_access_token([scope])
+    assert token is not None
+    assert token.token == cached_token
+
+    # With claims, should return None even though a valid token is cached
+    token_with_claims = client.get_cached_access_token([scope], claims=claims)
+    assert token_with_claims is None

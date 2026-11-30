@@ -3,6 +3,7 @@
 
 import os
 import unittest
+from unittest import mock
 
 from azure.monitor.opentelemetry.exporter._connection_string_parser import ConnectionStringParser
 
@@ -18,6 +19,43 @@ class TestConnectionStringParser(unittest.TestCase):
     def test_validate_connection_String(self):
         parser = ConnectionStringParser(connection_string=self._valid_connection_string)
         self.assertEqual(parser._connection_string, self._valid_connection_string)
+
+    def test_missing_connection_string_requires_opt_in(self):
+        with self.assertRaisesRegex(ValueError, "Instrumentation key cannot be none or empty"):
+            ConnectionStringParser()
+        parser = ConnectionStringParser(_allow_missing=True)
+        self.assertIsNone(parser.instrumentation_key)
+        self.assertIsNone(parser._connection_string)
+        self.assertIsNone(parser.application_id)
+        self.assertEqual(parser.endpoint, "https://dc.services.visualstudio.com")
+
+    def test_allow_missing_preserves_configured_validation(self):
+        for connection_string in (
+            "",
+            "invalid",
+            "IngestionEndpoint=https://example.com/",
+            "InstrumentationKey=",
+            "InstrumentationKey=invalid",
+            "Authorization=aad",
+        ):
+            with self.subTest(connection_string=connection_string):
+                with self.assertRaises(ValueError):
+                    ConnectionStringParser(connection_string, _allow_missing=True)
+                with mock.patch.dict(os.environ, {"APPLICATIONINSIGHTS_CONNECTION_STRING": connection_string}):
+                    with self.assertRaises(ValueError):
+                        ConnectionStringParser(_allow_missing=True)
+
+    def test_allow_missing_preserves_environment_configuration(self):
+        for variable, value in (
+            ("APPLICATIONINSIGHTS_CONNECTION_STRING", self._valid_connection_string),
+            ("APPINSIGHTS_INSTRUMENTATIONKEY", self._valid_instrumentation_key),
+        ):
+            with self.subTest(variable=variable), mock.patch.dict(os.environ, {variable: value}):
+                parser = ConnectionStringParser(_allow_missing=True)
+                self.assertEqual(parser.instrumentation_key, self._valid_instrumentation_key)
+        with mock.patch.dict(os.environ, {"APPINSIGHTS_INSTRUMENTATIONKEY": "invalid"}):
+            with self.assertRaisesRegex(ValueError, "Invalid instrumentation key"):
+                ConnectionStringParser(_allow_missing=True)
 
     def test_invalid_key_empty(self):
         self.assertRaises(ValueError, lambda: ConnectionStringParser(connection_string=""))
@@ -216,32 +254,36 @@ class TestConnectionStringParser(unittest.TestCase):
     def test_region_extraction_from_endpoint_with_number(self):
         """Test region extraction from endpoint URL with number suffix."""
         parser = ConnectionStringParser(
-            connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-            ";IngestionEndpoint=https://westeurope-5.in.applicationinsights.azure.com/"
+            connection_string="InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://westeurope-5.in.applicationinsights.azure.com/"
         )
         self.assertEqual(parser.region, "westeurope")
 
     def test_region_extraction_from_endpoint_without_number(self):
         """Test region extraction from endpoint URL without number suffix."""
         parser = ConnectionStringParser(
-            connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-            ";IngestionEndpoint=https://westeurope.in.applicationinsights.azure.com/"
+            connection_string="InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://westeurope.in.applicationinsights.azure.com/"
         )
         self.assertEqual(parser.region, "westeurope")
 
     def test_region_extraction_from_endpoint_two_digit_number(self):
         """Test region extraction from endpoint URL with two-digit number."""
         parser = ConnectionStringParser(
-            connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-            ";IngestionEndpoint=https://eastus-12.in.applicationinsights.azure.com/"
+            connection_string="InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://eastus-12.in.applicationinsights.azure.com/"
         )
         self.assertEqual(parser.region, "eastus")
 
     def test_region_extraction_from_endpoint_three_digit_number(self):
         """Test region extraction from endpoint URL with three-digit number."""
         parser = ConnectionStringParser(
-            connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-            ";IngestionEndpoint=https://northeurope-999.in.applicationinsights.azure.com/"
+            connection_string="InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://northeurope-999.in.applicationinsights.azure.com/"
         )
         self.assertEqual(parser.region, "northeurope")
 
@@ -255,28 +297,28 @@ class TestConnectionStringParser(unittest.TestCase):
             ("westus2-7.in.applicationinsights.azure.com", "westus2"),
             ("francecentral.in.applicationinsights.azure.com", "francecentral"),
         ]
-        
+
         for endpoint_suffix, expected_region in test_cases:
             with self.subTest(endpoint=endpoint_suffix):
                 parser = ConnectionStringParser(
-                    connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-                    f";IngestionEndpoint=https://{endpoint_suffix}/"
+                    connection_string="InstrumentationKey="
+                    + self._valid_instrumentation_key
+                    + f";IngestionEndpoint=https://{endpoint_suffix}/"
                 )
                 self.assertEqual(parser.region, expected_region)
 
     def test_region_extraction_no_region_global_endpoint(self):
         """Test that no region is extracted from global endpoints."""
         parser = ConnectionStringParser(
-            connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-            ";IngestionEndpoint=https://dc.services.visualstudio.com"
+            connection_string="InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://dc.services.visualstudio.com"
         )
         self.assertIsNone(parser.region)
 
     def test_region_extraction_no_region_default_endpoint(self):
         """Test that no region is extracted when using default endpoint."""
-        parser = ConnectionStringParser(
-            connection_string="InstrumentationKey=" + self._valid_instrumentation_key
-        )
+        parser = ConnectionStringParser(connection_string="InstrumentationKey=" + self._valid_instrumentation_key)
         self.assertIsNone(parser.region)
 
     def test_region_extraction_invalid_endpoint_format(self):
@@ -287,20 +329,22 @@ class TestConnectionStringParser(unittest.TestCase):
             "https://not-a-region.in.applicationinsights.azure.com",
             "ftp://westeurope-5.in.applicationinsights.azure.com",
         ]
-        
+
         for endpoint in invalid_endpoints:
             with self.subTest(endpoint=endpoint):
                 parser = ConnectionStringParser(
-                    connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-                    f";IngestionEndpoint={endpoint}"
+                    connection_string="InstrumentationKey="
+                    + self._valid_instrumentation_key
+                    + f";IngestionEndpoint={endpoint}"
                 )
                 self.assertIsNone(parser.region)
 
     def test_region_extraction_from_environment_endpoint(self):
         """Test region extraction from endpoint set via environment variable."""
         os.environ["APPLICATIONINSIGHTS_CONNECTION_STRING"] = (
-            "InstrumentationKey=" + self._valid_instrumentation_key +
-            ";IngestionEndpoint=https://westeurope-5.in.applicationinsights.azure.com/"
+            "InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://westeurope-5.in.applicationinsights.azure.com/"
         )
         parser = ConnectionStringParser(connection_string=None)
         self.assertEqual(parser.region, "westeurope")
@@ -308,12 +352,14 @@ class TestConnectionStringParser(unittest.TestCase):
     def test_region_extraction_code_endpoint_takes_priority(self):
         """Test that endpoint from code connection string takes priority over environment."""
         os.environ["APPLICATIONINSIGHTS_CONNECTION_STRING"] = (
-            "InstrumentationKey=" + self._valid_instrumentation_key +
-            ";IngestionEndpoint=https://eastus-1.in.applicationinsights.azure.com/"
+            "InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://eastus-1.in.applicationinsights.azure.com/"
         )
         parser = ConnectionStringParser(
-            connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-            ";IngestionEndpoint=https://westeurope-5.in.applicationinsights.azure.com/"
+            connection_string="InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://westeurope-5.in.applicationinsights.azure.com/"
         )
         self.assertEqual(parser.region, "westeurope")
 
@@ -323,12 +369,13 @@ class TestConnectionStringParser(unittest.TestCase):
             "https://westeurope-5.in.applicationinsights.azure.com/",
             "https://westeurope-5.in.applicationinsights.azure.com",
         ]
-        
+
         for endpoint in test_cases:
             with self.subTest(endpoint=endpoint):
                 parser = ConnectionStringParser(
-                    connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-                    f";IngestionEndpoint={endpoint}"
+                    connection_string="InstrumentationKey="
+                    + self._valid_instrumentation_key
+                    + f";IngestionEndpoint={endpoint}"
                 )
                 self.assertEqual(parser.region, "westeurope")
 
@@ -339,11 +386,30 @@ class TestConnectionStringParser(unittest.TestCase):
             ("eastus2-5.in.applicationinsights.azure.com", "eastus2"),
             ("southcentralus-3.in.applicationinsights.azure.com", "southcentralus"),
         ]
-        
+
         for endpoint_suffix, expected_region in test_cases:
             with self.subTest(endpoint=endpoint_suffix):
                 parser = ConnectionStringParser(
-                    connection_string="InstrumentationKey=" + self._valid_instrumentation_key +
-                    f";IngestionEndpoint=https://{endpoint_suffix}"
+                    connection_string="InstrumentationKey="
+                    + self._valid_instrumentation_key
+                    + f";IngestionEndpoint=https://{endpoint_suffix}"
                 )
                 self.assertEqual(parser.region, expected_region)
+
+    def test_application_id_extraction_from_connection_string(self):
+        parser = ConnectionStringParser(
+            connection_string="InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://northeurope-999.in.applicationinsights.azure.com/"
+            + ";LiveEndpoint=https://eastus.livediagnostics.monitor.azure.com/;ApplicationId=3cd3dd3f-64cc-4d7c-9303-8d69a4bb8558"  # pylint: disable=line-too-long
+        )
+        self.assertEqual(parser.application_id, "3cd3dd3f-64cc-4d7c-9303-8d69a4bb8558")
+
+    def test_application_id_extraction_from_no_application_id(self):
+        parser = ConnectionStringParser(
+            connection_string="InstrumentationKey="
+            + self._valid_instrumentation_key
+            + ";IngestionEndpoint=https://northeurope-999.in.applicationinsights.azure.com/"
+            + ";LiveEndpoint=https://eastus.livediagnostics.monitor.azure.com/"
+        )
+        self.assertEqual(parser.application_id, None)

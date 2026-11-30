@@ -7,10 +7,7 @@
 
 import functools
 import warnings
-from typing import (
-    Any, cast, Dict, Iterable, List, Optional, Union,
-    TYPE_CHECKING
-)
+from typing import Any, cast, Dict, Iterable, List, Optional, Union, TYPE_CHECKING
 from typing_extensions import Self
 
 from azure.core.async_paging import AsyncItemPaged
@@ -23,6 +20,7 @@ from ._blob_client_async import BlobClient
 from ._container_client_async import ContainerClient
 from ._models import ContainerPropertiesPaged, FilteredBlobPaged
 from .._blob_service_client_helpers import _parse_url
+from ._session_async import _configure_session
 from .._deserialize import service_properties_deserialize, service_stats_deserialize
 from .._encryption import StorageEncryptionMixin
 from .._generated.aio import AzureBlobStorage
@@ -47,21 +45,12 @@ if TYPE_CHECKING:
     from azure.core.pipeline.policies import AsyncHTTPPolicy
     from datetime import datetime
     from ._lease_async import BlobLeaseClient
-    from .._models import (
-        BlobAnalyticsLogging,
-        FilteredBlob,
-        Metrics,
-        PublicAccess,
-        RetentionPolicy,
-        StaticWebsite
-    )
+    from .._models import BlobAnalyticsLogging, FilteredBlob, Metrics, PublicAccess, RetentionPolicy, StaticWebsite
     from .._shared.models import UserDelegationKey
 
 
 class BlobServiceClient(  # type: ignore [misc]
-    AsyncStorageAccountHostsMixin,
-    StorageAccountHostsMixin,
-    StorageEncryptionMixin
+    AsyncStorageAccountHostsMixin, StorageAccountHostsMixin, StorageEncryptionMixin
 ):
     """A client to interact with the Blob Service at the account level.
 
@@ -95,18 +84,28 @@ class BlobServiceClient(  # type: ignore [misc]
         Defaults to 4*1024*1024, or 4MB.
     :keyword int max_single_put_size: If the blob size is less than or equal max_single_put_size, then the blob will be
         uploaded with only one http PUT request. If the blob size is larger than max_single_put_size,
-        the blob will be uploaded in chunks. Defaults to 64*1024*1024, or 64MB.
+        the blob will be uploaded in chunks. Defaults to 4*1024*1024, or 4MB.
     :keyword int min_large_block_upload_threshold: The minimum chunk size required to use the memory efficient
         algorithm when uploading a block blob. Defaults to 4*1024*1024+1.
     :keyword bool use_byte_buffer: Use a byte buffer for block blob uploads. Defaults to False.
     :keyword int max_page_size: The maximum chunk size for uploading a page blob. Defaults to 4*1024*1024, or 4MB.
     :keyword int max_single_get_size: The maximum size for a blob to be downloaded in a single call,
-        the exceeded part will be downloaded in chunks (could be parallel). Defaults to 32*1024*1024, or 32MB.
+        the exceeded part will be downloaded in chunks (could be parallel). Defaults to 4*1024*1024, or 4MB.
     :keyword int max_chunk_get_size: The maximum chunk size used for downloading a blob. Defaults to 4*1024*1024,
         or 4MB.
     :keyword str audience: The audience to use when requesting tokens for Azure Active Directory
         authentication. Only has an effect when credential is of type TokenCredential. The value could be
         https://storage.azure.com/ (default) or https://<account>.blob.core.windows.net.
+    :keyword bool use_session: Whether to authenticate eligible requests with a short-lived,
+        per-container session credential instead of the bearer token. Requires a TokenCredential.
+    :keyword session_provider: Creates, caches, and invalidates the session credentials used for
+        session-based authentication. Supply a shared instance to reuse the session cache across
+        multiple clients; when omitted, one is created and scoped to this client. Only has an
+        effect when `use_session` is True.
+    :paramtype session_provider: ~azure.storage.blob.aio.SessionProvider
+    :keyword str session_account_name: The storage account name used to sign session-authenticated
+        requests. If omitted, it is derived from the account URL. Required when using a custom
+        endpoint, where the account name cannot be determined from the URL.
 
     .. admonition:: Example:
 
@@ -126,17 +125,20 @@ class BlobServiceClient(  # type: ignore [misc]
     """
 
     def __init__(
-        self, account_url: str,
-        credential: Optional[Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", "AsyncTokenCredential"]] = None,  # pylint: disable=line-too-long
-        **kwargs: Any
+        self,
+        account_url: str,
+        credential: Optional[
+            Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", "AsyncTokenCredential"]
+        ] = None,
+        **kwargs: Any,
     ) -> None:
-        kwargs['retry_policy'] = kwargs.get('retry_policy') or ExponentialRetry(**kwargs)
+        kwargs["retry_policy"] = kwargs.get("retry_policy") or ExponentialRetry(**kwargs)
         parsed_url, sas_token = _parse_url(account_url=account_url)
         _, sas_token = parse_query(parsed_url.query)
         self._query_str, credential = self._format_query_string(sas_token, credential)
-        super(BlobServiceClient, self).__init__(parsed_url, service='blob', credential=credential, **kwargs)
-        self._client = AzureBlobStorage(self.url, base_url=self.url, pipeline=self._pipeline)
-        self._client._config.version = get_api_version(kwargs)  # type: ignore [assignment]
+        _configure_session(kwargs)
+        super(BlobServiceClient, self).__init__(parsed_url, service="blob", credential=credential, **kwargs)
+        self._client = AzureBlobStorage(self.url, version=get_api_version(kwargs), pipeline=self._pipeline)
         self._configure_encryption(kwargs)
 
     async def __aenter__(self) -> Self:
@@ -168,9 +170,12 @@ class BlobServiceClient(  # type: ignore [misc]
 
     @classmethod
     def from_connection_string(
-        cls, conn_str: str,
-        credential: Optional[Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", "AsyncTokenCredential"]] = None,  # pylint: disable=line-too-long
-        **kwargs: Any
+        cls,
+        conn_str: str,
+        credential: Optional[
+            Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", "AsyncTokenCredential"]
+        ] = None,
+        **kwargs: Any,
     ) -> Self:
         """Create BlobServiceClient from a Connection String.
 
@@ -202,13 +207,13 @@ class BlobServiceClient(  # type: ignore [misc]
             Defaults to 4*1024*1024, or 4MB.
         :keyword int max_single_put_size: If the blob size is less than or equal max_single_put_size, then the blob will
             be uploaded with only one http PUT request. If the blob size is larger than max_single_put_size,
-            the blob will be uploaded in chunks. Defaults to 64*1024*1024, or 64MB.
+            the blob will be uploaded in chunks. Defaults to 4*1024*1024, or 4MB.
         :keyword int min_large_block_upload_threshold: The minimum chunk size required to use the memory efficient
             algorithm when uploading a block blob. Defaults to 4*1024*1024+1.
         :keyword bool use_byte_buffer: Use a byte buffer for block blob uploads. Defaults to False.
         :keyword int max_page_size: The maximum chunk size for uploading a page blob. Defaults to 4*1024*1024, or 4MB.
         :keyword int max_single_get_size: The maximum size for a blob to be downloaded in a single call,
-            the exceeded part will be downloaded in chunks (could be parallel). Defaults to 32*1024*1024, or 32MB.
+            the exceeded part will be downloaded in chunks (could be parallel). Defaults to 4*1024*1024, or 4MB.
         :keyword int max_chunk_get_size: The maximum chunk size used for downloading a blob. Defaults to 4*1024*1024,
             or 4MB.
         :keyword str audience: The audience to use when requesting tokens for Azure Active Directory
@@ -226,16 +231,19 @@ class BlobServiceClient(  # type: ignore [misc]
                 :dedent: 8
                 :caption: Creating the BlobServiceClient from a connection string.
         """
-        account_url, secondary, credential = parse_connection_str(conn_str, credential, 'blob')
-        if 'secondary_hostname' not in kwargs:
-            kwargs['secondary_hostname'] = secondary
+        account_url, secondary, credential = parse_connection_str(conn_str, credential, "blob")
+        if "secondary_hostname" not in kwargs:
+            kwargs["secondary_hostname"] = secondary
         return cls(account_url, credential=credential, **kwargs)
 
     @distributed_trace_async
     async def get_user_delegation_key(
-        self, key_start_time: "datetime",
+        self,
+        key_start_time: "datetime",
         key_expiry_time: "datetime",
-        **kwargs: Any
+        *,
+        delegated_user_tid: Optional[str] = None,
+        **kwargs: Any,
     ) -> "UserDelegationKey":
         """
         Obtain a user delegation key for the purpose of signing SAS tokens.
@@ -245,6 +253,7 @@ class BlobServiceClient(  # type: ignore [misc]
             A DateTime value. Indicates when the key becomes valid.
         :param ~datetime.datetime key_expiry_time:
             A DateTime value. Indicates when the key stops being valid.
+        :keyword str delegated_user_tid: The delegated user tenant id in Entra ID.
         :keyword int timeout:
             Sets the server-side timeout for the operation in seconds. For more details see
             https://learn.microsoft.com/rest/api/storageservices/setting-timeouts-for-blob-service-operations.
@@ -254,12 +263,16 @@ class BlobServiceClient(  # type: ignore [misc]
         :return: The user delegation key.
         :rtype: ~azure.storage.blob.UserDelegationKey
         """
-        key_info = KeyInfo(start=_to_utc_datetime(key_start_time), expiry=_to_utc_datetime(key_expiry_time))
-        timeout = kwargs.pop('timeout', None)
+        key_info = KeyInfo(
+            start=_to_utc_datetime(key_start_time),
+            expiry=_to_utc_datetime(key_expiry_time),
+            delegated_user_tid=delegated_user_tid,
+        )
+        timeout = kwargs.pop("timeout", None)
         try:
-            user_delegation_key = await self._client.service.get_user_delegation_key(key_info=key_info,
-                                                                                     timeout=timeout,
-                                                                                     **kwargs)  # type: ignore
+            user_delegation_key = await self._client.service.get_user_delegation_key(
+                key_info=key_info, timeout=timeout, **kwargs
+            )  # type: ignore
         except HttpResponseError as error:
             process_storage_error(error)
 
@@ -285,7 +298,7 @@ class BlobServiceClient(  # type: ignore [misc]
                 :caption: Getting account information for the blob service.
         """
         try:
-            return await self._client.service.get_account_info(cls=return_response_headers, **kwargs) # type: ignore
+            return await self._client.service.get_account_info(cls=return_response_headers, **kwargs)  # type: ignore
         except HttpResponseError as error:
             process_storage_error(error)
 
@@ -327,10 +340,11 @@ class BlobServiceClient(  # type: ignore [misc]
                 :dedent: 12
                 :caption: Getting service stats for the blob service.
         """
-        timeout = kwargs.pop('timeout', None)
+        timeout = kwargs.pop("timeout", None)
         try:
-            stats = await self._client.service.get_statistics( # type: ignore
-                timeout=timeout, use_location=LocationMode.SECONDARY, **kwargs)
+            stats = await self._client.service.get_statistics(  # type: ignore
+                timeout=timeout, use_location=LocationMode.SECONDARY, **kwargs
+            )
             return service_stats_deserialize(stats)
         except HttpResponseError as error:
             process_storage_error(error)
@@ -359,7 +373,7 @@ class BlobServiceClient(  # type: ignore [misc]
                 :dedent: 12
                 :caption: Getting service properties for the blob service.
         """
-        timeout = kwargs.pop('timeout', None)
+        timeout = kwargs.pop("timeout", None)
         try:
             service_props = await self._client.service.get_properties(timeout=timeout, **kwargs)
             return service_properties_deserialize(service_props)
@@ -367,15 +381,16 @@ class BlobServiceClient(  # type: ignore [misc]
             process_storage_error(error)
 
     @distributed_trace_async
-    async def set_service_properties(
-        self, analytics_logging: Optional["BlobAnalyticsLogging"] = None,
+    async def set_service_properties(  # pylint: disable=protected-access
+        self,
+        analytics_logging: Optional["BlobAnalyticsLogging"] = None,
         hour_metrics: Optional["Metrics"] = None,
         minute_metrics: Optional["Metrics"] = None,
         cors: Optional[List[CorsRule]] = None,
         target_version: Optional[str] = None,
         delete_retention_policy: Optional["RetentionPolicy"] = None,
         static_website: Optional["StaticWebsite"] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Sets the properties of a storage account's Blob service, including
         Azure Storage Analytics.
@@ -428,21 +443,30 @@ class BlobServiceClient(  # type: ignore [misc]
                 :dedent: 12
                 :caption: Setting service properties for the blob service.
         """
-        if all(parameter is None for parameter in [
-                    analytics_logging, hour_metrics, minute_metrics, cors,
-                    target_version, delete_retention_policy, static_website]):
+        if all(
+            parameter is None
+            for parameter in [
+                analytics_logging,
+                hour_metrics,
+                minute_metrics,
+                cors,
+                target_version,
+                delete_retention_policy,
+                static_website,
+            ]
+        ):
             raise ValueError("set_service_properties should be called with at least one parameter")
 
         props = StorageServiceProperties(
-            logging=analytics_logging,
-            hour_metrics=hour_metrics,
-            minute_metrics=minute_metrics,
-            cors=CorsRule._to_generated(cors), # pylint: disable=protected-access
+            logging=(analytics_logging._to_generated() if analytics_logging else None),
+            hour_metrics=hour_metrics._to_generated() if hour_metrics else None,
+            minute_metrics=(minute_metrics._to_generated() if minute_metrics else None),
+            cors=CorsRule._to_generated(cors),
             default_service_version=target_version,
-            delete_retention_policy=delete_retention_policy,
-            static_website=static_website
+            delete_retention_policy=(delete_retention_policy._to_generated() if delete_retention_policy else None),
+            static_website=(static_website._to_generated() if static_website else None),
         )
-        timeout = kwargs.pop('timeout', None)
+        timeout = kwargs.pop("timeout", None)
         try:
             await self._client.service.set_properties(props, timeout=timeout, **kwargs)
         except HttpResponseError as error:
@@ -450,9 +474,7 @@ class BlobServiceClient(  # type: ignore [misc]
 
     @distributed_trace
     def list_containers(
-        self, name_starts_with: Optional[str] = None,
-        include_metadata: bool = False,
-        **kwargs: Any
+        self, name_starts_with: Optional[str] = None, include_metadata: bool = False, **kwargs: Any
     ) -> AsyncItemPaged[ContainerProperties]:
         """Returns a generator to list the containers under the specified account.
 
@@ -493,26 +515,27 @@ class BlobServiceClient(  # type: ignore [misc]
                 :dedent: 16
                 :caption: Listing the containers in the blob service.
         """
-        include = ['metadata'] if include_metadata else []
-        include_deleted = kwargs.pop('include_deleted', None)
+        include = ["metadata"] if include_metadata else []
+        include_deleted = kwargs.pop("include_deleted", None)
         if include_deleted:
             include.append("deleted")
-        include_system = kwargs.pop('include_system', None)
+        include_system = kwargs.pop("include_system", None)
         if include_system:
             include.append("system")
-        timeout = kwargs.pop('timeout', None)
-        results_per_page = kwargs.pop('results_per_page', None)
+        timeout = kwargs.pop("timeout", None)
+        results_per_page = kwargs.pop("results_per_page", None)
         command = functools.partial(
             self._client.service.list_containers_segment,
             prefix=name_starts_with,
             include=include,
             timeout=timeout,
-            **kwargs)
+            **kwargs,
+        )
         return AsyncItemPaged(
             command,
             prefix=name_starts_with,
             results_per_page=results_per_page,
-            page_iterator_class=ContainerPropertiesPaged
+            page_iterator_class=ContainerPropertiesPaged,
         )
 
     @distributed_trace
@@ -538,23 +561,20 @@ class BlobServiceClient(  # type: ignore [misc]
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.storage.blob.FilteredBlob]
         """
 
-        results_per_page = kwargs.pop('results_per_page', None)
-        timeout = kwargs.pop('timeout', None)
+        results_per_page = kwargs.pop("results_per_page", None)
+        timeout = kwargs.pop("timeout", None)
         command = functools.partial(
-            self._client.service.filter_blobs,
-            where=filter_expression,
-            timeout=timeout,
-            **kwargs)
-        return AsyncItemPaged(
-            command, results_per_page=results_per_page,
-            page_iterator_class=FilteredBlobPaged)
+            self._client.service.filter_blobs, where=filter_expression, timeout=timeout, **kwargs
+        )
+        return AsyncItemPaged(command, results_per_page=results_per_page, page_iterator_class=FilteredBlobPaged)
 
     @distributed_trace_async
     async def create_container(
-        self, name: str,
+        self,
+        name: str,
         metadata: Optional[Dict[str, str]] = None,
         public_access: Optional[Union["PublicAccess", str]] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> ContainerClient:
         """Creates a new container under the specified account.
 
@@ -596,22 +616,32 @@ class BlobServiceClient(  # type: ignore [misc]
                 :caption: Creating a container in the blob service.
         """
         container = self.get_container_client(name)
-        timeout = kwargs.pop('timeout', None)
-        kwargs.setdefault('merge_span', True)
-        await container.create_container(
-            metadata=metadata, public_access=public_access, timeout=timeout, **kwargs)
+        timeout = kwargs.pop("timeout", None)
+        kwargs.setdefault("merge_span", True)
+        await container.create_container(metadata=metadata, public_access=public_access, timeout=timeout, **kwargs)
         return container
 
     @distributed_trace_async
     async def delete_container(
-        self, container: Union[ContainerProperties, str],
+        self,
+        container: Union[ContainerProperties, str],
         lease: Optional[Union["BlobLeaseClient", str]] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Marks the specified container for deletion.
 
         The container and any blobs contained within it are later deleted during garbage collection.
         If the container is not found, a ResourceNotFoundError will be raised.
+
+        When a container is deleted, a container with the same name can't be created
+        for at least 30 seconds.  The container might not be available for more than
+        30 seconds if the service is still processing the request.  While the container
+        is being deleted, attempts to create a container of the same name fail with
+        status code 409 (Conflict).  The service indicates that the container is being
+        deleted.  Operations on blobs within the container, including reads and writes,
+        may continue to succeed for up to 30 seconds after the delete request is
+        accepted.  After this period, all operations on the container and its blobs
+        fail with status code 404 (Not Found).
 
         :param container:
             The container to delete. This can either be the name of the container,
@@ -658,12 +688,9 @@ class BlobServiceClient(  # type: ignore [misc]
                 :caption: Deleting a container in the blob service.
         """
         container_client = self.get_container_client(container)
-        kwargs.setdefault('merge_span', True)
-        timeout = kwargs.pop('timeout', None)
-        await container_client.delete_container(
-            lease=lease,
-            timeout=timeout,
-            **kwargs)
+        kwargs.setdefault("merge_span", True)
+        timeout = kwargs.pop("timeout", None)
+        await container_client.delete_container(lease=lease, timeout=timeout, **kwargs)
 
     @distributed_trace_async
     async def _rename_container(self, name: str, new_name: str, **kwargs: Any) -> ContainerClient:
@@ -689,22 +716,22 @@ class BlobServiceClient(  # type: ignore [misc]
         :rtype: ~azure.storage.blob.ContainerClient
         """
         renamed_container = self.get_container_client(new_name)
-        lease = kwargs.pop('lease', None)
+        lease = kwargs.pop("lease", None)
         try:
-            kwargs['source_lease_id'] = lease.id
+            kwargs["source_lease_id"] = lease.id
         except AttributeError:
-            kwargs['source_lease_id'] = lease
+            kwargs["source_lease_id"] = lease
         try:
-            await renamed_container._client.container.rename(name, **kwargs)   # pylint: disable = protected-access
+            await renamed_container._client.container.rename(  # pylint: disable=protected-access
+                source_container_name=name, **kwargs
+            )
             return renamed_container
         except HttpResponseError as error:
             process_storage_error(error)
 
     @distributed_trace_async
     async def undelete_container(
-        self, deleted_container_name: str,
-        deleted_container_version: str,
-        **kwargs: Any
+        self, deleted_container_name: str, deleted_container_version: str, **kwargs: Any
     ) -> ContainerClient:
         """Restores soft-deleted container.
 
@@ -727,14 +754,17 @@ class BlobServiceClient(  # type: ignore [misc]
         :return: The recovered soft-deleted ContainerClient.
         :rtype: ~azure.storage.blob.aio.ContainerClient
         """
-        new_name = kwargs.pop('new_name', None)
+        new_name = kwargs.pop("new_name", None)
         if new_name:
             warnings.warn("`new_name` is no longer supported.", DeprecationWarning)
         container = self.get_container_client(new_name or deleted_container_name)
         try:
-            await container._client.container.restore(deleted_container_name=deleted_container_name, # pylint: disable = protected-access
-                                                      deleted_container_version=deleted_container_version,
-                                                      timeout=kwargs.pop('timeout', None), **kwargs)
+            await container._client.container.restore(  # pylint: disable=protected-access
+                deleted_container_name=deleted_container_name,
+                deleted_container_version=deleted_container_version,
+                timeout=kwargs.pop("timeout", None),
+                **kwargs,
+            )
             return container
         except HttpResponseError as error:
             process_storage_error(error)
@@ -765,22 +795,31 @@ class BlobServiceClient(  # type: ignore [misc]
         else:
             container_name = container
         _pipeline = AsyncPipeline(
-            transport=AsyncTransportWrapper(self._pipeline._transport), # pylint: disable = protected-access
-            policies=self._pipeline._impl_policies #type: ignore [arg-type] # pylint: disable = protected-access
+            transport=AsyncTransportWrapper(self._pipeline._transport),  # pylint: disable = protected-access
+            policies=self._pipeline._impl_policies,  # type: ignore [arg-type] # pylint: disable = protected-access
         )
         return ContainerClient(
-            self.url, container_name=container_name,
-            credential=self.credential, api_version=self.api_version, _configuration=self._config,
-            _pipeline=_pipeline, _location_mode=self._location_mode, _hosts=self._hosts,
-            require_encryption=self.require_encryption, encryption_version=self.encryption_version,
-            key_encryption_key=self.key_encryption_key, key_resolver_function=self.key_resolver_function)
+            self.url,
+            container_name=container_name,
+            credential=self.credential,
+            api_version=self.api_version,
+            _configuration=self._config,
+            _pipeline=_pipeline,
+            _location_mode=self._location_mode,
+            _hosts=self._hosts,
+            require_encryption=self.require_encryption,
+            encryption_version=self.encryption_version,
+            key_encryption_key=self.key_encryption_key,
+            key_resolver_function=self.key_resolver_function,
+        )
 
     def get_blob_client(
-        self, container: Union[ContainerProperties, str],
+        self,
+        container: Union[ContainerProperties, str],
         blob: str,
         snapshot: Optional[Union[Dict[str, Any], str]] = None,
         *,
-        version_id: Optional[str] = None
+        version_id: Optional[str] = None,
     ) -> BlobClient:
         """Get a client to interact with the specified blob.
 
@@ -813,9 +852,9 @@ class BlobServiceClient(  # type: ignore [misc]
         """
         if isinstance(blob, BlobProperties):
             warnings.warn(
-                "The use of a 'BlobProperties' instance for param blob is deprecated. " +
-                "Please use 'BlobProperties.name' or any other str input type instead.",
-                DeprecationWarning
+                "The use of a 'BlobProperties' instance for param blob is deprecated. "
+                + "Please use 'BlobProperties.name' or any other str input type instead.",
+                DeprecationWarning,
             )
             blob_name = blob.name
         else:
@@ -825,14 +864,25 @@ class BlobServiceClient(  # type: ignore [misc]
         else:
             container_name = container
         _pipeline = AsyncPipeline(
-            transport=AsyncTransportWrapper(self._pipeline._transport), # pylint: disable = protected-access
-            policies=cast(Iterable["AsyncHTTPPolicy"],
-                          self._pipeline._impl_policies) # pylint: disable = protected-access
+            transport=AsyncTransportWrapper(self._pipeline._transport),  # pylint: disable = protected-access
+            policies=cast(
+                Iterable["AsyncHTTPPolicy"], self._pipeline._impl_policies  # pylint: disable=protected-access
+            ),
         )
         return BlobClient(
-            self.url, container_name=container_name, blob_name=blob_name, snapshot=snapshot,
-            credential=self.credential, api_version=self.api_version, _configuration=self._config,
-            _pipeline=_pipeline, _location_mode=self._location_mode, _hosts=self._hosts,
-            require_encryption=self.require_encryption, encryption_version=self.encryption_version,
-            key_encryption_key=self.key_encryption_key, key_resolver_function=self.key_resolver_function,
-            version_id=version_id)
+            self.url,
+            container_name=container_name,
+            blob_name=blob_name,
+            snapshot=snapshot,
+            credential=self.credential,
+            api_version=self.api_version,
+            _configuration=self._config,
+            _pipeline=_pipeline,
+            _location_mode=self._location_mode,
+            _hosts=self._hosts,
+            require_encryption=self.require_encryption,
+            encryption_version=self.encryption_version,
+            key_encryption_key=self.key_encryption_key,
+            key_resolver_function=self.key_resolver_function,
+            version_id=version_id,
+        )

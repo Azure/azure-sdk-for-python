@@ -33,15 +33,20 @@ from azure.core.utils import case_insensitive_dict
 from azure.mgmt.core.exceptions import ARMErrorFormat
 from azure.mgmt.core.polling.async_arm_polling import AsyncARMPolling
 
-from ... import models as _models
+from ... import models as _models, types as _types
 from ..._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from ..._utils.serialization import Deserializer, Serializer
+from ..._validation import api_version_validation
 from ...operations._operations import (
     build_agents_create_or_update_request,
     build_agents_delete_request,
     build_agents_get_request,
     build_agents_list_request,
     build_agents_update_request,
+    build_connections_create_or_update_request,
+    build_connections_delete_request,
+    build_connections_get_request,
+    build_connections_list_request,
     build_endpoints_create_or_update_request,
     build_endpoints_delete_request,
     build_endpoints_get_request,
@@ -51,6 +56,7 @@ from ...operations._operations import (
     build_job_definitions_delete_request,
     build_job_definitions_get_request,
     build_job_definitions_list_request,
+    build_job_definitions_reconcile_job_request,
     build_job_definitions_start_job_request,
     build_job_definitions_stop_job_request,
     build_job_definitions_update_request,
@@ -71,13 +77,12 @@ from ...operations._operations import (
 )
 from .._configuration import StorageMoverMgmtClientConfiguration
 
-List = list
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, dict[str, Any]], Any]]
-JSON = MutableMapping[str, Any]
+List = list
 
 
-class Operations:
+class Operations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -141,7 +146,10 @@ class Operations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -154,7 +162,10 @@ class Operations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.Operation], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.Operation],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -170,7 +181,10 @@ class Operations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -178,7 +192,7 @@ class Operations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class StorageMoversOperations:
+class StorageMoversOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -234,6 +248,7 @@ class StorageMoversOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -248,11 +263,14 @@ class StorageMoversOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.StorageMover, response.json())
 
@@ -293,7 +311,7 @@ class StorageMoversOperations:
         self,
         resource_group_name: str,
         storage_mover_name: str,
-        storage_mover: JSON,
+        storage_mover: _types.StorageMover,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -306,7 +324,7 @@ class StorageMoversOperations:
         :param storage_mover_name: The name of the Storage Mover resource. Required.
         :type storage_mover_name: str
         :param storage_mover: Required.
-        :type storage_mover: JSON
+        :type storage_mover: ~azure.mgmt.storagemover.types.StorageMover
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -347,7 +365,7 @@ class StorageMoversOperations:
         self,
         resource_group_name: str,
         storage_mover_name: str,
-        storage_mover: Union[_models.StorageMover, JSON, IO[bytes]],
+        storage_mover: Union[_models.StorageMover, _types.StorageMover, IO[bytes]],
         **kwargs: Any
     ) -> _models.StorageMover:
         """Creates or updates a top-level Storage Mover resource.
@@ -357,8 +375,9 @@ class StorageMoversOperations:
         :type resource_group_name: str
         :param storage_mover_name: The name of the Storage Mover resource. Required.
         :type storage_mover_name: str
-        :param storage_mover: Is one of the following types: StorageMover, JSON, IO[bytes] Required.
-        :type storage_mover: ~azure.mgmt.storagemover.models.StorageMover or JSON or IO[bytes]
+        :param storage_mover: Is either a StorageMover type or a IO[bytes] type. Required.
+        :type storage_mover: ~azure.mgmt.storagemover.models.StorageMover or
+         ~azure.mgmt.storagemover.types.StorageMover or IO[bytes]
         :return: StorageMover. The StorageMover is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.StorageMover
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -399,6 +418,7 @@ class StorageMoversOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -413,11 +433,14 @@ class StorageMoversOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.StorageMover, response.json())
 
@@ -459,7 +482,7 @@ class StorageMoversOperations:
         self,
         resource_group_name: str,
         storage_mover_name: str,
-        storage_mover: JSON,
+        storage_mover: _types.StorageMoverUpdateParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -473,7 +496,7 @@ class StorageMoversOperations:
         :param storage_mover_name: The name of the Storage Mover resource. Required.
         :type storage_mover_name: str
         :param storage_mover: Required.
-        :type storage_mover: JSON
+        :type storage_mover: ~azure.mgmt.storagemover.types.StorageMoverUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -515,7 +538,7 @@ class StorageMoversOperations:
         self,
         resource_group_name: str,
         storage_mover_name: str,
-        storage_mover: Union[_models.StorageMoverUpdateParameters, JSON, IO[bytes]],
+        storage_mover: Union[_models.StorageMoverUpdateParameters, _types.StorageMoverUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.StorageMover:
         """Updates properties for a Storage Mover resource. Properties not specified in the request body
@@ -526,10 +549,10 @@ class StorageMoversOperations:
         :type resource_group_name: str
         :param storage_mover_name: The name of the Storage Mover resource. Required.
         :type storage_mover_name: str
-        :param storage_mover: Is one of the following types: StorageMoverUpdateParameters, JSON,
-         IO[bytes] Required.
-        :type storage_mover: ~azure.mgmt.storagemover.models.StorageMoverUpdateParameters or JSON or
-         IO[bytes]
+        :param storage_mover: Is either a StorageMoverUpdateParameters type or a IO[bytes] type.
+         Required.
+        :type storage_mover: ~azure.mgmt.storagemover.models.StorageMoverUpdateParameters or
+         ~azure.mgmt.storagemover.types.StorageMoverUpdateParameters or IO[bytes]
         :return: StorageMover. The StorageMover is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.StorageMover
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -570,6 +593,7 @@ class StorageMoversOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -584,11 +608,14 @@ class StorageMoversOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.StorageMover, response.json())
 
@@ -626,6 +653,7 @@ class StorageMoversOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -639,7 +667,10 @@ class StorageMoversOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -647,7 +678,7 @@ class StorageMoversOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -765,7 +796,10 @@ class StorageMoversOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -778,7 +812,10 @@ class StorageMoversOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.StorageMover], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.StorageMover],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -794,7 +831,10 @@ class StorageMoversOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -849,7 +889,10 @@ class StorageMoversOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -862,7 +905,10 @@ class StorageMoversOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.StorageMover], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.StorageMover],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -878,7 +924,10 @@ class StorageMoversOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -886,7 +935,7 @@ class StorageMoversOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class AgentsOperations:
+class AgentsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -947,6 +996,7 @@ class AgentsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -961,11 +1011,14 @@ class AgentsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Agent, response.json())
 
@@ -1011,7 +1064,7 @@ class AgentsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         agent_name: str,
-        agent: JSON,
+        agent: _types.Agent,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1027,7 +1080,7 @@ class AgentsOperations:
         :param agent_name: The name of the Agent resource. Required.
         :type agent_name: str
         :param agent: Required.
-        :type agent: JSON
+        :type agent: ~azure.mgmt.storagemover.types.Agent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1073,7 +1126,7 @@ class AgentsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         agent_name: str,
-        agent: Union[_models.Agent, JSON, IO[bytes]],
+        agent: Union[_models.Agent, _types.Agent, IO[bytes]],
         **kwargs: Any
     ) -> _models.Agent:
         """Creates or updates an Agent resource, which references a hybrid compute machine that can run
@@ -1086,8 +1139,9 @@ class AgentsOperations:
         :type storage_mover_name: str
         :param agent_name: The name of the Agent resource. Required.
         :type agent_name: str
-        :param agent: Is one of the following types: Agent, JSON, IO[bytes] Required.
-        :type agent: ~azure.mgmt.storagemover.models.Agent or JSON or IO[bytes]
+        :param agent: Is either a Agent type or a IO[bytes] type. Required.
+        :type agent: ~azure.mgmt.storagemover.models.Agent or ~azure.mgmt.storagemover.types.Agent or
+         IO[bytes]
         :return: Agent. The Agent is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.Agent
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1129,6 +1183,7 @@ class AgentsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1143,11 +1198,14 @@ class AgentsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Agent, response.json())
 
@@ -1192,7 +1250,7 @@ class AgentsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         agent_name: str,
-        agent: JSON,
+        agent: _types.AgentUpdateParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1207,7 +1265,7 @@ class AgentsOperations:
         :param agent_name: The name of the Agent resource. Required.
         :type agent_name: str
         :param agent: Required.
-        :type agent: JSON
+        :type agent: ~azure.mgmt.storagemover.types.AgentUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1252,7 +1310,7 @@ class AgentsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         agent_name: str,
-        agent: Union[_models.AgentUpdateParameters, JSON, IO[bytes]],
+        agent: Union[_models.AgentUpdateParameters, _types.AgentUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.Agent:
         """Creates or updates an Agent resource.
@@ -1264,8 +1322,9 @@ class AgentsOperations:
         :type storage_mover_name: str
         :param agent_name: The name of the Agent resource. Required.
         :type agent_name: str
-        :param agent: Is one of the following types: AgentUpdateParameters, JSON, IO[bytes] Required.
-        :type agent: ~azure.mgmt.storagemover.models.AgentUpdateParameters or JSON or IO[bytes]
+        :param agent: Is either a AgentUpdateParameters type or a IO[bytes] type. Required.
+        :type agent: ~azure.mgmt.storagemover.models.AgentUpdateParameters or
+         ~azure.mgmt.storagemover.types.AgentUpdateParameters or IO[bytes]
         :return: Agent. The Agent is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.Agent
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1307,6 +1366,7 @@ class AgentsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1321,11 +1381,14 @@ class AgentsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Agent, response.json())
 
@@ -1364,6 +1427,7 @@ class AgentsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1377,7 +1441,10 @@ class AgentsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -1385,7 +1452,7 @@ class AgentsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -1509,7 +1576,10 @@ class AgentsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -1522,7 +1592,10 @@ class AgentsOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.Agent], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.Agent],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -1538,7 +1611,10 @@ class AgentsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -1546,7 +1622,7 @@ class AgentsOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class EndpointsOperations:
+class EndpointsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1607,6 +1683,7 @@ class EndpointsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1621,11 +1698,14 @@ class EndpointsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Endpoint, response.json())
 
@@ -1671,7 +1751,7 @@ class EndpointsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         endpoint_name: str,
-        endpoint: JSON,
+        endpoint: _types.Endpoint,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1687,7 +1767,7 @@ class EndpointsOperations:
         :param endpoint_name: The name of the Endpoint resource. Required.
         :type endpoint_name: str
         :param endpoint: Required.
-        :type endpoint: JSON
+        :type endpoint: ~azure.mgmt.storagemover.types.Endpoint
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1733,7 +1813,7 @@ class EndpointsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         endpoint_name: str,
-        endpoint: Union[_models.Endpoint, JSON, IO[bytes]],
+        endpoint: Union[_models.Endpoint, _types.Endpoint, IO[bytes]],
         **kwargs: Any
     ) -> _models.Endpoint:
         """Creates or updates an Endpoint resource, which represents a data transfer source or
@@ -1746,8 +1826,9 @@ class EndpointsOperations:
         :type storage_mover_name: str
         :param endpoint_name: The name of the Endpoint resource. Required.
         :type endpoint_name: str
-        :param endpoint: Is one of the following types: Endpoint, JSON, IO[bytes] Required.
-        :type endpoint: ~azure.mgmt.storagemover.models.Endpoint or JSON or IO[bytes]
+        :param endpoint: Is either a Endpoint type or a IO[bytes] type. Required.
+        :type endpoint: ~azure.mgmt.storagemover.models.Endpoint or
+         ~azure.mgmt.storagemover.types.Endpoint or IO[bytes]
         :return: Endpoint. The Endpoint is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.Endpoint
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1789,6 +1870,7 @@ class EndpointsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1803,11 +1885,14 @@ class EndpointsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Endpoint, response.json())
 
@@ -1853,7 +1938,7 @@ class EndpointsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         endpoint_name: str,
-        endpoint: JSON,
+        endpoint: _types.EndpointBaseUpdateParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -1869,7 +1954,7 @@ class EndpointsOperations:
         :param endpoint_name: The name of the Endpoint resource. Required.
         :type endpoint_name: str
         :param endpoint: Required.
-        :type endpoint: JSON
+        :type endpoint: ~azure.mgmt.storagemover.types.EndpointBaseUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1915,7 +2000,7 @@ class EndpointsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         endpoint_name: str,
-        endpoint: Union[_models.EndpointBaseUpdateParameters, JSON, IO[bytes]],
+        endpoint: Union[_models.EndpointBaseUpdateParameters, _types.EndpointBaseUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.Endpoint:
         """Updates properties for an Endpoint resource. Properties not specified in the request body will
@@ -1928,10 +2013,9 @@ class EndpointsOperations:
         :type storage_mover_name: str
         :param endpoint_name: The name of the Endpoint resource. Required.
         :type endpoint_name: str
-        :param endpoint: Is one of the following types: EndpointBaseUpdateParameters, JSON, IO[bytes]
-         Required.
-        :type endpoint: ~azure.mgmt.storagemover.models.EndpointBaseUpdateParameters or JSON or
-         IO[bytes]
+        :param endpoint: Is either a EndpointBaseUpdateParameters type or a IO[bytes] type. Required.
+        :type endpoint: ~azure.mgmt.storagemover.models.EndpointBaseUpdateParameters or
+         ~azure.mgmt.storagemover.types.EndpointBaseUpdateParameters or IO[bytes]
         :return: Endpoint. The Endpoint is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.Endpoint
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1973,6 +2057,7 @@ class EndpointsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1987,11 +2072,14 @@ class EndpointsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Endpoint, response.json())
 
@@ -2030,6 +2118,7 @@ class EndpointsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2043,7 +2132,10 @@ class EndpointsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -2051,7 +2143,7 @@ class EndpointsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -2177,7 +2269,10 @@ class EndpointsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2190,7 +2285,10 @@ class EndpointsOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.Endpoint], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.Endpoint],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -2206,7 +2304,10 @@ class EndpointsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -2214,7 +2315,7 @@ class EndpointsOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class ProjectsOperations:
+class ProjectsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2275,6 +2376,7 @@ class ProjectsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2289,11 +2391,14 @@ class ProjectsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Project, response.json())
 
@@ -2338,7 +2443,7 @@ class ProjectsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         project_name: str,
-        project: JSON,
+        project: _types.Project,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2353,7 +2458,7 @@ class ProjectsOperations:
         :param project_name: The name of the Project resource. Required.
         :type project_name: str
         :param project: Required.
-        :type project: JSON
+        :type project: ~azure.mgmt.storagemover.types.Project
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2398,7 +2503,7 @@ class ProjectsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         project_name: str,
-        project: Union[_models.Project, JSON, IO[bytes]],
+        project: Union[_models.Project, _types.Project, IO[bytes]],
         **kwargs: Any
     ) -> _models.Project:
         """Creates or updates a Project resource, which is a logical grouping of related jobs.
@@ -2410,8 +2515,9 @@ class ProjectsOperations:
         :type storage_mover_name: str
         :param project_name: The name of the Project resource. Required.
         :type project_name: str
-        :param project: Is one of the following types: Project, JSON, IO[bytes] Required.
-        :type project: ~azure.mgmt.storagemover.models.Project or JSON or IO[bytes]
+        :param project: Is either a Project type or a IO[bytes] type. Required.
+        :type project: ~azure.mgmt.storagemover.models.Project or
+         ~azure.mgmt.storagemover.types.Project or IO[bytes]
         :return: Project. The Project is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.Project
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2453,6 +2559,7 @@ class ProjectsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2467,11 +2574,14 @@ class ProjectsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Project, response.json())
 
@@ -2517,7 +2627,7 @@ class ProjectsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         project_name: str,
-        project: JSON,
+        project: _types.ProjectUpdateParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2533,7 +2643,7 @@ class ProjectsOperations:
         :param project_name: The name of the Project resource. Required.
         :type project_name: str
         :param project: Required.
-        :type project: JSON
+        :type project: ~azure.mgmt.storagemover.types.ProjectUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2579,7 +2689,7 @@ class ProjectsOperations:
         resource_group_name: str,
         storage_mover_name: str,
         project_name: str,
-        project: Union[_models.ProjectUpdateParameters, JSON, IO[bytes]],
+        project: Union[_models.ProjectUpdateParameters, _types.ProjectUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.Project:
         """Updates properties for a Project resource. Properties not specified in the request body will be
@@ -2592,9 +2702,9 @@ class ProjectsOperations:
         :type storage_mover_name: str
         :param project_name: The name of the Project resource. Required.
         :type project_name: str
-        :param project: Is one of the following types: ProjectUpdateParameters, JSON, IO[bytes]
-         Required.
-        :type project: ~azure.mgmt.storagemover.models.ProjectUpdateParameters or JSON or IO[bytes]
+        :param project: Is either a ProjectUpdateParameters type or a IO[bytes] type. Required.
+        :type project: ~azure.mgmt.storagemover.models.ProjectUpdateParameters or
+         ~azure.mgmt.storagemover.types.ProjectUpdateParameters or IO[bytes]
         :return: Project. The Project is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.Project
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -2636,6 +2746,7 @@ class ProjectsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2650,11 +2761,14 @@ class ProjectsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.Project, response.json())
 
@@ -2693,6 +2807,7 @@ class ProjectsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2706,7 +2821,10 @@ class ProjectsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -2714,7 +2832,7 @@ class ProjectsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -2840,7 +2958,10 @@ class ProjectsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2853,7 +2974,10 @@ class ProjectsOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.Project], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.Project],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -2869,7 +2993,10 @@ class ProjectsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -2877,7 +3004,7 @@ class ProjectsOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class JobDefinitionsOperations:
+class JobDefinitionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2946,6 +3073,7 @@ class JobDefinitionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2960,11 +3088,14 @@ class JobDefinitionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.JobDefinition, response.json())
 
@@ -3014,7 +3145,7 @@ class JobDefinitionsOperations:
         storage_mover_name: str,
         project_name: str,
         job_definition_name: str,
-        job_definition: JSON,
+        job_definition: _types.JobDefinition,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3032,7 +3163,7 @@ class JobDefinitionsOperations:
         :param job_definition_name: The name of the Job Definition resource. Required.
         :type job_definition_name: str
         :param job_definition: Required.
-        :type job_definition: JSON
+        :type job_definition: ~azure.mgmt.storagemover.types.JobDefinition
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3082,7 +3213,7 @@ class JobDefinitionsOperations:
         storage_mover_name: str,
         project_name: str,
         job_definition_name: str,
-        job_definition: Union[_models.JobDefinition, JSON, IO[bytes]],
+        job_definition: Union[_models.JobDefinition, _types.JobDefinition, IO[bytes]],
         **kwargs: Any
     ) -> _models.JobDefinition:
         """Creates or updates a Job Definition resource, which contains configuration for a single unit of
@@ -3097,8 +3228,9 @@ class JobDefinitionsOperations:
         :type project_name: str
         :param job_definition_name: The name of the Job Definition resource. Required.
         :type job_definition_name: str
-        :param job_definition: Is one of the following types: JobDefinition, JSON, IO[bytes] Required.
-        :type job_definition: ~azure.mgmt.storagemover.models.JobDefinition or JSON or IO[bytes]
+        :param job_definition: Is either a JobDefinition type or a IO[bytes] type. Required.
+        :type job_definition: ~azure.mgmt.storagemover.models.JobDefinition or
+         ~azure.mgmt.storagemover.types.JobDefinition or IO[bytes]
         :return: JobDefinition. The JobDefinition is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.JobDefinition
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3141,6 +3273,7 @@ class JobDefinitionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3155,11 +3288,14 @@ class JobDefinitionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.JobDefinition, response.json())
 
@@ -3209,7 +3345,7 @@ class JobDefinitionsOperations:
         storage_mover_name: str,
         project_name: str,
         job_definition_name: str,
-        job_definition: JSON,
+        job_definition: _types.JobDefinitionUpdateParameters,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -3227,7 +3363,7 @@ class JobDefinitionsOperations:
         :param job_definition_name: The name of the Job Definition resource. Required.
         :type job_definition_name: str
         :param job_definition: Required.
-        :type job_definition: JSON
+        :type job_definition: ~azure.mgmt.storagemover.types.JobDefinitionUpdateParameters
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3277,7 +3413,7 @@ class JobDefinitionsOperations:
         storage_mover_name: str,
         project_name: str,
         job_definition_name: str,
-        job_definition: Union[_models.JobDefinitionUpdateParameters, JSON, IO[bytes]],
+        job_definition: Union[_models.JobDefinitionUpdateParameters, _types.JobDefinitionUpdateParameters, IO[bytes]],
         **kwargs: Any
     ) -> _models.JobDefinition:
         """Updates properties for a Job Definition resource. Properties not specified in the request body
@@ -3292,10 +3428,10 @@ class JobDefinitionsOperations:
         :type project_name: str
         :param job_definition_name: The name of the Job Definition resource. Required.
         :type job_definition_name: str
-        :param job_definition: Is one of the following types: JobDefinitionUpdateParameters, JSON,
-         IO[bytes] Required.
-        :type job_definition: ~azure.mgmt.storagemover.models.JobDefinitionUpdateParameters or JSON or
-         IO[bytes]
+        :param job_definition: Is either a JobDefinitionUpdateParameters type or a IO[bytes] type.
+         Required.
+        :type job_definition: ~azure.mgmt.storagemover.models.JobDefinitionUpdateParameters or
+         ~azure.mgmt.storagemover.types.JobDefinitionUpdateParameters or IO[bytes]
         :return: JobDefinition. The JobDefinition is compatible with MutableMapping
         :rtype: ~azure.mgmt.storagemover.models.JobDefinition
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -3338,6 +3474,7 @@ class JobDefinitionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3352,11 +3489,14 @@ class JobDefinitionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.JobDefinition, response.json())
 
@@ -3401,6 +3541,7 @@ class JobDefinitionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3414,7 +3555,10 @@ class JobDefinitionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -3422,7 +3566,7 @@ class JobDefinitionsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3559,7 +3703,10 @@ class JobDefinitionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -3572,7 +3719,10 @@ class JobDefinitionsOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.JobDefinition], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.JobDefinition],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -3588,7 +3738,10 @@ class JobDefinitionsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -3648,6 +3801,7 @@ class JobDefinitionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3662,11 +3816,14 @@ class JobDefinitionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.JobRunResourceId, response.json())
 
@@ -3727,6 +3884,7 @@ class JobDefinitionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3741,11 +3899,112 @@ class JobDefinitionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.JobRunResourceId, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-05-01",
+        params_added_on={
+            "2026-05-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "storage_mover_name",
+                "project_name",
+                "job_definition_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-05-01"],
+    )
+    async def reconcile_job(
+        self,
+        resource_group_name: str,
+        storage_mover_name: str,
+        project_name: str,
+        job_definition_name: str,
+        **kwargs: Any
+    ) -> _models.JobRunResourceId:
+        """Post action to reconcile the running job.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param storage_mover_name: The name of the Storage Mover resource. Required.
+        :type storage_mover_name: str
+        :param project_name: The name of the Project resource. Required.
+        :type project_name: str
+        :param job_definition_name: The name of the Job Definition resource. Required.
+        :type job_definition_name: str
+        :return: JobRunResourceId. The JobRunResourceId is compatible with MutableMapping
+        :rtype: ~azure.mgmt.storagemover.models.JobRunResourceId
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.JobRunResourceId] = kwargs.pop("cls", None)
+
+        _request = build_job_definitions_reconcile_job_request(
+            resource_group_name=resource_group_name,
+            storage_mover_name=storage_mover_name,
+            project_name=project_name,
+            job_definition_name=job_definition_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.JobRunResourceId, response.json())
 
@@ -3755,7 +4014,571 @@ class JobDefinitionsOperations:
         return deserialized  # type: ignore
 
 
-class JobRunsOperations:
+class ConnectionsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.storagemover.aio.StorageMoverMgmtClient`'s
+        :attr:`connections` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: StorageMoverMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @overload
+    async def create_or_update(
+        self,
+        resource_group_name: str,
+        storage_mover_name: str,
+        connection_name: str,
+        connection: _models.Connection,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.Connection:
+        """Creates or updates a Connection resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param storage_mover_name: The name of the Storage Mover resource. Required.
+        :type storage_mover_name: str
+        :param connection_name: The name of the Connection resource. Required.
+        :type connection_name: str
+        :param connection: Required.
+        :type connection: ~azure.mgmt.storagemover.models.Connection
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: Connection. The Connection is compatible with MutableMapping
+        :rtype: ~azure.mgmt.storagemover.models.Connection
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def create_or_update(
+        self,
+        resource_group_name: str,
+        storage_mover_name: str,
+        connection_name: str,
+        connection: _types.Connection,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.Connection:
+        """Creates or updates a Connection resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param storage_mover_name: The name of the Storage Mover resource. Required.
+        :type storage_mover_name: str
+        :param connection_name: The name of the Connection resource. Required.
+        :type connection_name: str
+        :param connection: Required.
+        :type connection: ~azure.mgmt.storagemover.types.Connection
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: Connection. The Connection is compatible with MutableMapping
+        :rtype: ~azure.mgmt.storagemover.models.Connection
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def create_or_update(
+        self,
+        resource_group_name: str,
+        storage_mover_name: str,
+        connection_name: str,
+        connection: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.Connection:
+        """Creates or updates a Connection resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param storage_mover_name: The name of the Storage Mover resource. Required.
+        :type storage_mover_name: str
+        :param connection_name: The name of the Connection resource. Required.
+        :type connection_name: str
+        :param connection: Required.
+        :type connection: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: Connection. The Connection is compatible with MutableMapping
+        :rtype: ~azure.mgmt.storagemover.models.Connection
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2025-08-01",
+        params_added_on={
+            "2025-08-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "storage_mover_name",
+                "connection_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2025-08-01", "2025-12-01", "2026-05-01"],
+    )
+    async def create_or_update(
+        self,
+        resource_group_name: str,
+        storage_mover_name: str,
+        connection_name: str,
+        connection: Union[_models.Connection, _types.Connection, IO[bytes]],
+        **kwargs: Any
+    ) -> _models.Connection:
+        """Creates or updates a Connection resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param storage_mover_name: The name of the Storage Mover resource. Required.
+        :type storage_mover_name: str
+        :param connection_name: The name of the Connection resource. Required.
+        :type connection_name: str
+        :param connection: Is either a Connection type or a IO[bytes] type. Required.
+        :type connection: ~azure.mgmt.storagemover.models.Connection or
+         ~azure.mgmt.storagemover.types.Connection or IO[bytes]
+        :return: Connection. The Connection is compatible with MutableMapping
+        :rtype: ~azure.mgmt.storagemover.models.Connection
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.Connection] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(connection, (IOBase, bytes)):
+            _content = connection
+        else:
+            _content = json.dumps(connection, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_connections_create_or_update_request(
+            resource_group_name=resource_group_name,
+            storage_mover_name=storage_mover_name,
+            connection_name=connection_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.Connection, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2025-08-01",
+        params_added_on={
+            "2025-08-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "storage_mover_name",
+                "connection_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2025-08-01", "2025-12-01", "2026-05-01"],
+    )
+    async def get(
+        self, resource_group_name: str, storage_mover_name: str, connection_name: str, **kwargs: Any
+    ) -> _models.Connection:
+        """Gets a Connection resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param storage_mover_name: The name of the Storage Mover resource. Required.
+        :type storage_mover_name: str
+        :param connection_name: The name of the Connection resource. Required.
+        :type connection_name: str
+        :return: Connection. The Connection is compatible with MutableMapping
+        :rtype: ~azure.mgmt.storagemover.models.Connection
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.Connection] = kwargs.pop("cls", None)
+
+        _request = build_connections_get_request(
+            resource_group_name=resource_group_name,
+            storage_mover_name=storage_mover_name,
+            connection_name=connection_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.Connection, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2025-08-01",
+        params_added_on={
+            "2025-08-01": ["api_version", "subscription_id", "resource_group_name", "storage_mover_name", "accept"]
+        },
+        api_versions_list=["2025-08-01", "2025-12-01", "2026-05-01"],
+    )
+    def list(
+        self, resource_group_name: str, storage_mover_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.Connection"]:
+        """Lists all Connections in a Storage Mover.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param storage_mover_name: The name of the Storage Mover resource. Required.
+        :type storage_mover_name: str
+        :return: An iterator like instance of Connection
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.storagemover.models.Connection]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.Connection]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_connections_list_request(
+                    resource_group_name=resource_group_name,
+                    storage_mover_name=storage_mover_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.Connection],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2025-08-01",
+        params_added_on={
+            "2025-08-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "storage_mover_name",
+                "connection_name",
+            ]
+        },
+        api_versions_list=["2025-08-01", "2025-12-01", "2026-05-01"],
+    )
+    async def _delete_initial(
+        self, resource_group_name: str, storage_mover_name: str, connection_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_connections_delete_request(
+            resource_group_name=resource_group_name,
+            storage_mover_name=storage_mover_name,
+            connection_name=connection_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2025-08-01",
+        params_added_on={
+            "2025-08-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "storage_mover_name",
+                "connection_name",
+            ]
+        },
+        api_versions_list=["2025-08-01", "2025-12-01", "2026-05-01"],
+    )
+    async def begin_delete(
+        self, resource_group_name: str, storage_mover_name: str, connection_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Deletes a Connection resource. Returns 409 if there are active jobs using this connection.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param storage_mover_name: The name of the Storage Mover resource. Required.
+        :type storage_mover_name: str
+        :param connection_name: The name of the Connection resource. Required.
+        :type connection_name: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._delete_initial(
+                resource_group_name=resource_group_name,
+                storage_mover_name=storage_mover_name,
+                connection_name=connection_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+
+class JobRunsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -3828,6 +4651,7 @@ class JobRunsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3842,11 +4666,14 @@ class JobRunsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.JobRun, response.json())
 
@@ -3923,7 +4750,10 @@ class JobRunsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -3936,7 +4766,10 @@ class JobRunsOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.JobRun], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.JobRun],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -3952,7 +4785,10 @@ class JobRunsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response

@@ -16,6 +16,7 @@ from typing import (
     Callable,
     Dict,
     List,
+    Literal,
     IO,
     Iterable,
     Optional,
@@ -54,6 +55,7 @@ from .._models import (
 )
 from .._shared.base_client import StorageAccountHostsMixin
 from .._shared.base_client_async import AsyncStorageAccountHostsMixin
+from ._session_async import SessionProvider
 
 class ContainerClient(  # type: ignore[misc]
     AsyncStorageAccountHostsMixin, StorageAccountHostsMixin, StorageEncryptionMixin
@@ -74,10 +76,13 @@ class ContainerClient(  # type: ignore[misc]
         max_block_size: int = 4 * 1024 * 1024,
         max_page_size: int = 4 * 1024 * 1024,
         max_chunk_get_size: int = 4 * 1024 * 1024,
-        max_single_put_size: int = 64 * 1024 * 1024,
-        max_single_get_size: int = 32 * 1024 * 1024,
+        max_single_put_size: int = 4 * 1024 * 1024,
+        max_single_get_size: int = 4 * 1024 * 1024,
         min_large_block_upload_threshold: int = 4 * 1024 * 1024 + 1,
         use_byte_buffer: Optional[bool] = None,
+        use_session: bool = False,
+        session_provider: Optional[SessionProvider] = None,
+        session_account_name: Optional[str] = None,
         **kwargs: Any
     ) -> None: ...
     async def __aenter__(self) -> Self: ...
@@ -99,8 +104,8 @@ class ContainerClient(  # type: ignore[misc]
         max_block_size: int = 4 * 1024 * 1024,
         max_page_size: int = 4 * 1024 * 1024,
         max_chunk_get_size: int = 4 * 1024 * 1024,
-        max_single_put_size: int = 64 * 1024 * 1024,
-        max_single_get_size: int = 32 * 1024 * 1024,
+        max_single_put_size: int = 4 * 1024 * 1024,
+        max_single_get_size: int = 4 * 1024 * 1024,
         min_large_block_upload_threshold: int = 4 * 1024 * 1024 + 1,
         use_byte_buffer: Optional[bool] = None,
         **kwargs: Any
@@ -120,8 +125,8 @@ class ContainerClient(  # type: ignore[misc]
         max_block_size: int = 4 * 1024 * 1024,
         max_page_size: int = 4 * 1024 * 1024,
         max_chunk_get_size: int = 4 * 1024 * 1024,
-        max_single_put_size: int = 64 * 1024 * 1024,
-        max_single_get_size: int = 32 * 1024 * 1024,
+        max_single_put_size: int = 4 * 1024 * 1024,
+        max_single_get_size: int = 4 * 1024 * 1024,
         min_large_block_upload_threshold: int = 4 * 1024 * 1024 + 1,
         use_byte_buffer: Optional[bool] = None,
         **kwargs: Any
@@ -152,8 +157,6 @@ class ContainerClient(  # type: ignore[misc]
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
-        etag: Optional[str] = None,
-        match_condition: Optional[MatchConditions] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> None: ...
@@ -165,8 +168,6 @@ class ContainerClient(  # type: ignore[misc]
         *,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
-        etag: Optional[str] = None,
-        match_condition: Optional[MatchConditions] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> BlobLeaseClient: ...
@@ -212,12 +213,24 @@ class ContainerClient(  # type: ignore[misc]
         name_starts_with: Optional[str] = None,
         include: Optional[Union[str, List[str]]] = None,
         *,
+        results_per_page: Optional[int] = None,
+        response_format: Literal["auto", "xml", "arrow"] = "auto",
+        start_from: Optional[str] = None,
+        end_before: Optional[str] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> AsyncItemPaged[BlobProperties]: ...
     @distributed_trace
     def list_blob_names(
-        self, *, name_starts_with: Optional[str] = None, timeout: Optional[int] = None, **kwargs: Any
+        self,
+        *,
+        name_starts_with: Optional[str] = None,
+        results_per_page: Optional[int] = None,
+        response_format: Literal["auto", "xml", "arrow"] = "auto",
+        start_from: Optional[str] = None,
+        end_before: Optional[str] = None,
+        timeout: Optional[int] = None,
+        **kwargs: Any
     ) -> AsyncItemPaged[str]: ...
     @distributed_trace
     def walk_blobs(
@@ -225,6 +238,11 @@ class ContainerClient(  # type: ignore[misc]
         name_starts_with: Optional[str] = None,
         include: Optional[Union[List[str], str]] = None,
         delimiter: str = "/",
+        *,
+        response_format: Literal["auto", "xml", "arrow"] = "auto",
+        start_from: Optional[str] = None,
+        end_before: Optional[str] = None,
+        timeout: Optional[int] = None,
         **kwargs: Any
     ) -> AsyncItemPaged[Union[BlobProperties, BlobPrefix]]: ...
     @distributed_trace
@@ -247,7 +265,7 @@ class ContainerClient(  # type: ignore[misc]
         *,
         overwrite: Optional[bool] = None,
         content_settings: Optional[ContentSettings] = None,
-        validate_content: Optional[bool] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
@@ -289,7 +307,7 @@ class ContainerClient(  # type: ignore[misc]
         length: Optional[int] = None,
         *,
         version_id: Optional[str] = None,
-        validate_content: Optional[bool] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
@@ -300,6 +318,7 @@ class ContainerClient(  # type: ignore[misc]
         max_concurrency: Optional[int] = None,
         encoding: str,
         progress_hook: Optional[Callable[[int, int], Awaitable[None]]] = None,
+        disable_etag_lock: bool = False,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> StorageStreamDownloader[str]: ...
@@ -311,7 +330,7 @@ class ContainerClient(  # type: ignore[misc]
         length: Optional[int] = None,
         *,
         version_id: Optional[str] = None,
-        validate_content: Optional[bool] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
@@ -322,6 +341,7 @@ class ContainerClient(  # type: ignore[misc]
         max_concurrency: Optional[int] = None,
         encoding: None = None,
         progress_hook: Optional[Callable[[int, int], Awaitable[None]]] = None,
+        disable_etag_lock: bool = False,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> StorageStreamDownloader[bytes]: ...
@@ -333,7 +353,7 @@ class ContainerClient(  # type: ignore[misc]
         length: Optional[int] = None,
         *,
         version_id: Optional[str] = None,
-        validate_content: Optional[bool] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[BlobLeaseClient, str]] = None,
         if_modified_since: Optional[datetime] = None,
         if_unmodified_since: Optional[datetime] = None,
@@ -344,6 +364,7 @@ class ContainerClient(  # type: ignore[misc]
         max_concurrency: Optional[int] = None,
         encoding: Optional[str] = None,
         progress_hook: Optional[Callable[[int, int], Awaitable[None]]] = None,
+        disable_etag_lock: bool = False,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> Union[StorageStreamDownloader[str], StorageStreamDownloader[bytes]]: ...

@@ -13,6 +13,7 @@ from breaking_changes_tracker import BreakingChangesTracker
 class ChangeType(str, Enum):
     ADDED_CLIENT = "AddedClient"
     ADDED_CLIENT_METHOD = "AddedClientMethod"
+    ADDED_CLIENT_METHOD_PARAMETER = "AddedClientMethodParameter"
     ADDED_CLASS = "AddedClass"
     ADDED_CLASS_METHOD = "AddedClassMethod"
     ADDED_CLASS_METHOD_PARAMETER = "AddedClassMethodParameter"
@@ -21,18 +22,25 @@ class ChangeType(str, Enum):
     ADDED_ENUM_MEMBER = "AddedEnumMember"
     ADDED_FUNCTION_PARAMETER = "AddedFunctionParameter"
     ADDED_OPERATION_GROUP = "AddedOperationGroup"
+    ADDED_OPERATION_GROUP_CLASS = "AddedOperationGroupClass"
 
 class ChangelogTracker(BreakingChangesTracker):
     ADDED_CLIENT_MSG = \
         "Added client `{}`"
     ADDED_CLIENT_METHOD_MSG = \
         "Client `{}` added method `{}`"
+    ADDED_CLIENT_METHOD_PARAMETER_MSG = \
+        "Client `{}` added parameter `{}` in method `{}`"
     ADDED_CLASS_MSG = \
         "Added model `{}`"
     ADDED_CLASS_METHOD_MSG = \
         "Model `{}` added method `{}`"
+    ADDED_OPERATION_GROUP_METHOD_MSG = \
+        "Operation group `{}` added method `{}`"
     ADDED_CLASS_METHOD_PARAMETER_MSG = \
         "Model `{}` added parameter `{}` in method `{}`"
+    ADDED_OPERATION_GROUP_METHOD_PARAMETER_MSG = \
+        "Operation group `{}` added parameter `{}` in method `{}`"
     ADDED_FUNCTION_PARAMETER_MSG = \
         "Function `{}` added parameter `{}`"
     ADDED_CLASS_PROPERTY_MSG = \
@@ -43,6 +51,8 @@ class ChangelogTracker(BreakingChangesTracker):
         "Enum `{}` added member `{}`"
     ADDED_OPERATION_GROUP_MSG = \
         "Client `{}` added operation group `{}`"
+    ADDED_OPERATION_GROUP_CLASS_MSG = \
+        "Added operation group `{}`"
 
 
     def __init__(self, stable: Dict, current: Dict, package_name: str, **kwargs: Any) -> None:
@@ -68,7 +78,7 @@ class ChangelogTracker(BreakingChangesTracker):
             stable_class_nodes = self.stable[self.module_name]["class_nodes"]
             if not isinstance(class_name, jsondiff.Symbol):
                 if self.class_name not in stable_class_nodes:
-                    if self.class_name.endswith("Client"):
+                    if self.is_client(self.module_name, self.class_name):
                         # This is a new client
                         fa = (
                             self.ADDED_CLIENT_MSG,
@@ -81,6 +91,14 @@ class ChangelogTracker(BreakingChangesTracker):
                         fa = (
                             self.ADDED_ENUM_MSG,
                             ChangeType.ADDED_ENUM,
+                            self.module_name, class_name
+                        )
+                        self.features_added.append(fa)
+                    elif self.is_operation_group(self.module_name, self.class_name):
+                        # This is a new operation group class
+                        fa = (
+                            self.ADDED_OPERATION_GROUP_CLASS_MSG,
+                            ChangeType.ADDED_OPERATION_GROUP_CLASS,
                             self.module_name, class_name
                         )
                         self.features_added.append(fa)
@@ -99,7 +117,7 @@ class ChangelogTracker(BreakingChangesTracker):
                         self.function_name = method_name
                         if not isinstance(self.function_name, jsondiff.Symbol):
                             if self.function_name not in stable_methods_node:
-                                if self.class_name.endswith("Client"):
+                                if self.is_client(self.module_name, self.class_name):
                                     # This is a new client method
                                     fa = (
                                         self.ADDED_CLIENT_METHOD_MSG,
@@ -110,7 +128,9 @@ class ChangelogTracker(BreakingChangesTracker):
                                 else:
                                     # This is a new class method
                                     fa = (
-                                        self.ADDED_CLASS_METHOD_MSG,
+                                        self.ADDED_OPERATION_GROUP_METHOD_MSG
+                                        if self.is_operation_group(self.module_name, self.class_name)
+                                        else self.ADDED_CLASS_METHOD_MSG,
                                         ChangeType.ADDED_CLASS_METHOD,
                                         self.module_name, class_name, method_name
                                     )
@@ -141,7 +161,7 @@ class ChangelogTracker(BreakingChangesTracker):
                                     ChangeType.ADDED_CLASS_PROPERTY,
                                     self.module_name, class_name, property_name
                                 )
-                            if self.class_name.endswith("Client"):
+                            if self.is_client(self.module_name, self.class_name):
                                 if property_components["attr_type"] is not None and property_components["attr_type"].lower().endswith("operations"):
                                     fa = (
                                         self.ADDED_OPERATION_GROUP_MSG,
@@ -160,12 +180,23 @@ class ChangelogTracker(BreakingChangesTracker):
     def check_non_positional_parameter_added(self, current_parameters_node: Dict) -> None:
         if current_parameters_node["param_type"] != "positional_or_keyword":
             if self.class_name:
-                self.features_added.append(
-                    (
-                        self.ADDED_CLASS_METHOD_PARAMETER_MSG, ChangeType.ADDED_CLASS_METHOD_PARAMETER,
-                        self.module_name, self.class_name, self.parameter_name, self.function_name
+                if self.is_client(self.module_name, self.class_name):
+                    self.features_added.append(
+                        (
+                            self.ADDED_CLIENT_METHOD_PARAMETER_MSG, ChangeType.ADDED_CLIENT_METHOD_PARAMETER,
+                            self.module_name, self.class_name, self.parameter_name, self.function_name
+                        )
                     )
-                )
+                else:
+                    self.features_added.append(
+                        (
+                            self.ADDED_OPERATION_GROUP_METHOD_PARAMETER_MSG
+                            if self.is_operation_group(self.module_name, self.class_name)
+                            else self.ADDED_CLASS_METHOD_PARAMETER_MSG,
+                            ChangeType.ADDED_CLASS_METHOD_PARAMETER,
+                            self.module_name, self.class_name, self.parameter_name, self.function_name
+                        )
+                    )
             else:
                 self.features_added.append(
                     (

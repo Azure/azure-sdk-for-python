@@ -48,6 +48,7 @@ class TestConnectedCacheMgmtEnterpriseMccCacheNodesOperationsOperationsAsync(Azu
                             "aggregatedStatusCode": 0,
                             "aggregatedStatusDetails": "str",
                             "aggregatedStatusText": "str",
+                            "appVersionWsl": "str",
                             "autoUpdateAppliedVersion": "str",
                             "autoUpdateLastAppliedDateTime": "2020-02-20 00:00:00",
                             "autoUpdateLastAppliedDetails": "str",
@@ -61,11 +62,54 @@ class TestConnectedCacheMgmtEnterpriseMccCacheNodesOperationsOperationsAsync(Azu
                             "cacheNodeState": 0,
                             "cacheNodeStateDetailedText": "str",
                             "cacheNodeStateShortText": "str",
+                            "containerOsBuild": "str",
+                            "containerOsEdition": "str",
+                            "containerOsVersion": "str",
+                            "creationMethod": 0,
+                            "currentTlsCertificate": {
+                                "actionRequired": "str",
+                                "certType": "str",
+                                "certificateFileName": "str",
+                                "expiryDate": "2020-02-20 00:00:00",
+                                "notBeforeDate": "2020-02-20 00:00:00",
+                                "subject": "str",
+                                "subjectAltName": "str",
+                                "thumbprint": "str",
+                            },
+                            "distroOsBuildWsl": "str",
+                            "distroOsEditionWsl": "str",
+                            "distroOsVersionWsl": "str",
                             "driveConfiguration": [
                                 {"cacheNumber": 0, "nginxMapping": "str", "physicalPath": "str", "sizeInGb": 0}
                             ],
+                            "hostOsBuild": "str",
+                            "hostOsEdition": "str",
+                            "hostOsVersion": "str",
+                            "installVersionMsix": "str",
+                            "installVersionScript": "str",
                             "isProvisioned": bool,
                             "isProxyRequired": "str",
+                            "issuesCount": 0,
+                            "issuesList": ["str"],
+                            "lastAutoUpdateInfo": {
+                                "autoUpdateLastAppliedStatus": 0,
+                                "autoUpdateLastAppliedStatusDetailedText": "str",
+                                "autoUpdateLastAppliedStatusText": "str",
+                                "autoUpdateRingType": 0,
+                                "createdDateTimeUtc": "2020-02-20 00:00:00",
+                                "imageUriBeforeUpdate": "str",
+                                "imageUriTargeted": "str",
+                                "imageUriTerminal": "str",
+                                "movedToTerminalStateDateTime": "2020-02-20 00:00:00",
+                                "planChangeLogText": "str",
+                                "planId": 0,
+                                "ruleRequestedDay": 0,
+                                "ruleRequestedHour": "str",
+                                "ruleRequestedMinute": "str",
+                                "ruleRequestedWeek": 0,
+                                "timeToGoLiveDateTime": "str",
+                                "updatedRegistryDateTimeUtc": "2020-02-20 00:00:00",
+                            },
                             "optionalProperty1": "str",
                             "optionalProperty2": "str",
                             "optionalProperty3": "str",
@@ -73,9 +117,8 @@ class TestConnectedCacheMgmtEnterpriseMccCacheNodesOperationsOperationsAsync(Azu
                             "optionalProperty5": "str",
                             "osType": "str",
                             "productVersion": "str",
-                            "proxyUrl": "str",
                             "proxyUrlConfiguration": {"proxyUrl": "str"},
-                            "updateCycleType": "str",
+                            "tlsStatus": "str",
                             "updateInfoDetails": "str",
                             "updateRequestedDateTime": "2020-02-20 00:00:00",
                         },
@@ -90,6 +133,7 @@ class TestConnectedCacheMgmtEnterpriseMccCacheNodesOperationsOperationsAsync(Azu
                             "bgpCidrCsvLastUpdateTime": "2020-02-20 00:00:00",
                             "bgpFileBytesTruncated": 0,
                             "bgpLastReportedTime": "2020-02-20 00:00:00",
+                            "bgpNetworkInterface": "str",
                             "bgpNumberOfRecords": 0,
                             "bgpNumberOfTimesUpdated": 0,
                             "bgpReviewFeedback": "str",
@@ -123,10 +167,15 @@ class TestConnectedCacheMgmtEnterpriseMccCacheNodesOperationsOperationsAsync(Azu
                             "lastUpdatedTimestamp": "2020-02-20 00:00:00",
                             "maxAllowableEgressInMbps": 0,
                             "maxAllowableProbability": 0.0,
+                            "openFirewallPort443": bool,
+                            "openFirewallPort5000": bool,
+                            "openFirewallPort5001": bool,
+                            "openFirewallPort80": bool,
                             "releaseVersion": 0,
                             "reviewFeedback": "str",
                             "reviewState": 0,
                             "reviewStateText": "str",
+                            "runtimeAccountType": "str",
                             "shouldMigrate": bool,
                             "synchWithAzureAttemptsCount": 0,
                             "workerConnections": 0,
@@ -205,6 +254,42 @@ class TestConnectedCacheMgmtEnterpriseMccCacheNodesOperationsOperationsAsync(Azu
     @recorded_by_proxy_async
     async def test_enterprise_mcc_cache_nodes_operations_get_cache_node_install_details(self, resource_group):
         response = await self.client.enterprise_mcc_cache_nodes_operations.get_cache_node_install_details(
+            resource_group_name=resource_group.name,
+            customer_resource_name="str",
+            cache_node_resource_name="str",
+        )
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_enterprise_mcc_cache_nodes_operations_get_cache_node_auto_update_history(self, resource_group):
+        response = await self.client.enterprise_mcc_cache_nodes_operations.get_cache_node_auto_update_history(
+            resource_group_name=resource_group.name,
+            customer_resource_name="str",
+            cache_node_resource_name="str",
+        )
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_enterprise_mcc_cache_nodes_operations_get_cache_node_mcc_issue_details_history(self, resource_group):
+        response = await self.client.enterprise_mcc_cache_nodes_operations.get_cache_node_mcc_issue_details_history(
+            resource_group_name=resource_group.name,
+            customer_resource_name="str",
+            cache_node_resource_name="str",
+        )
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_enterprise_mcc_cache_nodes_operations_get_cache_node_tls_certificate_history(self, resource_group):
+        response = await self.client.enterprise_mcc_cache_nodes_operations.get_cache_node_tls_certificate_history(
             resource_group_name=resource_group.name,
             customer_resource_name="str",
             cache_node_resource_name="str",

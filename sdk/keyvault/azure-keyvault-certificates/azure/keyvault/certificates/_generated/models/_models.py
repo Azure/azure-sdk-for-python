@@ -9,7 +9,7 @@
 # pylint: disable=useless-super-delegation
 
 import datetime
-from typing import Any, Dict, List, Mapping, Optional, TYPE_CHECKING, Union, overload
+from typing import Any, Mapping, Optional, TYPE_CHECKING, Union, overload
 
 from .._utils.model_base import Model as _Model, rest_field
 
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class Action(_Model):
+class Action(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The action that will be executed.
 
     :ivar action_type: The type of the action. Known values are: "EmailContacts" and "AutoRenew".
@@ -48,7 +48,7 @@ class Action(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AdministratorDetails(_Model):
+class AdministratorDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Details of the organization administrator of the certificate issuer.
 
     :ivar first_name: First name.
@@ -102,7 +102,7 @@ class BackupCertificateResult(_Model):
     """The backup blob containing the backed up certificate."""
 
 
-class CertificateAttributes(_Model):
+class CertificateAttributes(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate management attributes.
 
     :ivar enabled: Determines whether the object is enabled.
@@ -175,7 +175,7 @@ class CertificateAttributes(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateBundle(_Model):
+class CertificateBundle(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A certificate bundle consists of a certificate (X509) plus its attributes.
 
     :ivar id: The certificate id.
@@ -191,7 +191,7 @@ class CertificateBundle(_Model):
     :ivar cer: CER contents of x509 certificate.
     :vartype cer: bytes
     :ivar content_type: The content type of the secret. eg. 'application/x-pem-file' or
-     'application/x-pkcs12',.
+     'application/x-pkcs12'.
     :vartype content_type: str
     :ivar attributes: The certificate attributes.
     :vartype attributes: ~azure.keyvault.certificates._generated.models.CertificateAttributes
@@ -217,12 +217,12 @@ class CertificateBundle(_Model):
     content_type: Optional[str] = rest_field(
         name="contentType", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The content type of the secret. eg. 'application/x-pem-file' or 'application/x-pkcs12',."""
+    """The content type of the secret. eg. 'application/x-pem-file' or 'application/x-pkcs12'."""
     attributes: Optional["_models.CertificateAttributes"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The certificate attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     preserve_cert_order: Optional[bool] = rest_field(
         name="preserveCertOrder", visibility=["read", "create", "update", "delete", "query"]
@@ -237,7 +237,7 @@ class CertificateBundle(_Model):
         cer: Optional[bytes] = None,
         content_type: Optional[str] = None,
         attributes: Optional["_models.CertificateAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         preserve_cert_order: Optional[bool] = None,
     ) -> None: ...
 
@@ -252,7 +252,7 @@ class CertificateBundle(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateCreateParameters(_Model):
+class CertificateCreateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate create parameters.
 
     :ivar certificate_policy: The management policy for the certificate.
@@ -275,7 +275,7 @@ class CertificateCreateParameters(_Model):
         name="attributes", visibility=["read", "create", "update", "delete", "query"]
     )
     """The attributes of the certificate (optional)."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     preserve_cert_order: Optional[bool] = rest_field(
         name="preserveCertOrder", visibility=["read", "create", "update", "delete", "query"]
@@ -289,7 +289,7 @@ class CertificateCreateParameters(_Model):
         *,
         certificate_policy: Optional["_models.CertificatePolicy"] = None,
         certificate_attributes: Optional["_models.CertificateAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         preserve_cert_order: Optional[bool] = None,
     ) -> None: ...
 
@@ -304,7 +304,7 @@ class CertificateCreateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateImportParameters(_Model):
+class CertificateImportParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate import parameters.
 
     :ivar base64_encoded_certificate: Base64 encoded representation of the certificate object to
@@ -340,7 +340,7 @@ class CertificateImportParameters(_Model):
         name="attributes", visibility=["read", "create", "update", "delete", "query"]
     )
     """The attributes of the certificate (optional)."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     preserve_cert_order: Optional[bool] = rest_field(
         name="preserveCertOrder", visibility=["read", "create", "update", "delete", "query"]
@@ -356,7 +356,7 @@ class CertificateImportParameters(_Model):
         password: Optional[str] = None,
         certificate_policy: Optional["_models.CertificatePolicy"] = None,
         certificate_attributes: Optional["_models.CertificateAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         preserve_cert_order: Optional[bool] = None,
     ) -> None: ...
 
@@ -371,7 +371,7 @@ class CertificateImportParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateIssuerItem(_Model):
+class CertificateIssuerItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate issuer item containing certificate issuer metadata.
 
     :ivar id: Certificate Identifier.
@@ -404,7 +404,7 @@ class CertificateIssuerItem(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateIssuerSetParameters(_Model):
+class CertificateIssuerSetParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate issuer set parameters.
 
     :ivar provider: The issuer provider. Required.
@@ -454,7 +454,7 @@ class CertificateIssuerSetParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateIssuerUpdateParameters(_Model):
+class CertificateIssuerUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate issuer update parameters.
 
     :ivar provider: The issuer provider.
@@ -504,7 +504,7 @@ class CertificateIssuerUpdateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateItem(_Model):
+class CertificateItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate item containing certificate metadata.
 
     :ivar id: Certificate identifier.
@@ -523,7 +523,7 @@ class CertificateItem(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The certificate management attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     x509_thumbprint: Optional[bytes] = rest_field(
         name="x5t", visibility=["read", "create", "update", "delete", "query"], format="base64url"
@@ -536,7 +536,7 @@ class CertificateItem(_Model):
         *,
         id: Optional[str] = None,  # pylint: disable=redefined-builtin
         attributes: Optional["_models.CertificateAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         x509_thumbprint: Optional[bytes] = None,
     ) -> None: ...
 
@@ -551,7 +551,7 @@ class CertificateItem(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateMergeParameters(_Model):
+class CertificateMergeParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate merge parameters.
 
     :ivar x509_certificates: The certificate or the certificate chain to merge. Required.
@@ -563,7 +563,7 @@ class CertificateMergeParameters(_Model):
     :vartype tags: dict[str, str]
     """
 
-    x509_certificates: List[bytes] = rest_field(
+    x509_certificates: list[bytes] = rest_field(
         name="x5c", visibility=["read", "create", "update", "delete", "query"], format="base64"
     )
     """The certificate or the certificate chain to merge. Required."""
@@ -571,16 +571,16 @@ class CertificateMergeParameters(_Model):
         name="attributes", visibility=["read", "create", "update", "delete", "query"]
     )
     """The attributes of the certificate (optional)."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
 
     @overload
     def __init__(
         self,
         *,
-        x509_certificates: List[bytes],
+        x509_certificates: list[bytes],
         certificate_attributes: Optional["_models.CertificateAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
     ) -> None: ...
 
     @overload
@@ -594,7 +594,7 @@ class CertificateMergeParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateOperation(_Model):
+class CertificateOperation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A certificate operation is returned in case of asynchronous requests.
 
     :ivar id: The certificate id.
@@ -676,7 +676,7 @@ class CertificateOperation(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateOperationUpdateParameter(_Model):
+class CertificateOperationUpdateParameter(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate operation update parameters.
 
     :ivar cancellation_requested: Indicates if cancellation was requested on the certificate
@@ -705,7 +705,7 @@ class CertificateOperationUpdateParameter(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificatePolicy(_Model):
+class CertificatePolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Management policy for a certificate.
 
     :ivar id: The certificate id.
@@ -724,6 +724,9 @@ class CertificatePolicy(_Model):
     :vartype issuer_parameters: ~azure.keyvault.certificates._generated.models.IssuerParameters
     :ivar attributes: The certificate attributes.
     :vartype attributes: ~azure.keyvault.certificates._generated.models.CertificateAttributes
+    :ivar platform_managed: Configuration that enables the platform to manage the certificate on
+     behalf of the user. This feature is currently intended for internal use only.
+    :vartype platform_managed: ~azure.keyvault.certificates._generated.models.PlatformManaged
     """
 
     id: Optional[str] = rest_field(visibility=["read"])
@@ -740,7 +743,7 @@ class CertificatePolicy(_Model):
         name="x509_props", visibility=["read", "create", "update", "delete", "query"]
     )
     """Properties of the X509 component of a certificate."""
-    lifetime_actions: Optional[List["_models.LifetimeAction"]] = rest_field(
+    lifetime_actions: Optional[list["_models.LifetimeAction"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Actions that will be performed by Key Vault over the lifetime of a certificate."""
@@ -752,6 +755,11 @@ class CertificatePolicy(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The certificate attributes."""
+    platform_managed: Optional["_models.PlatformManaged"] = rest_field(
+        name="platformManaged", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Configuration that enables the platform to manage the certificate on behalf of the user. This
+     feature is currently intended for internal use only."""
 
     @overload
     def __init__(
@@ -760,9 +768,10 @@ class CertificatePolicy(_Model):
         key_properties: Optional["_models.KeyProperties"] = None,
         secret_properties: Optional["_models.SecretProperties"] = None,
         x509_certificate_properties: Optional["_models.X509CertificateProperties"] = None,
-        lifetime_actions: Optional[List["_models.LifetimeAction"]] = None,
+        lifetime_actions: Optional[list["_models.LifetimeAction"]] = None,
         issuer_parameters: Optional["_models.IssuerParameters"] = None,
         attributes: Optional["_models.CertificateAttributes"] = None,
+        platform_managed: Optional["_models.PlatformManaged"] = None,
     ) -> None: ...
 
     @overload
@@ -776,7 +785,7 @@ class CertificatePolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateRestoreParameters(_Model):
+class CertificateRestoreParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate restore parameters.
 
     :ivar certificate_bundle_backup: The backup blob associated with a certificate bundle.
@@ -807,7 +816,7 @@ class CertificateRestoreParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CertificateUpdateParameters(_Model):
+class CertificateUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The certificate update parameters.
 
     :ivar certificate_policy: The management policy for the certificate.
@@ -827,7 +836,7 @@ class CertificateUpdateParameters(_Model):
         name="attributes", visibility=["read", "create", "update", "delete", "query"]
     )
     """The attributes of the certificate (optional)."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
 
     @overload
@@ -836,7 +845,7 @@ class CertificateUpdateParameters(_Model):
         *,
         certificate_policy: Optional["_models.CertificatePolicy"] = None,
         certificate_attributes: Optional["_models.CertificateAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
     ) -> None: ...
 
     @overload
@@ -850,7 +859,7 @@ class CertificateUpdateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Contact(_Model):
+class Contact(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The contact information for the vault certificates.
 
     :ivar email_address: Email address.
@@ -888,7 +897,7 @@ class Contact(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Contacts(_Model):
+class Contacts(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The contacts for the vault certificates.
 
     :ivar id: Identifier for the contacts collection.
@@ -899,7 +908,7 @@ class Contacts(_Model):
 
     id: Optional[str] = rest_field(visibility=["read"])
     """Identifier for the contacts collection."""
-    contact_list: Optional[List["_models.Contact"]] = rest_field(
+    contact_list: Optional[list["_models.Contact"]] = rest_field(
         name="contacts", visibility=["read", "create", "update", "delete", "query"]
     )
     """The contact list for the vault certificates."""
@@ -908,7 +917,7 @@ class Contacts(_Model):
     def __init__(
         self,
         *,
-        contact_list: Optional[List["_models.Contact"]] = None,
+        contact_list: Optional[list["_models.Contact"]] = None,
     ) -> None: ...
 
     @overload
@@ -922,7 +931,7 @@ class Contacts(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeletedCertificateBundle(_Model):
+class DeletedCertificateBundle(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A Deleted Certificate consisting of its previous id, attributes and its tags, as well as
     information on when it will be purged.
 
@@ -939,7 +948,7 @@ class DeletedCertificateBundle(_Model):
     :ivar cer: CER contents of x509 certificate.
     :vartype cer: bytes
     :ivar content_type: The content type of the secret. eg. 'application/x-pem-file' or
-     'application/x-pkcs12',.
+     'application/x-pkcs12'.
     :vartype content_type: str
     :ivar attributes: The certificate attributes.
     :vartype attributes: ~azure.keyvault.certificates._generated.models.CertificateAttributes
@@ -972,12 +981,12 @@ class DeletedCertificateBundle(_Model):
     content_type: Optional[str] = rest_field(
         name="contentType", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The content type of the secret. eg. 'application/x-pem-file' or 'application/x-pkcs12',."""
+    """The content type of the secret. eg. 'application/x-pem-file' or 'application/x-pkcs12'."""
     attributes: Optional["_models.CertificateAttributes"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The certificate attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     preserve_cert_order: Optional[bool] = rest_field(
         name="preserveCertOrder", visibility=["read", "create", "update", "delete", "query"]
@@ -1004,7 +1013,7 @@ class DeletedCertificateBundle(_Model):
         cer: Optional[bytes] = None,
         content_type: Optional[str] = None,
         attributes: Optional["_models.CertificateAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         preserve_cert_order: Optional[bool] = None,
         recovery_id: Optional[str] = None,
     ) -> None: ...
@@ -1020,7 +1029,7 @@ class DeletedCertificateBundle(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeletedCertificateItem(_Model):
+class DeletedCertificateItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The deleted certificate item containing metadata about the deleted certificate.
 
     :ivar id: Certificate identifier.
@@ -1046,7 +1055,7 @@ class DeletedCertificateItem(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The certificate management attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     x509_thumbprint: Optional[bytes] = rest_field(
         name="x5t", visibility=["read", "create", "update", "delete", "query"], format="base64url"
@@ -1071,7 +1080,7 @@ class DeletedCertificateItem(_Model):
         *,
         id: Optional[str] = None,  # pylint: disable=redefined-builtin
         attributes: Optional["_models.CertificateAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         x509_thumbprint: Optional[bytes] = None,
         recovery_id: Optional[str] = None,
     ) -> None: ...
@@ -1087,7 +1096,7 @@ class DeletedCertificateItem(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IssuerAttributes(_Model):
+class IssuerAttributes(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The attributes of an issuer managed by the Key Vault service.
 
     :ivar enabled: Determines whether the issuer is enabled.
@@ -1123,7 +1132,7 @@ class IssuerAttributes(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IssuerBundle(_Model):
+class IssuerBundle(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The issuer for Key Vault certificate.
 
     :ivar id: Identifier for the issuer object.
@@ -1177,7 +1186,7 @@ class IssuerBundle(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IssuerCredentials(_Model):
+class IssuerCredentials(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The credentials to be used for the certificate issuer.
 
     :ivar account_id: The user name/account name/account id.
@@ -1210,7 +1219,7 @@ class IssuerCredentials(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IssuerParameters(_Model):
+class IssuerParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Parameters for the issuer of the X509 component of a certificate.
 
     :ivar name: Name of the referenced issuer object or reserved names; for example, 'Self' or
@@ -1254,7 +1263,7 @@ class IssuerParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyProperties(_Model):
+class KeyProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of the key pair backing a certificate.
 
     :ivar exportable: Indicates if the private key can be exported. Release policy must be provided
@@ -1342,7 +1351,7 @@ class KeyVaultErrorError(_Model):
     """The key vault server error."""
 
 
-class LifetimeAction(_Model):
+class LifetimeAction(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Action and its trigger that will be performed by Key Vault over the lifetime of a certificate.
 
     :ivar trigger: The condition that will execute the action.
@@ -1375,7 +1384,7 @@ class LifetimeAction(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OrganizationDetails(_Model):
+class OrganizationDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Details of the organization of the certificate issuer.
 
     :ivar id: Id of the organization.
@@ -1387,7 +1396,7 @@ class OrganizationDetails(_Model):
 
     id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Id of the organization."""
-    admin_details: Optional[List["_models.AdministratorDetails"]] = rest_field(
+    admin_details: Optional[list["_models.AdministratorDetails"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Details of the organization administrator."""
@@ -1397,7 +1406,7 @@ class OrganizationDetails(_Model):
         self,
         *,
         id: Optional[str] = None,  # pylint: disable=redefined-builtin
-        admin_details: Optional[List["_models.AdministratorDetails"]] = None,
+        admin_details: Optional[list["_models.AdministratorDetails"]] = None,
     ) -> None: ...
 
     @overload
@@ -1411,7 +1420,45 @@ class OrganizationDetails(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SecretProperties(_Model):
+class PlatformManaged(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties of the platform managed certificate. This feature is currently intended for internal
+    use only.
+
+    :ivar certificate_usage: The intended usage of the certificate. Required.
+    :vartype certificate_usage: str
+    :ivar metadata: JSON-formatted platform managed metadata. The schema is intentionally undefined
+     as this feature is currently intended for internal use only.
+    :vartype metadata: dict[str, any]
+    """
+
+    certificate_usage: str = rest_field(
+        name="certificateUsage", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The intended usage of the certificate. Required."""
+    metadata: Optional[dict[str, Any]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """JSON-formatted platform managed metadata. The schema is intentionally undefined as this feature
+     is currently intended for internal use only."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        certificate_usage: str,
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SecretProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of the key backing a certificate.
 
     :ivar content_type: The media type (MIME type).
@@ -1441,31 +1488,43 @@ class SecretProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SubjectAlternativeNames(_Model):
-    """The subject alternate names of a X509 object.
+class SubjectAlternativeNames(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The Subject Alternative Names of a X509 object.
 
     :ivar emails: Email addresses.
     :vartype emails: list[str]
-    :ivar dns_names: Domain names.
+    :ivar dns_names: Domain Names.
     :vartype dns_names: list[str]
-    :ivar upns: User principal names.
+    :ivar upns: User Principal Names.
     :vartype upns: list[str]
+    :ivar uris: Uniform Resource Identifiers.
+    :vartype uris: list[str]
+    :ivar ip_addresses: IP addresses; supports IPv4 and IPv6.
+    :vartype ip_addresses: list[str]
     """
 
-    emails: Optional[List[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    emails: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Email addresses."""
-    dns_names: Optional[List[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Domain names."""
-    upns: Optional[List[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """User principal names."""
+    dns_names: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Domain Names."""
+    upns: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """User Principal Names."""
+    uris: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Uniform Resource Identifiers."""
+    ip_addresses: Optional[list[str]] = rest_field(
+        name="ipAddresses", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """IP addresses; supports IPv4 and IPv6."""
 
     @overload
     def __init__(
         self,
         *,
-        emails: Optional[List[str]] = None,
-        dns_names: Optional[List[str]] = None,
-        upns: Optional[List[str]] = None,
+        emails: Optional[list[str]] = None,
+        dns_names: Optional[list[str]] = None,
+        upns: Optional[list[str]] = None,
+        uris: Optional[list[str]] = None,
+        ip_addresses: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -1479,7 +1538,7 @@ class SubjectAlternativeNames(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Trigger(_Model):
+class Trigger(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A condition to be satisfied for an action to be executed.
 
     :ivar lifetime_percentage: Percentage of lifetime at which to trigger. Value should be between
@@ -1517,7 +1576,7 @@ class Trigger(_Model):
         super().__init__(*args, **kwargs)
 
 
-class X509CertificateProperties(_Model):
+class X509CertificateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of the X509 component of a certificate.
 
     :ivar subject: The subject name. Should be a valid X509 distinguished Name.
@@ -1535,13 +1594,13 @@ class X509CertificateProperties(_Model):
 
     subject: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The subject name. Should be a valid X509 distinguished Name."""
-    ekus: Optional[List[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    ekus: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The enhanced key usage."""
     subject_alternative_names: Optional["_models.SubjectAlternativeNames"] = rest_field(
         name="sans", visibility=["read", "create", "update", "delete", "query"]
     )
     """The subject alternative names."""
-    key_usage: Optional[List[Union[str, "_models.KeyUsageType"]]] = rest_field(
+    key_usage: Optional[list[Union[str, "_models.KeyUsageType"]]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Defines how the certificate's key may be used."""
@@ -1555,9 +1614,9 @@ class X509CertificateProperties(_Model):
         self,
         *,
         subject: Optional[str] = None,
-        ekus: Optional[List[str]] = None,
+        ekus: Optional[list[str]] = None,
         subject_alternative_names: Optional["_models.SubjectAlternativeNames"] = None,
-        key_usage: Optional[List[Union[str, "_models.KeyUsageType"]]] = None,
+        key_usage: Optional[list[Union[str, "_models.KeyUsageType"]]] = None,
         validity_in_months: Optional[int] = None,
     ) -> None: ...
 

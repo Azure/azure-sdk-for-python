@@ -9,14 +9,12 @@ import os
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, Optional, Tuple, TypeVar, Union
-
-from typing_extensions import Literal
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple, TypeVar, Union
 
 from azure.ai.ml._artifacts._blob_storage_helper import BlobStorageClient
 from azure.ai.ml._artifacts._gen2_storage_helper import Gen2StorageClient
 from azure.ai.ml._azure_environments import _get_storage_endpoint_from_metadata
-from azure.ai.ml._restclient.v2022_10_01.models import DatastoreType
+from azure.ai.ml._restclient.arm_ml_service.models import DatastoreType
 from azure.ai.ml._scope_dependent_operations import OperationScope
 from azure.ai.ml._utils._arm_id_utils import (
     AMLNamedArmId,
@@ -36,12 +34,14 @@ from azure.ai.ml._utils._asset_utils import (
 from azure.ai.ml._utils._storage_utils import (
     AzureMLDatastorePathUri,
     get_artifact_path_from_storage_url,
+    get_storage_account_url,
     get_storage_client,
 )
 from azure.ai.ml._utils.utils import is_mlflow_uri, is_url
-from azure.ai.ml.constants._common import SHORT_URI_FORMAT, STORAGE_ACCOUNT_URLS
+from azure.ai.ml.constants._common import SHORT_URI_FORMAT
 from azure.ai.ml.entities import Environment
 from azure.ai.ml.entities._assets._artifacts.artifact import Artifact, ArtifactStorageInfo
+from azure.ai.ml.entities._credentials import AadCredentialConfiguration, NoneCredentialConfiguration
 from azure.ai.ml.entities._datastore._constants import WORKSPACE_BLOB_STORE
 from azure.ai.ml.exceptions import ErrorTarget, MlException, ValidationException
 from azure.ai.ml.operations._datastore_operations import DatastoreOperations
@@ -81,7 +81,7 @@ def get_datastore_info(
     *,
     credential=None,
     **kwargs,
-) -> Dict[Literal["storage_type", "storage_account", "account_url", "container_name", "credential"], str]:
+) -> Dict[str, Any]:
     """Get datastore account, type, and auth information.
 
     :param operations: DatastoreOperations object
@@ -92,22 +92,25 @@ def get_datastore_info(
         Instead, a SAS token will be requested from the datastore, and the MLClient credential will be used as backup,
         if necessary.
     :paramtype credential: str
-    :return: The dictionary with datastore info
-    :rtype: Dict[Literal["storage_type", "storage_account", "account_url", "container_name", "credential"], str]
+    :return: The dictionary with datastore info containing keys:
+        "storage_type", "storage_account", "account_url", "container_name", "credential".
+    :rtype: Dict[str, Any]
     """
-    datastore_info: Dict = {}
+    datastore_info: Dict[str, Any] = {}
     datastore = operations.get(name) if name else operations.get_default()
 
     storage_endpoint = _get_storage_endpoint_from_metadata()
     datastore_info["storage_type"] = datastore.type
     datastore_info["storage_account"] = datastore.account_name
-    datastore_info["account_url"] = STORAGE_ACCOUNT_URLS[datastore.type].format(
-        datastore.account_name, storage_endpoint
-    )
+    datastore_info["account_url"] = get_storage_account_url(datastore.account_name, datastore.type, storage_endpoint)
 
     try:
-        credential = operations._list_secrets(name=name, expirable_secret=True)
-        datastore_info["credential"] = credential.sas_token
+        if isinstance(datastore.credentials, (NoneCredentialConfiguration, AadCredentialConfiguration)):
+            module_logger.debug("Identity-based datastore detected. Skipping _list_secrets call")
+            datastore_info["credential"] = operations._credential
+        else:
+            credential = operations._list_secrets(name=name, expirable_secret=True)
+            datastore_info["credential"] = getattr(credential, "sas_token", None) or getattr(credential, "key", None)
     except HttpResponseError:
         datastore_info["credential"] = operations._credential
 
@@ -130,7 +133,7 @@ def get_datastore_info(
 
 
 def list_logs_in_datastore(
-    ds_info: Dict[Literal["storage_type", "storage_account", "account_url", "container_name", "credential"], str],
+    ds_info: Dict[str, Any],
     prefix: str,
     legacy_log_folder_name: str,
 ) -> Dict[str, str]:
@@ -138,7 +141,7 @@ def list_logs_in_datastore(
     RunDetails.logFiles.
 
     :param ds_info: The datastore info
-    :type ds_info: Dict[Literal["storage_type", "storage_account", "account_url", "container_name", "credential"], str]
+    :type ds_info: Dict[str, Any]
     :param prefix: A prefix used to filter logs by path
     :type prefix: str
     :param legacy_log_folder_name: the name of the folder in the datastore that contains the logs
@@ -162,13 +165,15 @@ def list_logs_in_datastore(
         storage_type=ds_info["storage_type"],
     )
 
-    items = storage_client.list(starts_with=prefix + "/user_logs/")
+    prefix = prefix.rstrip("/")
+    log_prefix = prefix + "/" if prefix else ""
+    items = storage_client.list(starts_with=log_prefix + "user_logs/")
     # Append legacy log files if present
-    items.extend(storage_client.list(starts_with=prefix + legacy_log_folder_name))
+    items.extend(storage_client.list(starts_with=log_prefix + legacy_log_folder_name.lstrip("/")))
 
     log_dict = {}
     for item_name in items:
-        sub_name = item_name.split(prefix + "/")[1]
+        sub_name = item_name[len(log_prefix) :]
         if isinstance(storage_client, BlobStorageClient):
             token = generate_blob_sas(
                 account_name=ds_info["storage_account"],
@@ -179,10 +184,12 @@ def list_logs_in_datastore(
                 expiry=datetime.utcnow() + timedelta(minutes=30),
             )
         elif isinstance(storage_client, Gen2StorageClient):
-            token = generate_file_sas(  # pylint: disable=no-value-for-parameter
+            directory_name, _, file_name = item_name.rpartition("/")
+            token = generate_file_sas(
                 account_name=ds_info["storage_account"],
                 file_system_name=ds_info["container_name"],
-                file_name=item_name,
+                directory_name=directory_name,
+                file_name=file_name,
                 credential=ds_info["credential"],
                 permission=FileSasPermissions(read=True),
                 expiry=datetime.utcnow() + timedelta(minutes=30),
@@ -504,7 +511,7 @@ def _check_and_upload_path(
         path = (
             Path(artifact.path)
             if hasattr(artifact, "path") and artifact.path is not None
-            else Path(artifact.local_path)
+            else Path(getattr(artifact, "local_path"))
         )
         if not path.is_absolute():
             path = Path(artifact.base_path, path).resolve()

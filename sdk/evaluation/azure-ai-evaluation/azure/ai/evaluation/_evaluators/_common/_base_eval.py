@@ -2,14 +2,19 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
 
+import asyncio
 import inspect
+import logging
 from abc import ABC, abstractmethod
+import json
+import copy
 from typing import (
     Any,
     Callable,
     Dict,
     Generic,
     List,
+    Tuple,
     TypedDict,
     TypeVar,
     Union,
@@ -37,9 +42,13 @@ from azure.ai.evaluation._common._experimental import experimental
 
 from ._conversation_aggregators import GetAggregator, GetAggregatorType
 
+import copy
+
 P = ParamSpec("P")
 T = TypeVar("T")
 T_EvalValue = TypeVar("T_EvalValue")
+
+logger = logging.getLogger(__name__)
 
 
 class DerivedEvalInput(TypedDict, total=False):
@@ -109,6 +118,7 @@ class EvaluatorBase(ABC, Generic[T_EvalValue]):
     _NOT_APPLICABLE_RESULT = "not applicable"
     _PASS_RESULT = "pass"
     _FAIL_RESULT = "fail"
+    _type = "azure_ai_evaluator"
 
     # ~~~ METHODS THAT ALMOST ALWAYS NEED TO BE OVERRIDDEN BY CHILDREN~~~
 
@@ -239,13 +249,14 @@ class EvaluatorBase(ABC, Generic[T_EvalValue]):
     def _get_all_singleton_inputs(self) -> List[str]:
         """Get a flattened list of all possible singleton inputs across all overloads.
 
+        Names keep the order in which the overloads declare them, so an evaluator's inputs, and the state of a decision
+        request that sends them unchanged, have the same order in every process. A set's order would vary with the
+        process's hash seed.
+
         :return: Flattened list of all singleton input names.
         :rtype: List[str]
         """
-        all_inputs = set()
-        for inputs in self._singleton_inputs:
-            all_inputs.update(inputs)
-        return list(all_inputs)
+        return list(dict.fromkeys(name for inputs in self._singleton_inputs for name in inputs))
 
     def _derive_conversation_converter(
         self,
@@ -346,11 +357,17 @@ class EvaluatorBase(ABC, Generic[T_EvalValue]):
                 raise EvaluationException(
                     message="Mismatched number of user and assistant messages.",
                     internal_message=("Mismatched number of user and assistant messages."),
+                    blame=ErrorBlame.USER_ERROR,
+                    category=ErrorCategory.INVALID_VALUE,
+                    target=ErrorTarget.CONVERSATION,
                 )
             if len(assistant_messages) > 1:
                 raise EvaluationException(
                     message="Conversation can have only one assistant message.",
                     internal_message=("Conversation can have only one assistant message."),
+                    blame=ErrorBlame.USER_ERROR,
+                    category=ErrorCategory.INVALID_VALUE,
+                    target=ErrorTarget.CONVERSATION,
                 )
             eval_conv_inputs = []
             for user_msg, assist_msg in zip(user_messages, assistant_messages):
@@ -473,6 +490,22 @@ class EvaluatorBase(ABC, Generic[T_EvalValue]):
         for metric, values in evaluation_per_turn.items():
             if all(isinstance(value, (int, float)) for value in values):
                 aggregated[metric] = self._conversation_aggregation_function(cast(List[Union[int, float]], values))
+            # Also promote certain non-numeric fields to top level for the last turn
+            # This maintains backwards compatibility where base label and reason fields appear at top level
+            elif (
+                metric
+                and not metric.endswith("_total_tokens")
+                and not metric.endswith("_prompt_tokens")
+                and not metric.endswith("_completion_tokens")
+                and not metric.endswith("_finish_reason")
+                and not metric.endswith("_sample_input")
+                and not metric.endswith("_sample_output")
+                and not metric.endswith("_model")
+                and not metric.endswith("_details")
+            ):
+                # Promote the last turn's value for non-numeric fields (like labels and reasons)
+                if values:
+                    aggregated[metric] = values[-1]
         # Slap the per-turn results back in.
         aggregated["evaluation_per_turn"] = evaluation_per_turn
         return aggregated
@@ -486,13 +519,17 @@ class EvaluatorBase(ABC, Generic[T_EvalValue]):
         """
         tool_calls = []
         tool_results_map = {}
-        if isinstance(response, list):
-            for message in response:
+
+        # Work on a deep copy to avoid modifying the original object
+        response_copy = copy.deepcopy(response)
+
+        if isinstance(response_copy, list):
+            for message in response_copy:
                 # Extract tool calls from assistant messages
                 if message.get("role") == "assistant" and isinstance(message.get("content"), list):
                     for content_item in message.get("content"):
                         if isinstance(content_item, dict) and content_item.get("type") == "tool_call":
-                            tool_calls.append(content_item)
+                            tool_calls.append(copy.deepcopy(content_item))
 
                 # Extract tool results from tool messages
                 elif message.get("role") == "tool" and message.get("tool_call_id"):
@@ -510,6 +547,77 @@ class EvaluatorBase(ABC, Generic[T_EvalValue]):
 
         return tool_calls
 
+    def _extract_tool_names_and_params_from_response(self, response) -> List[Tuple[str, Dict[str, Any]]]:
+        """Extract tool names and parameters from the response.
+
+        :param response: The response to parse.
+        :type response: Union[str, List[dict]]
+        :return: List of tuples containing (tool_name, parameters_dict) extracted from the response.
+        :rtype: List[Tuple[str, Dict[str, Any]]]
+        """
+        tool_calls = self._parse_tools_from_response(response)
+        tool_name_param_pairs = []
+        for tool_call in tool_calls:
+            if not isinstance(tool_call, dict):
+                raise EvaluationException(
+                    "Tool call must be a dictionary.",
+                    internal_message=str(tool_call),
+                    target=ErrorTarget.EVALUATE,
+                    category=ErrorCategory.INVALID_VALUE,
+                    blame=ErrorBlame.USER_ERROR,
+                )
+            if tool_call.get("type") != "tool_call":
+                raise EvaluationException(
+                    "Tool call must have 'type' set to 'tool_call'.",
+                    internal_message=str(tool_call),
+                    target=ErrorTarget.EVALUATE,
+                    category=ErrorCategory.INVALID_VALUE,
+                    blame=ErrorBlame.USER_ERROR,
+                )
+
+            if "name" not in tool_call:
+                raise EvaluationException(
+                    "Tool call missing 'name' field.",
+                    internal_message=str(tool_call),
+                    target=ErrorTarget.EVALUATE,
+                    category=ErrorCategory.MISSING_FIELD,
+                    blame=ErrorBlame.USER_ERROR,
+                )
+
+            tool_name = str(tool_call["name"]).strip()
+
+            # Extract parameters/arguments
+            parameters = {}
+            if "arguments" in tool_call:
+                args = tool_call["arguments"]
+                if isinstance(args, dict):
+                    parameters = {str(k): v for k, v in args.items()}
+                elif isinstance(args, str):
+                    # If arguments is a string, try to parse it as JSON
+                    try:
+                        parsed_args = json.loads(args)
+                        if isinstance(parsed_args, dict):
+                            parameters = {str(k): v for k, v in parsed_args.items()}
+                    except json.JSONDecodeError:
+                        raise EvaluationException(
+                            "Failed to parse tool call arguments as JSON.",
+                            internal_message=str(tool_call),
+                            target=ErrorTarget.EVALUATE,
+                            category=ErrorCategory.INVALID_VALUE,
+                            blame=ErrorBlame.USER_ERROR,
+                        )
+
+            tool_name_param_pairs.append((tool_name, parameters))
+
+        return tool_name_param_pairs
+
+    def _on_evaluation_error(
+        self,
+        error: Union[EvaluationException, asyncio.CancelledError],
+        per_turn_results: List[DoEvalResult[T_EvalValue]],
+    ) -> None:
+        """Allow a model-backed evaluator to retain completed-turn metadata on a later failure."""
+
     async def _real_call(self, **kwargs) -> Union[DoEvalResult[T_EvalValue], AggregateResult[T_EvalValue]]:
         """The asynchronous call where real end-to-end evaluation logic is performed.
 
@@ -519,32 +627,60 @@ class EvaluatorBase(ABC, Generic[T_EvalValue]):
         :rtype: Union[DoEvalResult[T_EvalValue], AggregateResult[T_EvalValue]]
         """
         # Convert inputs into list of evaluable inputs.
-        eval_input_list = self._convert_kwargs_to_eval_input(**kwargs)
+        try:
+            eval_input_list = self._convert_kwargs_to_eval_input(**kwargs)
+        except Exception as e:
+            logger.error(f"Error converting kwargs to eval_input_list: {e}")
+            raise e
         per_turn_results = []
         # Evaluate all inputs.
         for eval_input in eval_input_list:
-            result = await self._do_eval(eval_input)
-            # logic to determine threshold pass/fail
             try:
-                for key in list(result.keys()):
-                    if key.endswith("_score") and "rouge" not in key:
-                        score_value = result[key]
-                        base_key = key[:-6]  # Remove "_score" suffix
-                        result_key = f"{base_key}_result"
-                        threshold_key = f"{base_key}_threshold"
-                        result[threshold_key] = self._threshold
-                        if self._higher_is_better:
-                            if float(score_value) >= self._threshold:
-                                result[result_key] = EVALUATION_PASS_FAIL_MAPPING[True]
-                            else:
-                                result[result_key] = EVALUATION_PASS_FAIL_MAPPING[False]
-                        else:
-                            if float(score_value) <= self._threshold:
-                                result[result_key] = EVALUATION_PASS_FAIL_MAPPING[True]
-                            else:
-                                result[result_key] = EVALUATION_PASS_FAIL_MAPPING[False]
+                result = await self._do_eval(eval_input)
+            except (EvaluationException, asyncio.CancelledError) as error:
+                self._on_evaluation_error(error, per_turn_results)
+                raise
+            # logic to determine threshold pass/fail
+            # if it wasn't computed in _do_eval
+            try:
+                keys = list(result.keys())
+                contains_result_key = any(key.endswith("_result") for key in keys)
+                contains_threshold_key = any(key.endswith("_threshold") for key in keys)
+                if not contains_result_key or not contains_threshold_key:
+                    for key in keys:
+                        if key.endswith("_score"):
+                            score_value = result[key]
+                            base_key = key[:-6]  # Remove "_score" suffix
+                            result_key = f"{base_key}_result"
+                            threshold_key = f"{base_key}_threshold"
+                            threshold_value = (
+                                self._threshold.get(base_key) if isinstance(self._threshold, dict) else self._threshold
+                            )
+                            if not isinstance(threshold_value, (int, float)):
+                                raise EvaluationException(
+                                    "Threshold value must be a number.",
+                                    internal_message=str(threshold_value),
+                                    target=ErrorTarget.EVALUATE,
+                                    category=ErrorCategory.INVALID_VALUE,
+                                    blame=ErrorBlame.USER_ERROR,
+                                )
+
+                            if not contains_threshold_key:
+                                result[threshold_key] = threshold_value
+
+                            if not contains_result_key:
+                                if self._higher_is_better:
+                                    if float(score_value) >= threshold_value:
+                                        result[result_key] = EVALUATION_PASS_FAIL_MAPPING[True]
+                                    else:
+                                        result[result_key] = EVALUATION_PASS_FAIL_MAPPING[False]
+                                else:
+                                    if float(score_value) <= threshold_value:
+                                        result[result_key] = EVALUATION_PASS_FAIL_MAPPING[True]
+                                    else:
+                                        result[result_key] = EVALUATION_PASS_FAIL_MAPPING[False]
             except Exception as e:
-                print(f"Error calculating binary result: {e}")
+                logger.warning(f"Error calculating binary result: {e}")
             per_turn_results.append(result)
         # Return results as-is if only one result was produced.
 

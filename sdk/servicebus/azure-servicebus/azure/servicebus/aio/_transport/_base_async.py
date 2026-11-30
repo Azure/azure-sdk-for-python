@@ -4,7 +4,7 @@
 # --------------------------------------------------------------------------------------------
 from __future__ import annotations
 from abc import ABC, abstractmethod
-from typing import Tuple, Union, TYPE_CHECKING, Any, Dict, Callable
+from typing import Tuple, Union, TYPE_CHECKING, Any, Dict, Callable, Optional
 from typing_extensions import Literal
 
 if TYPE_CHECKING:
@@ -39,6 +39,8 @@ class AmqpTransportAsync(ABC):  # pylint: disable=too-many-public-methods
     AMQP_LONG_VALUE: Callable
     AMQP_ARRAY_VALUE: Callable
     AMQP_UINT_VALUE: Callable
+    AMQP_INT_VALUE: Callable
+    AMQP_TIMESTAMP_VALUE: Callable
 
     @staticmethod
     @abstractmethod
@@ -84,6 +86,16 @@ class AmqpTransportAsync(ABC):  # pylint: disable=too-many-public-methods
         Gets the batch message encoded size given an underlying Message.
         :param uamqp.BatchMessage message: Message to get encoded size of.
         :rtype: int
+        """
+
+    @staticmethod
+    @abstractmethod
+    def get_remote_max_message_batch_size(handler):
+        """
+        Returns the max batch size from the vendor link property
+        'com.microsoft:max-message-batch-size', or None if unavailable.
+        :param AMQPClient handler: Client to read link properties from.
+        :rtype: int or None
         """
 
     @staticmethod
@@ -246,12 +258,25 @@ class AmqpTransportAsync(ABC):  # pylint: disable=too-many-public-methods
 
     @staticmethod
     @abstractmethod
+    async def drain_and_release_messages_async(handler):
+        """
+        Drain the receive link and release buffered/in-flight messages on close.
+        :param ~uamqp.ReceiveClientAsync
+         or ~pyamqp.aio.ReceiveClientAsync handler: Client whose receive link to drain.
+        :rtype: None
+        """
+
+    @staticmethod
+    @abstractmethod
     async def settle_message_via_receiver_link_async(
         handler,
         message,
         settle_operation,
         dead_letter_reason=None,
         dead_letter_error_description=None,
+        *,
+        await_outcome: bool = False,
+        outcome_timeout=None,
     ) -> None:
         """
         Settles message.
@@ -261,6 +286,10 @@ class AmqpTransportAsync(ABC):  # pylint: disable=too-many-public-methods
         :param str settle_operation: The settle operation.
         :param str or None dead_letter_reason: Optional. The dead letter reason.
         :param str or None dead_letter_error_description: Optional. The dead letter error description.
+        :keyword bool await_outcome: Whether to wait for the service to confirm the settlement.
+         Only supported by the pyamqp transport.
+        :keyword outcome_timeout: Seconds to wait for the settlement outcome.
+        :paramtype outcome_timeout: float or None
         """
 
     @staticmethod
@@ -291,6 +320,16 @@ class AmqpTransportAsync(ABC):  # pylint: disable=too-many-public-methods
          then pass 300 to refresh_window. Only used by uamqp.
         :returns: JWTTokenAuth.
         :rtype: ~pyamqp.aio._authentication_async.JWTTokenAuth or ~uamqp.authentication.JWTTokenAuth
+        """
+
+    @staticmethod
+    @abstractmethod
+    async def mgmt_client_setup_async(mgmt_client, *, node: Union[str, bytes], timeout: Optional[float]) -> None:
+        """Open the management link without dispatching a request.
+
+        :param AMQPClient mgmt_client: Client used to open the management link.
+        :keyword str or bytes node: Management target.
+        :keyword float or None timeout: Timeout in seconds, or None for no timeout.
         """
 
     @staticmethod

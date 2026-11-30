@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 # ------------------------------------
+import importlib.util
 import os
 import sys
 
@@ -313,7 +314,11 @@ def test_default_credential_shared_cache_use(mock_credential):
 def test_managed_identity_client_id():
     """the credential should accept a user-assigned managed identity's client ID by kwarg or environment variable"""
 
-    expected_args = {"client_id": "the-client", "_exclude_workload_identity_credential": False}
+    expected_args = {
+        "client_id": "the-client",
+        "_exclude_workload_identity_credential": False,
+        "_enable_imds_probe": True,
+    }
 
     with patch(DefaultAzureCredential.__module__ + ".ManagedIdentityCredential") as mock_credential:
         DefaultAzureCredential(managed_identity_client_id=expected_args["client_id"])
@@ -451,6 +456,7 @@ def test_validate_cloud_shell_credential_in_dac():
 
 
 @pytest.mark.skipif(not sys.platform.startswith("win") and not is_wsl(), reason="tests Windows-specific behavior")
+@pytest.mark.skipif(importlib.util.find_spec("azure.identity.broker") is None, reason="requires azure-identity-broker")
 def test_broker_credential():
     """Test that DefaultAzureCredential uses the broker credential when available"""
     with patch("azure.identity.broker.InteractiveBrowserBrokerCredential") as mock_credential:

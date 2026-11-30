@@ -29,9 +29,12 @@ parameters:
   - name: TestTimeoutInMinutes
     type: number
     default: 60
-  - name: ToxEnvParallel
-    type: string
-    default: 'all'
+  - name: BuildTimeoutInMinutes
+    type: number
+    default: 90
+  - name: SbomGenerationTimeoutInMinutes
+    type: number
+    default: 30
   - name: InjectedPackages
     type: string
     default: ''
@@ -52,7 +55,7 @@ parameters:
   - name: VerifyAutorest
     type: boolean
     default: false
-  - name: UnsupportedToxEnvironments
+  - name: UnsupportedChecks
     type: string
     default: ''
   - name: TestProxy
@@ -64,10 +67,26 @@ parameters:
   - name: EnvVars
     type: object
     default: {}
+  - name: InstallMsRustToolchain
+    type: boolean
+    default: false
+  - name: MsRustWorkingDirectory
+    type: string
+    default: ''
+  - name: MsRustToolchainFeed
+    type: string
+    default: ''
+  - name: MsRustAdditionalTargets
+    type: string
+    default: ''
 
 jobs:
   - job: 'Build_Linux'
-    timeoutInMinutes: 90
+    # Native multi-target builds retain a minimum 240-minute budget.
+    ${{ if and(parameters.InstallMsRustToolchain, lt(parameters.BuildTimeoutInMinutes, 240)) }}:
+      timeoutInMinutes: 240
+    ${{ else }}:
+      timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
 
     pool:
       name: $(LINUXPOOL)
@@ -89,11 +108,19 @@ jobs:
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
         ArtifactSuffix: linux
+        SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
         BuildTargetingString: ${{ parameters.BuildTargetingString }}
         ExcludePaths: ${{parameters.ExcludePaths}}
+        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
+        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
+        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
+        MsRustAdditionalTargets: ${{ parameters.MsRustAdditionalTargets }}
 
   - job: 'Build_Windows'
-    timeoutInMinutes: 90
+    ${{ if and(parameters.InstallMsRustToolchain, lt(parameters.BuildTimeoutInMinutes, 240)) }}:
+      timeoutInMinutes: 240
+    ${{ else }}:
+      timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
 
     pool:
       name: $(WINDOWSPOOL)
@@ -108,16 +135,31 @@ jobs:
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
         ArtifactSuffix: windows
+        SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
         BuildTargetingString: ${{ parameters.BuildTargetingString }}
         ExcludePaths: ${{parameters.ExcludePaths}}
+        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
+        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
+        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
+        MsRustAdditionalTargets: ${{ parameters.MsRustAdditionalTargets }}
 
   - job: 'Build_MacOS'
-    timeoutInMinutes: 90
+    ${{ if and(parameters.InstallMsRustToolchain, lt(parameters.BuildTimeoutInMinutes, 240)) }}:
+      timeoutInMinutes: 240
+    ${{ else }}:
+      timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
 
     pool:
       name: $(MACPOOL)
       vmImage: $(MACVMIMAGE)
       os: macOS
+
+    templateContext:
+      sdl:
+        codeql:
+          compiled:
+            enabled: false
+            justificationForDisabling: "Compiled language support is not available on macOS ARM64. See: https://eng.ms/docs/coreai/devdiv/one-engineering-system-1es/1es-docs/codeql/troubleshooting/onboarding/language-compiled#arm64-cpu-on-macos"
 
     steps:
     - template: /eng/pipelines/templates/steps/build-package-artifacts.yml
@@ -127,8 +169,13 @@ jobs:
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
         ArtifactSuffix: mac
+        SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
         BuildTargetingString: ${{ parameters.BuildTargetingString }}
         ExcludePaths: ${{parameters.ExcludePaths}}
+        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
+        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
+        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
+        MsRustAdditionalTargets: ${{ parameters.MsRustAdditionalTargets }}
 
   - job: 'Build_Extended'
     displayName: Build Extended
@@ -137,18 +184,22 @@ jobs:
       - 'Build_Windows'
       - 'Build_MacOS'
 
-    timeoutInMinutes: 90
+    timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
 
     pool:
       name: $(LINUXPOOL)
       image: $(LINUXVMIMAGE)
       os: linux
 
-    variables:
-      # default to true just in this job until #42714 can be completed
-      InstallPortAudio: true
-
     steps:
+    - ${{ if endsWith(variables['Build.Repository.Name'], '-pr') }}:
+      - checkout: self
+    - ${{ else }}:
+      - template: /eng/common/pipelines/templates/steps/sparse-checkout.yml
+        parameters:
+          Paths:
+            - '**'
+
     - template: /eng/pipelines/templates/steps/download-package-artifacts.yml
 
     - template: /eng/pipelines/templates/steps/resolve-package-targeting.yml
@@ -163,6 +214,7 @@ jobs:
         BeforePublishSteps: ${{ parameters.BeforePublishSteps }}
         BuildDocs: false
         RunApiStubGen: true
+        SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
 
@@ -173,7 +225,7 @@ jobs:
       - 'Build_Windows'
       - 'Build_MacOS'
 
-    timeoutInMinutes: 90
+    timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
 
     pool:
       name: $(LINUXPOOL)
@@ -181,6 +233,14 @@ jobs:
       os: linux
 
     steps:
+    - ${{ if endsWith(variables['Build.Repository.Name'], '-pr') }}:
+      - checkout: self
+    - ${{ else }}:
+      - template: /eng/common/pipelines/templates/steps/sparse-checkout.yml
+        parameters:
+          Paths:
+            - '**'
+
     - template: /eng/pipelines/templates/steps/download-package-artifacts.yml
 
     - template: /eng/pipelines/templates/steps/resolve-package-targeting.yml
@@ -197,6 +257,10 @@ jobs:
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
         RunApiStubGen: false
+        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
+        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
+        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
+        SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
 
   - job: 'Analyze'
     condition: and(succeeded(), ne(variables['Skip.Analyze'], 'true'))
@@ -206,37 +270,40 @@ jobs:
     dependsOn:
       - 'Build_Extended'
 
-    variables:
-      # default to true just in this job until #42714 can be completed
-      InstallPortAudio: true
-
     pool:
       name: $(LINUXPOOL)
       image: $(LINUXVMIMAGE)
       os: linux
 
     steps:
+    # APIView compares the PR source with origin/<target>, including their merge base.
+    - checkout: self
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        fetchDepth: 0
+        fetchTags: false
+
     - task: UsePythonVersion@0
-      displayName: 'Use Python $(PythonVersion)'
+      displayName: "Use Python $(PythonVersion)"
       condition: succeededOrFailed()
       inputs:
-        versionSpec: '$(PythonVersion)'
+        versionSpec: $(PythonVersion)
+
+    - template: /eng/pipelines/templates/steps/auth-dev-feed.yml
+      parameters:
+        DevFeedName: ${{ parameters.DevFeedName }}
+        EnableTwineAuth: false
 
     - template: /eng/pipelines/templates/steps/use-venv.yml
+
+    - ${{ if parameters.InstallMsRustToolchain }}:
+      - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
+        parameters:
+          ToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
+          WorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
 
     - template: /eng/common/pipelines/templates/steps/check-spelling.yml
       parameters:
         ContinueOnError: false
-
-    - template: /eng/common/pipelines/templates/steps/verify-links.yml
-      parameters:
-        ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
-          Directory: ''
-          Urls: (eng/common/scripts/get-markdown-files-from-changed-files.ps1)
-        ${{ if ne(variables['Build.Reason'], 'PullRequest') }}:
-          Directory: sdk/${{ parameters.ServiceDirectory }}
-        CheckLinkGuidance: $true
-        Condition: succeededOrFailed()
 
     - task: DownloadPipelineArtifact@2
       condition: succeededOrFailed()
@@ -259,6 +326,12 @@ jobs:
         Artifacts: ${{ parameters.Artifacts }}
         VerifyAutorest: ${{ parameters.VerifyAutorest }}
         GenerateApiReviewForManualOnly: ${{ parameters.GenerateApiReviewForManualOnly }}
+        EnvVars:
+          ${{ if parameters.InstallMsRustToolchain }}:
+            MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+            MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+            CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+            CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
 
   - template: /eng/common/pipelines/templates/jobs/generate-job-matrix.yml
     parameters:
@@ -290,7 +363,14 @@ jobs:
           - task: UsePythonVersion@0
             inputs:
               versionSpec: '3.12'
+
+          - template: ../steps/auth-dev-feed.yml
+            parameters:
+              DevFeedName: ${{ parameters.DevFeedName }}
+              EnableTwineAuth: false
+
           - template: /eng/pipelines/templates/steps/use-venv.yml
+
           - template: /eng/common/pipelines/templates/steps/save-package-properties.yml
             parameters:
               ServiceDirectory: ${{parameters.ServiceDirectory}}
@@ -301,53 +381,61 @@ jobs:
         EnvVars: ${{ parameters.EnvVars }}
         ServiceDirectory: ${{ parameters.ServiceDirectory }}
         TestPipeline: ${{ parameters.TestPipeline }}
+        Artifacts: ${{ parameters.Artifacts }}
         TestMarkArgument: ${{ parameters.TestMarkArgument }}
         BeforeTestSteps: ${{ parameters.BeforeTestSteps }}
         AfterTestSteps: ${{ parameters.AfterTestSteps }}
         BuildTargetingString: ${{ parameters.BuildTargetingString }}
         TestTimeoutInMinutes: ${{ parameters.TestTimeoutInMinutes }}
-        ToxEnvParallel: ${{ parameters.ToxEnvParallel }}
         InjectedPackages: ${{ parameters.InjectedPackages }}
-        UnsupportedToxEnvironments: ${{ parameters.UnsupportedToxEnvironments }}
+        UnsupportedChecks: ${{ parameters.UnsupportedChecks }}
         TestProxy: ${{ parameters.TestProxy }}
 
-  - template: /eng/common/pipelines/templates/jobs/generate-job-matrix.yml
-    parameters:
-      JobTemplatePath: /eng/pipelines/templates/jobs/regression.yml
-      OsVmImage: ubuntu-24.04
-      Pool: azsdk-pool
-      GenerateJobName: generate_regression_matrix
-      SparseCheckoutPaths: [ "scripts/", "sdk/", "eng/tools/azure-sdk-tools/" ]
-      MatrixConfigs:
-          - Name: Python_regression_envs
-            Path: eng/pipelines/templates/stages/regression-job-matrix.json
-            Selection: sparse
-            GenerateVMJobs: true
-      PreGenerationSteps:
-        - task: UsePythonVersion@0
-          inputs:
-            versionSpec: '3.12'
-        - template: /eng/pipelines/templates/steps/use-venv.yml
-        - pwsh: |
-            $ErrorActionPreference = 'Stop'
-            $PSNativeCommandUseErrorActionPreference = $true
-            $(PIP_EXE) install "./eng/tools/azure-sdk-tools[build]"
-          displayName: 'Prep Environment'
-        - task: PythonScript@0
-          displayName: 'Ensure service coverage'
-          inputs:
-            scriptPath: '$(Build.SourcesDirectory)/scripts/devops_tasks/update_regression_services.py'
-            arguments: >-
-              "azure*"
-              --service="${{ parameters.ServiceDirectory }}"
-              --json=$(Build.SourcesDirectory)/eng/pipelines/templates/stages/regression-job-matrix.json
-      CloudConfig:
-        Cloud: Public
-      DependsOn:
-        - 'Build_Linux'
-        - 'Build_Windows'
-        - 'Build_MacOS'
-      AdditionalParameters:
-        BuildTargetingString: ${{ parameters.BuildTargetingString }}
-        ServiceDirectory: ${{ parameters.ServiceDirectory }}
-        TestTimeoutInMinutes: 90
+  - ${{ if ne(parameters.ServiceDirectory, 'auto') }}:
+    - template: /eng/common/pipelines/templates/jobs/generate-job-matrix.yml
+      parameters:
+        JobTemplatePath: /eng/pipelines/templates/jobs/regression.yml
+        OsVmImage: ubuntu-24.04
+        Pool: azsdk-pool
+        GenerateJobName: generate_regression_matrix
+        SparseCheckoutPaths: [ "scripts/", "sdk/", "eng/tools/azure-sdk-tools/" ]
+        MatrixConfigs:
+            - Name: Python_regression_envs
+              Path: eng/pipelines/templates/stages/regression-job-matrix.json
+              Selection: sparse
+              GenerateVMJobs: true
+        PreGenerationSteps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '3.12'
+
+          - template: ../steps/auth-dev-feed.yml
+            parameters:
+              DevFeedName: ${{ parameters.DevFeedName }}
+              EnableTwineAuth: false
+
+          - template: /eng/pipelines/templates/steps/use-venv.yml
+
+          - pwsh: |
+              $ErrorActionPreference = 'Stop'
+              $PSNativeCommandUseErrorActionPreference = $true
+              $(PIP_EXE) install "./eng/tools/azure-sdk-tools"
+            displayName: 'Prep Environment'
+          - task: PythonScript@0
+            displayName: 'Ensure service coverage'
+            inputs:
+              scriptPath: '$(Build.SourcesDirectory)/scripts/devops_tasks/update_regression_services.py'
+              arguments: >-
+                "azure*"
+                --service="${{ parameters.ServiceDirectory }}"
+                --json=$(Build.SourcesDirectory)/eng/pipelines/templates/stages/regression-job-matrix.json
+        CloudConfig:
+          Cloud: Public
+        DependsOn:
+          - 'Build_Linux'
+          - 'Build_Windows'
+          - 'Build_MacOS'
+        AdditionalParameters:
+          BuildTargetingString: ${{ parameters.BuildTargetingString }}
+          ServiceDirectory: ${{ parameters.ServiceDirectory }}
+          TestTimeoutInMinutes: 90

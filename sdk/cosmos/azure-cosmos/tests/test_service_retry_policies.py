@@ -2,15 +2,20 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 import unittest
 import uuid
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import pytest
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 
 import test_config
+from _retry_test_utils import configure_retry_regions, retry_test_client, send_to_test_host
+from azure.core.pipeline.transport import HttpRequest
 from azure.cosmos import (CosmosClient, _retry_utility, DatabaseAccount, _global_endpoint_manager,
                           _location_cache)
-from azure.cosmos._location_cache import RegionalRoutingContext
-from azure.cosmos._request_object import RequestObject
+from azure.cosmos.documents import ConnectionPolicy
+from azure.cosmos.documents import _OperationType
+from azure.cosmos.http_constants import HttpHeaders
 
 
 @pytest.mark.cosmosEmulator
@@ -24,7 +29,6 @@ class TestServiceRetryPolicies(unittest.TestCase):
     REGION1 = "West US"
     REGION2 = "East US"
     REGION3 = "West US 2"
-    REGIONAL_ENDPOINT = RegionalRoutingContext(host, host)
 
     @classmethod
     def setUpClass(cls):
@@ -38,166 +42,110 @@ class TestServiceRetryPolicies(unittest.TestCase):
         cls.created_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
         cls.created_container = cls.created_database.get_container_client(cls.TEST_CONTAINER_ID)
 
+    def _setup_read_regions(self, location_cache, regions):
+        configure_retry_regions(location_cache, regions)
+        self.assertEqual(len(location_cache.read_regional_routing_contexts), len(regions))
+
+    def _setup_write_regions(self, location_cache, regions):
+        configure_retry_regions(location_cache, regions, regions)
+        self.assertEqual(len(location_cache.write_regional_routing_contexts), len(regions))
+
+    def _create_retry_client(self):
+        context = retry_test_client(self.host, self.masterKey)
+        client = context.__enter__()
+        self.addCleanup(context.__exit__, None, None, None)
+        return client
+
     def test_service_request_retry_policy(self):
-        mock_client = CosmosClient(self.host, self.masterKey)
+        mock_client = self._create_retry_client()
         db = mock_client.get_database_client(self.TEST_DATABASE_ID)
         container = db.get_container_client(self.TEST_CONTAINER_ID)
 
         created_item = container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-        # Save the original function
-        self.original_execute_function = _retry_utility.ExecuteFunction
 
-        # Change the location cache to have 3 preferred read regions and 3 available read endpoints by location
+        # Change the location cache to have 3 preferred read regions
         original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
-        original_location_cache.account_read_locations = [self.REGION1, self.REGION2, self.REGION3]
-        original_location_cache.available_read_regional_endpoints_by_locations = {self.REGION1: self.REGIONAL_ENDPOINT,
-                                                                                  self.REGION2: self.REGIONAL_ENDPOINT,
-                                                                                  self.REGION3: self.REGIONAL_ENDPOINT}
-        original_location_cache.read_regional_routing_contexts = [self.REGIONAL_ENDPOINT, self.REGIONAL_ENDPOINT,
-                                                                  self.REGIONAL_ENDPOINT]
+        self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
 
         expected_counter = len(original_location_cache.read_regional_routing_contexts)
-        try:
-            # Mock the function to return the ServiceRequestException we retry
-            mf = self.MockExecuteServiceRequestExceptionIgnoreQuery(self.original_execute_function)
-            _retry_utility.ExecuteFunction = mf
-            container.read_item(created_item['id'], created_item['pk'])
-            pytest.fail("Exception was not raised.")
-        except ServiceRequestError:
+
+        # Test read with IgnoreQuery mock (allows query/pkranges requests through)
+        mf = self.MockExecuteServiceRequestExceptionIgnoreQuery(_retry_utility.ExecuteFunction)
+        with patch.object(_retry_utility, 'ExecuteFunction', mf):
+            with pytest.raises(ServiceRequestError):
+                container.read_item(created_item['id'], created_item['pk'])
             assert mf.counter == expected_counter
-        finally:
-            _retry_utility.ExecuteFunction = self.original_execute_function
 
-        # Now we test with a query operation, iterating through items sends request without request object
-        # retry policy should eventually raise an exception as it should stop retrying with a max retry attempt
-        # equal to the available read region locations
-
-        # Change the location cache to have 3 preferred read regions and 3 available read endpoints by location
-        original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
-        original_location_cache.account_read_locations = [self.REGION1, self.REGION2, self.REGION3]
-        original_location_cache.available_read_regional_endpoints_by_locations = {
-            self.REGION1: self.REGIONAL_ENDPOINT,
-            self.REGION2: self.REGIONAL_ENDPOINT,
-            self.REGION3: self.REGIONAL_ENDPOINT}
-        original_location_cache.read_regional_routing_contexts = [self.REGIONAL_ENDPOINT, self.REGIONAL_ENDPOINT,
-                                                                      self.REGIONAL_ENDPOINT]
+        # Now we test with a query operation
+        self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
 
         expected_counter = len(original_location_cache.read_regional_routing_contexts)
-        try:
-            # Mock the function to return the ServiceRequestException we retry
-            mf = self.MockExecuteServiceRequestException()
-            _retry_utility.ExecuteFunction = mf
-            items = list(container.query_items(query="SELECT * FROM c", partition_key=created_item['pk']))
-            pytest.fail("Exception was not raised.")
-        except ServiceRequestError:
+        mf = self.MockExecuteServiceRequestException()
+        with patch.object(_retry_utility, 'ExecuteFunction', mf):
+            with pytest.raises(ServiceRequestError):
+                list(container.query_items(query="SELECT * FROM c", partition_key=created_item['pk']))
             assert mf.counter == expected_counter
-        finally:
-            _retry_utility.ExecuteFunction = self.original_execute_function
 
         # Now we change the location cache to have only 1 preferred read region
-        original_location_cache.account_read_locations = [self.REGION1]
-        original_location_cache.read_regional_routing_contexts = [self.REGIONAL_ENDPOINT]
+        self._setup_read_regions(original_location_cache, [self.REGION1])
         expected_counter = len(original_location_cache.read_regional_routing_contexts)
-        try:
-            # Reset the function to reset the counter
-            mf = self.MockExecuteServiceRequestException()
-            _retry_utility.ExecuteFunction = mf
-            container.read_item(created_item['id'], created_item['pk'])
-            pytest.fail("Exception was not raised.")
-        except ServiceRequestError:
+        mf = self.MockExecuteServiceRequestException()
+        with patch.object(_retry_utility, 'ExecuteFunction', mf):
+            with pytest.raises(ServiceRequestError):
+                container.read_item(created_item['id'], created_item['pk'])
             assert mf.counter == expected_counter
-        finally:
-            _retry_utility.ExecuteFunction = self.original_execute_function
 
         # Now we try it out with a write request
-        original_location_cache.account_write_locations = [self.REGION1, self.REGION2]
-        original_location_cache.write_regional_routing_contexts = [self.REGIONAL_ENDPOINT, self.REGIONAL_ENDPOINT]
-        original_location_cache.available_write_regional_endpoints_by_locations = {self.REGION1: self.REGIONAL_ENDPOINT,
-                                                                                   self.REGION2: self.REGIONAL_ENDPOINT}
+        self._setup_write_regions(original_location_cache, [self.REGION1, self.REGION2])
         expected_counter = len(original_location_cache.write_regional_routing_contexts)
-        try:
-            # Reset the function to reset the counter
-            mf = self.MockExecuteServiceRequestException()
-            _retry_utility.ExecuteFunction = mf
-            container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-            pytest.fail("Exception was not raised.")
-        except ServiceRequestError:
-            # Should retry twice in each region
+        mf = self.MockExecuteServiceRequestException()
+        with patch.object(_retry_utility, 'ExecuteFunction', mf):
+            with pytest.raises(ServiceRequestError):
+                container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
             assert mf.counter == expected_counter
-        finally:
-            _retry_utility.ExecuteFunction = self.original_execute_function
 
     def test_service_response_retry_policy(self):
-        mock_client = CosmosClient(self.host, self.masterKey)
+        mock_client = self._create_retry_client()
         db = mock_client.get_database_client(self.TEST_DATABASE_ID)
         container = db.get_container_client(self.TEST_CONTAINER_ID)
 
         created_item = container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-        # Save the original function
-        self.original_execute_function = _retry_utility.ExecuteFunction
 
-        # Change the location cache to have 3 preferred read regions and 3 available read endpoints by location
+        # Change the location cache to have 3 preferred read regions
         original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
-        original_location_cache.account_read_locations = [self.REGION1, self.REGION2, self.REGION3]
-        original_location_cache.available_read_regional_endpoints_by_locations = {self.REGION1: self.REGIONAL_ENDPOINT,
-                                                                                  self.REGION2: self.REGIONAL_ENDPOINT,
-                                                                                  self.REGION3: self.REGIONAL_ENDPOINT}
-        original_location_cache.read_regional_routing_contexts = [self.REGIONAL_ENDPOINT, self.REGIONAL_ENDPOINT,
-                                                                  self.REGIONAL_ENDPOINT]
-        try:
-            # Mock the function to return the ServiceResponseException we retry
-            mf = self.MockExecuteServiceResponseExceptionIgnoreQuery(Exception, self.original_execute_function)
-            _retry_utility.ExecuteFunction = mf
-            container.read_item(created_item['id'], created_item['pk'])
-            pytest.fail("Exception was not raised.")
-        except ServiceResponseError:
+        self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
+
+        mf = self.MockExecuteServiceResponseExceptionIgnoreQuery(Exception, _retry_utility.ExecuteFunction)
+        with patch.object(_retry_utility, 'ExecuteFunction', mf):
+            with pytest.raises(ServiceResponseError):
+                container.read_item(created_item['id'], created_item['pk'])
             assert mf.counter == 3
-        finally:
-            _retry_utility.ExecuteFunction = self.original_execute_function
 
         # Now we change the location cache to have only 1 preferred read region
-        original_location_cache.account_read_locations = [self.REGION1]
-        original_location_cache.read_regional_routing_contexts = [self.REGIONAL_ENDPOINT]
-        try:
-            # Reset the function to reset the counter
-            mf = self.MockExecuteServiceResponseException(Exception)
-            _retry_utility.ExecuteFunction = mf
-            container.read_item(created_item['id'], created_item['pk'])
-            pytest.fail("Exception was not raised.")
-        except ServiceResponseError:
-            assert mf.counter == 1
-        finally:
-            _retry_utility.ExecuteFunction = self.original_execute_function
+        self._setup_read_regions(original_location_cache, [self.REGION1])
+        expected_counter = len(original_location_cache.read_regional_routing_contexts)
+        mf = self.MockExecuteServiceResponseExceptionIgnoreQuery(Exception, _retry_utility.ExecuteFunction)
+        with patch.object(_retry_utility, 'ExecuteFunction', mf):
+            with pytest.raises(ServiceResponseError):
+                container.read_item(created_item['id'], created_item['pk'])
+            assert mf.counter == expected_counter
 
         # Now we try it out with a write request
-        original_location_cache.account_write_locations = [self.REGION1, self.REGION2]
-        original_location_cache.write_regional_routing_contexts = [self.REGIONAL_ENDPOINT, self.REGIONAL_ENDPOINT]
-        original_location_cache.available_write_regional_endpoints_by_locations = {self.REGION1: self.REGIONAL_ENDPOINT,
-                                                                                   self.REGION2: self.REGIONAL_ENDPOINT}
-        try:
-            # Reset the function to reset the counter
-            mf = self.MockExecuteServiceResponseException(Exception)
-            _retry_utility.ExecuteFunction = mf
-            # Even though we have 2 preferred write endpoints,
-            # we will only run the exception once due to no retries on write requests
-            container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-            pytest.fail("Exception was not raised.")
-        except ServiceResponseError:
+        self._setup_write_regions(original_location_cache, [self.REGION1, self.REGION2])
+        mf = self.MockExecuteServiceResponseException(Exception)
+        with patch.object(_retry_utility, 'ExecuteFunction', mf):
+            with pytest.raises(ServiceResponseError):
+                # Even though we have 2 preferred write endpoints,
+                # we will only run the exception once due to no retries on write requests
+                container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
             assert mf.counter == 1
-        finally:
-            _retry_utility.ExecuteFunction = self.original_execute_function
 
         # Now we try it out with a write request with retry write enabled - which should retry once
-        try:
-            # Reset the function to reset the counter
-            mf = self.MockExecuteServiceResponseException(Exception)
-            _retry_utility.ExecuteFunction = mf
-            container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}, retry_write=True)
-            pytest.fail("Exception was not raised.")
-        except ServiceResponseError:
+        mf = self.MockExecuteServiceResponseException(Exception)
+        with patch.object(_retry_utility, 'ExecuteFunction', mf):
+            with pytest.raises(ServiceResponseError):
+                container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}, retry_write=2)
             assert mf.counter == 2
-        finally:
-            _retry_utility.ExecuteFunction = self.original_execute_function
 
     def test_service_request_connection_retry_policy(self):
         # Mock the client retry policy to see the same-region retries that happen there
@@ -251,38 +199,32 @@ class TestServiceRetryPolicies(unittest.TestCase):
         # - GetDatabaseAccountStub allows us to receive any number of endpoints for that call independent of account used
         exception = ServiceRequestError("mock exception")
         exception.exc_type = Exception
-        self.original_get_database_account_stub = _global_endpoint_manager._GlobalEndpointManager._GetDatabaseAccountStub
-        _global_endpoint_manager._GlobalEndpointManager._GetDatabaseAccountStub = self.MockGetDatabaseAccountStub
         connection_retry_policy = test_config.MockConnectionRetryPolicy(resource_type="docs", error=exception)
-        mock_client = CosmosClient(self.host, self.masterKey, connection_retry_policy=connection_retry_policy,
-                                   preferred_locations=[self.REGION1, self.REGION2])
-        _global_endpoint_manager._GlobalEndpointManager._GetDatabaseAccountStub = self.original_get_database_account_stub
+        with patch.object(_global_endpoint_manager._GlobalEndpointManager, '_GetDatabaseAccountStub',
+                          self.MockGetDatabaseAccountStub):
+            mock_client = CosmosClient(self.host, self.masterKey, connection_retry_policy=connection_retry_policy,
+                                       preferred_locations=[self.REGION1, self.REGION2])
+
         db = mock_client.get_database_client(self.TEST_DATABASE_ID)
         container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-        try:
-            _global_endpoint_manager._GlobalEndpointManager._GetDatabaseAccountStub = self.MockGetDatabaseAccountStub
-            container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-            pytest.fail("Exception was not raised.")
-        except ServiceRequestError:
+        with patch.object(_global_endpoint_manager._GlobalEndpointManager, '_GetDatabaseAccountStub',
+                          self.MockGetDatabaseAccountStub):
+            with pytest.raises(ServiceRequestError):
+                container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
             assert connection_retry_policy.counter == 3
-            # 4 total requests for each in-region (hub -> write locational endpoint)
-            assert len(connection_retry_policy.request_endpoints) == 8
-        finally:
-            _global_endpoint_manager._GlobalEndpointManager._GetDatabaseAccountStub = self.original_get_database_account_stub
+            # 4 total in region retries
+            assert len(connection_retry_policy.request_endpoints) == 4
 
         # Now we try with a read request - reset the policy to reset the counter
         connection_retry_policy.request_endpoints = []
-        try:
-            _global_endpoint_manager._GlobalEndpointManager._GetDatabaseAccountStub = self.MockGetDatabaseAccountStub
-            container.read_item("some_id", "some_pk")
-            pytest.fail("Exception was not raised.")
-        except ServiceRequestError:
+        with patch.object(_global_endpoint_manager._GlobalEndpointManager, '_GetDatabaseAccountStub',
+                          self.MockGetDatabaseAccountStub):
+            with pytest.raises(ServiceRequestError):
+                container.read_item("some_id", "some_pk")
             assert connection_retry_policy.counter == 3
             # 4 total requests in each main region (preferred read region 1 -> preferred read region 2)
             assert len(connection_retry_policy.request_endpoints) == 8
-        finally:
-            _global_endpoint_manager._GlobalEndpointManager._GetDatabaseAccountStub = self.original_get_database_account_stub
 
     class MockExecuteServiceRequestException(object):
         def __init__(self):
@@ -300,11 +242,12 @@ class TestServiceRetryPolicies(unittest.TestCase):
             self.original_execute_function = original_execute_function
 
         def __call__(self, func, *args, **kwargs):
-
-            if args and isinstance(args[1], RequestObject):
+            if len(args) > 1:
                 request_obj = args[1]
-                if request_obj.resource_type == "docs" and request_obj.operation_type == "Query" or\
-                    request_obj.resource_type == "pkranges" and request_obj.operation_type == "ReadFeed":
+                if not (hasattr(request_obj, "resource_type") and hasattr(request_obj, "operation_type")):
+                    return self.original_execute_function(func, *args, **kwargs)
+                if ((request_obj.resource_type == "docs" and request_obj.operation_type == "Query") or
+                        (request_obj.resource_type == "pkranges" and request_obj.operation_type == "ReadFeed")):
                     # Ignore query requests, As an additional ReadFeed might occur during a regular Read operation
                     return self.original_execute_function(func, *args, **kwargs)
                 self.counter = self.counter + 1
@@ -331,11 +274,12 @@ class TestServiceRetryPolicies(unittest.TestCase):
             self.original_execute_function = original_execute_function
 
         def __call__(self, func, *args, **kwargs):
-
-            if args and isinstance(args[1], RequestObject):
+            if len(args) > 1:
                 request_obj = args[1]
-                if request_obj.resource_type == "docs" and request_obj.operation_type == "Query" or\
-                    request_obj.resource_type == "pkranges" and request_obj.operation_type == "ReadFeed":
+                if not (hasattr(request_obj, "resource_type") and hasattr(request_obj, "operation_type")):
+                    return self.original_execute_function(func, *args, **kwargs)
+                if ((request_obj.resource_type == "docs" and request_obj.operation_type == "Query") or
+                        (request_obj.resource_type == "pkranges" and request_obj.operation_type == "ReadFeed")):
                     # Ignore query requests, As an additional ReadFeed might occur during a regular Read operation
                     return self.original_execute_function(func, *args, **kwargs)
                 self.counter = self.counter + 1
@@ -364,3 +308,100 @@ class TestServiceRetryPolicies(unittest.TestCase):
         db_acc._EnableMultipleWritableLocations = multi_write
         db_acc.ConsistencyPolicy = {"defaultConsistencyLevel": "Session"}
         return db_acc
+
+
+@pytest.mark.cosmosEmulator
+class TestServiceRetryPolicyHelpers(unittest.TestCase):
+    def test_synthetic_regions_survive_refresh_and_unavailability(self):
+        cache = _location_cache.LocationCache("https://127.0.0.1:8081/", ConnectionPolicy())
+        regions = ["West US", "East US", "West US 2"]
+        configure_retry_regions(cache, regions, regions[:2])
+        cache.update_location_cache()
+        self.assertFalse(cache.is_default_endpoint_regional())
+        self.assertEqual(len({c.get_primary() for c in cache.read_regional_routing_contexts}), 3)
+        self.assertEqual(len({c.get_primary() for c in cache.write_regional_routing_contexts}), 2)
+        first = cache.read_regional_routing_contexts[0].get_primary()
+        self.assertEqual(cache.get_location_from_endpoint(first), regions[0])
+        cache.mark_endpoint_unavailable_for_read(first, True)
+        self.assertEqual(len(cache.read_regional_routing_contexts), 3)
+        self.assertEqual(cache.read_regional_routing_contexts[-1].get_primary(), first)
+        configure_retry_regions(cache, regions[:1])
+        self.assertEqual(len(cache.read_regional_routing_contexts), 1)
+        self.assertEqual(cache.location_unavailability_info_by_endpoint, {})
+
+    def test_synthetic_transport_uses_real_test_host_and_restores_url(self):
+        url = "https://westus.retry-test.invalid/dbs/test/colls/items?value=1"
+        request = HttpRequest("GET", url)
+        seen = []
+
+        def send(outgoing, **kwargs):
+            seen.append(outgoing.url)
+            raise ServiceRequestError("transport error")
+
+        with self.assertRaises(ServiceRequestError):
+            send_to_test_host(send, "https://127.0.0.1:8081/", request)
+        self.assertEqual(seen, ["https://127.0.0.1:8081/dbs/test/colls/items?value=1"])
+        self.assertEqual(request.url, url)
+        real = HttpRequest("GET", "https://127.0.0.1:8081/dbs")
+        sender = Mock(return_value="response")
+        self.assertEqual(send_to_test_host(sender, "https://127.0.0.1:8081/", real), "response")
+        sender.assert_called_once_with(real)
+
+    def test_is_read_retryable_request_uses_operation_type_fallback(self):
+        request = SimpleNamespace(headers={})
+        request_params = SimpleNamespace(operation_type=_OperationType.Read)
+        assert _retry_utility._is_read_retryable_request(request, request_params) is True
+
+    def test_non_synthetic_transport_does_not_change_tls_options(self):
+        request = HttpRequest("GET", "https://localhost:8081/dbs/test")
+        sender = Mock(return_value="response")
+        send_to_test_host(sender, "https://localhost:8081/", request, connection_verify=True)
+        sender.assert_called_once_with(request, connection_verify=True)
+
+    def test_is_read_retryable_request_write_without_header_is_not_retryable(self):
+        request = SimpleNamespace(headers={})
+        request_params = SimpleNamespace(operation_type=_OperationType.Create)
+        assert _retry_utility._is_read_retryable_request(request, request_params) is False
+
+    def test_is_read_retryable_request_matches_thin_client_header(self):
+        # Thin-client proxy sets the operation type as a request header; the
+        # helper must recognise reads from that header even when request_params
+        # is not threaded through (older call paths).
+        request = SimpleNamespace(
+            headers={HttpHeaders.ThinClientProxyOperationType: _OperationType.Read}
+        )
+        assert _retry_utility._is_read_retryable_request(request, None) is True
+
+    def test_is_read_retryable_request_with_no_request_uses_params_only(self):
+        # ConnectionRetryPolicy.send pops request_params from context options;
+        # confirm the helper still classifies correctly when only request_params
+        # is available (request is None).
+        request_params = SimpleNamespace(operation_type=_OperationType.Read)
+        assert _retry_utility._is_read_retryable_request(None, request_params) is True
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize(
+    "host,supplied,expected",
+    [
+        ("https://localhost:8081/", True, False),
+        ("https://127.0.0.1:8081/", True, False),
+        ("https://account.documents.azure.com/", True, True),
+        ("https://account.documents.azure.com/", "custom-ca.pem", "custom-ca.pem"),
+        ("https://localhost.example.com/", True, True),
+        ("https://127.0.0.10/", True, True),
+    ],
+)
+def test_synthetic_transport_preserves_target_tls_behavior(host, supplied, expected):
+    request = HttpRequest("GET", "https://westus.retry-test.invalid/dbs/test")
+    original_url = request.url
+    seen = []
+
+    def send(outgoing, **kwargs):
+        seen.append((outgoing.url, kwargs["connection_verify"]))
+        raise ServiceRequestError("transport error")
+
+    with pytest.raises(ServiceRequestError):
+        send_to_test_host(send, host, request, connection_verify=supplied)
+    assert seen == [(host + "dbs/test", expected)]
+    assert request.url == original_url

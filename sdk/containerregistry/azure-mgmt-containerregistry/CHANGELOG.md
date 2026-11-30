@@ -1,5 +1,252 @@
 # Release History
 
+## 16.0.0 (2026-11-20)
+
+### Features Added
+
+  - Model `NetworkRuleSet` added property `virtual_network_rules`
+  - Model `RegistryProperties` added property `endpoint_protocol`
+  - Model `RegistryProperties` added property `regional_endpoint_host_names`
+  - Model `RegistryProperties` added property `regional_endpoints`
+  - Model `RegistryPropertiesUpdateParameters` added property `endpoint_protocol`
+  - Model `RegistryPropertiesUpdateParameters` added property `regional_endpoints`
+  - Added enum `EndpointProtocol`
+  - Added enum `RegionalEndpoints`
+  - Added model `VirtualNetworkRule`
+
+### Breaking Changes
+
+  - Model `SyncProperties` property `token_id` (JSON `tokenId`) is no longer required and is now `Optional[str]` with constructor default `None`; type-checked readers may need to handle `None`.
+
+## 15.1.0b4 (2026-11-11)
+
+### Features Added
+
+  - Enum `AdditionalAuthenticationType` added member `AWS_ELASTIC_CONTAINER_REGISTRY`
+  - Enum `AdditionalAuthenticationType` added member `ENTRA_FEDERATED_IDENTITY_CREDENTIAL`
+  - Added model `AdditionalAuthenticationUpdateProperties`
+  - Added model `EcrAuthenticationProperties`
+  - Added model `EcrAuthenticationUpdateProperties`
+  - Added model `EntraFederatedIdentityCredentialAuthenticationProperties`
+  - Added model `EntraFederatedIdentityCredentialAuthenticationUpdateProperties`
+  - Added model `GarAuthenticationUpdateProperties`
+
+## 15.1.0b3 (2026-09-06)
+
+### Features Added
+
+  - Updated API version to `2026-09-01-preview`
+  - Model `ConnectedRegistry` added property `identity`
+  - Model `ConnectedRegistryUpdateParameters` added property `identity`
+  - Model `StatusDetailProperties` added property `available_gib` for available disk space in gibibytes
+  - Model `StatusDetailProperties` added property `total_gib` for total disk space in gibibytes
+  - Model `SyncProperties` added property `auth_type`
+  - Model `SyncUpdateProperties` added property `auth_type`
+  - Added enum `AuthType` with values `SyncToken` and `ManagedIdentity` for connected registry synchronization authentication
+  - Added model `ManagedServiceIdentity`
+  - Added enum `ManagedServiceIdentityType`
+  - Added model `UserAssignedIdentity`
+
+### Breaking Changes
+
+  - Model `SyncProperties` property `token_id` (JSON `tokenId`) is no longer required and is now `Optional[str]` with constructor default `None`; type-checked readers may need to handle `None`.
+  - Removed response-only `TypedDict` definitions from `azure.mgmt.containerregistry.types`, including `ArchiveVersion`, `Webhook`, `RegistryNameStatus`, and `RegistryListCredentialsResult`; corresponding model classes remain available in `azure.mgmt.containerregistry.models`.
+
+## 15.1.0b2 (2026-07-03)
+
+### Features Added
+
+  - Model `CacheRuleProperties` added property `additional_authentication_properties`
+  - Model `CacheRuleUpdateProperties` added property `additional_authentication_properties`
+  - Model `NetworkRuleSet` added property `virtual_network_rules`
+  - Model `RegistryProperties` added property `writable_cache_repos`
+  - Model `RegistryPropertiesUpdateParameters` added property `writable_cache_repos`
+  - Added model `AdditionalAuthenticationProperties`
+  - Added enum `AdditionalAuthenticationType`
+  - Added model `GarAuthenticationProperties`
+  - Added model `VirtualNetworkRule`
+  - Added enum `WritableCacheRepos`
+
+## 15.1.0b1 (2026-03-20)
+
+### Features Added
+
+  - Client `ContainerRegistryManagementClient` added operation group `archives`
+  - Client `ContainerRegistryManagementClient` added operation group `archive_versions`
+  - Client `ContainerRegistryManagementClient` added operation group `export_pipelines`
+  - Client `ContainerRegistryManagementClient` added operation group `import_pipelines`
+  - Client `ContainerRegistryManagementClient` added operation group `pipeline_runs`
+  - Model `CacheRule` added property `identity`
+  - Model `CacheRuleUpdateParameters` added property `identity`
+  - Model `ConnectedRegistryProperties` added property `registry_sync_result`
+  - Model `Policies` added property `soft_delete_policy`
+  - Model `RegistryNameCheckRequest` added property `resource_group_name`
+  - Model `RegistryNameCheckRequest` added property `auto_generated_domain_name_label_scope`
+  - Model `RegistryNameStatus` added property `available_login_server_name`
+  - Model `RegistryProperties` added property `regional_endpoints`
+  - Model `RegistryProperties` added property `regional_endpoint_host_names`
+  - Model `RegistryProperties` added property `endpoint_protocol`
+  - Model `RegistryProperties` added property `metadata_search`
+  - Model `RegistryProperties` added property `auto_generated_domain_name_label_scope`
+  - Model `RegistryPropertiesUpdateParameters` added property `regional_endpoints`
+  - Model `RegistryPropertiesUpdateParameters` added property `endpoint_protocol`
+  - Model `RegistryPropertiesUpdateParameters` added property `metadata_search`
+  - Added model `Archive`
+  - Added model `ArchivePackageSourceProperties`
+  - Added model `ArchiveProperties`
+  - Added model `ArchiveUpdateParameters`
+  - Added model `ArchiveUpdateProperties`
+  - Added model `ArchiveVersion`
+  - Added model `ArchiveVersionProperties`
+  - Added enum `AutoGeneratedDomainNameLabelScope`
+  - Added enum `EndpointProtocol`
+  - Added model `ExportPipeline`
+  - Added model `ExportPipelineProperties`
+  - Added model `ExportPipelineTargetProperties`
+  - Added model `ImportPipeline`
+  - Added model `ImportPipelineProperties`
+  - Added model `ImportPipelineSourceProperties`
+  - Added enum `MetadataSearch`
+  - Added enum `PackageSourceType`
+  - Added enum `PipelineOptions`
+  - Added model `PipelineRun`
+  - Added model `PipelineRunProperties`
+  - Added model `PipelineRunRequest`
+  - Added model `PipelineRunResponse`
+  - Added model `PipelineRunSourceProperties`
+  - Added enum `PipelineRunSourceType`
+  - Added model `PipelineRunTargetProperties`
+  - Added enum `PipelineRunTargetType`
+  - Added model `PipelineSourceTriggerDescriptor`
+  - Added model `PipelineSourceTriggerProperties`
+  - Added enum `PipelineSourceType`
+  - Added model `PipelineTriggerDescriptor`
+  - Added model `PipelineTriggerProperties`
+  - Added model `ProgressProperties`
+  - Added enum `RegionalEndpoints`
+  - Added model `RegistrySyncResult`
+  - Added model `SoftDeletePolicy`
+  - Added enum `StorageAccessMode`
+  - Added enum `SyncState`
+  - Added enum `SyncTrigger`
+  - Added enum `TriggerStatus`
+  - Operation group `ConnectedRegistriesOperations` added method `resync`
+  - Added operation group `ArchiveVersionsOperations`
+  - Added operation group `ArchivesOperations`
+  - Added operation group `ExportPipelinesOperations`
+  - Added operation group `ImportPipelinesOperations`
+  - Added operation group `PipelineRunsOperations`
+
+## 15.0.0 (2026-03-17)
+
+### Features Added
+
+  - Model `ContainerRegistryManagementClient` added parameter `cloud_setting` in method `__init__`
+  - Client `ContainerRegistryManagementClient` added method `send_request`
+  - Model `ConnectedRegistry` added property `properties`
+  - Model `CredentialSetUpdateParameters` added property `properties`
+  - Model `OperationDefinition` added property `properties`
+  - Model `PrivateLinkResource` added property `system_data`
+  - Model `RegistryNameCheckRequest` added property `type`
+  - Model `RegistryUpdateParameters` added property `properties`
+  - Model `WebhookCreateParameters` added property `properties`
+  - Model `WebhookUpdateParameters` added property `properties`
+  - Added model `CacheRuleUpdateProperties`
+  - Added enum `ContainerRegistryResourceType`
+  - Added model `CredentialSetUpdateProperties`
+  - Added model `OperationPropertiesDefinition`
+  - Added model `RegistryPropertiesUpdateParameters`
+  - Added enum `RoleAssignmentMode`
+  - Added model `ScopeMapPropertiesUpdateParameters`
+  - Added model `TokenUpdateProperties`
+  - Added model `TrackedResource`
+  - Added model `WebhookPropertiesCreateParameters`
+  - Added model `WebhookPropertiesUpdateParameters`
+
+### Breaking Changes
+
+  - This version moved some APIs to a more focused package [azure-mgmt-containerregistrytasks](https://pypi.org/project/azure-mgmt-containerregistrytasks). Please follow https://aka.ms/azsdk/python/migrate/azure-mgmt-containerregistry for migration.
+  - This version introduces new hybrid models which have dual dictionary and model nature. Please follow https://aka.ms/azsdk/python/migrate/hybrid-models for migration.
+  - Model `Resource` deleted or renamed its instance variable `location`
+  - Model `Resource` deleted or renamed its instance variable `tags`
+  - Deleted or renamed model `ActiveDirectoryObject`
+  - Deleted or renamed model `ConnectedRegistryPropertiesActivation`
+  - Deleted or renamed model `ConnectedRegistryPropertiesAutoGenerated`
+  - Deleted or renamed model `ConnectedRegistryUpdateParametersProperties`
+  - Deleted or renamed model `LastModifiedByType`
+  - Deleted or renamed model `PackageType`
+  - Deleted or renamed model `StorageAccountProperties`
+  - Model `CacheRuleUpdateParameters` moved instance variable `credential_set_resource_id` under property `properties`
+  - Model `ConnectedRegistry` moved instance variable `provisioning_state`, `mode`, `version`, `connection_state`, `last_activity_time`, `activation`, `parent`, `client_token_ids`, `login_server`, `logging`, `status_details`, `notifications_list` and `garbage_collection` under property `properties`
+  - Model `ConnectedRegistryUpdateParameters` moved instance variable `sync_properties`, `logging`, `client_token_ids`, `notifications_list` and `garbage_collection` under property `properties`
+  - Model `CredentialSetUpdateParameters` moved instance variable `auth_credentials` under property `properties`
+  - Model `OperationDefinition` moved instance variable `service_specification` under property `properties`
+  - Model `RegistryUpdateParameters` moved instance variable `admin_user_enabled`, `network_rule_set`, `policies`, `encryption`, `data_endpoint_enabled`, `public_network_access`, `network_rule_bypass_options` and `anonymous_pull_enabled` under property `properties`
+  - Model `ScopeMapUpdateParameters` moved instance variable `description` and `actions` under property `properties`
+  - Model `TokenUpdateParameters` moved instance variable `scope_map_id`, `status` and `credentials` under property `properties`
+  - Model `WebhookCreateParameters` moved instance variable `service_uri`, `custom_headers`, `status`, `scope` and `actions` under property `properties`
+  - Model `WebhookUpdateParameters` moved instance variable `service_uri`, `custom_headers`, `status`, `scope` and `actions` under property `properties`
+
+## 14.1.0b4 (2025-12-05)
+
+### Other Changes
+
+  - Regular update
+
+## 14.1.0b3 (2025-11-05)
+
+### Features Added
+
+  - Model `ContainerRegistryManagementClient` added parameter `cloud_setting` in method `__init__`
+  - Model `PrivateLinkResource` added property `system_data`
+  - Added model `TrackedResource`
+
+### Breaking Changes
+
+  - Deleted or renamed client operation group `ContainerRegistryManagementClient.archives`
+  - Deleted or renamed client operation group `ContainerRegistryManagementClient.archive_versions`
+  - Deleted or renamed client operation group `ContainerRegistryManagementClient.export_pipelines`
+  - Deleted or renamed client operation group `ContainerRegistryManagementClient.import_pipelines`
+  - Deleted or renamed client operation group `ContainerRegistryManagementClient.pipeline_runs`
+  - Model `Policies` deleted or renamed its instance variable `soft_delete_policy`
+  - Model `Registry` deleted or renamed its instance variable `metadata_search`
+  - Model `RegistryUpdateParameters` deleted or renamed its instance variable `metadata_search`
+  - Model `Resource` deleted or renamed its instance variable `location`
+  - Model `Resource` deleted or renamed its instance variable `tags`
+  - Deleted or renamed model `ActiveDirectoryObject`
+  - Deleted or renamed model `Archive`
+  - Deleted or renamed model `ArchivePackageSourceProperties`
+  - Deleted or renamed model `ArchiveProperties`
+  - Deleted or renamed model `ArchiveUpdateParameters`
+  - Deleted or renamed model `ArchiveVersion`
+  - Deleted or renamed model `DebianArchivePackageSourceProperties`
+  - Deleted or renamed model `DebianArchiveProperties`
+  - Deleted or renamed model `ExportPipeline`
+  - Deleted or renamed model `ExportPipelineTargetProperties`
+  - Deleted or renamed model `ImportPipeline`
+  - Deleted or renamed model `ImportPipelineSourceProperties`
+  - Deleted or renamed model `LastModifiedByType`
+  - Deleted or renamed model `MetadataSearch`
+  - Deleted or renamed model `PackageSourceType`
+  - Deleted or renamed model `PackageType`
+  - Deleted or renamed model `PipelineOptions`
+  - Deleted or renamed model `PipelineRun`
+  - Deleted or renamed model `PipelineRunRequest`
+  - Deleted or renamed model `PipelineRunResponse`
+  - Deleted or renamed model `PipelineRunSourceProperties`
+  - Deleted or renamed model `PipelineRunSourceType`
+  - Deleted or renamed model `PipelineRunTargetProperties`
+  - Deleted or renamed model `PipelineRunTargetType`
+  - Deleted or renamed model `PipelineSourceTriggerDescriptor`
+  - Deleted or renamed model `PipelineSourceTriggerProperties`
+  - Deleted or renamed model `PipelineSourceType`
+  - Deleted or renamed model `PipelineTriggerDescriptor`
+  - Deleted or renamed model `PipelineTriggerProperties`
+  - Deleted or renamed model `ProgressProperties`
+  - Deleted or renamed model `RunFilter`
+  - Deleted or renamed model `SoftDeletePolicy`
+  - Deleted or renamed model `StorageAccountProperties`
+
 ## 14.1.0b2 (2025-08-15)
 
 ### Features Added

@@ -1,11 +1,11 @@
 {
-  "commit": "51992c6b3f69eee91a049bd024e4a6efbdc10cd4",
+  "apiVersions": {
+    "Microsoft.Compute": "2018-10-01",
+    "Microsoft.Network": "2026-05-01"
+  },
+  "commit": "f980ce180b45eb0350b8b1f6215c8c1a201fbe3a",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
-  "autorest": "3.10.2",
-  "use": [
-    "@autorest/python@6.34.1",
-    "@autorest/modelerfour@4.27.0"
-  ],
-  "autorest_command": "autorest specification/network/resource-manager/readme.md --generate-sample=True --generate-test=True --include-x-ms-examples-original-file=True --python --python-sdks-folder=/mnt/vss/_work/1/azure-sdk-for-python/sdk --use=@autorest/python@6.34.1 --use=@autorest/modelerfour@4.27.0 --version=3.10.2 --version-tolerant=False",
-  "readme": "specification/network/resource-manager/readme.md"
+  "typespec_src": "specification/network/resource-manager/Microsoft.Network/Network",
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

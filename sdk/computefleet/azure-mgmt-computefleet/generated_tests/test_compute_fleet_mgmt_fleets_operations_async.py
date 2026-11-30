@@ -526,6 +526,8 @@ class TestComputeFleetMgmtFleetsOperationsAsync(AzureMgmtRecordedTestCase):
                                 }
                             ]
                         },
+                        "capacityType": "str",
+                        "mode": "str",
                         "provisioningState": "str",
                         "regularPriorityProfile": {"allocationStrategy": "str", "capacity": 0, "minCapacity": 0},
                         "spotPriorityProfile": {
@@ -560,6 +562,7 @@ class TestComputeFleetMgmtFleetsOperationsAsync(AzureMgmtRecordedTestCase):
                             "rdmaSupport": "str",
                             "vmCategories": ["str"],
                         },
+                        "vmNamePrefix": "str",
                     },
                     "systemData": {
                         "createdAt": "2020-02-20 00:00:00",
@@ -1069,6 +1072,8 @@ class TestComputeFleetMgmtFleetsOperationsAsync(AzureMgmtRecordedTestCase):
                                 }
                             ]
                         },
+                        "capacityType": "str",
+                        "mode": "str",
                         "provisioningState": "str",
                         "regularPriorityProfile": {"allocationStrategy": "str", "capacity": 0, "minCapacity": 0},
                         "spotPriorityProfile": {
@@ -1103,6 +1108,7 @@ class TestComputeFleetMgmtFleetsOperationsAsync(AzureMgmtRecordedTestCase):
                             "rdmaSupport": "str",
                             "vmCategories": ["str"],
                         },
+                        "vmNamePrefix": "str",
                     },
                     "tags": {"str": "str"},
                 },
@@ -1147,6 +1153,17 @@ class TestComputeFleetMgmtFleetsOperationsAsync(AzureMgmtRecordedTestCase):
     @recorded_by_proxy_async
     async def test_fleets_list_virtual_machine_scale_sets(self, resource_group):
         response = self.client.fleets.list_virtual_machine_scale_sets(
+            resource_group_name=resource_group.name,
+            name="str",
+        )
+        result = [r async for r in response]
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_fleets_list_virtual_machines(self, resource_group):
+        response = self.client.fleets.list_virtual_machines(
             resource_group_name=resource_group.name,
             name="str",
         )

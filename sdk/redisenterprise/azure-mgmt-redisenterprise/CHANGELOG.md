@@ -1,5 +1,268 @@
 # Release History
 
+## 4.1.0b1 (2026-11-09)
+
+### Features Added
+
+  - Model `AccessPolicyAssignmentProperties` added property `access_string`
+  - Model `AccessPolicyAssignmentProperties` added property `provisioning_error`
+  - Model `ClusterCreateProperties` added property `firewall_rules`
+  - Model `ClusterProperties` added property `firewall_rules`
+  - Model `ClusterUpdateProperties` added property `firewall_rules`
+  - Added model `AccessPolicyAssignmentProvisioningError`
+  - Added model `FirewallRule`
+
+## 4.0.0 (2026-10-16)
+
+### Features Added
+
+  - Client `RedisEnterpriseManagementClient` added method `send_request`
+  - Client `RedisEnterpriseManagementClient` added operation group `clusters`
+  - Client `RedisEnterpriseManagementClient` added operation group `migrations`
+  - Model `AccessPolicyAssignment` added property `properties`
+  - Model `AccessPolicyAssignment` added property `system_data`
+  - Model `Cluster` added property `properties`
+  - Model `Cluster` added property `system_data`
+  - Model `ClusterCreateProperties` added property `maintenance_configuration`
+  - Model `ClusterCreateProperties` added property `migrated_endpoint`
+  - Model `ClusterProperties` added property `maintenance_configuration`
+  - Model `ClusterProperties` added property `migrated_endpoint`
+  - Model `ClusterUpdate` added property `properties`
+  - Model `ClusterUpdateProperties` added property `maintenance_configuration`
+  - Model `ClusterUpdateProperties` added property `migrated_endpoint`
+  - Model `Database` added property `properties`
+  - Model `DatabaseCreateProperties` added property `notify_keyspace_events`
+  - Model `DatabaseProperties` added property `notify_keyspace_events`
+  - Model `DatabaseUpdateProperties` added property `notify_keyspace_events`
+  - Model `PrivateEndpointConnection` added property `properties`
+  - Model `PrivateEndpointConnection` added property `system_data`
+  - Model `PrivateLinkResource` added property `properties`
+  - Model `PrivateLinkResource` added property `system_data`
+  - Model `Resource` added property `system_data`
+  - Model `TrackedResource` added property `system_data`
+  - Added model `AccessPolicyAssignmentProperties`
+  - Added model `AzureCacheForRedisMigrationProperties`
+  - Added model `MaintenanceConfiguration`
+  - Added enum `MaintenanceDayOfWeek`
+  - Added model `MaintenanceWindow`
+  - Added model `MaintenanceWindowSchedule`
+  - Added enum `MaintenanceWindowType`
+  - Added model `Migration`
+  - Added model `MigrationProperties`
+  - Added enum `MigrationProvisioningState`
+  - Added enum `MigrationRollbackReason`
+  - Added model `MigrationUndoRequest`
+  - Added model `MigrationValidationDisparity`
+  - Added model `MigrationValidationError`
+  - Added model `MigrationValidationRequest`
+  - Added model `MigrationValidationResponse`
+  - Added model `MigrationValidationWarning`
+  - Added model `PrivateEndpointConnectionProperties`
+  - Added model `PrivateLinkResourceProperties`
+  - Added enum `SourceType`
+  - Added operation group `ClustersOperations`
+  - Operation group `ClustersOperations` added method `begin_unlink_migrated_endpoint`
+  - Added operation group `MigrationsOperations`
+  - Operation group `MigrationsOperations` added method `begin_undo`
+  - Operation group `MigrationsOperations` added method `begin_unlink_migrated_endpoint`
+
+### Breaking Changes
+
+  - This version introduces new hybrid models which have dual dictionary and model nature. Please follow https://aka.ms/azsdk/python/migrate/hybrid-models for migration.
+  - Model `Cluster` moved instance variable `high_availability`, `minimum_tls_version`, `encryption`, `host_name`, `provisioning_state`, `redundancy_mode`, `resource_state`, `redis_version`, `private_endpoint_connections` and `public_network_access` under property `properties` whose type is `ClusterCreateProperties`
+  - Model `ClusterUpdate` moved instance variable `high_availability`, `minimum_tls_version`, `encryption`, `host_name`, `provisioning_state`, `redundancy_mode`, `resource_state`, `redis_version`, `private_endpoint_connections` and `public_network_access` under property `properties` whose type is `ClusterUpdateProperties`
+  - Model `Database` moved instance variable `client_protocol`, `port`, `provisioning_state`, `resource_state`, `clustering_policy`, `eviction_policy`, `persistence`, `modules`, `geo_replication`, `redis_version`, `defer_upgrade` and `access_keys_authentication` under property `properties` whose type is `DatabaseCreateProperties`
+  - Model `DatabaseUpdate` moved instance variable `client_protocol`, `port`, `provisioning_state`, `resource_state`, `clustering_policy`, `eviction_policy`, `persistence`, `modules`, `geo_replication`, `redis_version`, `defer_upgrade` and `access_keys_authentication` under property `properties` whose type is `DatabaseUpdateProperties`
+  - Model `AccessPolicyAssignment` moved instance variable `access_policy_name`, `provisioning_state` and `user` under property `properties` whose type is `AccessPolicyAssignmentProperties`
+  - Model `PrivateEndpointConnection` moved instance variable `private_endpoint`, `private_link_service_connection_state` and `provisioning_state` under property `properties` whose type is `PrivateEndpointConnectionProperties`
+  - Model `PrivateLinkResource` moved instance variable `group_id`, `required_members` and `required_zone_names` under property `properties` whose type is `PrivateLinkResourceProperties`
+
+### Other Changes
+
+  - Deleted model `AccessPolicyAssignmentList`/`ClusterList`/`DatabaseList`/`ErrorDetailAutoGenerated`/`ErrorResponseAutoGenerated`/`OperationListResult`/`PrivateEndpointConnectionListResult`/`PrivateLinkResourceListResult`/`ProxyResourceAutoGenerated`/`ResourceAutoGenerated` which actually were not used by SDK users
+
+## 4.0.0b3 (2026-07-14)
+
+### Other Changes
+
+  - The two preceding preview releases (`4.0.0b1` and `4.0.0b2`) were published based on a preview API spec that contained a bug. The issue has been corrected in the `2026-06-01-preview` API version used by this release. Please upgrade to `4.0.0b3` and do not use `4.0.0b1` or `4.0.0b2`.
+
+### Features Added
+
+  - Model `AccessPolicyAssignmentProperties` added property `access_string`
+  - Model `AccessPolicyAssignmentProperties` added property `provisioning_error`
+  - Added model `AccessPolicyAssignmentProvisioningError`
+  - Operation group `MigrationsOperations` added method `begin_cancel`
+  - Operation group `MigrationsOperations` added method `begin_start`
+  - Operation group `MigrationsOperations` added method `list`
+
+### Breaking Changes
+
+  - Deleted or renamed client operation group `RedisEnterpriseManagementClient.migration`
+  - Deleted or renamed operation group `MigrationOperations`
+
+## 4.0.0b2 (2026-06-12)
+
+### Features Added
+
+  - Model `DatabaseCreateProperties` added property `notify_keyspace_events`
+  - Model `DatabaseProperties` added property `notify_keyspace_events`
+  - Model `DatabaseUpdateProperties` added property `notify_keyspace_events`
+
+## 4.0.0b1 (2026-03-26)
+
+### Features Added
+
+  - Client `RedisEnterpriseManagementClient` added method `send_request`
+  - Client `RedisEnterpriseManagementClient` added operation group `migrations`
+  - Client `RedisEnterpriseManagementClient` added operation group `migration`
+  - Model `AccessPolicyAssignment` added property `system_data`
+  - Model `Cluster` added property `system_data`
+  - Model `ClusterCreateProperties` added property `maintenance_configuration`
+  - Model `ClusterCreateProperties` added property `migrated_endpoint`
+  - Model `ClusterProperties` added property `maintenance_configuration`
+  - Model `ClusterProperties` added property `migrated_endpoint`
+  - Model `ClusterUpdateProperties` added property `maintenance_configuration`
+  - Model `ClusterUpdateProperties` added property `migrated_endpoint`
+  - Model `PrivateEndpointConnection` added property `system_data`
+  - Model `PrivateLinkResource` added property `system_data`
+  - Model `Resource` added property `system_data`
+  - Model `TrackedResource` added property `system_data`
+  - Added model `AzureCacheForRedisMigrationProperties`
+  - Added model `MaintenanceConfiguration`
+  - Added enum `MaintenanceDayOfWeek`
+  - Added model `MaintenanceWindow`
+  - Added model `MaintenanceWindowSchedule`
+  - Added enum `MaintenanceWindowType`
+  - Added model `Migration`
+  - Added model `MigrationProperties`
+  - Added enum `MigrationProvisioningState`
+  - Added model `MigrationValidationDisparity`
+  - Added model `MigrationValidationError`
+  - Added model `MigrationValidationRequest`
+  - Added model `MigrationValidationResponse`
+  - Added model `MigrationValidationWarning`
+  - Added enum `SourceType`
+  - Added operation group `MigrationOperations`
+  - Added operation group `MigrationsOperations`
+
+### Breaking Changes
+
+  - This version introduces new hybrid models which have dual dictionary and model nature. Please follow https://aka.ms/azsdk/python/migrate/hybrid-models for migration.
+  - Model `Cluster` moved instance variable `high_availability`, `minimum_tls_version`, `encryption`, `host_name`, `provisioning_state`, `redundancy_mode`, `resource_state`, `redis_version`, `private_endpoint_connections` and `public_network_access` under property `properties`
+  - Model `ClusterUpdate` moved instance variable `high_availability`, `minimum_tls_version`, `encryption`, `host_name`, `provisioning_state`, `redundancy_mode`, `resource_state`, `redis_version`, `private_endpoint_connections` and `public_network_access` under property `properties`
+  - Model `Database` moved instance variable `client_protocol`, `port`, `provisioning_state`, `resource_state`, `clustering_policy`, `eviction_policy`, `persistence`, `modules`, `geo_replication`, `redis_version`, `defer_upgrade` and `access_keys_authentication` under property `properties`
+  - Model `DatabaseUpdate` moved instance variable `client_protocol`, `port`, `provisioning_state`, `resource_state`, `clustering_policy`, `eviction_policy`, `persistence`, `modules`, `geo_replication`, `redis_version`, `defer_upgrade` and `access_keys_authentication` under property `properties`
+  - Deleted or renamed model `ErrorDetailAutoGenerated`
+  - Deleted or renamed model `ErrorResponseAutoGenerated`
+  - Deleted or renamed model `ProxyResourceAutoGenerated`
+  - Deleted or renamed model `ResourceAutoGenerated`
+
+### Other Changes
+
+  - Deleted model `AccessPolicyAssignmentList`/`ClusterList`/`DatabaseList` which actually were not used by SDK users
+
+## 3.1.0 (2025-10-20)
+
+### Features Added
+
+  - Model `RedisEnterpriseManagementClient` added parameter `cloud_setting` in method `__init__`
+  - Client `RedisEnterpriseManagementClient` added operation group `access_policy_assignment`
+  - Model `Cluster` added property `kind`
+  - Model `Cluster` added property `high_availability`
+  - Model `Cluster` added property `redundancy_mode`
+  - Model `Cluster` added property `public_network_access`
+  - Model `ClusterUpdate` added property `high_availability`
+  - Model `ClusterUpdate` added property `redundancy_mode`
+  - Model `ClusterUpdate` added property `public_network_access`
+  - Enum `ClusteringPolicy` added member `NO_CLUSTER`
+  - Model `Database` added property `redis_version`
+  - Model `Database` added property `defer_upgrade`
+  - Model `Database` added property `access_keys_authentication`
+  - Model `Database` added property `system_data`
+  - Model `DatabaseUpdate` added property `redis_version`
+  - Model `DatabaseUpdate` added property `defer_upgrade`
+  - Model `DatabaseUpdate` added property `access_keys_authentication`
+  - Model `ProxyResource` added property `system_data`
+  - Enum `ResourceState` added member `MOVING`
+  - Enum `SkuName` added member `BALANCED_B0`
+  - Enum `SkuName` added member `BALANCED_B1`
+  - Enum `SkuName` added member `BALANCED_B10`
+  - Enum `SkuName` added member `BALANCED_B100`
+  - Enum `SkuName` added member `BALANCED_B1000`
+  - Enum `SkuName` added member `BALANCED_B150`
+  - Enum `SkuName` added member `BALANCED_B20`
+  - Enum `SkuName` added member `BALANCED_B250`
+  - Enum `SkuName` added member `BALANCED_B3`
+  - Enum `SkuName` added member `BALANCED_B350`
+  - Enum `SkuName` added member `BALANCED_B5`
+  - Enum `SkuName` added member `BALANCED_B50`
+  - Enum `SkuName` added member `BALANCED_B500`
+  - Enum `SkuName` added member `BALANCED_B700`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X10`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X100`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X150`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X20`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X250`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X3`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X350`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X5`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X50`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X500`
+  - Enum `SkuName` added member `COMPUTE_OPTIMIZED_X700`
+  - Enum `SkuName` added member `ENTERPRISE_E1`
+  - Enum `SkuName` added member `ENTERPRISE_E200`
+  - Enum `SkuName` added member `ENTERPRISE_E400`
+  - Enum `SkuName` added member `ENTERPRISE_E5`
+  - Enum `SkuName` added member `FLASH_OPTIMIZED_A1000`
+  - Enum `SkuName` added member `FLASH_OPTIMIZED_A1500`
+  - Enum `SkuName` added member `FLASH_OPTIMIZED_A2000`
+  - Enum `SkuName` added member `FLASH_OPTIMIZED_A250`
+  - Enum `SkuName` added member `FLASH_OPTIMIZED_A4500`
+  - Enum `SkuName` added member `FLASH_OPTIMIZED_A500`
+  - Enum `SkuName` added member `FLASH_OPTIMIZED_A700`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M10`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M100`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M1000`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M150`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M1500`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M20`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M2000`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M250`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M350`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M50`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M500`
+  - Enum `SkuName` added member `MEMORY_OPTIMIZED_M700`
+  - Added enum `AccessKeysAuthentication`
+  - Added model `AccessPolicyAssignment`
+  - Added model `AccessPolicyAssignmentList`
+  - Added model `AccessPolicyAssignmentPropertiesUser`
+  - Added model `ClusterCreateProperties`
+  - Added model `ClusterProperties`
+  - Added model `ClusterUpdateProperties`
+  - Added enum `CreatedByType`
+  - Added model `DatabaseCreateProperties`
+  - Added model `DatabaseProperties`
+  - Added model `DatabaseUpdateProperties`
+  - Added enum `DeferUpgradeSetting`
+  - Added model `ErrorDetailAutoGenerated`
+  - Added model `ErrorResponseAutoGenerated`
+  - Added model `ForceLinkParameters`
+  - Added model `ForceLinkParametersGeoReplication`
+  - Added enum `HighAvailability`
+  - Added enum `Kind`
+  - Added model `ProxyResourceAutoGenerated`
+  - Added enum `PublicNetworkAccess`
+  - Added enum `RedundancyMode`
+  - Added model `ResourceAutoGenerated`
+  - Added model `SkuDetails`
+  - Added model `SkuDetailsList`
+  - Added model `SystemData`
+  - Operation group `DatabasesOperations` added method `begin_force_link_to_replication_group`
+  - Operation group `DatabasesOperations` added method `begin_upgrade_db_redis_version`
+  - Operation group `RedisEnterpriseOperations` added method `list_skus_for_scaling`
+  - Added operation group `AccessPolicyAssignmentOperations`
+
 ## 3.1.0b4 (2025-04-23)
 
 ### Breaking Changes

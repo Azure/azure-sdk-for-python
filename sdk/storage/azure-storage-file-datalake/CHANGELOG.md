@@ -1,8 +1,126 @@
 # Release History
 
-## 12.23.0b1 (Unreleased)
+## 12.28.0b1 (Unreleased)
 
 ### Features Added
+- Added `disable_etag_lock` keyword to `download_file` to allow downloading a file that is being modified during the download, such as a file that is actively being written to. Set `disable_etag_lock=True` to enable this behavior (defaults to `False`).
+
+## 12.27.0b1 (2026-11-05)
+
+### Breaking Changes
+- Custom transports that use legacy `azure-core` Request/Response types will no longer be supported and may now cause errors if used. Please ensure custom transports are utilizing types from `azure.core.rest`.
+- Changed the default `max_single_get_size` from 32 MiB to 4 MiB. This means the initial download request will now be 4 MiB rather than 32 MiB which may result in more requests than previous versions depending on file size. This also means some file downloads may use parallel requests when they were not previously, if `max_concurrency` is set greater than 1. To restore the previous behavior, pass `max_single_get_size = 32 * 1024 * 1024` when constructing the client.
+
+### Features Added
+- Added support for service versions 2026-12-06 and 2027-03-07.
+- Added opt-in client session-based authentication via the new `use_session` keyword argument. When enabled, eligible file read requests are authenticated with a short-lived, per-file-system session credential obtained from the service rather than the bearer token. Requires a `TokenCredential`. Sessions are managed by a session provider, which can be shared across clients via the `session_provider` keyword, and the account name used for signing can be set explicitly with `session_account_name`.
+
+### Bugs Fixed
+- Fixed an issue where a SAS generated for a path containing a backslash (`\`) was invalid because the backslash was not normalized to a forward slash when building the signed resource.
+
+### Other Changes
+- Content-Type for append_data has changed from application/json to octet-stream
+- Migrated generated code to use the new TypeSpec generator.
+
+## 12.26.1 (2026-10-29)
+
+### Bugs Fixed
+- Fixed UTC conversion of timezone-aware datetimes in `generate_account_sas`, `generate_file_system_sas`,
+  `generate_directory_sas`, `generate_file_sas`, and `DataLakeServiceClient.get_user_delegation_key` (sync and async).
+  Datetimes without timezone information continue to be treated as UTC.
+- Fixed an issue where certain headers were not being properly redacted when DEBUG logging was enabled.
+
+## 12.26.0 (2026-09-30)
+
+This version and all future versions will require Python 3.10+. Python 3.9 is no longer supported.
+
+### Features Added
+- Stable release of features from 12.26.0b1
+
+## 12.26.0b1 (2026-08-10)
+
+### Features Added
+- Added support for service version 2026-10-06.
+
+## 12.25.0 (2026-06-08)
+
+### Features Added
+- Stable release of features from 12.25.0b1
+
+## 12.24.0 (2026-05-14)
+
+### Features Added
+- Stable release of features from 12.24.0b1
+
+### Bugs Fixed
+- Fixed various issues with configuring logging via `logging_enable` and `logging_body` keywords on a per-request
+basis and with retries. Prior to this fix logging may have not behaved as expected, especially on retries.
+- Fix a potential memory leak caused by improper exception handling that could occur under rare circumstances.
+
+## 12.25.0b1 (2026-04-01)
+
+### Features Added
+- Added support for service version 2026-06-06.
+- Added support for connection strings and `account_url`s to accept URLs with `-ipv6` and `-dualstack` suffixes
+for `DataLakeServiceClient`, `FileSystemClient`, `DataLakeDirectoryClient`, and `DataLakeFileClient`.
+- Added support for `DataLakeDirectoryClient` and `DataLakeFileClient`'s `set_tags` and `get_tags` APIs
+to conditionally set and get tags associated with a directory or file client, respectively.
+
+### Other Changes
+- Consolidated the behavior of `max_concurrency=None` by defaulting to the shared `DEFAULT_MAX_CONCURRENCY` constant.
+
+## 12.24.0b1 (2026-01-27)
+
+### Features Added
+- Added support for service version 2026-04-06.
+- Added support for the keyword `user_delegation_tid` to `DataLakeServiceClient.get_user_delegation_key`
+API, which can be used in `generate_file_system_sas`, `generate_directory_sas`, and `generate_file_sas`
+to specify the Tenant ID that is authorized to use the generated SAS URL. Note that `user_delegation_tid`
+must be used together with `user_delegation_oid`.
+- Added support for the keyword `request_headers` to `generate_file_system_sas`, `generate_directory_sas`,
+and `generate_file_sas` which specifies a set of headers and their corresponding values that
+must be present in the request header when using the generated SAS.
+- Added support for the keyword `request_query_params` to `generate_file_system_sas`, `generate_directory_sas`,
+and `generate_file_sas` which specifies a set of query parameters and their corresponding values that
+must be present in the request URL when using the generated SAS.
+
+### Other Changes
+- Bumped minimum `azure-core` dependency to 1.37.0.
+
+## 12.23.0 (2026-01-06)
+
+### Features Added
+- Stable release of features from 12.23.0b1
+
+### Other Changes
+- Changed the default `connection_data_block_size` for all clients from 4 KiB to 256 KiB. This should result in
+significantly better throughput on large file downloads for most environments.
+
+## 12.23.0b1 (2025-12-04)
+
+### Features Added
+- Added support for service version 2026-02-06.
+- Added support for the keyword `start_from` for `DataLakeServiceClient`'s `get_paths` and
+`DataLakeDirectoryClient`'s `get_paths` APIs, which specifies the full path to start listing paths from.
+- Added support for the keyword `user_delegation_oid` to `generate_file_system_sas`, `generate_directory_sas`, and
+`generate_file_sas`, which specifies the Entra ID of the user that is authorized to use the generated SAS URL.
+- Added support for `UseDevelopmentStorage=true;` as a valid connection string for Azurite.
+- Added the ability to skip auto decompression on `DataLakeFileClient.download_file` via the `decompress` keyword.
+
+### Other Changes
+- Migrated any previously documented `kwarg` arguments to be named keywords.
+Some public types may have been adjusted if they were previously erroneous or incomplete.
+- Removed `__enter__` and `__exit__` attributes for all asynchronous client objects for raising explicit `TypeError`,
+and let the `AttributeError` raise directly.
+
+## 12.22.0 (2025-10-15)
+
+### Features Added
+- Stable release of features from 12.22.0b1
+
+### Other Changes
+- Removed `__enter__` and `__exit__` attributes for all asynchronous client objects for raising explicit `TypeError`,
+and let the `AttributeError` raise directly.
 
 ## 12.21.0 (2025-07-16)
 
@@ -20,7 +138,7 @@ This version and all future versions will require Python 3.9+. Python 3.8 is no 
 
 ### Features Added
 - Added support for service version 2025-07-05.
-- Added support for OAuth authentication in `FileSystemClient`'s `get_file_system_access_policy` 
+- Added support for OAuth authentication in `FileSystemClient`'s `get_file_system_access_policy`
 and `set_file_system_access_policy` APIs.
 - Added support for progress tracking to `DataLakeFileClient`'s `upload_data` and `download_file`
 APIs via a new optional callback, `progress_hook`.

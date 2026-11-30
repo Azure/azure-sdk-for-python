@@ -1,7 +1,8 @@
 include *.md
-include azure/__init__.py
-include azure/search/__init__.py
 include LICENSE
+include azure/search/documents/py.typed
 recursive-include tests *.py
 recursive-include samples *.py *.md
-include azure/search/documents/py.typed
+include azure/__init__.py
+include azure/search/__init__.py
+recursive-include doc *.rst

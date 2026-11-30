@@ -5,10 +5,7 @@
 # --------------------------------------------------------------------------
 # pylint: disable=docstring-keyword-should-match-keyword-only
 
-from typing import (
-    Any, cast, Dict, Optional, Union,
-    TYPE_CHECKING
-)
+from typing import Any, cast, Dict, Optional, Union, TYPE_CHECKING
 from typing_extensions import Self
 
 from azure.core.async_paging import AsyncItemPaged
@@ -18,13 +15,18 @@ from azure.core.tracing.decorator_async import distributed_trace_async
 from azure.storage.blob.aio import BlobServiceClient
 from .._data_lake_service_client_helpers import _format_url, _parse_url
 from .._deserialize import get_datalake_service_properties
-from .._generated.aio import AzureDataLakeStorageRESTAPI
+from .._generated.aio import DataLakeClient as AzureDataLakeStorageRESTAPI
 from .._models import (
+    AnalyticsLogging,
+    CorsRule,
     DirectoryProperties,
     FileProperties,
     FileSystemProperties,
     LocationMode,
-    UserDelegationKey
+    Metrics,
+    RetentionPolicy,
+    StaticWebsite,
+    UserDelegationKey,
 )
 from .._serialize import convert_dfs_url_to_blob_url, get_api_version
 from .._shared.base_client import parse_query, StorageAccountHostsMixin
@@ -34,6 +36,7 @@ from ._data_lake_directory_client_async import DataLakeDirectoryClient
 from ._data_lake_file_client_async import DataLakeFileClient
 from ._file_system_client_async import FileSystemClient
 from ._models import FileSystemPropertiesPaged
+from ._session_async import _configure_session
 
 if TYPE_CHECKING:
     from azure.core.credentials import AzureNamedKeyCredential, AzureSasCredential
@@ -74,6 +77,19 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
     :keyword str audience: The audience to use when requesting tokens for Azure Active Directory
         authentication. Only has an effect when credential is of type AsyncTokenCredential. The value could be
         https://storage.azure.com/ (default) or https://<account>.blob.core.windows.net.
+    :keyword bool use_session: If True, enable session-based authentication for this file system.
+        When enabled, eligible GET requests issued by this client will be authenticated using
+        a short-lived session credential obtained from the service instead
+        of the provided AsyncTokenCredential. Only supported with an AsyncTokenCredential;
+        TypeError is raised otherwise. Defaults to False.
+    :keyword session_provider: Creates, caches, and invalidates the session credentials used for
+        session-based authentication. Supply a shared instance to reuse the session cache across
+        multiple clients; when omitted, one is created and scoped to this client. Only has an
+        effect when `use_session` is True.
+    :paramtype session_provider: ~azure.storage.filedatalake.aio.SessionProvider
+    :keyword str session_account_name: The storage account name used to sign session-authenticated
+        requests. If omitted, it is derived from the account URL. Required when using a custom
+        endpoint, where the account name cannot be determined from the URL.
 
     .. admonition:: Example:
 
@@ -100,11 +116,14 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
     """The hostname of the primary endpoint."""
 
     def __init__(
-        self, account_url: str,
-        credential: Optional[Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", "AsyncTokenCredential"]] = None,  # pylint: disable=line-too-long
+        self,
+        account_url: str,
+        credential: Optional[
+            Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", "AsyncTokenCredential"]
+        ] = None,
         **kwargs: Any
     ) -> None:
-        kwargs['retry_policy'] = kwargs.get('retry_policy') or ExponentialRetry(**kwargs)
+        kwargs["retry_policy"] = kwargs.get("retry_policy") or ExponentialRetry(**kwargs)
 
         parsed_url = _parse_url(account_url=account_url)
         blob_account_url = convert_dfs_url_to_blob_url(account_url)
@@ -115,15 +134,15 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
 
         _, sas_token = parse_query(parsed_url.query)
         self._query_str, self._raw_credential = self._format_query_string(sas_token, credential)
-
-        super(DataLakeServiceClient, self).__init__(parsed_url, service='dfs',
-                                                    credential=self._raw_credential, **kwargs)
+        _configure_session(kwargs)
+        super(DataLakeServiceClient, self).__init__(
+            parsed_url, service="dfs", credential=self._raw_credential, **kwargs
+        )
         # ADLS doesn't support secondary endpoint, make sure it's empty
         self._hosts[LocationMode.SECONDARY] = ""
 
-        self._client = AzureDataLakeStorageRESTAPI(self.url, base_url=self.url, pipeline=self._pipeline)
-        self._client._config.version = get_api_version(kwargs)  # type: ignore [assignment]
-        self._loop = kwargs.get('loop', None)
+        self._client = AzureDataLakeStorageRESTAPI(self.url, version=get_api_version(kwargs), pipeline=self._pipeline)
+        self._loop = kwargs.get("loop", None)
 
     async def __aenter__(self) -> Self:
         await self._client.__aenter__()
@@ -135,7 +154,7 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
         await self._client.__aexit__(*args)
 
     async def close(self) -> None:  # type: ignore
-        """ This method is to close the sockets opened by the client.
+        """This method is to close the sockets opened by the client.
         It need not be used when using with a context manager.
 
         :return: None
@@ -155,8 +174,11 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
 
     @classmethod
     def from_connection_string(
-        cls, conn_str: str,
-        credential: Optional[Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", "AsyncTokenCredential"]] = None,  # pylint: disable=line-too-long
+        cls,
+        conn_str: str,
+        credential: Optional[
+            Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", "AsyncTokenCredential"]
+        ] = None,
         **kwargs: Any
     ) -> Self:
         """
@@ -176,6 +198,9 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
             ~azure.core.credentials.AzureSasCredential or
             ~azure.core.credentials_async.AsyncTokenCredential or
             str or Dict[str, str] or None
+        :keyword str api_version:
+            The Storage API version to use for requests. Default value is the most recent service version that is
+            compatible with the current SDK. Setting to an older version may result in reduced feature compatibility.
         :keyword str audience: The audience to use when requesting tokens for Azure Active Directory
             authentication. Only has an effect when credential is of type AsyncTokenCredential. The value could be
             https://storage.azure.com/ (default) or https://<account>.blob.core.windows.net.
@@ -191,13 +216,16 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
                 :dedent: 8
                 :caption: Creating the DataLakeServiceClient from a connection string.
         """
-        account_url, _, credential = parse_connection_str(conn_str, credential, 'dfs')
+        account_url, _, credential = parse_connection_str(conn_str, credential, "dfs")
         return cls(account_url, credential=credential, **kwargs)
 
     @distributed_trace_async
     async def get_user_delegation_key(
-        self, key_start_time: "datetime",
+        self,
+        key_start_time: "datetime",
         key_expiry_time: "datetime",
+        *,
+        delegated_user_tid: Optional[str] = None,
         **kwargs: Any
     ) -> UserDelegationKey:
         """
@@ -208,6 +236,7 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
             A DateTime value. Indicates when the key becomes valid.
         :param ~datetime.datetime key_expiry_time:
             A DateTime value. Indicates when the key stops being valid.
+        :keyword str delegated_user_tid: The delegated user tenant id in Entra ID.
         :keyword int timeout:
             Sets the server-side timeout for the operation in seconds. For more details see
             https://learn.microsoft.com/rest/api/storageservices/setting-timeouts-for-blob-service-operations.
@@ -229,15 +258,14 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
         delegation_key = await self._blob_service_client.get_user_delegation_key(
             key_start_time=key_start_time,
             key_expiry_time=key_expiry_time,
+            delegated_user_tid=delegated_user_tid,
             **kwargs
         )
         return UserDelegationKey._from_generated(delegation_key)  # pylint: disable=protected-access
 
     @distributed_trace
     def list_file_systems(
-        self, name_starts_with: Optional[str] = None,
-        include_metadata: bool = False,
-        **kwargs: Any
+        self, name_starts_with: Optional[str] = None, include_metadata: bool = False, **kwargs: Any
     ) -> AsyncItemPaged[FileSystemProperties]:
         """Returns a generator to list the file systems under the specified account.
 
@@ -278,17 +306,19 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
                 :dedent: 8
                 :caption: Listing the file systems in the datalake service.
         """
-        item_paged = cast(AsyncItemPaged[FileSystemProperties], self._blob_service_client.list_containers(
-            name_starts_with=name_starts_with,
-            include_metadata=include_metadata,
-            **kwargs
-        ))
+        item_paged = cast(
+            AsyncItemPaged[FileSystemProperties],
+            self._blob_service_client.list_containers(
+                name_starts_with=name_starts_with, include_metadata=include_metadata, **kwargs
+            ),
+        )
         item_paged._page_iterator_class = FileSystemPropertiesPaged  # pylint: disable=protected-access
         return item_paged
 
     @distributed_trace_async
     async def create_file_system(
-        self, file_system: Union[FileSystemProperties, str],
+        self,
+        file_system: Union[FileSystemProperties, str],
         metadata: Optional[Dict[str, str]] = None,
         public_access: Optional["PublicAccess"] = None,
         **kwargs: Any
@@ -359,7 +389,7 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
         :returns: FileSystemClient with the newly specified name.
         :rtype: ~azure.storage.filedatalake.FileSystemClient
         """
-        await self._blob_service_client._rename_container(name, new_name, **kwargs)   # pylint: disable=protected-access
+        await self._blob_service_client._rename_container(name, new_name, **kwargs)  # pylint: disable=protected-access
         renamed_file_system = self.get_file_system_client(new_name)
         return renamed_file_system
 
@@ -386,20 +416,29 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
         :returns: The FileSystemClient of the restored soft-deleted filesystem.
         :rtype: ~azure.storage.filedatalake.FileSystemClient
         """
-        new_name = kwargs.pop('new_name', None)
+        new_name = kwargs.pop("new_name", None)
         await self._blob_service_client.undelete_container(name, deleted_version, new_name=new_name, **kwargs)
         file_system = self.get_file_system_client(new_name or name)
         return file_system
 
     @distributed_trace_async
     async def delete_file_system(
-        self, file_system: Union[FileSystemProperties, str],
-        **kwargs: Any
+        self, file_system: Union[FileSystemProperties, str], **kwargs: Any
     ) -> FileSystemClient:
         """Marks the specified file system for deletion.
 
         The file system and any files contained within it are later deleted during garbage collection.
         If the file system is not found, a ResourceNotFoundError will be raised.
+
+        When a file system is deleted, a file system with the same name can't be created
+        for at least 30 seconds.  The file system might not be available for more than
+        30 seconds if the service is still processing the request.  While the file system
+        is being deleted, attempts to create a file system of the same name fail with
+        status code 409 (Conflict).  The service indicates that the file system is being
+        deleted.  Operations on files within the file system, including reads and writes,
+        may continue to succeed for up to 30 seconds after the delete request is
+        accepted.  After this period, all operations on the file system and its files
+        fail with status code 404 (Not Found).
 
         :param file_system:
             The file system to delete. This can either be the name of the file system,
@@ -477,16 +516,20 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
 
         _pipeline = AsyncPipeline(
             transport=AsyncTransportWrapper(self._pipeline._transport),  # pylint: disable=protected-access
-            policies=self._pipeline._impl_policies  # type: ignore [arg-type] # pylint: disable=protected-access
+            policies=self._pipeline._impl_policies,  # type: ignore [arg-type] # pylint: disable=protected-access
         )
-        return FileSystemClient(self.url, file_system_name, credential=self._raw_credential,
-                                api_version=self.api_version,
-                                _configuration=self._config,
-                                _pipeline=_pipeline, _hosts=self._hosts)
+        return FileSystemClient(
+            self.url,
+            file_system_name,
+            credential=self._raw_credential,
+            api_version=self.api_version,
+            _configuration=self._config,
+            _pipeline=_pipeline,
+            _hosts=self._hosts,
+        )
 
     def get_directory_client(
-        self, file_system: Union[FileSystemProperties,str],
-        directory: Union[DirectoryProperties, str]
+        self, file_system: Union[FileSystemProperties, str], directory: Union[DirectoryProperties, str]
     ) -> DataLakeDirectoryClient:
         """Get a client to interact with the specified directory.
 
@@ -523,17 +566,21 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
 
         _pipeline = AsyncPipeline(
             transport=AsyncTransportWrapper(self._pipeline._transport),  # pylint: disable=protected-access
-            policies=self._pipeline._impl_policies  # type: ignore [arg-type] # pylint: disable=protected-access
+            policies=self._pipeline._impl_policies,  # type: ignore [arg-type] # pylint: disable=protected-access
         )
-        return DataLakeDirectoryClient(self.url, file_system_name, directory_name=directory_name,
-                                       credential=self._raw_credential,
-                                       api_version=self.api_version,
-                                       _configuration=self._config, _pipeline=_pipeline,
-                                       _hosts=self._hosts)
+        return DataLakeDirectoryClient(
+            self.url,
+            file_system_name,
+            directory_name=directory_name,
+            credential=self._raw_credential,
+            api_version=self.api_version,
+            _configuration=self._config,
+            _pipeline=_pipeline,
+            _hosts=self._hosts,
+        )
 
     def get_file_client(
-        self, file_system: Union[FileSystemProperties, str],
-        file_path: Union[FileProperties, str]
+        self, file_system: Union[FileSystemProperties, str], file_path: Union[FileProperties, str]
     ) -> DataLakeFileClient:
         """Get a client to interact with the specified file.
 
@@ -570,12 +617,18 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
 
         _pipeline = AsyncPipeline(
             transport=AsyncTransportWrapper(self._pipeline._transport),  # pylint: disable=protected-access
-            policies=self._pipeline._impl_policies  # type: ignore [arg-type] # pylint: disable=protected-access
+            policies=self._pipeline._impl_policies,  # type: ignore [arg-type] # pylint: disable=protected-access
         )
         return DataLakeFileClient(
-            self.url, file_system_name, file_path=file_path, credential=self._raw_credential,
+            self.url,
+            file_system_name,
+            file_path=file_path,
+            credential=self._raw_credential,
             api_version=self.api_version,
-            _hosts=self._hosts, _configuration=self._config, _pipeline=_pipeline)
+            _hosts=self._hosts,
+            _configuration=self._config,
+            _pipeline=_pipeline,
+        )
 
     @distributed_trace_async
     async def set_service_properties(self, **kwargs: Any) -> None:
@@ -622,6 +675,29 @@ class DataLakeServiceClient(AsyncStorageAccountHostsMixin, StorageAccountHostsMi
             see `here <https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/storage/azure-storage-file-datalake
             #other-client--per-operation-configuration>`_.
         """
+        # Convert datalake-public service-property models to blob-public types so
+        # this code path remains correct once azure-storage-blob migrates to typespec
+        # models (msrest duck-typing through StorageServiceProperties goes away).
+        if "analytics_logging" in kwargs:
+            kwargs["analytics_logging"] = AnalyticsLogging._to_generated(  # pylint: disable=protected-access
+                kwargs["analytics_logging"]
+            )
+        if "hour_metrics" in kwargs:
+            kwargs["hour_metrics"] = Metrics._to_generated(kwargs["hour_metrics"])  # pylint: disable=protected-access
+        if "minute_metrics" in kwargs:
+            kwargs["minute_metrics"] = Metrics._to_generated(  # pylint: disable=protected-access
+                kwargs["minute_metrics"]
+            )
+        if "cors" in kwargs:
+            kwargs["cors"] = CorsRule._to_generated(kwargs["cors"])  # pylint: disable=protected-access
+        if "delete_retention_policy" in kwargs:
+            kwargs["delete_retention_policy"] = RetentionPolicy._to_generated(  # pylint: disable=protected-access
+                kwargs["delete_retention_policy"]
+            )
+        if "static_website" in kwargs:
+            kwargs["static_website"] = StaticWebsite._to_generated(  # pylint: disable=protected-access
+                kwargs["static_website"]
+            )
         await self._blob_service_client.set_service_properties(**kwargs)
 
     @distributed_trace_async

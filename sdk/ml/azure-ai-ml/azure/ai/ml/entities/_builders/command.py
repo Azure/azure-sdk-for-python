@@ -11,8 +11,8 @@ from typing import Any, Dict, List, Optional, Tuple, Union, cast, overload
 
 from marshmallow import INCLUDE, Schema
 
-from azure.ai.ml._restclient.v2025_01_01_preview.models import CommandJob as RestCommandJob
-from azure.ai.ml._restclient.v2025_01_01_preview.models import JobBase
+from azure.ai.ml._restclient.arm_ml_service.models import CommandJob as RestCommandJob
+from azure.ai.ml._restclient.arm_ml_service.models import JobBase
 from azure.ai.ml._schema.core.fields import ExperimentalField, NestedField, UnionField
 from azure.ai.ml._schema.job.command_job import CommandJobSchema
 from azure.ai.ml._schema.job.identity import AMLTokenIdentitySchema, ManagedIdentitySchema, UserIdentitySchema
@@ -260,13 +260,22 @@ class Command(BaseNode, NodeWithGroupInputMixin):
     @distribution.setter
     def distribution(
         self,
-        value: Union[Dict, PyTorchDistribution, TensorFlowDistribution, MpiDistribution, RayDistribution],
+        value: Optional[
+            Union[
+                Dict,
+                PyTorchDistribution,
+                TensorFlowDistribution,
+                MpiDistribution,
+                RayDistribution,
+                DistributionConfiguration,
+            ]
+        ],
     ) -> None:
         """Sets the configuration for the distributed command component or job.
 
         :param value: The configuration for distributed jobs.
-        :type value: Union[dict, ~azure.ai.ml.PyTorchDistribution, ~azure.ai.ml.MpiDistribution,
-            ~azure.ai.ml.TensorFlowDistribution, ~azure.ai.ml.RayDistribution]
+        :type value: Optional[Union[dict, ~azure.ai.ml.PyTorchDistribution, ~azure.ai.ml.MpiDistribution,
+            ~azure.ai.ml.TensorFlowDistribution, ~azure.ai.ml.RayDistribution]]
         """
         if isinstance(value, dict):
             dist_schema = UnionField(
@@ -309,11 +318,11 @@ class Command(BaseNode, NodeWithGroupInputMixin):
         return self._queue_settings
 
     @queue_settings.setter
-    def queue_settings(self, value: Union[Dict, QueueSettings]) -> None:
+    def queue_settings(self, value: Optional[Union[Dict, QueueSettings]]) -> None:
         """Sets the queue settings for the command component or job.
 
         :param value: The queue settings for the command component or job.
-        :type value: Union[dict, ~azure.ai.ml.entities.QueueSettings]
+        :type value: Optional[Union[dict, ~azure.ai.ml.entities.QueueSettings]]
         """
         if isinstance(value, dict):
             value = QueueSettings(**value)
@@ -373,7 +382,7 @@ class Command(BaseNode, NodeWithGroupInputMixin):
     @services.setter
     def services(
         self,
-        value: Dict,
+        value: Optional[Dict],
     ) -> None:
         """Sets the interactive services for the node.
 

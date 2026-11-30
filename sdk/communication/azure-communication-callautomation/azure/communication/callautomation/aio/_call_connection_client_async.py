@@ -34,6 +34,8 @@ from .._models import (
     FileSource,
     TextSource,
     SsmlSource,
+    MoveParticipantsResult,
+    TeamsPhoneCallDetails,
 )
 from .._generated.aio import AzureCommunicationCallAutomationService
 from .._generated.models import (
@@ -238,6 +240,7 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         voip_headers: Optional[Mapping[str, str]] = None,
         teams_phone_call_details: Optional[TeamsPhoneCallDetails] = None,
         source_caller_id_number: Optional["PhoneNumberIdentifier"] = None,
+        teams_phone_call_details: Optional[TeamsPhoneCallDetails] = None,
         **kwargs,
     ) -> TransferCallResult:
         """Transfer this call to another participant.
@@ -262,6 +265,8 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         :keyword source_caller_id_number: The source caller Id, a phone number, that's will be used as the
          transferor's(Contoso) caller id when transfering a call a pstn target.
         :paramtype source_caller_id_number: ~azure.communication.callautomation.PhoneNumberIdentifier or None
+        :keyword teams_phone_call_details: Teams phone call details for the transfer.
+        :paramtype teams_phone_call_details: ~azure.communication.callautomation.TeamsPhoneCallDetails or None
         :return: TransferCallResult
         :rtype: ~azure.communication.callautomation.TransferCallResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -838,6 +843,7 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         target_participant: "CommunicationIdentifier",
         *,
         operation_context: Optional[str] = None,
+        operation_callback_url: Optional[str] = None,
         **kwargs,
     ) -> None:
         """Start continuous Dtmf recognition by subscribing to tones.
@@ -846,12 +852,19 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         :type target_participant: ~azure.communication.callautomation.CommunicationIdentifier
         :keyword operation_context: Value that can be used to track this call and its associated events.
         :paramtype operation_context: str
+        :keyword operation_callback_url: Set a callback URL that overrides the default callback URL set
+         by CreateCall/AnswerCall for this operation.
+         This setup is per-action. If this is not set, the default callback URL set by
+         CreateCall/AnswerCall will be used.
+        :paramtype operation_callback_url: str or None
         :return: None
         :rtype: None
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         continuous_dtmf_recognition_request = ContinuousDtmfRecognitionRequest(
-            target_participant=serialize_identifier(target_participant), operation_context=operation_context
+            target_participant=serialize_identifier(target_participant),
+            operation_context=operation_context,
+            operation_callback_uri=operation_callback_url,
         )
         await self._call_media_client.start_continuous_dtmf_recognition(
             self._call_connection_id, continuous_dtmf_recognition_request, **kwargs

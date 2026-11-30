@@ -24,16 +24,29 @@ from azure.core.pipeline.transport import AsyncHttpTransport
 
 from .authentication import SharedKeyCredentialPolicy
 from .base_client import create_configuration
-from .constants import CONNECTION_TIMEOUT, DEFAULT_OAUTH_SCOPE, READ_TIMEOUT, SERVICE_HOST_BASE, STORAGE_OAUTH_SCOPE
+from .constants import (
+    CONNECTION_TIMEOUT,
+    DATA_BLOCK_SIZE,
+    DEFAULT_OAUTH_SCOPE,
+    READ_TIMEOUT,
+    SERVICE_HOST_BASE,
+    STORAGE_OAUTH_SCOPE,
+)
 from .models import StorageConfiguration
+from .parser import DEVSTORE_ACCOUNT_KEY, _get_development_storage_endpoint
 from .policies import (
     QueueMessagePolicy,
-    StorageContentValidation,
+    RangeHeaderPolicy,
     StorageHeadersPolicy,
     StorageHosts,
     StorageRequestHook,
+    StorageSensitiveHeaderCleanupPolicy,
 )
-from .policies_async import AsyncStorageBearerTokenCredentialPolicy, AsyncStorageResponseHook
+from .policies_async import (
+    AsyncStorageBearerTokenCredentialPolicy,
+    AsyncContentValidationPolicy,
+    AsyncStorageResponseHook,
+)
 from .response_handlers import PartialBatchErrorException, process_storage_error
 from .._shared_access_signature import _is_credential_sastoken
 
@@ -88,13 +101,12 @@ class AsyncStorageAccountHostsMixin(object):
         self._credential_policy: Optional[
             Union[AsyncStorageBearerTokenCredentialPolicy, SharedKeyCredentialPolicy, AzureSasCredentialPolicy]
         ] = None
+        audience = kwargs.pop("audience", None)
+        session_policy_factory = kwargs.pop("_session_policy_factory", None)
         if hasattr(credential, "get_token"):
-            if kwargs.get("audience"):
-                audience = str(kwargs.pop("audience")).rstrip("/") + DEFAULT_OAUTH_SCOPE
-            else:
-                audience = STORAGE_OAUTH_SCOPE
+            scope = str(audience).rstrip("/") + DEFAULT_OAUTH_SCOPE if audience else STORAGE_OAUTH_SCOPE
             self._credential_policy = AsyncStorageBearerTokenCredentialPolicy(
-                cast(AsyncTokenCredential, credential), audience
+                cast(AsyncTokenCredential, credential), scope
             )
         elif isinstance(credential, SharedKeyCredentialPolicy):
             self._credential_policy = credential
@@ -108,6 +120,7 @@ class AsyncStorageAccountHostsMixin(object):
         transport = kwargs.get("transport")
         kwargs.setdefault("connection_timeout", CONNECTION_TIMEOUT)
         kwargs.setdefault("read_timeout", READ_TIMEOUT)
+        kwargs.setdefault("connection_data_block_size", DATA_BLOCK_SIZE)
         if not transport:
             try:
                 from azure.core.pipeline.transport import (  # pylint: disable=non-abstract-transport-import
@@ -119,9 +132,10 @@ class AsyncStorageAccountHostsMixin(object):
         hosts = self._hosts
         policies = [
             QueueMessagePolicy(),
+            RangeHeaderPolicy(),
             config.proxy_policy,
             config.user_agent_policy,
-            StorageContentValidation(),
+            AsyncContentValidationPolicy(),
             ContentDecodePolicy(response_encoding="utf-8"),
             AsyncRedirectPolicy(**kwargs),
             StorageHosts(hosts=hosts, **kwargs),
@@ -129,11 +143,18 @@ class AsyncStorageAccountHostsMixin(object):
             config.headers_policy,
             StorageRequestHook(**kwargs),
             self._credential_policy,
-            config.logging_policy,
-            AsyncStorageResponseHook(**kwargs),
-            DistributedTracingPolicy(**kwargs),
-            HttpLoggingPolicy(**kwargs),
         ]
+        if session_policy_factory:
+            policies.append(session_policy_factory(self, credential, transport, audience, kwargs))
+        policies.extend(
+            [
+                StorageSensitiveHeaderCleanupPolicy(**kwargs),
+                config.logging_policy,
+                AsyncStorageResponseHook(**kwargs),
+                DistributedTracingPolicy(**kwargs),
+                HttpLoggingPolicy(**kwargs),
+            ]
+        )
         if kwargs.get("_additional_pipeline_policies"):
             policies = policies + kwargs.get("_additional_pipeline_policies")  # type: ignore
         config.transport = transport  # type: ignore
@@ -160,6 +181,15 @@ class AsyncStorageAccountHostsMixin(object):
         policies = [StorageHeadersPolicy()]
         if self._credential_policy:
             policies.append(self._credential_policy)  # type: ignore
+
+        for req in reqs:
+            for header_name, header_value in req.headers.items():
+                if header_value is not None:
+                    if "\r" in header_name or "\n" in header_name or "\r" in header_value or "\n" in header_value:
+                        raise ValueError(
+                            f"Invalid header {header_name!r} in batch sub-request: the header name or its value "
+                            r"contains a '\r' or '\n' character, which is not permitted."
+                        )
 
         request.set_multipart_mixed(*reqs, policies=policies, enforce_https=False)
 
@@ -201,6 +231,8 @@ def parse_connection_str(
     if any(len(tup) != 2 for tup in conn_settings_list):
         raise ValueError("Connection string is either blank or malformed.")
     conn_settings = dict((key.upper(), val) for key, val in conn_settings_list)
+    if conn_settings.get("USEDEVELOPMENTSTORAGE") == "true":
+        return _get_development_storage_endpoint(service), None, DEVSTORE_ACCOUNT_KEY
     endpoints = _SERVICE_PARAMS[service]
     primary = None
     secondary = None

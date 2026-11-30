@@ -751,6 +751,82 @@ async def test_imds_user_assigned_identity(get_token_method):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("get_token_method", GET_TOKEN_METHODS)
+async def test_enable_imds_probe(get_token_method):
+    access_token = "****"
+    expires_on = 42
+    expected_token = access_token
+    scope = "scope"
+    transport = async_validating_transport(
+        requests=[
+            Request(base_url=IMDS_AUTHORITY + IMDS_TOKEN_PATH),
+            Request(
+                base_url=IMDS_AUTHORITY + IMDS_TOKEN_PATH,
+                method="GET",
+                required_headers={"Metadata": "true"},
+                required_params={"resource": scope},
+            ),
+        ],
+        responses=[
+            mock_response(status_code=400),
+            mock_response(
+                json_payload={
+                    "access_token": access_token,
+                    "expires_in": 42,
+                    "expires_on": expires_on,
+                    "ext_expires_in": 42,
+                    "not_before": int(time.time()),
+                    "resource": scope,
+                    "token_type": "Bearer",
+                }
+            ),
+        ],
+    )
+    credential = ManagedIdentityCredential(transport=transport, _enable_imds_probe=True)
+    token = await getattr(credential, get_token_method)(scope)
+    assert token.token == expected_token
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("get_token_method", GET_TOKEN_METHODS)
+async def test_imds_probe_enabled_in_chain(get_token_method):
+    access_token = "****"
+    expires_on = 42
+    expected_token = access_token
+    scope = "scope"
+    transport = async_validating_transport(
+        requests=[
+            Request(base_url=IMDS_AUTHORITY + IMDS_TOKEN_PATH),
+            Request(
+                base_url=IMDS_AUTHORITY + IMDS_TOKEN_PATH,
+                method="GET",
+                required_headers={"Metadata": "true"},
+                required_params={"resource": scope},
+            ),
+        ],
+        responses=[
+            mock_response(status_code=400),
+            mock_response(
+                json_payload={
+                    "access_token": access_token,
+                    "expires_in": 42,
+                    "expires_on": expires_on,
+                    "ext_expires_in": 42,
+                    "not_before": int(time.time()),
+                    "resource": scope,
+                    "token_type": "Bearer",
+                }
+            ),
+        ],
+    )
+    within_credential_chain.set(True)
+    credential = ManagedIdentityCredential(transport=transport)
+    token = await getattr(credential, get_token_method)(scope)
+    assert token.token == expected_token
+    within_credential_chain.set(False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("get_token_method", GET_TOKEN_METHODS)
 async def test_imds_text_response(get_token_method):
     async def send(request, **kwargs):
         response = mock.Mock(
@@ -997,19 +1073,90 @@ async def test_azure_arc_tenant_id(tmpdir, get_token_method):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("get_token_method", GET_TOKEN_METHODS)
-async def test_azure_arc_client_id(get_token_method):
-    """Azure Arc doesn't support user-assigned managed identity"""
+@pytest.mark.parametrize(
+    "identity_type,request_parameter,response_parameter",
+    [
+        ("client_id", "client_id", "client_id"),
+        ("object_id", "object_id", "object_id"),
+        ("resource_id", "msi_res_id", "msi_res_id"),
+        ("resource_id", "msi_res_id", "mi_res_id"),
+    ],
+)
+@pytest.mark.parametrize("response_identity", ["matching", "missing", "mismatched"])
+async def test_azure_arc_user_assigned_identity(
+    tmp_path, get_token_method, identity_type, request_parameter, response_parameter, response_identity
+):
+    access_token = "****"
+    api_version = "2020-06-01"
+    expires_on = 42
+    identity_endpoint = "http://localhost:42/token"
+    imds_endpoint = "http://localhost:42"
+    scope = "scope"
+    secret_key = "XXXX"
+    requested_identity = "some-identity"
+
+    key_file = tmp_path / "key_file.key"
+    key_file.write_text(secret_key)
+
+    required_params = {
+        "api-version": api_version,
+        "resource": scope,
+        request_parameter: requested_identity,
+    }
+    response_payload = {
+        "access_token": access_token,
+        "expires_on": expires_on,
+        "resource": scope,
+        "token_type": "Bearer",
+    }
+    if response_identity != "missing":
+        response_payload[response_parameter] = (
+            requested_identity.upper() if response_identity == "matching" else "another-identity"
+        )
+
+    transport = async_validating_transport(
+        requests=[
+            Request(
+                base_url=identity_endpoint,
+                method="GET",
+                required_headers={"Metadata": "true"},
+                required_params=required_params,
+            ),
+            Request(
+                base_url=identity_endpoint,
+                method="GET",
+                required_headers={"Metadata": "true", "Authorization": "Basic {}".format(secret_key)},
+                required_params=required_params,
+            ),
+        ],
+        responses=[
+            mock_response(status_code=401, headers={"WWW-Authenticate": "Basic realm={}".format(key_file)}),
+            mock_response(json_payload=response_payload),
+        ],
+    )
+
     with mock.patch(
         "os.environ",
         {
-            EnvironmentVariables.IDENTITY_ENDPOINT: "http://localhost:42/token",
-            EnvironmentVariables.IMDS_ENDPOINT: "http://localhost:42",
+            EnvironmentVariables.IDENTITY_ENDPOINT: identity_endpoint,
+            EnvironmentVariables.IMDS_ENDPOINT: imds_endpoint,
         },
     ):
-        credential = ManagedIdentityCredential(client_id="some-guid")
+        with mock.patch("azure.identity._credentials.azure_arc._validate_key_file", lambda x: None):
+            if identity_type == "client_id":
+                credential = ManagedIdentityCredential(transport=transport, client_id=requested_identity)
+            else:
+                credential = ManagedIdentityCredential(
+                    transport=transport, identity_config={identity_type: requested_identity}
+                )
 
-    with pytest.raises(ClientAuthenticationError):
-        await getattr(credential, get_token_method)("scope")
+            if response_identity == "matching":
+                token = await getattr(credential, get_token_method)(scope)
+                assert token.token == access_token
+                assert token.expires_on == expires_on
+            else:
+                with pytest.raises(ClientAuthenticationError, match="did not confirm"):
+                    await getattr(credential, get_token_method)(scope)
 
 
 @pytest.mark.asyncio
@@ -1363,3 +1510,81 @@ def test_log(caplog):
         with mock.patch.dict("os.environ", mock_environ, clear=True):
             ManagedIdentityCredential(client_id="foo")
             assert "workload identity with client_id: foo" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("environ", ALL_ENVIRONMENTS)
+async def test_claims_force_token_refresh(environ):
+    """When claims are provided, the token cache should be bypassed and claims passed to the token request."""
+    expected_token = "****"
+    scope = "scope"
+    expected_claims = '{"access_token": {"xms_cc": {"values": ["cp1"]}}}'
+    now = int(time.time())
+
+    call_count = 0
+
+    async def mock_send(request, **kwargs):
+        nonlocal call_count
+        call_count += 1
+
+        assert "claims" not in kwargs
+        return mock_response(
+            json_payload={
+                "access_token": expected_token,
+                "expires_in": 3600,
+                "expires_on": now + 3600,
+                "resource": scope,
+                "token_type": "Bearer",
+            }
+        )
+
+    with mock.patch.dict(MANAGED_IDENTITY_ENVIRON, environ, clear=True):
+        credential = ManagedIdentityCredential(transport=mock.Mock(send=mock_send))
+
+        # First call without claims
+        token = await credential.get_token(scope)
+        assert token.token == expected_token
+        first_call_count = call_count
+
+        # Second call with claims - should make a new request (not use cache)
+        token = await credential.get_token_info(scope, options={"claims": expected_claims})
+        assert token.token == expected_token
+
+        # Verify a new token request was made when claims were provided
+        assert call_count > first_call_count, "Expected a new token request when claims were provided"
+
+
+@pytest.mark.asyncio
+async def test_access_tokens_cached():
+    """Verify that cached tokens are used on subsequent token requests for the same scope."""
+    expected_token = "****"
+    scope = "scope"
+    now = int(time.time())
+
+    call_count = 0
+
+    async def mock_send(request, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        return mock_response(
+            json_payload={
+                "access_token": expected_token,
+                "expires_in": 3600,
+                "expires_on": now + 3600,
+                "resource": scope,
+                "token_type": "Bearer",
+            }
+        )
+
+    transport = mock.Mock(send=mock_send)
+    credential = ManagedIdentityCredential(transport=transport)
+
+    token = await credential.get_token(scope)
+    assert token.token == expected_token
+    first_call_count = call_count
+
+    token_info = await credential.get_token_info(scope)
+    assert token_info.token == expected_token
+
+    # Verify no new token request was made when getting token info
+    assert call_count == first_call_count

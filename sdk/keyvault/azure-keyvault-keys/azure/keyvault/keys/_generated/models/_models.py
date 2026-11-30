@@ -9,7 +9,7 @@
 # pylint: disable=useless-super-delegation
 
 import datetime
-from typing import Any, Dict, List, Mapping, Optional, TYPE_CHECKING, Union, overload
+from typing import Any, Mapping, Optional, TYPE_CHECKING, Union, overload
 
 from .._utils.model_base import Model as _Model, rest_field
 
@@ -28,7 +28,7 @@ class BackupKeyResult(_Model):
     """The backup blob containing the backed up key."""
 
 
-class DeletedKeyBundle(_Model):
+class DeletedKeyBundle(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A DeletedKeyBundle consisting of a WebKey plus its Attributes and deletion info.
 
     :ivar key: The Json web key.
@@ -57,7 +57,7 @@ class DeletedKeyBundle(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The key management attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     managed: Optional[bool] = rest_field(visibility=["read"])
     """True if the key's lifetime is managed by key vault. If this is a key backing a certificate,
@@ -85,7 +85,7 @@ class DeletedKeyBundle(_Model):
         *,
         key: Optional["_models.JsonWebKey"] = None,
         attributes: Optional["_models.KeyAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         release_policy: Optional["_models.KeyReleasePolicy"] = None,
         recovery_id: Optional[str] = None,
     ) -> None: ...
@@ -101,7 +101,7 @@ class DeletedKeyBundle(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DeletedKeyItem(_Model):
+class DeletedKeyItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The deleted key item containing the deleted key metadata and information about deletion.
 
     :ivar kid: Key identifier.
@@ -128,7 +128,7 @@ class DeletedKeyItem(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The key management attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     managed: Optional[bool] = rest_field(visibility=["read"])
     """True if the key's lifetime is managed by key vault. If this is a key backing a certificate,
@@ -152,7 +152,7 @@ class DeletedKeyItem(_Model):
         *,
         kid: Optional[str] = None,
         attributes: Optional["_models.KeyAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         recovery_id: Optional[str] = None,
     ) -> None: ...
 
@@ -167,7 +167,37 @@ class DeletedKeyItem(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GetRandomBytesRequest(_Model):
+class ExternalKey(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """External Key parameters.
+
+    :ivar id: The external key identifier. The valid id can only contain characters in the set
+     [a-zA-Z0-9-]. Maximum length is 64 characters. Required.
+    :vartype id: str
+    """
+
+    id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The external key identifier. The valid id can only contain characters in the set [a-zA-Z0-9-].
+     Maximum length is 64 characters. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        id: str,  # pylint: disable=redefined-builtin
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class GetRandomBytesRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The get random bytes request object.
 
     :ivar count: The requested number of random bytes. Required.
@@ -195,7 +225,7 @@ class GetRandomBytesRequest(_Model):
         super().__init__(*args, **kwargs)
 
 
-class JsonWebKey(_Model):
+class JsonWebKey(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """As of `http://tools.ietf.org/html/draft-ietf-jose-json-web-key-18
     <http://tools.ietf.org/html/draft-ietf-jose-json-web-key-18>`_.
 
@@ -247,7 +277,7 @@ class JsonWebKey(_Model):
      `https://tools.ietf.org/html/draft-ietf-jose-json-web-algorithms-40
      <https://tools.ietf.org/html/draft-ietf-jose-json-web-algorithms-40>`_. Known values are:
      \"EC\", \"EC-HSM\", \"RSA\", \"RSA-HSM\", \"oct\", and \"oct-HSM\"."""
-    key_ops: Optional[List[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    key_ops: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Json web key operations. For more information on possible key operations, see
      JsonWebKeyOperation."""
     n: Optional[bytes] = rest_field(visibility=["read", "create", "update", "delete", "query"], format="base64url")
@@ -288,7 +318,7 @@ class JsonWebKey(_Model):
         *,
         kid: Optional[str] = None,
         kty: Optional[Union[str, "_models.JsonWebKeyType"]] = None,
-        key_ops: Optional[List[str]] = None,
+        key_ops: Optional[list[str]] = None,
         n: Optional[bytes] = None,
         e: Optional[bytes] = None,
         d: Optional[bytes] = None,
@@ -315,7 +345,7 @@ class JsonWebKey(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyAttestation(_Model):
+class KeyAttestation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key attestation information.
 
     :ivar certificate_pem_file: A base64url-encoded string containing certificates in PEM format,
@@ -369,7 +399,7 @@ class KeyAttestation(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyAttributes(_Model):
+class KeyAttributes(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The attributes of a key managed by the key vault service.
 
     :ivar enabled: Determines whether the object is enabled.
@@ -399,6 +429,11 @@ class KeyAttributes(_Model):
     :vartype hsm_platform: str
     :ivar attestation: The key or key version attestation information.
     :vartype attestation: ~azure.keyvault.keys._generated.models.KeyAttestation
+    :ivar external_key: The external key information.
+    :vartype external_key: ~azure.keyvault.keys._generated.models.ExternalKey
+    :ivar key_size: The optional key size in bits for symmetric keys. For example: 128, 192, or 256
+     for AES keys.
+    :vartype key_size: int
     """
 
     enabled: Optional[bool] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -434,6 +469,12 @@ class KeyAttributes(_Model):
     """The underlying HSM Platform."""
     attestation: Optional["_models.KeyAttestation"] = rest_field(visibility=["read"])
     """The key or key version attestation information."""
+    external_key: Optional["_models.ExternalKey"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The external key information."""
+    key_size: Optional[int] = rest_field(visibility=["read"])
+    """The optional key size in bits for symmetric keys. For example: 128, 192, or 256 for AES keys."""
 
     @overload
     def __init__(
@@ -443,6 +484,7 @@ class KeyAttributes(_Model):
         not_before: Optional[datetime.datetime] = None,
         expires: Optional[datetime.datetime] = None,
         exportable: Optional[bool] = None,
+        external_key: Optional["_models.ExternalKey"] = None,
     ) -> None: ...
 
     @overload
@@ -456,7 +498,7 @@ class KeyAttributes(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyBundle(_Model):
+class KeyBundle(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A KeyBundle consisting of a WebKey plus its attributes.
 
     :ivar key: The Json web key.
@@ -478,7 +520,7 @@ class KeyBundle(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The key management attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     managed: Optional[bool] = rest_field(visibility=["read"])
     """True if the key's lifetime is managed by key vault. If this is a key backing a certificate,
@@ -494,7 +536,7 @@ class KeyBundle(_Model):
         *,
         key: Optional["_models.JsonWebKey"] = None,
         attributes: Optional["_models.KeyAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         release_policy: Optional["_models.KeyReleasePolicy"] = None,
     ) -> None: ...
 
@@ -509,7 +551,7 @@ class KeyBundle(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyCreateParameters(_Model):
+class KeyCreateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key create parameters.
 
     :ivar kty: The type of key to create. For valid values, see JsonWebKeyType. Required. Known
@@ -540,7 +582,7 @@ class KeyCreateParameters(_Model):
     """The key size in bits. For example: 2048, 3072, or 4096 for RSA."""
     public_exponent: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The public exponent for a RSA key."""
-    key_ops: Optional[List[Union[str, "_models.JsonWebKeyOperation"]]] = rest_field(
+    key_ops: Optional[list[Union[str, "_models.JsonWebKeyOperation"]]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Json web key operations. For more information on possible key operations, see
@@ -549,7 +591,7 @@ class KeyCreateParameters(_Model):
         name="attributes", visibility=["read", "create", "update", "delete", "query"]
     )
     """The attributes of a key managed by the key vault service."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     curve: Optional[Union[str, "_models.JsonWebKeyCurveName"]] = rest_field(
         name="crv", visibility=["read", "create", "update", "delete", "query"]
@@ -568,9 +610,9 @@ class KeyCreateParameters(_Model):
         kty: Union[str, "_models.JsonWebKeyType"],
         key_size: Optional[int] = None,
         public_exponent: Optional[int] = None,
-        key_ops: Optional[List[Union[str, "_models.JsonWebKeyOperation"]]] = None,
+        key_ops: Optional[list[Union[str, "_models.JsonWebKeyOperation"]]] = None,
         key_attributes: Optional["_models.KeyAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         curve: Optional[Union[str, "_models.JsonWebKeyCurveName"]] = None,
         release_policy: Optional["_models.KeyReleasePolicy"] = None,
     ) -> None: ...
@@ -586,7 +628,7 @@ class KeyCreateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyImportParameters(_Model):
+class KeyImportParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key import parameters.
 
     :ivar hsm: Whether to import as a hardware key (HSM) or software key.
@@ -609,7 +651,7 @@ class KeyImportParameters(_Model):
         name="attributes", visibility=["read", "create", "update", "delete", "query"]
     )
     """The key management attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     release_policy: Optional["_models.KeyReleasePolicy"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
@@ -623,7 +665,7 @@ class KeyImportParameters(_Model):
         key: "_models.JsonWebKey",
         hsm: Optional[bool] = None,
         key_attributes: Optional["_models.KeyAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         release_policy: Optional["_models.KeyReleasePolicy"] = None,
     ) -> None: ...
 
@@ -638,7 +680,7 @@ class KeyImportParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyItem(_Model):
+class KeyItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key item containing key metadata.
 
     :ivar kid: Key identifier.
@@ -658,7 +700,7 @@ class KeyItem(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The key management attributes."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     managed: Optional[bool] = rest_field(visibility=["read"])
     """True if the key's lifetime is managed by key vault. If this is a key backing a certificate,
@@ -670,7 +712,7 @@ class KeyItem(_Model):
         *,
         kid: Optional[str] = None,
         attributes: Optional["_models.KeyAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
     ) -> None: ...
 
     @overload
@@ -715,7 +757,7 @@ class KeyOperationResult(_Model):
      algorithms."""
 
 
-class KeyOperationsParameters(_Model):
+class KeyOperationsParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key operations parameters.
 
     :ivar algorithm: algorithm identifier. Required. Known values are: "RSA-OAEP", "RSA-OAEP-256",
@@ -774,7 +816,7 @@ class KeyOperationsParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyReleaseParameters(_Model):
+class KeyReleaseParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The release key parameters.
 
     :ivar target_attestation_token: The attestation assertion for the target of the key release.
@@ -819,7 +861,7 @@ class KeyReleaseParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyReleasePolicy(_Model):
+class KeyReleasePolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The policy rules under which the key can be exported.
 
     :ivar content_type: Content type and version of key release policy.
@@ -876,7 +918,7 @@ class KeyReleaseResult(_Model):
     """A signed object containing the released key."""
 
 
-class KeyRestoreParameters(_Model):
+class KeyRestoreParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key restore parameters.
 
     :ivar key_bundle_backup: The backup blob associated with a key bundle. Required.
@@ -906,7 +948,7 @@ class KeyRestoreParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyRotationPolicy(_Model):
+class KeyRotationPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Management policy for a key.
 
     :ivar id: The key policy id.
@@ -921,7 +963,7 @@ class KeyRotationPolicy(_Model):
 
     id: Optional[str] = rest_field(visibility=["read"])
     """The key policy id."""
-    lifetime_actions: Optional[List["_models.LifetimeActions"]] = rest_field(
+    lifetime_actions: Optional[list["_models.LifetimeActions"]] = rest_field(
         name="lifetimeActions", visibility=["read", "create", "update", "delete", "query"]
     )
     """Actions that will be performed by Key Vault over the lifetime of a key. For preview,
@@ -936,7 +978,7 @@ class KeyRotationPolicy(_Model):
     def __init__(
         self,
         *,
-        lifetime_actions: Optional[List["_models.LifetimeActions"]] = None,
+        lifetime_actions: Optional[list["_models.LifetimeActions"]] = None,
         attributes: Optional["_models.KeyRotationPolicyAttributes"] = None,
     ) -> None: ...
 
@@ -951,7 +993,7 @@ class KeyRotationPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyRotationPolicyAttributes(_Model):
+class KeyRotationPolicyAttributes(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key rotation policy attributes.
 
     :ivar expiry_time: The expiryTime will be applied on the new key version. It should be at least
@@ -993,7 +1035,7 @@ class KeyRotationPolicyAttributes(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeySignParameters(_Model):
+class KeySignParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key operations parameters.
 
     :ivar algorithm: The signing/verification algorithm identifier. For more information on
@@ -1034,7 +1076,7 @@ class KeySignParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyUpdateParameters(_Model):
+class KeyUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key update parameters.
 
     :ivar key_ops: Json web key operations. For more information on possible key operations, see
@@ -1048,7 +1090,7 @@ class KeyUpdateParameters(_Model):
     :vartype release_policy: ~azure.keyvault.keys._generated.models.KeyReleasePolicy
     """
 
-    key_ops: Optional[List[Union[str, "_models.JsonWebKeyOperation"]]] = rest_field(
+    key_ops: Optional[list[Union[str, "_models.JsonWebKeyOperation"]]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Json web key operations. For more information on possible key operations, see
@@ -1057,7 +1099,7 @@ class KeyUpdateParameters(_Model):
         name="attributes", visibility=["read", "create", "update", "delete", "query"]
     )
     """The attributes of a key managed by the key vault service."""
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Application specific metadata in the form of key-value pairs."""
     release_policy: Optional["_models.KeyReleasePolicy"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
@@ -1068,9 +1110,9 @@ class KeyUpdateParameters(_Model):
     def __init__(
         self,
         *,
-        key_ops: Optional[List[Union[str, "_models.JsonWebKeyOperation"]]] = None,
+        key_ops: Optional[list[Union[str, "_models.JsonWebKeyOperation"]]] = None,
         key_attributes: Optional["_models.KeyAttributes"] = None,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         release_policy: Optional["_models.KeyReleasePolicy"] = None,
     ) -> None: ...
 
@@ -1115,7 +1157,7 @@ class KeyVaultErrorError(_Model):
     """The key vault server error."""
 
 
-class KeyVerifyParameters(_Model):
+class KeyVerifyParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The key verify parameters.
 
     :ivar algorithm: The signing/verification algorithm. For more information on possible algorithm
@@ -1174,7 +1216,7 @@ class KeyVerifyResult(_Model):
     """True if the signature is verified, otherwise false."""
 
 
-class LifetimeActions(_Model):
+class LifetimeActions(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Action and its trigger that will be performed by Key Vault over the lifetime of a key.
 
     :ivar trigger: The condition that will execute the action.
@@ -1211,7 +1253,7 @@ class LifetimeActions(_Model):
         super().__init__(*args, **kwargs)
 
 
-class LifetimeActionsTrigger(_Model):
+class LifetimeActionsTrigger(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A condition to be satisfied for an action to be executed.
 
     :ivar time_after_create: Time after creation to attempt to rotate. It only applies to rotate.
@@ -1252,7 +1294,7 @@ class LifetimeActionsTrigger(_Model):
         super().__init__(*args, **kwargs)
 
 
-class LifetimeActionsType(_Model):
+class LifetimeActionsType(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The action that will be executed.
 
     :ivar type: The type of the action. The value should be compared case-insensitively. Known
@@ -1284,7 +1326,7 @@ class LifetimeActionsType(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RandomBytes(_Model):
+class RandomBytes(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The get random bytes response object containing the bytes.
 
     :ivar value: The bytes encoded as a base64url string. Required.
@@ -1299,6 +1341,131 @@ class RandomBytes(_Model):
         self,
         *,
         value: bytes,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SecureKeyOperationResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The secure key wrap operation result.
+
+    :ivar kid: Key identifier. Required.
+    :vartype kid: str
+    :ivar algorithm: The algorithm used for the operation. Required. Known values are:
+     "RSA-OAEP-256", "A128KW", "A192KW", "A256KW", "A128KWPAD", "A192KWPAD", "A256KWPAD",
+     "CKM_AES_KEY_WRAP", and "CKM_AES_KEY_WRAP_PAD".
+    :vartype algorithm: str or ~azure.keyvault.keys._generated.models.JsonWebKeyWrapAlgorithm
+    :ivar value: The result of the operation. Required.
+    :vartype value: bytes
+    """
+
+    kid: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Key identifier. Required."""
+    algorithm: Union[str, "_models.JsonWebKeyWrapAlgorithm"] = rest_field(
+        name="alg", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The algorithm used for the operation. Required. Known values are: \"RSA-OAEP-256\", \"A128KW\",
+     \"A192KW\", \"A256KW\", \"A128KWPAD\", \"A192KWPAD\", \"A256KWPAD\", \"CKM_AES_KEY_WRAP\", and
+     \"CKM_AES_KEY_WRAP_PAD\"."""
+    value: bytes = rest_field(visibility=["read", "create", "update", "delete", "query"], format="base64url")
+    """The result of the operation. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        kid: str,
+        algorithm: Union[str, "_models.JsonWebKeyWrapAlgorithm"],
+        value: bytes,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SecureKeyUnWrapOperationParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The Secure Key unwrap attributes.
+
+    :ivar algorithm: algorithm identifier. Required. Known values are: "RSA-OAEP-256", "A128KW",
+     "A192KW", "A256KW", "A128KWPAD", "A192KWPAD", "A256KWPAD", "CKM_AES_KEY_WRAP", and
+     "CKM_AES_KEY_WRAP_PAD".
+    :vartype algorithm: str or ~azure.keyvault.keys._generated.models.JsonWebKeyWrapAlgorithm
+    :ivar value: The value to operate on. Required.
+    :vartype value: bytes
+    :ivar target_attestation_token: The attestation assertion for the target of the key release.
+     Required.
+    :vartype target_attestation_token: str
+    """
+
+    algorithm: Union[str, "_models.JsonWebKeyWrapAlgorithm"] = rest_field(
+        name="alg", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """algorithm identifier. Required. Known values are: \"RSA-OAEP-256\", \"A128KW\", \"A192KW\",
+     \"A256KW\", \"A128KWPAD\", \"A192KWPAD\", \"A256KWPAD\", \"CKM_AES_KEY_WRAP\", and
+     \"CKM_AES_KEY_WRAP_PAD\"."""
+    value: bytes = rest_field(visibility=["read", "create", "update", "delete", "query"], format="base64url")
+    """The value to operate on. Required."""
+    target_attestation_token: str = rest_field(
+        name="target", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The attestation assertion for the target of the key release. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        algorithm: Union[str, "_models.JsonWebKeyWrapAlgorithm"],
+        value: bytes,
+        target_attestation_token: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SecureKeyWrapOperationParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The Secure Key wrap attributes.
+
+    :ivar algorithm: algorithm identifier. Required. Known values are: "RSA-OAEP-256", "A128KW",
+     "A192KW", "A256KW", "A128KWPAD", "A192KWPAD", "A256KWPAD", "CKM_AES_KEY_WRAP", and
+     "CKM_AES_KEY_WRAP_PAD".
+    :vartype algorithm: str or ~azure.keyvault.keys._generated.models.JsonWebKeyWrapAlgorithm
+    """
+
+    algorithm: Union[str, "_models.JsonWebKeyWrapAlgorithm"] = rest_field(
+        name="alg", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """algorithm identifier. Required. Known values are: \"RSA-OAEP-256\", \"A128KW\", \"A192KW\",
+     \"A256KW\", \"A128KWPAD\", \"A192KWPAD\", \"A256KWPAD\", \"CKM_AES_KEY_WRAP\", and
+     \"CKM_AES_KEY_WRAP_PAD\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        algorithm: Union[str, "_models.JsonWebKeyWrapAlgorithm"],
     ) -> None: ...
 
     @overload

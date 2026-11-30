@@ -32,13 +32,23 @@ from ._lease import ShareLeaseClient
 from ._models import (
     ContentSettings,
     FileProperties,
+    FileRange,
     Handle,
+    HardLink,
     NTFSAttributes,
 )
 from ._shared.base_client import StorageAccountHostsMixin
 
 class ShareFileClient(StorageAccountHostsMixin):
+    share_name: str
+    file_name: str
+    file_path: List[str]
+    directory_path: str
     snapshot: Optional[str]
+    allow_trailing_dot: Optional[bool]
+    allow_source_trailing_dot: Optional[bool]
+    file_request_intent: Optional[Literal["backup"]]
+    file_id: Optional[str]
     def __init__(
         self,
         account_url: str,
@@ -125,13 +135,16 @@ class ShareFileClient(StorageAccountHostsMixin):
         owner: Optional[str] = None,
         group: Optional[str] = None,
         file_mode: Optional[str] = None,
+        file_property_semantics: Optional[Literal["New", "Restore"]] = None,
+        data: Optional[bytes] = None,
+        validate_content: Optional[Literal["auto", "crc64", "md5"]] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> Dict[str, Any]: ...
     @distributed_trace
     def upload_file(
         self,
-        data: Union[bytes, str, Iterable[AnyStr], IO[AnyStr]],
+        data: Union[bytes, str, Iterable[AnyStr], IO[bytes]],
         length: Optional[int] = None,
         file_attributes: Optional[Union[str, NTFSAttributes]] = None,
         file_creation_time: Optional[Union[str, datetime]] = None,
@@ -142,8 +155,8 @@ class ShareFileClient(StorageAccountHostsMixin):
         file_change_time: Optional[Union[str, datetime]] = None,
         metadata: Optional[Dict[str, str]] = None,
         content_settings: Optional[ContentSettings] = None,
-        validate_content: bool = False,
-        max_concurrency: int = 1,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
+        max_concurrency: Optional[int] = None,
         lease: Optional[Union[ShareLeaseClient, str]] = None,
         progress_hook: Optional[Callable[[int, Optional[int]], None]] = None,
         encoding: str = "UTF-8",
@@ -189,10 +202,11 @@ class ShareFileClient(StorageAccountHostsMixin):
         offset: Optional[int] = None,
         length: Optional[int] = None,
         *,
-        max_concurrency: int = 1,
-        validate_content: bool = False,
+        max_concurrency: Optional[int] = None,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         lease: Optional[Union[ShareLeaseClient, str]] = None,
         progress_hook: Optional[Callable[[int, Optional[int]], None]] = None,
+        decompress: Optional[bool] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> StorageStreamDownloader: ...
@@ -260,7 +274,7 @@ class ShareFileClient(StorageAccountHostsMixin):
         offset: int,
         length: int,
         *,
-        validate_content: bool = False,
+        validate_content: Optional[Union[bool, Literal["auto", "crc64", "md5"]]] = None,
         encoding: str = "UTF-8",
         file_last_write_mode: Optional[Literal["preserve", "now"]] = None,
         lease: Optional[Union[ShareLeaseClient, str]] = None,
@@ -296,6 +310,17 @@ class ShareFileClient(StorageAccountHostsMixin):
         **kwargs: Any
     ) -> List[Dict[str, int]]: ...
     @distributed_trace
+    def list_ranges(
+        self,
+        *,
+        offset: Optional[int] = None,
+        length: Optional[int] = None,
+        lease: Optional[Union[ShareLeaseClient, str]] = None,
+        results_per_page: Optional[int] = None,
+        timeout: Optional[int] = None,
+        **kwargs: Any
+    ) -> ItemPaged[FileRange]: ...
+    @distributed_trace
     def get_ranges_diff(
         self,
         previous_sharesnapshot: Union[str, Dict[str, Any]],
@@ -307,6 +332,19 @@ class ShareFileClient(StorageAccountHostsMixin):
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> Tuple[List[Dict[str, int]], List[Dict[str, int]]]: ...
+    @distributed_trace
+    def list_ranges_diff(
+        self,
+        previous_sharesnapshot: Union[str, Dict[str, Any]],
+        *,
+        offset: Optional[int] = None,
+        length: Optional[int] = None,
+        include_renames: Optional[bool] = None,
+        lease: Optional[Union[ShareLeaseClient, str]] = None,
+        results_per_page: Optional[int] = None,
+        timeout: Optional[int] = None,
+        **kwargs: Any
+    ) -> ItemPaged[FileRange]: ...
     @distributed_trace
     def clear_range(
         self,
@@ -359,3 +397,7 @@ class ShareFileClient(StorageAccountHostsMixin):
     ) -> Dict[str, Any]: ...
     @distributed_trace
     def get_symlink(self, *, timeout: Optional[int] = None, **kwargs: Any) -> Dict[str, Any]: ...
+    @distributed_trace
+    def get_file_links(
+        self, *, lease: Optional[Union[ShareLeaseClient, str]] = None, timeout: Optional[int] = None, **kwargs: Any
+    ) -> List[HardLink]: ...

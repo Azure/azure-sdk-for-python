@@ -11,12 +11,23 @@ from azure.core import CaseInsensitiveEnumMeta
 
 
 class ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Extensible enum. Indicates the action type. "Internal" refers to actions that are for internal
+    """Extensible enum. Indicates the action type. \"Internal\" refers to actions that are for internal
     only APIs.
     """
 
     INTERNAL = "Internal"
     """Actions are for internal-only APIs."""
+
+
+class AdoptionPolicy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Action if the Namespace with the same name already exists."""
+
+    NEVER = "Never"
+    """If the Namespace already exists, do not take over the existing Namespace to be managed by ARM."""
+    IF_IDENTICAL = "IfIdentical"
+    """If there is an identical Namespace, take over the existing Namespace to be managed by ARM."""
+    ALWAYS = "Always"
+    """Always take over the existing Namespace to be managed by ARM, even if it is not identical."""
 
 
 class AutoUpgradeLastTriggerStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -60,6 +71,32 @@ class AutoUpgradeProfileProvisioningState(str, Enum, metaclass=CaseInsensitiveEn
     """Resource creation was canceled."""
 
 
+class ClusterMeshProfileProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The provisioning state of the cluster mesh profile resource."""
+
+    SUCCEEDED = "Succeeded"
+    """Resource has been created."""
+    FAILED = "Failed"
+    """Resource creation failed."""
+    CANCELED = "Canceled"
+    """Resource creation was canceled."""
+
+
+class ClusterMeshState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Cluster mesh state."""
+
+    NOT_CONNECTED = "NotConnected"
+    """The mesh is not connected."""
+    APPLYING = "Applying"
+    """The mesh is applying."""
+    CONNECTED = "Connected"
+    """The mesh is connected."""
+    DEGRADED = "Degraded"
+    """The mesh is degraded."""
+    FAILED = "Failed"
+    """The mesh failed to connect."""
+
+
 class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The kind of entity that created the resource."""
 
@@ -71,6 +108,51 @@ class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The entity was created by a managed identity."""
     KEY = "Key"
     """The entity was created by a key."""
+
+
+class DayOfWeek(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The days of a week."""
+
+    MONDAY = "Monday"
+    """The day Monday."""
+    TUESDAY = "Tuesday"
+    """The day Tuesday."""
+    WEDNESDAY = "Wednesday"
+    """The day Wednesday."""
+    THURSDAY = "Thursday"
+    """The day Thursday."""
+    FRIDAY = "Friday"
+    """The day Friday."""
+    SATURDAY = "Saturday"
+    """The day Saturday."""
+    SUNDAY = "Sunday"
+    """The day Sunday."""
+
+
+class DeletePolicy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Delete options for the ARM managed namespace."""
+
+    KEEP = "Keep"
+    """Delete the ARM resource but keep the Namespace."""
+    DELETE = "Delete"
+    """Delete both ARM resource and Namespace."""
+
+
+class FleetManagedNamespaceProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The provisioning state of the fleet managed namespace resource."""
+
+    SUCCEEDED = "Succeeded"
+    """Resource has been created."""
+    FAILED = "Failed"
+    """Resource creation failed."""
+    CANCELED = "Canceled"
+    """Resource creation was canceled."""
+    CREATING = "Creating"
+    """The provisioning state of a fleet managed namespace being created."""
+    UPDATING = "Updating"
+    """The provisioning state of a fleet managed namespace being updated."""
+    DELETING = "Deleting"
+    """The provisioning state of a fleet managed namespace being deleted."""
 
 
 class FleetMemberProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -145,6 +227,49 @@ class GateType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
     APPROVAL = "Approval"
     """An approval gate is completed by setting its state to be Completed."""
+    SCHEDULED_START = "ScheduledStart"
+    """A scheduled start gate is automatically completed when the scheduled time is reached."""
+
+
+class IdentityBindingLabelSelectorOperator(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """operator represents a key's relationship to a set of values. Valid operators are In, NotIn,
+    Exists and DoesNotExist.
+    """
+
+    IN = "In"
+    """The value of the key should be in the given list."""
+    NOT_IN = "NotIn"
+    """The value of the key should not be in the given list."""
+    EXISTS = "Exists"
+    """The value of the key should exist."""
+    DOES_NOT_EXIST = "DoesNotExist"
+    """The value of the key should not exist."""
+
+
+class IdentityBindingProfileProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The provisioning state of the identity binding profile resource."""
+
+    SUCCEEDED = "Succeeded"
+    """Resource has been created."""
+    FAILED = "Failed"
+    """Resource creation failed."""
+    CANCELED = "Canceled"
+    """Resource creation was canceled."""
+    APPLYING = "Applying"
+    """The identity binding profile is being applied to the selected fleet members."""
+
+
+class LabelSelectorOperator(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """A label selector operator is the set of operators that can be used in a selector requirement."""
+
+    IN = "In"
+    """Label Selector Operator In."""
+    NOT_IN = "NotIn"
+    """Label Selector Operator NotIn."""
+    EXISTS = "Exists"
+    """Label Selector Operator Exists."""
+    DOES_NOT_EXIST = "DoesNotExist"
+    """Label Selector Operator DoesNotExist."""
 
 
 class ManagedClusterUpgradeType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -177,6 +302,19 @@ class ManagedServiceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """System and user assigned managed identity."""
 
 
+class MeshMemberState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Mesh member state."""
+
+    CONNECTING = "Connecting"
+    """The member is connecting to the mesh."""
+    CONNECTED = "Connected"
+    """The member is connected to the mesh."""
+    DISCONNECTING = "Disconnecting"
+    """The member is disconnecting from the mesh."""
+    FAILED = "Failed"
+    """The member failed to connect due to an error."""
+
+
 class NodeImageSelectionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The node image upgrade type."""
 
@@ -201,7 +339,7 @@ class NodeImageSelectionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The intended executor of the operation; as in Resource Based Access Control (RBAC) and audit
-    logs UX. Default value is "user,system".
+    logs UX. Default value is \"user,system\".
     """
 
     USER = "user"
@@ -210,6 +348,74 @@ class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Indicates the operation is initiated by a system."""
     USER_SYSTEM = "user,system"
     """Indicates the operation is initiated by a user or system."""
+
+
+class PlacementType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """PlacementType identifies the type of placement."""
+
+    PICK_ALL = "PickAll"
+    """PickAll picks all clusters that satisfy the rules."""
+    PICK_FIXED = "PickFixed"
+    """PickFixed picks a fixed set of clusters."""
+
+
+class PolicyRule(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The possible values representing different network policy rules."""
+
+    ALLOW_ALL = "AllowAll"
+    """Allow all network traffic."""
+    DENY_ALL = "DenyAll"
+    """Deny all network traffic."""
+    ALLOW_SAME_NAMESPACE = "AllowSameNamespace"
+    """Allow traffic within the same namespace."""
+
+
+class PropagationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """How the namespace will be provisioned among the fleet members."""
+
+    PLACEMENT = "Placement"
+    """Using ClusterResourcePlacement."""
+
+
+class PropertySelectorOperator(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """PropertySelectorOperator is the operator that can be used with PropertySelectorRequirements."""
+
+    GT = "Gt"
+    """Gt dictates Fleet to select cluster if its observed value of a given property is greater than
+    the value specified in the requirement."""
+    GE = "Ge"
+    """Ge dictates Fleet to select cluster if its observed value of a given property is greater than
+    or equal to the value specified in the requirement."""
+    EQ = "Eq"
+    """Eq dictates Fleet to select cluster if its observed value of a given property is equal to the
+    values specified in the requirement."""
+    NE = "Ne"
+    """Ne dictates Fleet to select cluster if its observed value of a given property is not equal to
+    the values specified in the requirement."""
+    LT = "Lt"
+    """Lt dictates Fleet to select cluster if its observed value of a given property is less than the
+    value specified in the requirement."""
+    LE = "Le"
+    """Le dictates Fleet to select cluster if its observed value of a given property is less than or
+    equal to the value specified in the requirement."""
+
+
+class RolloutStrategyType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The possible rollout strategy types."""
+
+    ROLLING_UPDATE = "RollingUpdate"
+    """Use rolling update strategy for rollout."""
+    EXTERNAL = "External"
+    """Use external rollout strategy via Staged Update Run."""
+
+
+class TaintEffect(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """TaintEffect."""
+
+    NO_SCHEDULE = "NoSchedule"
+    """Do not allow new pods to schedule onto the node unless they tolerate the taint, but allow all
+    pods submitted to Kubelet without going through the scheduler to start, and allow all
+    already-running pods to continue running. Enforced by the scheduler."""
 
 
 class TargetType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -232,6 +438,15 @@ class Timing(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The Gate is before the target."""
     AFTER = "After"
     """The Gate is after the target."""
+
+
+class TolerationOperator(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """A toleration operator is the set of operators that can be used in a toleration."""
+
+    EXISTS = "Exists"
+    """Toleration Operator Exists."""
+    EQUAL = "Equal"
+    """Toleration Operator Equal."""
 
 
 class UpdateRunProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -285,4 +500,10 @@ class UpgradeChannel(str, Enum, metaclass=CaseInsensitiveEnumMeta):
       For information on the behavior of update run for Kubernetes version upgrade,
       see
     `https://learn.microsoft.com/en-us/azure/kubernetes-fleet/update-orchestration?tabs=azure-portal
-    <https://learn.microsoft.com/en-us/azure/kubernetes-fleet/update-orchestration?tabs=azure-portal>`_"""
+    <https://learn.microsoft.com/en-us/azure/kubernetes-fleet/update-orchestration?tabs=azure-portal>`_."""
+    SECURITY_PATCH = "SecurityPatch"
+    """  Applies security patches to the nodes of the target clusters.
+      For information on the behavior of update run for security patch upgrade,
+      see
+    `https://learn.microsoft.com/en-us/azure/kubernetes-fleet/update-orchestration?tabs=azure-portal
+    <https://learn.microsoft.com/en-us/azure/kubernetes-fleet/update-orchestration?tabs=azure-portal>`_."""

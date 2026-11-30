@@ -1,8 +1,146 @@
 # Release History
 
-## 12.24.0b1 (Unreleased)
+## 12.29.0b1 (Unreleased)
 
 ### Features Added
+
+## 12.28.0b1 (2026-11-05)
+
+### Breaking Changes
+- Changed the default `max_single_get_size` from 32 MiB to 4 MiB. This means the initial download request will now be 4 MiB rather than 32 MiB which may result in more requests than previous versions depending on file size. This also means some file downloads may use parallel requests when they were not previously, if `max_concurrency` is set greater than 1. To restore the previous behavior, pass `max_single_get_size = 32 * 1024 * 1024` when constructing the client.
+
+### Features Added
+- Added support for service versions 2026-12-06 and 2027-03-07.
+- Added support for FileId-based clients via `ShareClient`'s `get_file_client_by_file_id` and
+`get_directory_client_by_file_id` APIs, and a new `get_file_links` API to `ShareFileClient` that returns the hard links
+to a file (FileId-based clients only).
+- Added `creation_time` property to `ShareProperties`, which returns the time the share was created.
+
+### Bugs Fixed
+- Fixed an issue where a SAS generated for a file path containing a backslash (`\`) was invalid because the backslash was not normalized to a forward slash when building the signed resource.
+
+## 12.27.1 (2026-10-29)
+
+### Bugs Fixed
+- Fixed UTC conversion of timezone-aware datetimes in `generate_account_sas`, `generate_share_sas`,
+  `generate_file_sas`, and `ShareServiceClient.get_user_delegation_key` (sync and async).
+  Datetimes without timezone information continue to be treated as UTC.
+- Fixed an issue where certain headers were not being properly redacted when DEBUG logging was enabled.
+
+## 12.27.0 (2026-09-30)
+
+This version and all future versions will require Python 3.10+. Python 3.9 is no longer supported.
+
+### Breaking Changes
+- Custom transports that use legacy `azure-core` Request/Response types will no longer be supported and may now cause errors if used. Please ensure custom transports are utilizing types from `azure.core.rest`.
+
+### Features Added
+- Stable release of features from 12.27.0b1
+
+## 12.27.0b1 (2026-08-10)
+
+### Features Added
+- Added support for service version 2026-10-06.
+- Added `list_ranges` and `list_ranges_diff` APIs to `ShareFileClient` which return an auto-paging iterable of
+`FileRange` and support continuation tokens and `results_per_page` for enumerating file ranges across multiple
+service responses.
+
+### Other Changes
+- Deprecated `ShareFileClient`'s `get_ranges` and `get_ranges_diff` APIs in favor of `list_ranges` and
+`list_ranges_diff`.
+- Migrated generated code to use the new TypeSpec generator.
+
+### Bugs Fixed
+- Return type of get_share_access_policies is now the publicly exposed SignedIdentifier model containing the publicly exposed AccessPolicy model. Previously we were leaking the internal generated SignedIdentifier model without exposing it in the api.
+
+
+### Other Changes
+- Custom transports that use legacy azure-core Request/Response types will not be supported moving forward
+- Removed support for Python 3.9, Python 3.10 or later is required to use this package
+
+## 12.26.0 (2026-06-08)
+
+### Features Added
+- Stable release of features from 12.26.0b1
+
+## 12.25.0 (2026-05-14)
+
+### Features Added
+- Stable release of features from 12.25.0b1
+
+### Bugs Fixed
+- Fixed various issues with configuring logging via `logging_enable` and `logging_body` keywords on a per-request
+basis and with retries. Prior to this fix logging may have not behaved as expected, especially on retries.
+- Fix a potential memory leak caused by improper exception handling that could occur under rare circumstances.
+
+## 12.26.0b1 (2026-04-01)
+
+### Features Added
+- Added support for service version 2026-06-06.
+- Added support for the keyword `file_property_semantics` in `ShareClient`'s `create_directory` and `DirectoryClient`'s
+`create_directory` APIs, which specifies permissions to be configured upon directory creation.
+- Added support for the keyword `data` to `FileClient`'s `create_file` API, which specifies the
+optional initial data to be uploaded (up to 4MB).
+- Added support for connection strings and `account_url`s to accept URLs with `-ipv6` and `-dualstack` suffixes
+for `ShareClient`, `ShareDirectoryClient`, and `ShareFileClient`.
+
+### Other Changes
+- Consolidated the behavior of `max_concurrency=None` by defaulting to the shared `DEFAULT_MAX_CONCURRENCY` constant.
+
+## 12.25.0b1 (2026-01-27)
+
+### Features Added
+- Added support for service version 2026-04-06.
+- Added support for improved error handling for file share provisioning.
+- Added support for the keyword `user_delegation_tid` to `ShareServiceClient.get_user_delegation_key` API, which
+can be used in `generate_share_sas` and `generate_file_sas` to specify the Tenant ID that is authorized
+to use the generated SAS URL. Note that `user_delegation_tid` must be used together with `user_delegation_oid`.
+
+### Other Changes
+- Bumped minimum `azure-core` dependency to 1.37.0.
+
+## 12.24.0 (2026-01-06)
+
+### Features Added
+- Stable release of features from 12.24.0b1
+
+### Other Changes
+- Changed the default `connection_data_block_size` for all clients from 4 KiB to 256 KiB. This should result in
+significantly better throughput on large file downloads for most environments.
+
+## 12.24.0b1 (2025-12-04)
+
+### Features Added
+- Added support for service version 2026-02-06.
+- Added new `get_user_delegation_key` API to `ShareServiceClient` to obtain a user delegation key
+for the purposes of signing SAS tokens.
+- Added support for the keyword `user_delegation_oid` to `generate_share_sas` and `generate_file_sas`,
+which specifies the Entra ID of the user that is authorized to use the generated SAS URL.
+- Added support for the keyword `user_delegation_key` to `generate_share_sas` and `generate_file_sas` used with
+`user_delegation_oid` to authenticate the request to generate a new SAS URL.
+- Added support for the keyword `encryption_in_transit`in `ShareSmbSettings` used by `set_service_properties`
+for the SMB protocol to specify whether encryption in transit is required.
+- Added the ability to skip auto decompression on `ShareFileClient.download_file` via the `decompress` keyword.
+
+### Bugs Fixed
+- Fixed an issue where `FileProperties` and `DirectoryProperties` did not contain timezone information for
+`change_time`, `creation_time`, and `last_write_time` attributes.
+
+## 12.23.1 (2025-10-29)
+
+### Bugs Fixed
+- Fixed MyPy `attr-defined` errors for `ShareClient`, `ShareDirectoryClient`, and `ShareFileClient`.
+
+## 12.23.0 (2025-10-15)
+
+### Features Added
+- Stable release of features from 12.23.0b1
+
+### Bugs Fixed
+- Fixed an issue where `ShareClient`'s `list_directories_and_files` API specified with `name_starts_with`
+would not return all results when the share contains a large number of files and directories.
+- Removed `__enter__` and `__exit__` attributes for all asynchronous client objects for raising explicit `TypeError`,
+and let the `AttributeError` raise directly.
 
 ## 12.22.0 (2025-07-16)
 
@@ -21,7 +159,7 @@ This version and all future versions will require Python 3.9+. Python 3.8 is no 
 
 ### Features Added
 - Added support for service version 2025-07-05.
-- Added new `create_symbolic_link` and `get_symbolic_link` APIs to `ShareFileClient` to 
+- Added new `create_symbolic_link` and `get_symbolic_link` APIs to `ShareFileClient` to
 create/get symbolic links to specified files and is only supported for the `NFS` protocol.
 
 ## 12.21.0 (2025-03-11)
@@ -37,9 +175,9 @@ create/get symbolic links to specified files and is only supported for the `NFS`
 `create_file`, `create_directory`, `set_http_headers` (File and Directory), `DirectoryProperties`, and `FileProperties`.
 - Added new `create_hard_link` method to `ShareFileClient` to create hard links to specified
 files and is only supported for the `NFS` protocol.
-- `create_file`, `create_directory`, and `set_http_headers` (File and Directory) APIs no longer send 
-request headers `x-ms-file-permission-key`, `x-ms-file-attributes`, `x-ms-file-creation-time`, and 
-`x-ms-file-last-write-time` by default. The request headers have been optional in the REST API since 
+- `create_file`, `create_directory`, and `set_http_headers` (File and Directory) APIs no longer send
+request headers `x-ms-file-permission-key`, `x-ms-file-attributes`, `x-ms-file-creation-time`, and
+`x-ms-file-last-write-time` by default. The request headers have been optional in the REST API since
 service version 2021-06-08. The default behavior of these APIs remain the same.
 
 ## 12.20.1 (2025-01-22)
@@ -58,10 +196,10 @@ service version 2021-06-08. The default behavior of these APIs remain the same.
 - Added support for service version 2025-01-05.
 - Added support to specify `Premium` enum value in `access_tier` for `create_share` and `set_share_properties` APIs.
 - Added `file_permission_format` to specify permission format for File's `copy_file` API.
-- Added support for provisioned V2 billing model, including `provisioned_iops` and `provisioned_bandwidth_mibps` for 
+- Added support for provisioned V2 billing model, including `provisioned_iops` and `provisioned_bandwidth_mibps` for
 `ShareClient` and `ShareServiceClient`'s `create_share` APIs; `provisioned_max_iops` and `provisioned_max_bandwidth_mibps`
-for `ShareClient`'s `set_share_properties` API; and retrieve `included_burst_iop`, `max_burst_credits_for_iops`, 
-`next_provisioned_iops_downgrade` and `next_provisioned_bandwidth_downgrade` through `get_share_properties` API. 
+for `ShareClient`'s `set_share_properties` API; and retrieve `included_burst_iop`, `max_burst_credits_for_iops`,
+`next_provisioned_iops_downgrade` and `next_provisioned_bandwidth_downgrade` through `get_share_properties` API.
 `ShareServiceClient`'s `list_shares` API returns the new properties through `get_share_properties` for each share.
 
 ## 12.19.0 (2024-10-08)

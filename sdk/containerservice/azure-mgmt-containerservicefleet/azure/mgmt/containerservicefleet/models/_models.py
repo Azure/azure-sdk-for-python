@@ -9,7 +9,7 @@
 # pylint: disable=useless-super-delegation
 
 import datetime
-from typing import Any, Dict, List, Mapping, Optional, TYPE_CHECKING, Union, overload
+from typing import Any, Mapping, Optional, TYPE_CHECKING, Union, overload
 
 from .._utils.model_base import Model as _Model, rest_field
 
@@ -17,7 +17,68 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class AgentProfile(_Model):
+class Affinity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Affinity is a group of cluster affinity scheduling rules. More to be added.
+
+    :ivar cluster_affinity: ClusterAffinity contains cluster affinity scheduling rules for the
+     selected resources.
+    :vartype cluster_affinity: ~azure.mgmt.containerservicefleet.models.ClusterAffinity
+    """
+
+    cluster_affinity: Optional["_models.ClusterAffinity"] = rest_field(
+        name="clusterAffinity", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """ClusterAffinity contains cluster affinity scheduling rules for the selected resources."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        cluster_affinity: Optional["_models.ClusterAffinity"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AffinityPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The affinity settings that can be patched.
+
+    :ivar cluster_affinity: The cluster affinity settings that can be patched.
+    :vartype cluster_affinity: ~azure.mgmt.containerservicefleet.models.ClusterAffinityPatch
+    """
+
+    cluster_affinity: Optional["_models.ClusterAffinityPatch"] = rest_field(
+        name="clusterAffinity", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The cluster affinity settings that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        cluster_affinity: Optional["_models.ClusterAffinityPatch"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Agent profile for the Fleet hub.
 
     :ivar subnet_id: The ID of the subnet which the Fleet hub node will join on startup. If this is
@@ -52,7 +113,59 @@ class AgentProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class APIServerAccessProfile(_Model):
+class AllowedSubject(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A subject authorized to use the identity binding for token exchange. The namespace selector is
+    required and must be non-empty. The service account selector is optional; when omitted, all
+    service accounts in matching namespaces are authorized. Selectors within a single
+    AllowedSubject are AND'd; multiple AllowedSubjects on an identity binding profile are OR'd.
+
+    :ivar namespace_selector: Label selector matching the namespaces in which this identity may be
+     used. Must be non-empty: an empty selector would match every namespace and is rejected to
+     prevent overly permissive bindings. Use the built-in ``kubernetes.io/metadata.name`` label to
+     target specific namespaces by name. Required.
+    :vartype namespace_selector:
+     ~azure.mgmt.containerservicefleet.models.IdentityBindingLabelSelector
+    :ivar service_account_selector: Optional label selector matching the service accounts (within
+     the namespaces matched by ``namespaceSelector``) that may use this identity. When omitted, all
+     service accounts in matching namespaces are authorized. When provided, it must be non-empty.
+    :vartype service_account_selector:
+     ~azure.mgmt.containerservicefleet.models.IdentityBindingLabelSelector
+    """
+
+    namespace_selector: "_models.IdentityBindingLabelSelector" = rest_field(
+        name="namespaceSelector", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Label selector matching the namespaces in which this identity may be used. Must be non-empty:
+     an empty selector would match every namespace and is rejected to prevent overly permissive
+     bindings. Use the built-in ``kubernetes.io/metadata.name`` label to target specific namespaces
+     by name. Required."""
+    service_account_selector: Optional["_models.IdentityBindingLabelSelector"] = rest_field(
+        name="serviceAccountSelector", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional label selector matching the service accounts (within the namespaces matched by
+     ``namespaceSelector``) that may use this identity. When omitted, all service accounts in
+     matching namespaces are authorized. When provided, it must be non-empty."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        namespace_selector: "_models.IdentityBindingLabelSelector",
+        service_account_selector: Optional["_models.IdentityBindingLabelSelector"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class APIServerAccessProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Access profile for the Fleet hub API server.
 
     :ivar enable_private_cluster: Whether to create the Fleet hub as a private cluster or not.
@@ -93,7 +206,7 @@ class APIServerAccessProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AutoUpgradeNodeImageSelection(_Model):
+class AutoUpgradeNodeImageSelection(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The node image upgrade to be applied to the target clusters in auto upgrade.
 
     :ivar type: The node image upgrade type. Required. Known values are: "Latest" and "Consistent".
@@ -167,7 +280,7 @@ class ProxyResource(Resource):
     """
 
 
-class AutoUpgradeProfile(ProxyResource):
+class AutoUpgradeProfile(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The AutoUpgradeProfile resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -247,7 +360,7 @@ class AutoUpgradeProfile(ProxyResource):
             super().__setattr__(key, value)
 
 
-class AutoUpgradeProfileProperties(_Model):
+class AutoUpgradeProfileProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the AutoUpgradeProfile.
 
     :ivar provisioning_state: The provisioning state of the AutoUpgradeProfile resource. Known
@@ -258,37 +371,30 @@ class AutoUpgradeProfileProperties(_Model):
      specified, the auto upgrade will run on all clusters which are members of the fleet.
     :vartype update_strategy_id: str
     :ivar channel: Configures how auto-upgrade will be run. Required. Known values are: "Stable",
-     "Rapid", "NodeImage", and "TargetKubernetesVersion".
+     "Rapid", "NodeImage", "TargetKubernetesVersion", and "SecurityPatch".
     :vartype channel: str or ~azure.mgmt.containerservicefleet.models.UpgradeChannel
     :ivar node_image_selection: The node image upgrade to be applied to the target clusters in auto
      upgrade.
     :vartype node_image_selection:
      ~azure.mgmt.containerservicefleet.models.AutoUpgradeNodeImageSelection
     :ivar disabled: If set to False: the auto upgrade has effect - target managed clusters will be
-     upgraded on schedule.
-     If set to True: the auto upgrade has no effect - no upgrade will be run on the target managed
-     clusters.
-     This is a boolean and not an enum because enabled/disabled are all available states of the auto
-     upgrade profile.
-     By default, this is set to False.
+     upgraded on schedule. If set to True: the auto upgrade has no effect - no upgrade will be run
+     on the target managed clusters. This is a boolean and not an enum because enabled/disabled are
+     all available states of the auto upgrade profile. By default, this is set to False.
     :vartype disabled: bool
     :ivar auto_upgrade_profile_status: The status of the auto upgrade profile.
     :vartype auto_upgrade_profile_status:
      ~azure.mgmt.containerservicefleet.models.AutoUpgradeProfileStatus
     :ivar target_kubernetes_version:   This is the target Kubernetes version for auto-upgrade. The
-     format must be ``{major version}.{minor version}``. For example, "1.30".
-       By default, this is empty.
-       If upgrade channel is set to TargetKubernetesVersion, this field must not be empty.
-       If upgrade channel is Rapid, Stable or NodeImage, this field must be empty.
+     format must be ``{major version}.{minor version}``. For example, "1.30". By default, this is
+     empty. If upgrade channel is set to TargetKubernetesVersion, this field must not be empty. If
+     upgrade channel is not TargetKubernetesVersion, this field must be empty.
     :vartype target_kubernetes_version: str
     :ivar long_term_support:   If upgrade channel is not TargetKubernetesVersion, this field must
-     be False.
-       If set to True: Fleet auto upgrade will continue generate update runs for patches of minor
-     versions earlier than N-2
-       (where N is the latest supported minor version) if those minor versions support Long-Term
-     Support (LTS).
-       By default, this is set to False.
-       For more information on AKS LTS, please see
+     be False. If set to True: Fleet auto upgrade will continue generate update runs for patches of
+     minor versions earlier than N-2 (where N is the latest supported minor version) if those minor
+     versions support Long-Term Support (LTS). By default, this is set to False. For more
+     information on AKS LTS, please see
      `https://learn.microsoft.com/en-us/azure/aks/long-term-support
      <https://learn.microsoft.com/en-us/azure/aks/long-term-support>`_.
     :vartype long_term_support: bool
@@ -306,19 +412,16 @@ class AutoUpgradeProfileProperties(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Configures how auto-upgrade will be run. Required. Known values are: \"Stable\", \"Rapid\",
-     \"NodeImage\", and \"TargetKubernetesVersion\"."""
+     \"NodeImage\", \"TargetKubernetesVersion\", and \"SecurityPatch\"."""
     node_image_selection: Optional["_models.AutoUpgradeNodeImageSelection"] = rest_field(
         name="nodeImageSelection", visibility=["read", "create", "update", "delete", "query"]
     )
     """The node image upgrade to be applied to the target clusters in auto upgrade."""
     disabled: Optional[bool] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """If set to False: the auto upgrade has effect - target managed clusters will be upgraded on
-     schedule.
-     If set to True: the auto upgrade has no effect - no upgrade will be run on the target managed
-     clusters.
-     This is a boolean and not an enum because enabled/disabled are all available states of the auto
-     upgrade profile.
-     By default, this is set to False."""
+     schedule. If set to True: the auto upgrade has no effect - no upgrade will be run on the target
+     managed clusters. This is a boolean and not an enum because enabled/disabled are all available
+     states of the auto upgrade profile. By default, this is set to False."""
     auto_upgrade_profile_status: Optional["_models.AutoUpgradeProfileStatus"] = rest_field(
         name="autoUpgradeProfileStatus", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -326,22 +429,18 @@ class AutoUpgradeProfileProperties(_Model):
     target_kubernetes_version: Optional[str] = rest_field(
         name="targetKubernetesVersion", visibility=["read", "create", "update", "delete", "query"]
     )
-    """  This is the target Kubernetes version for auto-upgrade. The format must be ``{major
-     version}.{minor version}``. For example, \"1.30\".
-       By default, this is empty.
-       If upgrade channel is set to TargetKubernetesVersion, this field must not be empty.
-       If upgrade channel is Rapid, Stable or NodeImage, this field must be empty."""
+    """This is the target Kubernetes version for auto-upgrade. The format must be ``{major
+     version}.{minor version}``. For example, \"1.30\". By default, this is empty. If upgrade
+     channel is set to TargetKubernetesVersion, this field must not be empty. If upgrade channel is
+     not TargetKubernetesVersion, this field must be empty."""
     long_term_support: Optional[bool] = rest_field(
         name="longTermSupport", visibility=["read", "create", "update", "delete", "query"]
     )
-    """  If upgrade channel is not TargetKubernetesVersion, this field must be False.
-       If set to True: Fleet auto upgrade will continue generate update runs for patches of minor
-     versions earlier than N-2
-       (where N is the latest supported minor version) if those minor versions support Long-Term
-     Support (LTS).
-       By default, this is set to False.
-       For more information on AKS LTS, please see
-     `https://learn.microsoft.com/en-us/azure/aks/long-term-support
+    """If upgrade channel is not TargetKubernetesVersion, this field must be False. If set to True:
+     Fleet auto upgrade will continue generate update runs for patches of minor versions earlier
+     than N-2 (where N is the latest supported minor version) if those minor versions support
+     Long-Term Support (LTS). By default, this is set to False. For more information on AKS LTS,
+     please see `https://learn.microsoft.com/en-us/azure/aks/long-term-support
      <https://learn.microsoft.com/en-us/azure/aks/long-term-support>`_."""
 
     @overload
@@ -383,6 +482,8 @@ class AutoUpgradeProfileStatus(_Model):
     :ivar last_trigger_upgrade_versions: The target Kubernetes version or node image versions of
      the last trigger.
     :vartype last_trigger_upgrade_versions: list[str]
+    :ivar last_trigger_message: Additional information about the last trigger attempt.
+    :vartype last_trigger_message: str
     """
 
     last_triggered_at: Optional[datetime.datetime] = rest_field(
@@ -396,10 +497,504 @@ class AutoUpgradeProfileStatus(_Model):
     """The status of the last AutoUpgrade trigger. Known values are: \"Succeeded\" and \"Failed\"."""
     last_trigger_error: Optional["_models.ErrorDetail"] = rest_field(name="lastTriggerError", visibility=["read"])
     """The error details of the last trigger."""
-    last_trigger_upgrade_versions: Optional[List[str]] = rest_field(
+    last_trigger_upgrade_versions: Optional[list[str]] = rest_field(
         name="lastTriggerUpgradeVersions", visibility=["read"]
     )
     """The target Kubernetes version or node image versions of the last trigger."""
+    last_trigger_message: Optional[str] = rest_field(name="lastTriggerMessage", visibility=["read"])
+    """Additional information about the last trigger attempt."""
+
+
+class CiliumProperties(_Model):
+    """The Cilium specific properties of the member cluster.
+
+    :ivar id: Cilium requires each cluster to be assigned a unique numeric cluster id from 1 - 255.
+     The id is managed by Fleet and cannot be set by the user. Required.
+    :vartype id: int
+    :ivar name: Cilium requires each cluster to be assigned a unique human-readable name. The name
+     is managed by Fleet, based on the Fleet Member name, and cannot be set by the user. Required.
+    :vartype name: str
+    """
+
+    id: int = rest_field(visibility=["read"])
+    """Cilium requires each cluster to be assigned a unique numeric cluster id from 1 - 255. The id is
+     managed by Fleet and cannot be set by the user. Required."""
+    name: str = rest_field(visibility=["read"])
+    """Cilium requires each cluster to be assigned a unique human-readable name. The name is managed
+     by Fleet, based on the Fleet Member name, and cannot be set by the user. Required."""
+
+
+class ClusterAffinity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """ClusterAffinity contains cluster affinity scheduling rules for the selected resources.
+
+    :ivar required_during_scheduling_ignored_during_execution: If the affinity requirements
+     specified by this field are not met at scheduling time, the resource will not be scheduled onto
+     the cluster. If the affinity requirements specified by this field cease to be met at some point
+     after the placement (e.g. due to an update), the system may or may not try to eventually remove
+     the resource from the cluster.
+    :vartype required_during_scheduling_ignored_during_execution:
+     ~azure.mgmt.containerservicefleet.models.ClusterSelector
+    """
+
+    required_during_scheduling_ignored_during_execution: Optional["_models.ClusterSelector"] = rest_field(
+        name="requiredDuringSchedulingIgnoredDuringExecution",
+        visibility=["read", "create", "update", "delete", "query"],
+    )
+    """If the affinity requirements specified by this field are not met at scheduling time, the
+     resource will not be scheduled onto the cluster. If the affinity requirements specified by this
+     field cease to be met at some point after the placement (e.g. due to an update), the system may
+     or may not try to eventually remove the resource from the cluster."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        required_during_scheduling_ignored_during_execution: Optional["_models.ClusterSelector"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterAffinityPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The cluster affinity rules that can be patched.
+
+    :ivar required_during_scheduling_ignored_during_execution: The required cluster selector that
+     can be patched.
+    :vartype required_during_scheduling_ignored_during_execution:
+     ~azure.mgmt.containerservicefleet.models.ClusterSelectorPatch
+    """
+
+    required_during_scheduling_ignored_during_execution: Optional["_models.ClusterSelectorPatch"] = rest_field(
+        name="requiredDuringSchedulingIgnoredDuringExecution",
+        visibility=["read", "create", "update", "delete", "query"],
+    )
+    """The required cluster selector that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        required_during_scheduling_ignored_during_execution: Optional["_models.ClusterSelectorPatch"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterMeshProfile(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A cluster mesh profile stores the general information about the mesh.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.containerservicefleet.models.SystemData
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: ~azure.mgmt.containerservicefleet.models.ClusterMeshProfileProperties
+    :ivar e_tag: If eTag is provided in the response body, it may also be provided as a header per
+     the normal etag convention.  Entity tags are used for comparing two or more entities from the
+     same requested resource. HTTP/1.1 uses entity tags in the etag (section 14.19), If-Match
+     (section 14.24), If-None-Match (section 14.26), and If-Range (section 14.27) header fields.
+    :vartype e_tag: str
+    """
+
+    properties: Optional["_models.ClusterMeshProfileProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
+    e_tag: Optional[str] = rest_field(name="eTag", visibility=["read"])
+    """If eTag is provided in the response body, it may also be provided as a header per the normal
+     etag convention.  Entity tags are used for comparing two or more entities from the same
+     requested resource. HTTP/1.1 uses entity tags in the etag (section 14.19), If-Match (section
+     14.24), If-None-Match (section 14.26), and If-Range (section 14.27) header fields."""
+
+    __flattened_items = ["provisioning_state", "member_selector", "status"]
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.ClusterMeshProfileProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
+        super().__init__(*args, **kwargs)
+        for k, v in _flattened_input.items():
+            setattr(self, k, v)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__flattened_items:
+            if self.properties is None:
+                return None
+            return getattr(self.properties, name)
+        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key in self.__flattened_items:
+            if self.properties is None:
+                self.properties = self._attr_to_rest_field["properties"]._class_type()
+            setattr(self.properties, key, value)
+        else:
+            super().__setattr__(key, value)
+
+
+class ClusterMeshProfileProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A cluster mesh profile stores the general information about the mesh.
+
+    :ivar provisioning_state: The provisioning state of the cluster mesh profile. Known values are:
+     "Succeeded", "Failed", and "Canceled".
+    :vartype provisioning_state: str or
+     ~azure.mgmt.containerservicefleet.models.ClusterMeshProfileProvisioningState
+    :ivar member_selector: Select the members of the mesh.
+
+     * Only key/value pairs with the `=` operator are accepted in the label selector.
+     * If empty or not specified, no Fleet members will be selected to join the mesh.
+    :vartype member_selector: ~azure.mgmt.containerservicefleet.models.MemberSelector
+    :ivar status: The cluster mesh profile status.
+    :vartype status: ~azure.mgmt.containerservicefleet.models.ClusterMeshProfileStatus
+    """
+
+    provisioning_state: Optional[Union[str, "_models.ClusterMeshProfileProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """The provisioning state of the cluster mesh profile. Known values are: \"Succeeded\",
+     \"Failed\", and \"Canceled\"."""
+    member_selector: Optional["_models.MemberSelector"] = rest_field(
+        name="memberSelector", visibility=["read", "create"]
+    )
+    """Select the members of the mesh.
+ 
+      * Only key/value pairs with the `=` operator are accepted in the label selector.
+      * If empty or not specified, no Fleet members will be selected to join the mesh."""
+    status: Optional["_models.ClusterMeshProfileStatus"] = rest_field(visibility=["read"])
+    """The cluster mesh profile status."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        member_selector: Optional["_models.MemberSelector"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterMeshProfileStatus(_Model):
+    """Status of the cluster mesh.
+
+    :ivar state: The state of the cluster mesh. Required. Known values are: "NotConnected",
+     "Applying", "Connected", "Degraded", and "Failed".
+    :vartype state: str or ~azure.mgmt.containerservicefleet.models.ClusterMeshState
+    :ivar last_applied_member_selector: The last applied MemberSelector for the cluster mesh
+     profile.
+    :vartype last_applied_member_selector: ~azure.mgmt.containerservicefleet.models.MemberSelector
+    :ivar last_operation_id: The last operation ID for the cluster mesh profile.
+    :vartype last_operation_id: str
+    :ivar last_operation_error: The last operation error of the cluster mesh profile.
+    :vartype last_operation_error: ~azure.mgmt.containerservicefleet.models.ErrorDetail
+    """
+
+    state: Union[str, "_models.ClusterMeshState"] = rest_field(visibility=["read"])
+    """The state of the cluster mesh. Required. Known values are: \"NotConnected\", \"Applying\",
+     \"Connected\", \"Degraded\", and \"Failed\"."""
+    last_applied_member_selector: Optional["_models.MemberSelector"] = rest_field(
+        name="lastAppliedMemberSelector", visibility=["read"]
+    )
+    """The last applied MemberSelector for the cluster mesh profile."""
+    last_operation_id: Optional[str] = rest_field(name="lastOperationId", visibility=["read"])
+    """The last operation ID for the cluster mesh profile."""
+    last_operation_error: Optional["_models.ErrorDetail"] = rest_field(name="lastOperationError", visibility=["read"])
+    """The last operation error of the cluster mesh profile."""
+
+
+class ClusterResourcePlacementSpec(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """ClusterResourcePlacementSpec defines the desired state of ClusterResourcePlacement.
+
+    :ivar policy: Policy defines how to select member clusters to place the selected resources. If
+     unspecified, all the joined member clusters are selected.
+    :vartype policy: ~azure.mgmt.containerservicefleet.models.PlacementPolicy
+    :ivar rollout_strategy: The rollout strategy configuration for the cluster resource placement.
+    :vartype rollout_strategy: ~azure.mgmt.containerservicefleet.models.RolloutStrategy
+    """
+
+    policy: Optional["_models.PlacementPolicy"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Policy defines how to select member clusters to place the selected resources. If unspecified,
+     all the joined member clusters are selected."""
+    rollout_strategy: Optional["_models.RolloutStrategy"] = rest_field(
+        name="rolloutStrategy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The rollout strategy configuration for the cluster resource placement."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        policy: Optional["_models.PlacementPolicy"] = None,
+        rollout_strategy: Optional["_models.RolloutStrategy"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterResourcePlacementSpecPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The ClusterResourcePlacement settings that can be patched.
+
+    :ivar policy: The placement policy that can be patched.
+    :vartype policy: ~azure.mgmt.containerservicefleet.models.PlacementPolicyPatch
+    :ivar rollout_strategy: The rollout strategy configuration that can be patched.
+    :vartype rollout_strategy: ~azure.mgmt.containerservicefleet.models.RolloutStrategy
+    """
+
+    policy: Optional["_models.PlacementPolicyPatch"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The placement policy that can be patched."""
+    rollout_strategy: Optional["_models.RolloutStrategy"] = rest_field(
+        name="rolloutStrategy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The rollout strategy configuration that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        policy: Optional["_models.PlacementPolicyPatch"] = None,
+        rollout_strategy: Optional["_models.RolloutStrategy"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterSelector(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """ClusterSelector.
+
+    :ivar cluster_selector_terms: ClusterSelectorTerms is a list of cluster selector terms. The
+     terms are ``ORed``. Required.
+    :vartype cluster_selector_terms:
+     list[~azure.mgmt.containerservicefleet.models.ClusterSelectorTerm]
+    """
+
+    cluster_selector_terms: list["_models.ClusterSelectorTerm"] = rest_field(
+        name="clusterSelectorTerms", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """ClusterSelectorTerms is a list of cluster selector terms. The terms are ``ORed``. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        cluster_selector_terms: list["_models.ClusterSelectorTerm"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterSelectorPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The cluster selector settings that can be patched.
+
+    :ivar cluster_selector_terms: The cluster selector terms that can be patched.
+    :vartype cluster_selector_terms:
+     list[~azure.mgmt.containerservicefleet.models.ClusterSelectorTermPatch]
+    """
+
+    cluster_selector_terms: Optional[list["_models.ClusterSelectorTermPatch"]] = rest_field(
+        name="clusterSelectorTerms", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The cluster selector terms that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        cluster_selector_terms: Optional[list["_models.ClusterSelectorTermPatch"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterSelectorTerm(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """ClusterSelectorTerm.
+
+    :ivar label_selector: LabelSelector is a label query over all the joined member clusters.
+     Clusters matching the query are selected. If you specify both label and property selectors in
+     the same term, the results are AND'd.
+    :vartype label_selector: ~azure.mgmt.containerservicefleet.models.LabelSelector
+    :ivar property_selector: PropertySelector is a property query over all joined member clusters.
+     Clusters matching the query are selected. If you specify both label and property selectors in
+     the same term, the results are AND'd. At this moment, PropertySelector can only be used with
+     ``RequiredDuringSchedulingIgnoredDuringExecution`` affinity terms. This field is beta-level; it
+     is for the property-based scheduling feature and is only functional when a property provider is
+     enabled in the deployment.
+    :vartype property_selector: ~azure.mgmt.containerservicefleet.models.PropertySelector
+    """
+
+    label_selector: Optional["_models.LabelSelector"] = rest_field(
+        name="labelSelector", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """LabelSelector is a label query over all the joined member clusters. Clusters matching the query
+     are selected. If you specify both label and property selectors in the same term, the results
+     are AND'd."""
+    property_selector: Optional["_models.PropertySelector"] = rest_field(
+        name="propertySelector", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """PropertySelector is a property query over all joined member clusters. Clusters matching the
+     query are selected. If you specify both label and property selectors in the same term, the
+     results are AND'd. At this moment, PropertySelector can only be used with
+     ``RequiredDuringSchedulingIgnoredDuringExecution`` affinity terms. This field is beta-level; it
+     is for the property-based scheduling feature and is only functional when a property provider is
+     enabled in the deployment."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        label_selector: Optional["_models.LabelSelector"] = None,
+        property_selector: Optional["_models.PropertySelector"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterSelectorTermPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A cluster selector term that can be patched.
+
+    :ivar label_selector: The label selector that can be patched.
+    :vartype label_selector: ~azure.mgmt.containerservicefleet.models.LabelSelectorPatch
+    :ivar property_selector: The property selector that can be patched.
+    :vartype property_selector: ~azure.mgmt.containerservicefleet.models.PropertySelectorPatch
+    """
+
+    label_selector: Optional["_models.LabelSelectorPatch"] = rest_field(
+        name="labelSelector", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The label selector that can be patched."""
+    property_selector: Optional["_models.PropertySelectorPatch"] = rest_field(
+        name="propertySelector", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The property selector that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        label_selector: Optional["_models.LabelSelectorPatch"] = None,
+        property_selector: Optional["_models.PropertySelectorPatch"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ClusterUpdateStrategyReference(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A reference to an existing cluster staged update strategy.
+
+    :ivar name: The name of an existing cluster staged update strategy.
+    :vartype name: str
+    """
+
+    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The name of an existing cluster staged update strategy."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class ErrorAdditionalInfo(_Model):
@@ -438,15 +1033,15 @@ class ErrorDetail(_Model):
     """The error message."""
     target: Optional[str] = rest_field(visibility=["read"])
     """The error target."""
-    details: Optional[List["_models.ErrorDetail"]] = rest_field(visibility=["read"])
+    details: Optional[list["_models.ErrorDetail"]] = rest_field(visibility=["read"])
     """The error details."""
-    additional_info: Optional[List["_models.ErrorAdditionalInfo"]] = rest_field(
+    additional_info: Optional[list["_models.ErrorAdditionalInfo"]] = rest_field(
         name="additionalInfo", visibility=["read"]
     )
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -474,7 +1069,7 @@ class ErrorResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -494,7 +1089,7 @@ class TrackedResource(Resource):
     :vartype location: str
     """
 
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Resource tags."""
     location: str = rest_field(visibility=["read", "create"])
     """The geo-location where the resource lives. Required."""
@@ -504,7 +1099,7 @@ class TrackedResource(Resource):
         self,
         *,
         location: str,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
     ) -> None: ...
 
     @overload
@@ -518,7 +1113,7 @@ class TrackedResource(Resource):
         super().__init__(*args, **kwargs)
 
 
-class Fleet(TrackedResource):
+class Fleet(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Fleet resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -568,7 +1163,7 @@ class Fleet(TrackedResource):
         self,
         *,
         location: str,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         properties: Optional["_models.FleetProperties"] = None,
         identity: Optional["_models.ManagedServiceIdentity"] = None,
     ) -> None: ...
@@ -624,11 +1219,11 @@ class FleetCredentialResults(_Model):
     :vartype kubeconfigs: list[~azure.mgmt.containerservicefleet.models.FleetCredentialResult]
     """
 
-    kubeconfigs: Optional[List["_models.FleetCredentialResult"]] = rest_field(visibility=["read"])
+    kubeconfigs: Optional[list["_models.FleetCredentialResult"]] = rest_field(visibility=["read"])
     """Array of base64-encoded Kubernetes configuration files."""
 
 
-class FleetHubProfile(_Model):
+class FleetHubProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The FleetHubProfile configures the fleet hub.
 
     :ivar dns_prefix: DNS prefix used to create the FQDN for the Fleet hub.
@@ -681,7 +1276,271 @@ class FleetHubProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class FleetMember(ProxyResource):
+class FleetManagedNamespace(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A fleet managed namespace.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.containerservicefleet.models.SystemData
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar location: The geo-location where the resource lives. Required.
+    :vartype location: str
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: ~azure.mgmt.containerservicefleet.models.FleetManagedNamespaceProperties
+    :ivar e_tag: If eTag is provided in the response body, it may also be provided as a header per
+     the normal etag convention.  Entity tags are used for comparing two or more entities from the
+     same requested resource. HTTP/1.1 uses entity tags in the etag (section 14.19), If-Match
+     (section 14.24), If-None-Match (section 14.26), and If-Range (section 14.27) header fields.
+    :vartype e_tag: str
+    """
+
+    properties: Optional["_models.FleetManagedNamespaceProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
+    e_tag: Optional[str] = rest_field(name="eTag", visibility=["read"])
+    """If eTag is provided in the response body, it may also be provided as a header per the normal
+     etag convention.  Entity tags are used for comparing two or more entities from the same
+     requested resource. HTTP/1.1 uses entity tags in the etag (section 14.19), If-Match (section
+     14.24), If-None-Match (section 14.26), and If-Range (section 14.27) header fields."""
+
+    __flattened_items = [
+        "provisioning_state",
+        "managed_namespace_properties",
+        "adoption_policy",
+        "delete_policy",
+        "propagation_policy",
+        "status",
+        "portal_fqdn",
+    ]
+
+    @overload
+    def __init__(
+        self,
+        *,
+        location: str,
+        tags: Optional[dict[str, str]] = None,
+        properties: Optional["_models.FleetManagedNamespaceProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
+        super().__init__(*args, **kwargs)
+        for k, v in _flattened_input.items():
+            setattr(self, k, v)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__flattened_items:
+            if self.properties is None:
+                return None
+            return getattr(self.properties, name)
+        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key in self.__flattened_items:
+            if self.properties is None:
+                self.properties = self._attr_to_rest_field["properties"]._class_type()
+            setattr(self.properties, key, value)
+        else:
+            super().__setattr__(key, value)
+
+
+class FleetManagedNamespacePatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The properties of a fleet managed namespace that can be patched.
+
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar properties: The updatable properties of the fleet managed namespace.
+    :vartype properties:
+     ~azure.mgmt.containerservicefleet.models.FleetManagedNamespacePropertiesPatch
+    """
+
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Resource tags."""
+    properties: Optional["_models.FleetManagedNamespacePropertiesPatch"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The updatable properties of the fleet managed namespace."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        tags: Optional[dict[str, str]] = None,
+        properties: Optional["_models.FleetManagedNamespacePropertiesPatch"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class FleetManagedNamespaceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The properties of a fleet managed namespace.
+
+    :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
+     "Failed", "Canceled", "Creating", "Updating", and "Deleting".
+    :vartype provisioning_state: str or
+     ~azure.mgmt.containerservicefleet.models.FleetManagedNamespaceProvisioningState
+    :ivar managed_namespace_properties: The namespace properties for the fleet managed namespace.
+    :vartype managed_namespace_properties:
+     ~azure.mgmt.containerservicefleet.models.ManagedNamespaceProperties
+    :ivar adoption_policy: Action if the managed namespace with the same name already exists.
+     Default is Never. Required. Known values are: "Never", "IfIdentical", and "Always".
+    :vartype adoption_policy: str or ~azure.mgmt.containerservicefleet.models.AdoptionPolicy
+    :ivar delete_policy: Delete options of a fleet managed namespace. Default is Keep. Required.
+     Known values are: "Keep" and "Delete".
+    :vartype delete_policy: str or ~azure.mgmt.containerservicefleet.models.DeletePolicy
+    :ivar propagation_policy: The profile of the propagation to create the namespace.
+    :vartype propagation_policy: ~azure.mgmt.containerservicefleet.models.PropagationPolicy
+    :ivar status: Status information of the last operation for fleet managed namespace.
+    :vartype status: ~azure.mgmt.containerservicefleet.models.FleetManagedNamespaceStatus
+    :ivar portal_fqdn: The Azure Portal FQDN of the Fleet hub.
+    :vartype portal_fqdn: str
+    """
+
+    provisioning_state: Optional[Union[str, "_models.FleetManagedNamespaceProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """The status of the last operation. Known values are: \"Succeeded\", \"Failed\", \"Canceled\",
+     \"Creating\", \"Updating\", and \"Deleting\"."""
+    managed_namespace_properties: Optional["_models.ManagedNamespaceProperties"] = rest_field(
+        name="managedNamespaceProperties", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The namespace properties for the fleet managed namespace."""
+    adoption_policy: Union[str, "_models.AdoptionPolicy"] = rest_field(
+        name="adoptionPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Action if the managed namespace with the same name already exists. Default is Never. Required.
+     Known values are: \"Never\", \"IfIdentical\", and \"Always\"."""
+    delete_policy: Union[str, "_models.DeletePolicy"] = rest_field(
+        name="deletePolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Delete options of a fleet managed namespace. Default is Keep. Required. Known values are:
+     \"Keep\" and \"Delete\"."""
+    propagation_policy: Optional["_models.PropagationPolicy"] = rest_field(
+        name="propagationPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The profile of the propagation to create the namespace."""
+    status: Optional["_models.FleetManagedNamespaceStatus"] = rest_field(visibility=["read"])
+    """Status information of the last operation for fleet managed namespace."""
+    portal_fqdn: Optional[str] = rest_field(name="portalFqdn", visibility=["read"])
+    """The Azure Portal FQDN of the Fleet hub."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        adoption_policy: Union[str, "_models.AdoptionPolicy"],
+        delete_policy: Union[str, "_models.DeletePolicy"],
+        managed_namespace_properties: Optional["_models.ManagedNamespaceProperties"] = None,
+        propagation_policy: Optional["_models.PropagationPolicy"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class FleetManagedNamespacePropertiesPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The properties of a fleet managed namespace that can be patched.
+
+    :ivar managed_namespace_properties: The namespace properties for the fleet managed namespace.
+    :vartype managed_namespace_properties:
+     ~azure.mgmt.containerservicefleet.models.ManagedNamespaceProperties
+    :ivar adoption_policy: Action if the managed namespace with the same name already exists. Known
+     values are: "Never", "IfIdentical", and "Always".
+    :vartype adoption_policy: str or ~azure.mgmt.containerservicefleet.models.AdoptionPolicy
+    :ivar delete_policy: Delete options of a fleet managed namespace. Known values are: "Keep" and
+     "Delete".
+    :vartype delete_policy: str or ~azure.mgmt.containerservicefleet.models.DeletePolicy
+    :ivar propagation_policy: The profile of the propagation to create the namespace.
+    :vartype propagation_policy: ~azure.mgmt.containerservicefleet.models.PropagationPolicyPatch
+    """
+
+    managed_namespace_properties: Optional["_models.ManagedNamespaceProperties"] = rest_field(
+        name="managedNamespaceProperties", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The namespace properties for the fleet managed namespace."""
+    adoption_policy: Optional[Union[str, "_models.AdoptionPolicy"]] = rest_field(
+        name="adoptionPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Action if the managed namespace with the same name already exists. Known values are: \"Never\",
+     \"IfIdentical\", and \"Always\"."""
+    delete_policy: Optional[Union[str, "_models.DeletePolicy"]] = rest_field(
+        name="deletePolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Delete options of a fleet managed namespace. Known values are: \"Keep\" and \"Delete\"."""
+    propagation_policy: Optional["_models.PropagationPolicyPatch"] = rest_field(
+        name="propagationPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The profile of the propagation to create the namespace."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        managed_namespace_properties: Optional["_models.ManagedNamespaceProperties"] = None,
+        adoption_policy: Optional[Union[str, "_models.AdoptionPolicy"]] = None,
+        delete_policy: Optional[Union[str, "_models.DeletePolicy"]] = None,
+        propagation_policy: Optional["_models.PropagationPolicyPatch"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class FleetManagedNamespaceStatus(_Model):
+    """Status information for the fleet managed namespace.
+
+    :ivar last_operation_id: The last operation ID for the fleet managed namespace.
+    :vartype last_operation_id: str
+    :ivar last_operation_error: The last operation error of the fleet managed namespace.
+    :vartype last_operation_error: ~azure.mgmt.containerservicefleet.models.ErrorDetail
+    """
+
+    last_operation_id: Optional[str] = rest_field(name="lastOperationId", visibility=["read"])
+    """The last operation ID for the fleet managed namespace."""
+    last_operation_error: Optional["_models.ErrorDetail"] = rest_field(name="lastOperationError", visibility=["read"])
+    """The last operation error of the fleet managed namespace."""
+
+
+class FleetMember(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A member of the Fleet. It contains a reference to an existing Kubernetes cluster on Azure.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -714,7 +1573,7 @@ class FleetMember(ProxyResource):
      requested resource. HTTP/1.1 uses entity tags in the etag (section 14.19), If-Match (section
      14.24), If-None-Match (section 14.26), and If-Range (section 14.27) header fields."""
 
-    __flattened_items = ["cluster_resource_id", "group", "provisioning_state", "labels", "status"]
+    __flattened_items = ["cluster_resource_id", "group", "provisioning_state", "labels", "status", "mesh_properties"]
 
     @overload
     def __init__(
@@ -752,7 +1611,7 @@ class FleetMember(ProxyResource):
             super().__setattr__(key, value)
 
 
-class FleetMemberProperties(_Model):
+class FleetMemberProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A member of the Fleet. It contains a reference to an existing Kubernetes cluster on Azure.
 
     :ivar cluster_resource_id: The ARM resource id of the cluster that joins the Fleet. Must be a
@@ -770,6 +1629,8 @@ class FleetMemberProperties(_Model):
     :vartype labels: dict[str, str]
     :ivar status: Status information of the last operation for fleet member.
     :vartype status: ~azure.mgmt.containerservicefleet.models.FleetMemberStatus
+    :ivar mesh_properties: The Mesh Member Properties associated with this Fleet Member.
+    :vartype mesh_properties: ~azure.mgmt.containerservicefleet.models.MeshProperties
     """
 
     cluster_resource_id: str = rest_field(name="clusterResourceId", visibility=["read", "create"])
@@ -784,10 +1645,12 @@ class FleetMemberProperties(_Model):
     )
     """The status of the last operation. Known values are: \"Succeeded\", \"Failed\", \"Canceled\",
      \"Joining\", \"Leaving\", and \"Updating\"."""
-    labels: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    labels: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The labels for the fleet member."""
     status: Optional["_models.FleetMemberStatus"] = rest_field(visibility=["read"])
     """Status information of the last operation for fleet member."""
+    mesh_properties: Optional["_models.MeshProperties"] = rest_field(name="meshProperties", visibility=["read"])
+    """The Mesh Member Properties associated with this Fleet Member."""
 
     @overload
     def __init__(
@@ -795,7 +1658,7 @@ class FleetMemberProperties(_Model):
         *,
         cluster_resource_id: str,
         group: Optional[str] = None,
-        labels: Optional[Dict[str, str]] = None,
+        labels: Optional[dict[str, str]] = None,
     ) -> None: ...
 
     @overload
@@ -824,7 +1687,7 @@ class FleetMemberStatus(_Model):
     """The last operation error of the fleet member."""
 
 
-class FleetMemberUpdate(_Model):
+class FleetMemberUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The type used for update operations of the FleetMember.
 
     :ivar properties: The resource-specific properties for this resource.
@@ -874,7 +1737,7 @@ class FleetMemberUpdate(_Model):
             super().__setattr__(key, value)
 
 
-class FleetMemberUpdateProperties(_Model):
+class FleetMemberUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The updatable properties of the FleetMember.
 
     :ivar group: The group this member belongs to for multi-cluster update management.
@@ -885,7 +1748,7 @@ class FleetMemberUpdateProperties(_Model):
 
     group: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The group this member belongs to for multi-cluster update management."""
-    labels: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    labels: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The labels for the fleet member."""
 
     @overload
@@ -893,7 +1756,7 @@ class FleetMemberUpdateProperties(_Model):
         self,
         *,
         group: Optional[str] = None,
-        labels: Optional[Dict[str, str]] = None,
+        labels: Optional[dict[str, str]] = None,
     ) -> None: ...
 
     @overload
@@ -907,7 +1770,7 @@ class FleetMemberUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class FleetPatch(_Model):
+class FleetPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a Fleet that can be patched.
 
     :ivar tags: Resource tags.
@@ -916,7 +1779,7 @@ class FleetPatch(_Model):
     :vartype identity: ~azure.mgmt.containerservicefleet.models.ManagedServiceIdentity
     """
 
-    tags: Optional[Dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Resource tags."""
     identity: Optional["_models.ManagedServiceIdentity"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
@@ -927,7 +1790,7 @@ class FleetPatch(_Model):
     def __init__(
         self,
         *,
-        tags: Optional[Dict[str, str]] = None,
+        tags: Optional[dict[str, str]] = None,
         identity: Optional["_models.ManagedServiceIdentity"] = None,
     ) -> None: ...
 
@@ -942,7 +1805,7 @@ class FleetPatch(_Model):
         super().__init__(*args, **kwargs)
 
 
-class FleetProperties(_Model):
+class FleetProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Fleet properties.
 
     :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
@@ -1000,7 +1863,7 @@ class FleetStatus(_Model):
     """The last operation error for the fleet."""
 
 
-class FleetUpdateStrategy(ProxyResource):
+class FleetUpdateStrategy(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines a multi-stage process to perform update operations across members of a Fleet.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1071,7 +1934,7 @@ class FleetUpdateStrategy(ProxyResource):
             super().__setattr__(key, value)
 
 
-class FleetUpdateStrategyProperties(_Model):
+class FleetUpdateStrategyProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the UpdateStrategy.
 
     :ivar provisioning_state: The provisioning state of the UpdateStrategy resource. Known values
@@ -1108,7 +1971,7 @@ class FleetUpdateStrategyProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Gate(ProxyResource):
+class Gate(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A Gate controls the progression during a staged rollout, e.g. in an Update Run.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1141,7 +2004,14 @@ class Gate(ProxyResource):
      requested resource. HTTP/1.1 uses entity tags in the etag (section 14.19), If-Match (section
      14.24), If-None-Match (section 14.26), and If-Range (section 14.27) header fields."""
 
-    __flattened_items = ["provisioning_state", "display_name", "gate_type", "target", "state"]
+    __flattened_items = [
+        "provisioning_state",
+        "display_name",
+        "gate_type",
+        "scheduled_start_properties",
+        "target",
+        "state",
+    ]
 
     @overload
     def __init__(
@@ -1179,13 +2049,18 @@ class Gate(ProxyResource):
             super().__setattr__(key, value)
 
 
-class GateConfiguration(_Model):
+class GateConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """GateConfiguration is used to define where Gates should be placed within the Update Run.
 
     :ivar display_name: The human-readable display name of the Gate.
     :vartype display_name: str
-    :ivar type: The type of the Gate determines how it is completed. Required. "Approval"
+    :ivar type: The type of the Gate determines how it is completed. Required. Known values are:
+     "Approval" and "ScheduledStart".
     :vartype type: str or ~azure.mgmt.containerservicefleet.models.GateType
+    :ivar scheduled_start_configuration: Scheduled start configuration for gates of type
+     ScheduledStart.
+    :vartype scheduled_start_configuration:
+     ~azure.mgmt.containerservicefleet.models.ScheduledStartConfiguration
     """
 
     display_name: Optional[str] = rest_field(
@@ -1193,7 +2068,12 @@ class GateConfiguration(_Model):
     )
     """The human-readable display name of the Gate."""
     type: Union[str, "_models.GateType"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The type of the Gate determines how it is completed. Required. \"Approval\""""
+    """The type of the Gate determines how it is completed. Required. Known values are: \"Approval\"
+     and \"ScheduledStart\"."""
+    scheduled_start_configuration: Optional["_models.ScheduledStartConfiguration"] = rest_field(
+        name="scheduledStartConfiguration", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Scheduled start configuration for gates of type ScheduledStart."""
 
     @overload
     def __init__(
@@ -1201,6 +2081,7 @@ class GateConfiguration(_Model):
         *,
         type: Union[str, "_models.GateType"],
         display_name: Optional[str] = None,
+        scheduled_start_configuration: Optional["_models.ScheduledStartConfiguration"] = None,
     ) -> None: ...
 
     @overload
@@ -1214,7 +2095,7 @@ class GateConfiguration(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GatePatch(_Model):
+class GatePatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Patch a Gate resource.
 
     :ivar properties: Properties of a Gate that can be patched. Required.
@@ -1242,7 +2123,7 @@ class GatePatch(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GatePatchProperties(_Model):
+class GatePatchProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a Gate that can be patched.
 
     :ivar state: The state of the Gate. Required. Known values are: "Pending", "Skipped", and
@@ -1271,7 +2152,7 @@ class GatePatchProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GateProperties(_Model):
+class GateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A Gate controls the progression during a staged rollout, e.g. in an Update Run.
 
     :ivar provisioning_state: The provisioning state of the Gate resource. Known values are:
@@ -1280,8 +2161,12 @@ class GateProperties(_Model):
      ~azure.mgmt.containerservicefleet.models.GateProvisioningState
     :ivar display_name: The human-readable display name of the Gate.
     :vartype display_name: str
-    :ivar gate_type: The type of the Gate determines how it is completed. Required. "Approval"
+    :ivar gate_type: The type of the Gate determines how it is completed. Required. Known values
+     are: "Approval" and "ScheduledStart".
     :vartype gate_type: str or ~azure.mgmt.containerservicefleet.models.GateType
+    :ivar scheduled_start_properties: Details for ScheduledStart gate.
+    :vartype scheduled_start_properties:
+     ~azure.mgmt.containerservicefleet.models.ScheduledStartProperties
     :ivar target: The target that the Gate is controlling, e.g. an Update Run. Required.
     :vartype target: ~azure.mgmt.containerservicefleet.models.GateTarget
     :ivar state: The state of the Gate. Required. Known values are: "Pending", "Skipped", and
@@ -1297,7 +2182,12 @@ class GateProperties(_Model):
     display_name: Optional[str] = rest_field(name="displayName", visibility=["read", "create"])
     """The human-readable display name of the Gate."""
     gate_type: Union[str, "_models.GateType"] = rest_field(name="gateType", visibility=["read", "create"])
-    """The type of the Gate determines how it is completed. Required. \"Approval\""""
+    """The type of the Gate determines how it is completed. Required. Known values are: \"Approval\"
+     and \"ScheduledStart\"."""
+    scheduled_start_properties: Optional["_models.ScheduledStartProperties"] = rest_field(
+        name="scheduledStartProperties", visibility=["read", "create"]
+    )
+    """Details for ScheduledStart gate."""
     target: "_models.GateTarget" = rest_field(visibility=["read", "create"])
     """The target that the Gate is controlling, e.g. an Update Run. Required."""
     state: Union[str, "_models.GateState"] = rest_field(visibility=["read", "create", "update"])
@@ -1311,6 +2201,7 @@ class GateProperties(_Model):
         target: "_models.GateTarget",
         state: Union[str, "_models.GateState"],
         display_name: Optional[str] = None,
+        scheduled_start_properties: Optional["_models.ScheduledStartProperties"] = None,
     ) -> None: ...
 
     @overload
@@ -1324,7 +2215,7 @@ class GateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GateTarget(_Model):
+class GateTarget(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The target that the Gate is controlling, e.g. an Update Run. Exactly one of the properties
     objects will be set.
 
@@ -1376,7 +2267,537 @@ class GenerateResponse(_Model):
      Required."""
 
 
-class ManagedClusterUpdate(_Model):
+class IdentityBindingLabelSelector(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A label selector is a label query over a set of resources. The result of matchLabels and
+    matchExpressions are ANDed. An empty label selector matches all objects. A null label selector
+    matches no objects.
+
+    :ivar match_labels: matchLabels is an array of {key=value} pairs. A single {key=value} in the
+     matchLabels map is equivalent to an element of matchExpressions, whose key field is ``key``,
+     the operator is ``In``, and the values array contains only ``value``. The requirements are
+     ANDed.
+    :vartype match_labels: list[str]
+    :ivar match_expressions: matchExpressions is a list of label selector requirements. The
+     requirements are ANDed.
+    :vartype match_expressions:
+     list[~azure.mgmt.containerservicefleet.models.IdentityBindingLabelSelectorRequirement]
+    """
+
+    match_labels: Optional[list[str]] = rest_field(
+        name="matchLabels", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """matchLabels is an array of {key=value} pairs. A single {key=value} in the matchLabels map is
+     equivalent to an element of matchExpressions, whose key field is ``key``, the operator is
+     ``In``, and the values array contains only ``value``. The requirements are ANDed."""
+    match_expressions: Optional[list["_models.IdentityBindingLabelSelectorRequirement"]] = rest_field(
+        name="matchExpressions", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """matchExpressions is a list of label selector requirements. The requirements are ANDed."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        match_labels: Optional[list[str]] = None,
+        match_expressions: Optional[list["_models.IdentityBindingLabelSelectorRequirement"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class IdentityBindingLabelSelectorRequirement(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A label selector requirement is a selector that contains values, a key, and an operator that
+    relates the key and values.
+
+    :ivar key: key is the label key that the selector applies to.
+    :vartype key: str
+    :ivar operator: operator represents a key's relationship to a set of values. Valid operators
+     are In, NotIn, Exists and DoesNotExist. Known values are: "In", "NotIn", "Exists", and
+     "DoesNotExist".
+    :vartype operator: str or
+     ~azure.mgmt.containerservicefleet.models.IdentityBindingLabelSelectorOperator
+    :ivar values_property: values is an array of string values. For In or NotIn, the array must be
+     non-empty. For Exists or DoesNotExist, the array must be empty or omitted.
+    :vartype values_property: list[str]
+    """
+
+    key: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """key is the label key that the selector applies to."""
+    operator: Optional[Union[str, "_models.IdentityBindingLabelSelectorOperator"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """operator represents a key's relationship to a set of values. Valid operators are In, NotIn,
+     Exists and DoesNotExist. Known values are: \"In\", \"NotIn\", \"Exists\", and \"DoesNotExist\"."""
+    values_property: Optional[list[str]] = rest_field(
+        name="values", visibility=["read", "create", "update", "delete", "query"], original_tsp_name="values"
+    )
+    """values is an array of string values. For In or NotIn, the array must be non-empty. For Exists
+     or DoesNotExist, the array must be empty or omitted."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        key: Optional[str] = None,
+        operator: Optional[Union[str, "_models.IdentityBindingLabelSelectorOperator"]] = None,
+        values_property: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class IdentityBindingManagedIdentityProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Managed identity profile for the identity binding.
+
+    :ivar resource_id: The resource ID of the user-assigned managed identity. Required.
+    :vartype resource_id: str
+    :ivar object_id: The object ID of the managed identity.
+    :vartype object_id: str
+    :ivar client_id: The client ID of the managed identity.
+    :vartype client_id: str
+    :ivar tenant_id: The tenant ID of the managed identity.
+    :vartype tenant_id: str
+    """
+
+    resource_id: str = rest_field(name="resourceId", visibility=["read", "create"])
+    """The resource ID of the user-assigned managed identity. Required."""
+    object_id: Optional[str] = rest_field(name="objectId", visibility=["read"])
+    """The object ID of the managed identity."""
+    client_id: Optional[str] = rest_field(name="clientId", visibility=["read"])
+    """The client ID of the managed identity."""
+    tenant_id: Optional[str] = rest_field(name="tenantId", visibility=["read"])
+    """The tenant ID of the managed identity."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        resource_id: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class IdentityBindingOidcIssuerProfile(_Model):
+    """The OIDC issuer profile of the identity binding profile.
+
+    :ivar oidc_issuer_url: The OIDC issuer URL of the identity binding profile.
+    :vartype oidc_issuer_url: str
+    """
+
+    oidc_issuer_url: Optional[str] = rest_field(name="oidcIssuerUrl", visibility=["read"])
+    """The OIDC issuer URL of the identity binding profile."""
+
+
+class IdentityBindingProfile(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A fleet identity binding profile.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.containerservicefleet.models.SystemData
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: ~azure.mgmt.containerservicefleet.models.IdentityBindingProfileProperties
+    :ivar e_tag: If eTag is provided in the response body, it may also be provided as a header per
+     the normal etag convention.  Entity tags are used for comparing two or more entities from the
+     same requested resource. HTTP/1.1 uses entity tags in the etag (section 14.19), If-Match
+     (section 14.24), If-None-Match (section 14.26), and If-Range (section 14.27) header fields.
+    :vartype e_tag: str
+    """
+
+    properties: Optional["_models.IdentityBindingProfileProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
+    e_tag: Optional[str] = rest_field(name="eTag", visibility=["read"])
+    """If eTag is provided in the response body, it may also be provided as a header per the normal
+     etag convention.  Entity tags are used for comparing two or more entities from the same
+     requested resource. HTTP/1.1 uses entity tags in the etag (section 14.19), If-Match (section
+     14.24), If-None-Match (section 14.26), and If-Range (section 14.27) header fields."""
+
+    __flattened_items = ["provisioning_state", "member_selector", "identity_binding_properties", "status"]
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.IdentityBindingProfileProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
+        super().__init__(*args, **kwargs)
+        for k, v in _flattened_input.items():
+            setattr(self, k, v)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__flattened_items:
+            if self.properties is None:
+                return None
+            return getattr(self.properties, name)
+        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key in self.__flattened_items:
+            if self.properties is None:
+                self.properties = self._attr_to_rest_field["properties"]._class_type()
+            setattr(self.properties, key, value)
+        else:
+            super().__setattr__(key, value)
+
+
+class IdentityBindingProfileProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The properties of an identity binding profile.
+
+    :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
+     "Failed", "Canceled", and "Applying".
+    :vartype provisioning_state: str or
+     ~azure.mgmt.containerservicefleet.models.IdentityBindingProfileProvisioningState
+    :ivar member_selector: Select the fleet members that this identity binding profile is applied
+     to.
+
+     * Only key/value pairs with the `=` operator are accepted in the label selector.
+     * If empty or not specified, no fleet members will be selected.
+    :vartype member_selector: ~azure.mgmt.containerservicefleet.models.MemberSelector
+    :ivar identity_binding_properties: The identity binding properties applied to each selected
+     fleet member. Required.
+    :vartype identity_binding_properties:
+     ~azure.mgmt.containerservicefleet.models.IdentityBindingProperties
+    :ivar status: The identity binding profile status.
+    :vartype status: ~azure.mgmt.containerservicefleet.models.IdentityBindingProfileStatus
+    """
+
+    provisioning_state: Optional[Union[str, "_models.IdentityBindingProfileProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """The status of the last operation. Known values are: \"Succeeded\", \"Failed\", \"Canceled\",
+     and \"Applying\"."""
+    member_selector: Optional["_models.MemberSelector"] = rest_field(
+        name="memberSelector", visibility=["read", "create"]
+    )
+    """Select the fleet members that this identity binding profile is applied to.
+ 
+      * Only key/value pairs with the `=` operator are accepted in the label selector.
+      * If empty or not specified, no fleet members will be selected."""
+    identity_binding_properties: "_models.IdentityBindingProperties" = rest_field(
+        name="identityBindingProperties", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The identity binding properties applied to each selected fleet member. Required."""
+    status: Optional["_models.IdentityBindingProfileStatus"] = rest_field(visibility=["read"])
+    """The identity binding profile status."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        identity_binding_properties: "_models.IdentityBindingProperties",
+        member_selector: Optional["_models.MemberSelector"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class IdentityBindingProfileStatus(_Model):
+    """Status of the identity binding profile.
+
+    :ivar last_operation_id: The last operation ID for the identity binding profile.
+    :vartype last_operation_id: str
+    :ivar last_operation_error: The last operation error of the identity binding profile.
+    :vartype last_operation_error: ~azure.mgmt.containerservicefleet.models.ErrorDetail
+    """
+
+    last_operation_id: Optional[str] = rest_field(name="lastOperationId", visibility=["read"])
+    """The last operation ID for the identity binding profile."""
+    last_operation_error: Optional["_models.ErrorDetail"] = rest_field(name="lastOperationError", visibility=["read"])
+    """The last operation error of the identity binding profile."""
+
+
+class IdentityBindingProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The properties of the identity bindings created on each selected fleet member.
+
+    :ivar managed_identity: Managed identity profile for the identity binding. Required.
+    :vartype managed_identity:
+     ~azure.mgmt.containerservicefleet.models.IdentityBindingManagedIdentityProfile
+    :ivar allowed_subjects: Optional list of subjects authorized to use this identity binding for
+     token exchange. Each entry pairs a required namespace label selector with an optional service
+     account label selector; selectors within an entry are AND'd, and multiple entries are OR'd.
+     When omitted or empty, authorization falls back exclusively to ClusterRole/ClusterRoleBinding
+     evaluation. Maximum 100 entries.
+    :vartype allowed_subjects: list[~azure.mgmt.containerservicefleet.models.AllowedSubject]
+    :ivar oidc_issuer: The OIDC issuer profile of the identity binding profile.
+    :vartype oidc_issuer: ~azure.mgmt.containerservicefleet.models.IdentityBindingOidcIssuerProfile
+    """
+
+    managed_identity: "_models.IdentityBindingManagedIdentityProfile" = rest_field(
+        name="managedIdentity", visibility=["read", "create"]
+    )
+    """Managed identity profile for the identity binding. Required."""
+    allowed_subjects: Optional[list["_models.AllowedSubject"]] = rest_field(
+        name="allowedSubjects", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional list of subjects authorized to use this identity binding for token exchange. Each
+     entry pairs a required namespace label selector with an optional service account label
+     selector; selectors within an entry are AND'd, and multiple entries are OR'd. When omitted or
+     empty, authorization falls back exclusively to ClusterRole/ClusterRoleBinding evaluation.
+     Maximum 100 entries."""
+    oidc_issuer: Optional["_models.IdentityBindingOidcIssuerProfile"] = rest_field(
+        name="oidcIssuer", visibility=["read"]
+    )
+    """The OIDC issuer profile of the identity binding profile."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        managed_identity: "_models.IdentityBindingManagedIdentityProfile",
+        allowed_subjects: Optional[list["_models.AllowedSubject"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class LabelSelector(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A label selector is a label query over a set of resources. The result of matchLabels and
+    matchExpressions are ANDed. An empty label selector matches all objects. A null label selector
+    matches no objects.
+
+    :ivar match_labels: matchLabels is a map of {key,value} pairs. A single {key,value} in the
+     matchLabels map is equivalent to an element of matchExpressions, whose key field is "key", the
+     operator is "In", and the values array contains only "value". The requirements are ANDed.
+    :vartype match_labels: dict[str, str]
+    :ivar match_expressions: matchExpressions is a list of label selector requirements. The
+     requirements are ANDed.
+    :vartype match_expressions:
+     list[~azure.mgmt.containerservicefleet.models.LabelSelectorRequirement]
+    """
+
+    match_labels: Optional[dict[str, str]] = rest_field(
+        name="matchLabels", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels map is
+     equivalent to an element of matchExpressions, whose key field is \"key\", the operator is
+     \"In\", and the values array contains only \"value\". The requirements are ANDed."""
+    match_expressions: Optional[list["_models.LabelSelectorRequirement"]] = rest_field(
+        name="matchExpressions", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """matchExpressions is a list of label selector requirements. The requirements are ANDed."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        match_labels: Optional[dict[str, str]] = None,
+        match_expressions: Optional[list["_models.LabelSelectorRequirement"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class LabelSelectorPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The label selector settings that can be patched.
+
+    :ivar match_labels: matchLabels is a map of {key,value} pairs. A single {key,value} in the
+     matchLabels map is equivalent to an element of matchExpressions, whose key field is "key", the
+     operator is "In", and the values array contains only "value". The requirements are ANDed.
+    :vartype match_labels: dict[str, str]
+    :ivar match_expressions: The label selector requirements that can be patched.
+    :vartype match_expressions:
+     list[~azure.mgmt.containerservicefleet.models.LabelSelectorRequirementPatch]
+    """
+
+    match_labels: Optional[dict[str, str]] = rest_field(
+        name="matchLabels", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels map is
+     equivalent to an element of matchExpressions, whose key field is \"key\", the operator is
+     \"In\", and the values array contains only \"value\". The requirements are ANDed."""
+    match_expressions: Optional[list["_models.LabelSelectorRequirementPatch"]] = rest_field(
+        name="matchExpressions", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The label selector requirements that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        match_labels: Optional[dict[str, str]] = None,
+        match_expressions: Optional[list["_models.LabelSelectorRequirementPatch"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class LabelSelectorRequirement(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A label selector requirement is a selector that contains values, a key, and an operator that
+    relates the key and values.
+
+    :ivar key: key is the label key that the selector applies to. Required.
+    :vartype key: str
+    :ivar operator: operator represents a key's relationship to a set of values. Valid operators
+     are In, NotIn, Exists and DoesNotExist. Required. Known values are: "In", "NotIn", "Exists",
+     and "DoesNotExist".
+    :vartype operator: str or ~azure.mgmt.containerservicefleet.models.LabelSelectorOperator
+    :ivar values_property: values is an array of string values. If the operator is In or NotIn, the
+     values array must be non-empty. If the operator is Exists or DoesNotExist, the values array
+     must be empty. This array is replaced during a strategic merge patch.
+    :vartype values_property: list[str]
+    """
+
+    key: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """key is the label key that the selector applies to. Required."""
+    operator: Union[str, "_models.LabelSelectorOperator"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """operator represents a key's relationship to a set of values. Valid operators are In, NotIn,
+     Exists and DoesNotExist. Required. Known values are: \"In\", \"NotIn\", \"Exists\", and
+     \"DoesNotExist\"."""
+    values_property: Optional[list[str]] = rest_field(
+        name="values", visibility=["read", "create", "update", "delete", "query"], original_tsp_name="values"
+    )
+    """values is an array of string values. If the operator is In or NotIn, the values array must be
+     non-empty. If the operator is Exists or DoesNotExist, the values array must be empty. This
+     array is replaced during a strategic merge patch."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        key: str,
+        operator: Union[str, "_models.LabelSelectorOperator"],
+        values_property: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class LabelSelectorRequirementPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A label selector requirement that can be patched.
+
+    :ivar key: key is the label key that the selector applies to.
+    :vartype key: str
+    :ivar operator: operator represents a key's relationship to a set of values. Valid operators
+     are In, NotIn, Exists and DoesNotExist. Known values are: "In", "NotIn", "Exists", and
+     "DoesNotExist".
+    :vartype operator: str or ~azure.mgmt.containerservicefleet.models.LabelSelectorOperator
+    :ivar values_property: values is an array of string values. If the operator is In or NotIn, the
+     values array must be non-empty. If the operator is Exists or DoesNotExist, the values array
+     must be empty. This array is replaced during a strategic merge patch.
+    :vartype values_property: list[str]
+    """
+
+    key: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """key is the label key that the selector applies to."""
+    operator: Optional[Union[str, "_models.LabelSelectorOperator"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """operator represents a key's relationship to a set of values. Valid operators are In, NotIn,
+     Exists and DoesNotExist. Known values are: \"In\", \"NotIn\", \"Exists\", and \"DoesNotExist\"."""
+    values_property: Optional[list[str]] = rest_field(
+        name="values", visibility=["read", "create", "update", "delete", "query"], original_tsp_name="values"
+    )
+    """values is an array of string values. If the operator is In or NotIn, the values array must be
+     non-empty. If the operator is Exists or DoesNotExist, the values array must be empty. This
+     array is replaced during a strategic merge patch."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        key: Optional[str] = None,
+        operator: Optional[Union[str, "_models.LabelSelectorOperator"]] = None,
+        values_property: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ManagedClusterUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The update to be applied to the ManagedClusters.
 
     :ivar upgrade: The upgrade to apply to the ManagedClusters. Required.
@@ -1414,7 +2835,7 @@ class ManagedClusterUpdate(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ManagedClusterUpgradeSpec(_Model):
+class ManagedClusterUpgradeSpec(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The upgrade to apply to a ManagedCluster.
 
     :ivar type: ManagedClusterUpgradeType is the type of upgrade to be applied. Required. Known
@@ -1453,7 +2874,54 @@ class ManagedClusterUpgradeSpec(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ManagedServiceIdentity(_Model):
+class ManagedNamespaceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The namespace properties for the fleet managed namespace.
+
+    :ivar labels: The labels for the fleet managed namespace.
+    :vartype labels: dict[str, str]
+    :ivar annotations: The annotations for the fleet managed namespace.
+    :vartype annotations: dict[str, str]
+    :ivar default_resource_quota: The default resource quota for the fleet managed namespace.
+    :vartype default_resource_quota: ~azure.mgmt.containerservicefleet.models.ResourceQuota
+    :ivar default_network_policy: The default network policy for the fleet managed namespace.
+    :vartype default_network_policy: ~azure.mgmt.containerservicefleet.models.NetworkPolicy
+    """
+
+    labels: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The labels for the fleet managed namespace."""
+    annotations: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The annotations for the fleet managed namespace."""
+    default_resource_quota: Optional["_models.ResourceQuota"] = rest_field(
+        name="defaultResourceQuota", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The default resource quota for the fleet managed namespace."""
+    default_network_policy: Optional["_models.NetworkPolicy"] = rest_field(
+        name="defaultNetworkPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The default network policy for the fleet managed namespace."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        labels: Optional[dict[str, str]] = None,
+        annotations: Optional[dict[str, str]] = None,
+        default_resource_quota: Optional["_models.ResourceQuota"] = None,
+        default_network_policy: Optional["_models.NetworkPolicy"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ManagedServiceIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Managed service identity (system assigned and/or user assigned identities).
 
     :ivar principal_id: The service principal ID of the system assigned identity. This property
@@ -1481,7 +2949,7 @@ class ManagedServiceIdentity(_Model):
     )
     """The type of managed identity assigned to this resource. Required. Known values are: \"None\",
      \"SystemAssigned\", \"UserAssigned\", and \"SystemAssigned, UserAssigned\"."""
-    user_assigned_identities: Optional[Dict[str, "_models.UserAssignedIdentity"]] = rest_field(
+    user_assigned_identities: Optional[dict[str, "_models.UserAssignedIdentity"]] = rest_field(
         name="userAssignedIdentities", visibility=["read", "create", "update", "delete", "query"]
     )
     """The identities assigned to this resource by the user."""
@@ -1491,7 +2959,36 @@ class ManagedServiceIdentity(_Model):
         self,
         *,
         type: Union[str, "_models.ManagedServiceIdentityType"],
-        user_assigned_identities: Optional[Dict[str, "_models.UserAssignedIdentity"]] = None,
+        user_assigned_identities: Optional[dict[str, "_models.UserAssignedIdentity"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class MemberSelector(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Select members of a fleet.
+
+    :ivar by_label: Kubernetes-style label selector for selecting Fleet members, e.g.
+     ``env=production``. Required.
+    :vartype by_label: str
+    """
+
+    by_label: str = rest_field(name="byLabel", visibility=["read", "create"])
+    """Kubernetes-style label selector for selecting Fleet members, e.g. ``env=production``. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        by_label: str,
     ) -> None: ...
 
     @overload
@@ -1532,7 +3029,96 @@ class MemberUpdateStatus(_Model):
     """The status message after processing the member update operation."""
 
 
-class NodeImageSelection(_Model):
+class MeshMemberStatus(_Model):
+    """Status of the mesh member.
+
+    :ivar state: The mesh member state. Required. Known values are: "Connecting", "Connected",
+     "Disconnecting", and "Failed".
+    :vartype state: str or ~azure.mgmt.containerservicefleet.models.MeshMemberState
+    :ivar last_updated_at: When the status was last updated.
+    :vartype last_updated_at: ~datetime.datetime
+    :ivar last_operation_id: The last operation ID that affected the mesh properties of the fleet
+     member.
+    :vartype last_operation_id: str
+    :ivar error: The error affecting this member.
+    :vartype error: ~azure.mgmt.containerservicefleet.models.ErrorDetail
+    """
+
+    state: Union[str, "_models.MeshMemberState"] = rest_field(visibility=["read"])
+    """The mesh member state. Required. Known values are: \"Connecting\", \"Connected\",
+     \"Disconnecting\", and \"Failed\"."""
+    last_updated_at: Optional[datetime.datetime] = rest_field(
+        name="lastUpdatedAt", visibility=["read"], format="rfc3339"
+    )
+    """When the status was last updated."""
+    last_operation_id: Optional[str] = rest_field(name="lastOperationId", visibility=["read"])
+    """The last operation ID that affected the mesh properties of the fleet member."""
+    error: Optional["_models.ErrorDetail"] = rest_field(visibility=["read"])
+    """The error affecting this member."""
+
+
+class MeshProperties(_Model):
+    """The Mesh Member data for a Fleet Member resource.
+
+    :ivar cilium_properties: The Cilium cluster properties. Required.
+    :vartype cilium_properties: ~azure.mgmt.containerservicefleet.models.CiliumProperties
+    :ivar status: The status of the mesh member. Required.
+    :vartype status: ~azure.mgmt.containerservicefleet.models.MeshMemberStatus
+    :ivar cluster_mesh_profile_resource_id: Resource id of the cluster mesh profile associated with
+     this mesh member. Required.
+    :vartype cluster_mesh_profile_resource_id: str
+    """
+
+    cilium_properties: "_models.CiliumProperties" = rest_field(name="ciliumProperties", visibility=["read"])
+    """The Cilium cluster properties. Required."""
+    status: "_models.MeshMemberStatus" = rest_field(visibility=["read"])
+    """The status of the mesh member. Required."""
+    cluster_mesh_profile_resource_id: str = rest_field(name="clusterMeshProfileResourceId", visibility=["read"])
+    """Resource id of the cluster mesh profile associated with this mesh member. Required."""
+
+
+class NetworkPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The network policy for the managed namespace.
+
+    :ivar ingress: The ingress policy for the managed namespace. Known values are: "AllowAll",
+     "DenyAll", and "AllowSameNamespace".
+    :vartype ingress: str or ~azure.mgmt.containerservicefleet.models.PolicyRule
+    :ivar egress: The egress policy for the managed namespace. Known values are: "AllowAll",
+     "DenyAll", and "AllowSameNamespace".
+    :vartype egress: str or ~azure.mgmt.containerservicefleet.models.PolicyRule
+    """
+
+    ingress: Optional[Union[str, "_models.PolicyRule"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The ingress policy for the managed namespace. Known values are: \"AllowAll\", \"DenyAll\", and
+     \"AllowSameNamespace\"."""
+    egress: Optional[Union[str, "_models.PolicyRule"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The egress policy for the managed namespace. Known values are: \"AllowAll\", \"DenyAll\", and
+     \"AllowSameNamespace\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        ingress: Optional[Union[str, "_models.PolicyRule"]] = None,
+        egress: Optional[Union[str, "_models.PolicyRule"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class NodeImageSelection(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The node image upgrade to be applied to the target nodes in update run.
 
     :ivar type: The node image upgrade type. Required. Known values are: "Latest", "Consistent",
@@ -1551,7 +3137,7 @@ class NodeImageSelection(_Model):
     type: Union[str, "_models.NodeImageSelectionType"] = rest_field(visibility=["read", "create"])
     """The node image upgrade type. Required. Known values are: \"Latest\", \"Consistent\", and
      \"Custom\"."""
-    custom_node_image_versions: Optional[List["_models.NodeImageVersion"]] = rest_field(
+    custom_node_image_versions: Optional[list["_models.NodeImageVersion"]] = rest_field(
         name="customNodeImageVersions", visibility=["read", "create", "update", "delete", "query"]
     )
     """Custom node image versions to upgrade the nodes to. This field is required if node image
@@ -1566,7 +3152,7 @@ class NodeImageSelection(_Model):
         self,
         *,
         type: Union[str, "_models.NodeImageSelectionType"],
-        custom_node_image_versions: Optional[List["_models.NodeImageVersion"]] = None,
+        custom_node_image_versions: Optional[list["_models.NodeImageVersion"]] = None,
     ) -> None: ...
 
     @overload
@@ -1588,7 +3174,7 @@ class NodeImageSelectionStatus(_Model):
      list[~azure.mgmt.containerservicefleet.models.NodeImageVersion]
     """
 
-    selected_node_image_versions: Optional[List["_models.NodeImageVersion"]] = rest_field(
+    selected_node_image_versions: Optional[list["_models.NodeImageVersion"]] = rest_field(
         name="selectedNodeImageVersions", visibility=["read"]
     )
     """The image versions to upgrade the nodes to."""
@@ -1606,7 +3192,7 @@ class NodeImageVersion(_Model):
     """The image version to upgrade the nodes to (e.g., 'AKSUbuntu-1804gen2containerd-2022.12.13')."""
 
 
-class Operation(_Model):
+class Operation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """REST API Operation.
 
     :ivar name: The name of the operation, as per Resource-Based Access Control (RBAC). Examples:
@@ -1664,7 +3250,7 @@ class Operation(_Model):
 
 
 class OperationDisplay(_Model):
-    """Localized display information for and operation.
+    """Localized display information for an operation.
 
     :ivar provider: The localized friendly form of the resource provider name, e.g. "Microsoft
      Monitoring Insights" or "Microsoft Compute".
@@ -1694,21 +3280,54 @@ class OperationDisplay(_Model):
      views."""
 
 
-class SkipProperties(_Model):
-    """The properties of a skip operation containing multiple skip requests.
+class PlacementPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """PlacementPolicy contains the rules to select target member clusters to place the selected
+    resources. Note that only clusters that are both joined and satisfying the rules will be
+    selected. You can only specify at most one of the two fields: ClusterNames and Affinity. If
+    none is specified, all the joined clusters are selected.
 
-    :ivar targets: The targets to skip. Required.
-    :vartype targets: list[~azure.mgmt.containerservicefleet.models.SkipTarget]
+    :ivar placement_type: Type of placement. Can be "PickAll", "PickN" or "PickFixed". Default is
+     PickAll. Known values are: "PickAll" and "PickFixed".
+    :vartype placement_type: str or ~azure.mgmt.containerservicefleet.models.PlacementType
+    :ivar cluster_names: ClusterNames contains a list of names of MemberCluster to place the
+     selected resources. Only valid if the placement type is "PickFixed".
+    :vartype cluster_names: list[str]
+    :ivar affinity: Affinity contains cluster affinity scheduling rules. Defines which member
+     clusters to place the selected resources. Only valid if the placement type is "PickAll" or
+     "PickN".
+    :vartype affinity: ~azure.mgmt.containerservicefleet.models.Affinity
+    :ivar tolerations: If specified, the ClusterResourcePlacement's Tolerations. Tolerations cannot
+     be updated or deleted. This field is beta-level and is for the taints and tolerations feature.
+    :vartype tolerations: list[~azure.mgmt.containerservicefleet.models.Toleration]
     """
 
-    targets: List["_models.SkipTarget"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The targets to skip. Required."""
+    placement_type: Optional[Union[str, "_models.PlacementType"]] = rest_field(
+        name="placementType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Type of placement. Can be \"PickAll\", \"PickN\" or \"PickFixed\". Default is PickAll. Known
+     values are: \"PickAll\" and \"PickFixed\"."""
+    cluster_names: Optional[list[str]] = rest_field(
+        name="clusterNames", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """ClusterNames contains a list of names of MemberCluster to place the selected resources. Only
+     valid if the placement type is \"PickFixed\"."""
+    affinity: Optional["_models.Affinity"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Affinity contains cluster affinity scheduling rules. Defines which member clusters to place the
+     selected resources. Only valid if the placement type is \"PickAll\" or \"PickN\"."""
+    tolerations: Optional[list["_models.Toleration"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """If specified, the ClusterResourcePlacement's Tolerations. Tolerations cannot be updated or
+     deleted. This field is beta-level and is for the taints and tolerations feature."""
 
     @overload
     def __init__(
         self,
         *,
-        targets: List["_models.SkipTarget"],
+        placement_type: Optional[Union[str, "_models.PlacementType"]] = None,
+        cluster_names: Optional[list[str]] = None,
+        affinity: Optional["_models.Affinity"] = None,
+        tolerations: Optional[list["_models.Toleration"]] = None,
     ) -> None: ...
 
     @overload
@@ -1722,15 +3341,593 @@ class SkipProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SkipTarget(_Model):
+class PlacementPolicyPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The placement policy settings that can be patched.
+
+    :ivar placement_type: The placement type that can be patched. Known values are: "PickAll" and
+     "PickFixed".
+    :vartype placement_type: str or ~azure.mgmt.containerservicefleet.models.PlacementType
+    :ivar cluster_names: The member cluster names that can be patched.
+    :vartype cluster_names: list[str]
+    :ivar affinity: The cluster affinity settings that can be patched.
+    :vartype affinity: ~azure.mgmt.containerservicefleet.models.AffinityPatch
+    :ivar tolerations: The tolerations that can be patched.
+    :vartype tolerations: list[~azure.mgmt.containerservicefleet.models.Toleration]
+    """
+
+    placement_type: Optional[Union[str, "_models.PlacementType"]] = rest_field(
+        name="placementType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The placement type that can be patched. Known values are: \"PickAll\" and \"PickFixed\"."""
+    cluster_names: Optional[list[str]] = rest_field(
+        name="clusterNames", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The member cluster names that can be patched."""
+    affinity: Optional["_models.AffinityPatch"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The cluster affinity settings that can be patched."""
+    tolerations: Optional[list["_models.Toleration"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The tolerations that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        placement_type: Optional[Union[str, "_models.PlacementType"]] = None,
+        cluster_names: Optional[list[str]] = None,
+        affinity: Optional["_models.AffinityPatch"] = None,
+        tolerations: Optional[list["_models.Toleration"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PlacementProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The configuration profile for default ClusterResourcePlacement for placement.
+
+    :ivar default_cluster_resource_placement: The default ClusterResourcePlacement policy
+     configuration.
+    :vartype default_cluster_resource_placement:
+     ~azure.mgmt.containerservicefleet.models.ClusterResourcePlacementSpec
+    """
+
+    default_cluster_resource_placement: Optional["_models.ClusterResourcePlacementSpec"] = rest_field(
+        name="defaultClusterResourcePlacement", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The default ClusterResourcePlacement policy configuration."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        default_cluster_resource_placement: Optional["_models.ClusterResourcePlacementSpec"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PlacementProfilePatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The placement profile settings that can be patched.
+
+    :ivar default_cluster_resource_placement: The default ClusterResourcePlacement policy
+     configuration that can be patched.
+    :vartype default_cluster_resource_placement:
+     ~azure.mgmt.containerservicefleet.models.ClusterResourcePlacementSpecPatch
+    """
+
+    default_cluster_resource_placement: Optional["_models.ClusterResourcePlacementSpecPatch"] = rest_field(
+        name="defaultClusterResourcePlacement", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The default ClusterResourcePlacement policy configuration that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        default_cluster_resource_placement: Optional["_models.ClusterResourcePlacementSpecPatch"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PropagationPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The propagation to be used for provisioning the namespace among the fleet.
+
+    :ivar type: The type of the policy to be used. Default is Placement. Required. "Placement"
+    :vartype type: str or ~azure.mgmt.containerservicefleet.models.PropagationType
+    :ivar placement_profile: The profile to be used for propagation via placement.
+    :vartype placement_profile: ~azure.mgmt.containerservicefleet.models.PlacementProfile
+    """
+
+    type: Union[str, "_models.PropagationType"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The type of the policy to be used. Default is Placement. Required. \"Placement\""""
+    placement_profile: Optional["_models.PlacementProfile"] = rest_field(
+        name="placementProfile", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The profile to be used for propagation via placement."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: Union[str, "_models.PropagationType"],
+        placement_profile: Optional["_models.PlacementProfile"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PropagationPolicyPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The propagation settings that can be patched.
+
+    :ivar type: The type of the policy to be used. "Placement"
+    :vartype type: str or ~azure.mgmt.containerservicefleet.models.PropagationType
+    :ivar placement_profile: The placement profile that can be patched.
+    :vartype placement_profile: ~azure.mgmt.containerservicefleet.models.PlacementProfilePatch
+    """
+
+    type: Optional[Union[str, "_models.PropagationType"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The type of the policy to be used. \"Placement\""""
+    placement_profile: Optional["_models.PlacementProfilePatch"] = rest_field(
+        name="placementProfile", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The placement profile that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: Optional[Union[str, "_models.PropagationType"]] = None,
+        placement_profile: Optional["_models.PlacementProfilePatch"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PropertySelector(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """PropertySelector helps user specify property requirements when picking clusters for resource
+    placement.
+
+    :ivar match_expressions: MatchExpressions is an array of PropertySelectorRequirements. The
+     requirements are AND'd. Required.
+    :vartype match_expressions:
+     list[~azure.mgmt.containerservicefleet.models.PropertySelectorRequirement]
+    """
+
+    match_expressions: list["_models.PropertySelectorRequirement"] = rest_field(
+        name="matchExpressions", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """MatchExpressions is an array of PropertySelectorRequirements. The requirements are AND'd.
+     Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        match_expressions: list["_models.PropertySelectorRequirement"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PropertySelectorPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The property selector settings that can be patched.
+
+    :ivar match_expressions: The property selector requirements that can be patched.
+    :vartype match_expressions:
+     list[~azure.mgmt.containerservicefleet.models.PropertySelectorRequirementPatch]
+    """
+
+    match_expressions: Optional[list["_models.PropertySelectorRequirementPatch"]] = rest_field(
+        name="matchExpressions", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The property selector requirements that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        match_expressions: Optional[list["_models.PropertySelectorRequirementPatch"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PropertySelectorRequirement(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """PropertySelectorRequirement is a specific property requirement when picking clusters for
+    resource placement.
+
+    :ivar name: Name is the name of the property; it should be a Kubernetes label name. Required.
+    :vartype name: str
+    :ivar operator: Operator specifies the relationship between a cluster's observed value of the
+     specified property and the values given in the requirement. Required. Known values are: "Gt",
+     "Ge", "Eq", "Ne", "Lt", and "Le".
+    :vartype operator: str or ~azure.mgmt.containerservicefleet.models.PropertySelectorOperator
+    :ivar values_property: Values are a list of values of the specified property which Fleet will
+     compare against the observed values of individual member clusters in accordance with the given
+     operator. At this moment, each value should be a Kubernetes quantity. For more information, see
+     `https://pkg.go.dev/k8s.io/apimachinery/pkg/api/resource#Quantity
+     <https://pkg.go.dev/k8s.io/apimachinery/pkg/api/resource#Quantity>`_. If the operator is Gt
+     (greater than), Ge (greater than or equal to), Lt (less than), or ``Le`` (less than or equal
+     to), Eq (equal to), or Ne (ne), exactly one value must be specified in the list. Required.
+    :vartype values_property: list[str]
+    """
+
+    name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Name is the name of the property; it should be a Kubernetes label name. Required."""
+    operator: Union[str, "_models.PropertySelectorOperator"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Operator specifies the relationship between a cluster's observed value of the specified
+     property and the values given in the requirement. Required. Known values are: \"Gt\", \"Ge\",
+     \"Eq\", \"Ne\", \"Lt\", and \"Le\"."""
+    values_property: list[str] = rest_field(
+        name="values", visibility=["read", "create", "update", "delete", "query"], original_tsp_name="values"
+    )
+    """Values are a list of values of the specified property which Fleet will compare against the
+     observed values of individual member clusters in accordance with the given operator. At this
+     moment, each value should be a Kubernetes quantity. For more information, see
+     `https://pkg.go.dev/k8s.io/apimachinery/pkg/api/resource#Quantity
+     <https://pkg.go.dev/k8s.io/apimachinery/pkg/api/resource#Quantity>`_. If the operator is Gt
+     (greater than), Ge (greater than or equal to), Lt (less than), or ``Le`` (less than or equal
+     to), Eq (equal to), or Ne (ne), exactly one value must be specified in the list. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        operator: Union[str, "_models.PropertySelectorOperator"],
+        values_property: list[str],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PropertySelectorRequirementPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A property selector requirement that can be patched.
+
+    :ivar name: The property name that can be patched.
+    :vartype name: str
+    :ivar operator: The property selector operator that can be patched. Known values are: "Gt",
+     "Ge", "Eq", "Ne", "Lt", and "Le".
+    :vartype operator: str or ~azure.mgmt.containerservicefleet.models.PropertySelectorOperator
+    :ivar values_property: The property values that can be patched.
+    :vartype values_property: list[str]
+    """
+
+    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The property name that can be patched."""
+    operator: Optional[Union[str, "_models.PropertySelectorOperator"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The property selector operator that can be patched. Known values are: \"Gt\", \"Ge\", \"Eq\",
+     \"Ne\", \"Lt\", and \"Le\"."""
+    values_property: Optional[list[str]] = rest_field(
+        name="values", visibility=["read", "create", "update", "delete", "query"], original_tsp_name="values"
+    )
+    """The property values that can be patched."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: Optional[str] = None,
+        operator: Optional[Union[str, "_models.PropertySelectorOperator"]] = None,
+        values_property: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ResourceQuota(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The resource quota for the managed namespace.
+
+    :ivar cpu_request: The CPU request for the managed namespace. See more at
+     `https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu
+     <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu>`_.
+    :vartype cpu_request: str
+    :ivar cpu_limit: The CPU limit for the managed namespace. See more at
+     `https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu
+     <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu>`_.
+    :vartype cpu_limit: str
+    :ivar memory_request: The memory request for the managed namespace. See more at
+     `https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory
+     <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory>`_.
+    :vartype memory_request: str
+    :ivar memory_limit: The memory limit for the managed namespace. See more at
+     `https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory
+     <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory>`_.
+    :vartype memory_limit: str
+    """
+
+    cpu_request: Optional[str] = rest_field(
+        name="cpuRequest", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The CPU request for the managed namespace. See more at
+     `https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu
+     <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu>`_."""
+    cpu_limit: Optional[str] = rest_field(name="cpuLimit", visibility=["read", "create", "update", "delete", "query"])
+    """The CPU limit for the managed namespace. See more at
+     `https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu
+     <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-cpu>`_."""
+    memory_request: Optional[str] = rest_field(
+        name="memoryRequest", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The memory request for the managed namespace. See more at
+     `https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory
+     <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory>`_."""
+    memory_limit: Optional[str] = rest_field(
+        name="memoryLimit", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The memory limit for the managed namespace. See more at
+     `https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory
+     <https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#meaning-of-memory>`_."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        cpu_request: Optional[str] = None,
+        cpu_limit: Optional[str] = None,
+        memory_request: Optional[str] = None,
+        memory_limit: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class RolloutStrategy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The rollout strategy configuration.
+
+    :ivar type: The type of rollout strategy. Default is RollingUpdate. Known values are:
+     "RollingUpdate" and "External".
+    :vartype type: str or ~azure.mgmt.containerservicefleet.models.RolloutStrategyType
+    :ivar cluster_update_strategy: Reference to an existing cluster update strategy. Required when
+     type is External.
+    :vartype cluster_update_strategy:
+     ~azure.mgmt.containerservicefleet.models.ClusterUpdateStrategyReference
+    """
+
+    type: Optional[Union[str, "_models.RolloutStrategyType"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The type of rollout strategy. Default is RollingUpdate. Known values are: \"RollingUpdate\" and
+     \"External\"."""
+    cluster_update_strategy: Optional["_models.ClusterUpdateStrategyReference"] = rest_field(
+        name="clusterUpdateStrategy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Reference to an existing cluster update strategy. Required when type is External."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: Optional[Union[str, "_models.RolloutStrategyType"]] = None,
+        cluster_update_strategy: Optional["_models.ClusterUpdateStrategyReference"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ScheduledStartConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Configuration for ScheduledStart gate.
+
+    :ivar start_day: The day of the week when the scheduled start occurs. Required. Known values
+     are: "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", and "Sunday".
+    :vartype start_day: str or ~azure.mgmt.containerservicefleet.models.DayOfWeek
+    :ivar start_time: The local time of day when the scheduled start occurs in 24-hour (HH:mm)
+     format. Required.
+    :vartype start_time: str
+    :ivar utc_offset: The UTC offset for the scheduled time in HH:mm format, -14:00 to +14:00.
+     Required.
+    :vartype utc_offset: str
+    """
+
+    start_day: Union[str, "_models.DayOfWeek"] = rest_field(name="startDay", visibility=["read", "create"])
+    """The day of the week when the scheduled start occurs. Required. Known values are: \"Monday\",
+     \"Tuesday\", \"Wednesday\", \"Thursday\", \"Friday\", \"Saturday\", and \"Sunday\"."""
+    start_time: str = rest_field(name="startTime", visibility=["read", "create"])
+    """The local time of day when the scheduled start occurs in 24-hour (HH:mm) format. Required."""
+    utc_offset: str = rest_field(name="utcOffset", visibility=["read", "create"])
+    """The UTC offset for the scheduled time in HH:mm format, -14:00 to +14:00. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        start_day: Union[str, "_models.DayOfWeek"],
+        start_time: str,
+        utc_offset: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ScheduledStartProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties for ScheduledStart gate.
+
+    :ivar start_day: The day of the week when the scheduled start occurs. Required. Known values
+     are: "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", and "Sunday".
+    :vartype start_day: str or ~azure.mgmt.containerservicefleet.models.DayOfWeek
+    :ivar start_time: The local time of day when the scheduled start occurs in 24-hour (HH:mm)
+     format. Required.
+    :vartype start_time: str
+    :ivar utc_offset: The UTC offset for the scheduled time in HH:mm format, -14:00 to +14:00.
+     Required.
+    :vartype utc_offset: str
+    :ivar absolute_start_time: The absolute UTC time when the gate will complete. Set when the gate
+     is created.
+    :vartype absolute_start_time: ~datetime.datetime
+    """
+
+    start_day: Union[str, "_models.DayOfWeek"] = rest_field(name="startDay", visibility=["read", "create"])
+    """The day of the week when the scheduled start occurs. Required. Known values are: \"Monday\",
+     \"Tuesday\", \"Wednesday\", \"Thursday\", \"Friday\", \"Saturday\", and \"Sunday\"."""
+    start_time: str = rest_field(name="startTime", visibility=["read", "create"])
+    """The local time of day when the scheduled start occurs in 24-hour (HH:mm) format. Required."""
+    utc_offset: str = rest_field(name="utcOffset", visibility=["read", "create"])
+    """The UTC offset for the scheduled time in HH:mm format, -14:00 to +14:00. Required."""
+    absolute_start_time: Optional[datetime.datetime] = rest_field(
+        name="absoluteStartTime", visibility=["read"], format="rfc3339"
+    )
+    """The absolute UTC time when the gate will complete. Set when the gate is created."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        start_day: Union[str, "_models.DayOfWeek"],
+        start_time: str,
+        utc_offset: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SkipProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The properties of a skip operation containing multiple skip requests.
+
+    :ivar targets: The targets to skip. Required.
+    :vartype targets: list[~azure.mgmt.containerservicefleet.models.SkipTarget]
+    """
+
+    targets: list["_models.SkipTarget"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The targets to skip. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        targets: list["_models.SkipTarget"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SkipTarget(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The definition of a single skip request.
 
     :ivar type: The skip target type. Required. Known values are: "Member", "Group", "Stage", and
      "AfterStageWait".
     :vartype type: str or ~azure.mgmt.containerservicefleet.models.TargetType
-    :ivar name: The skip target's name.
-     To skip a member/group/stage, use the member/group/stage's name;
-     Tp skip an after stage wait, use the parent stage's name. Required.
+    :ivar name: The skip target's name. To skip a member/group/stage, use the member/group/stage's
+     name; Tp skip an after stage wait, use the parent stage's name. Required.
     :vartype name: str
     """
 
@@ -1738,9 +3935,8 @@ class SkipTarget(_Model):
     """The skip target type. Required. Known values are: \"Member\", \"Group\", \"Stage\", and
      \"AfterStageWait\"."""
     name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The skip target's name.
-     To skip a member/group/stage, use the member/group/stage's name;
-     Tp skip an after stage wait, use the parent stage's name. Required."""
+    """The skip target's name. To skip a member/group/stage, use the member/group/stage's name; Tp
+     skip an after stage wait, use the parent stage's name. Required."""
 
     @overload
     def __init__(
@@ -1761,7 +3957,7 @@ class SkipTarget(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.
@@ -1828,12 +4024,101 @@ class SystemData(_Model):
         super().__init__(*args, **kwargs)
 
 
-class UpdateGroup(_Model):
+class Toleration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Toleration allows ClusterResourcePlacement to tolerate any taint that matches the triple
+    <key,value,effect> using the matching operator <operator>.
+
+    :ivar key: Key is the taint key that the toleration applies to. Empty means match all taint
+     keys. If the key is empty, operator must be Exists; this combination means to match all values
+     and all keys.
+    :vartype key: str
+    :ivar operator: Operator represents a key's relationship to the value. Valid operators are
+     Exists and Equal. Defaults to Equal. Exists is equivalent to wildcard for value, so that a
+     ClusterResourcePlacement can tolerate all taints of a particular category. Known values are:
+     "Exists" and "Equal".
+    :vartype operator: str or ~azure.mgmt.containerservicefleet.models.TolerationOperator
+    :ivar value: Value is the taint value the toleration matches to. If the operator is Exists, the
+     value should be empty, otherwise just a regular string.
+    :vartype value: str
+    :ivar effect: Effect indicates the taint effect to match. Empty means match all taint effects.
+     When specified, only allowed value is NoSchedule. "NoSchedule"
+    :vartype effect: str or ~azure.mgmt.containerservicefleet.models.TaintEffect
+    """
+
+    key: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Key is the taint key that the toleration applies to. Empty means match all taint keys. If the
+     key is empty, operator must be Exists; this combination means to match all values and all keys."""
+    operator: Optional[Union[str, "_models.TolerationOperator"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Operator represents a key's relationship to the value. Valid operators are Exists and Equal.
+     Defaults to Equal. Exists is equivalent to wildcard for value, so that a
+     ClusterResourcePlacement can tolerate all taints of a particular category. Known values are:
+     \"Exists\" and \"Equal\"."""
+    value: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Value is the taint value the toleration matches to. If the operator is Exists, the value should
+     be empty, otherwise just a regular string."""
+    effect: Optional[Union[str, "_models.TaintEffect"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Effect indicates the taint effect to match. Empty means match all taint effects. When
+     specified, only allowed value is NoSchedule. \"NoSchedule\""""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        key: Optional[str] = None,
+        operator: Optional[Union[str, "_models.TolerationOperator"]] = None,
+        value: Optional[str] = None,
+        effect: Optional[Union[str, "_models.TaintEffect"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class UpdateGroup(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A group to be updated.
 
-    :ivar name: Name of the group.
-     It must match a group name of an existing fleet member. Required.
+    :ivar name: Name of the group. It must match a group name of an existing fleet member.
+     Required.
     :vartype name: str
+    :ivar max_allowed_failures: Limits the number of member (cluster) upgrade failures tolerated
+     within this group. Failures are evaluated over members within this group only. Accepts either:
+     • A fixed count n, where n >= 0 • A percentage p%, where 0 <= p <= 100 Percentage resolves at
+     stage start using: resolvedThreshold = ceil(p * N), where p is the percentage as a decimal and
+     N is the number of members in this group at scope start. Examples: • "3"   --> up to 3 member
+     upgrade failures are tolerated within this group. The 4th failure causes the group to fail. •
+     "25%" --> up to 25% of the members in this group can fail their upgrade before the group is
+     considered failed.
+    :vartype max_allowed_failures: str
+    :ivar max_concurrency: The max number of upgrades that can run concurrently in this specific
+     group. Acts as a ceiling (and not a quota) for the number of concurrent upgrades within the
+     group you want to tolerate at a time. Actual concurrency may be lower depending on stage-level
+     concurrency limits or individual member conditions. Group maxConcurrency has a min value of
+     "1". The max value is min(number of clusters in the group, the stage maxConcurrency). If no
+     value is provided, defaults to 1. Accepts either: • A fixed count, e.g. "3" • A percentage,
+     e.g. "25%" (range 1–100). Percentage is of the number of clusters in the group. Fractional
+     results are rounded down. A minimum of 1 upgrade is enforced. Examples: • "3" --> up to 3
+     members from this group upgrade at once. • "100%" --> “all at once”, up to all members for this
+     group upgrade at the same time. • "25%" --> up to 25% of the members in the group will be
+     upgraded at the same time.
+    :vartype max_concurrency: str
+    :ivar member_selector: Select the members of the group.
+
+     * If specified, label-based selection will override group name based selection,
+     and Name is only used as an identifier.
+     * If not specified, group name based selection will be used, and Name must match a
+     group name of an existing fleet member.
+    :vartype member_selector: ~azure.mgmt.containerservicefleet.models.MemberSelector
     :ivar before_gates: A list of Gates that will be created before this Group is executed.
     :vartype before_gates: list[~azure.mgmt.containerservicefleet.models.GateConfiguration]
     :ivar after_gates: A list of Gates that will be created after this Group is executed.
@@ -1841,13 +4126,45 @@ class UpdateGroup(_Model):
     """
 
     name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Name of the group.
-     It must match a group name of an existing fleet member. Required."""
-    before_gates: Optional[List["_models.GateConfiguration"]] = rest_field(
+    """Name of the group. It must match a group name of an existing fleet member. Required."""
+    max_allowed_failures: Optional[str] = rest_field(
+        name="maxAllowedFailures", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Limits the number of member (cluster) upgrade failures tolerated within this group. Failures
+     are evaluated over members within this group only. Accepts either: • A fixed count n, where n
+     >= 0 • A percentage p%, where 0 <= p <= 100 Percentage resolves at stage start using:
+     resolvedThreshold = ceil(p * N), where p is the percentage as a decimal and N is the number of
+     members in this group at scope start. Examples: • \"3\"   --> up to 3 member upgrade failures
+     are tolerated within this group. The 4th failure causes the group to fail. • \"25%\" --> up to
+     25% of the members in this group can fail their upgrade before the group is considered failed."""
+    max_concurrency: Optional[str] = rest_field(
+        name="maxConcurrency", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The max number of upgrades that can run concurrently in this specific group. Acts as a ceiling
+     (and not a quota) for the number of concurrent upgrades within the group you want to tolerate
+     at a time. Actual concurrency may be lower depending on stage-level concurrency limits or
+     individual member conditions. Group maxConcurrency has a min value of \"1\". The max value is
+     min(number of clusters in the group, the stage maxConcurrency). If no value is provided,
+     defaults to 1. Accepts either: • A fixed count, e.g. \"3\" • A percentage, e.g. \"25%\" (range
+     1–100). Percentage is of the number of clusters in the group. Fractional results are rounded
+     down. A minimum of 1 upgrade is enforced. Examples: • \"3\" --> up to 3 members from this group
+     upgrade at once. • \"100%\" --> “all at once”, up to all members for this group upgrade at the
+     same time. • \"25%\" --> up to 25% of the members in the group will be upgraded at the same
+     time."""
+    member_selector: Optional["_models.MemberSelector"] = rest_field(
+        name="memberSelector", visibility=["read", "create"]
+    )
+    """Select the members of the group.
+ 
+      * If specified, label-based selection will override group name based selection,
+      and Name is only used as an identifier.
+      * If not specified, group name based selection will be used, and Name must match a
+      group name of an existing fleet member."""
+    before_gates: Optional[list["_models.GateConfiguration"]] = rest_field(
         name="beforeGates", visibility=["read", "create", "update", "delete", "query"]
     )
     """A list of Gates that will be created before this Group is executed."""
-    after_gates: Optional[List["_models.GateConfiguration"]] = rest_field(
+    after_gates: Optional[list["_models.GateConfiguration"]] = rest_field(
         name="afterGates", visibility=["read", "create", "update", "delete", "query"]
     )
     """A list of Gates that will be created after this Group is executed."""
@@ -1857,8 +4174,11 @@ class UpdateGroup(_Model):
         self,
         *,
         name: str,
-        before_gates: Optional[List["_models.GateConfiguration"]] = None,
-        after_gates: Optional[List["_models.GateConfiguration"]] = None,
+        max_allowed_failures: Optional[str] = None,
+        max_concurrency: Optional[str] = None,
+        member_selector: Optional["_models.MemberSelector"] = None,
+        before_gates: Optional[list["_models.GateConfiguration"]] = None,
+        after_gates: Optional[list["_models.GateConfiguration"]] = None,
     ) -> None: ...
 
     @overload
@@ -1879,6 +4199,15 @@ class UpdateGroupStatus(_Model):
     :vartype status: ~azure.mgmt.containerservicefleet.models.UpdateStatus
     :ivar name: The name of the UpdateGroup.
     :vartype name: str
+    :ivar failure_count: The total member upgrade failures within the group.
+    :vartype failure_count: int
+    :ivar max_allowed_failures: The max number of member upgrade failures allowed within this
+     group, resolved from the UpdateStrategy.UpdateGroup.maxAllowedFailures value.
+    :vartype max_allowed_failures: int
+    :ivar max_concurrency:   The max number of upgrades that can run concurrently in this group,
+     resolved from the UpdateStrategy.UpdateGroup.maxConcurrency value. If no value was provided,
+     this value defaults to "1".
+    :vartype max_concurrency: int
     :ivar members: The list of member this UpdateGroup updates.
     :vartype members: list[~azure.mgmt.containerservicefleet.models.MemberUpdateStatus]
     :ivar before_gates: The list of Gates that will run before this UpdateGroup.
@@ -1891,15 +4220,24 @@ class UpdateGroupStatus(_Model):
     """The status of the UpdateGroup."""
     name: Optional[str] = rest_field(visibility=["read"])
     """The name of the UpdateGroup."""
-    members: Optional[List["_models.MemberUpdateStatus"]] = rest_field(visibility=["read"])
+    failure_count: Optional[int] = rest_field(name="failureCount", visibility=["read"])
+    """The total member upgrade failures within the group."""
+    max_allowed_failures: Optional[int] = rest_field(name="maxAllowedFailures", visibility=["read"])
+    """The max number of member upgrade failures allowed within this group, resolved from the
+     UpdateStrategy.UpdateGroup.maxAllowedFailures value."""
+    max_concurrency: Optional[int] = rest_field(name="maxConcurrency", visibility=["read"])
+    """The max number of upgrades that can run concurrently in this group, resolved from the
+     UpdateStrategy.UpdateGroup.maxConcurrency value. If no value was provided, this value defaults
+     to \"1\"."""
+    members: Optional[list["_models.MemberUpdateStatus"]] = rest_field(visibility=["read"])
     """The list of member this UpdateGroup updates."""
-    before_gates: Optional[List["_models.UpdateRunGateStatus"]] = rest_field(name="beforeGates", visibility=["read"])
+    before_gates: Optional[list["_models.UpdateRunGateStatus"]] = rest_field(name="beforeGates", visibility=["read"])
     """The list of Gates that will run before this UpdateGroup."""
-    after_gates: Optional[List["_models.UpdateRunGateStatus"]] = rest_field(name="afterGates", visibility=["read"])
+    after_gates: Optional[list["_models.UpdateRunGateStatus"]] = rest_field(name="afterGates", visibility=["read"])
     """The list of Gates that will run after this UpdateGroup."""
 
 
-class UpdateRun(ProxyResource):
+class UpdateRun(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A multi-stage process to perform update operations across members of a Fleet.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1996,7 +4334,7 @@ class UpdateRunGateStatus(_Model):
     """The status of the Gate."""
 
 
-class UpdateRunGateTargetProperties(_Model):
+class UpdateRunGateTargetProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the Update Run that the Gate is targeting.
 
     :ivar name: The name of the Update Run. Required.
@@ -2038,7 +4376,7 @@ class UpdateRunGateTargetProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class UpdateRunProperties(_Model):
+class UpdateRunProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the UpdateRun.
 
     :ivar provisioning_state: The provisioning state of the UpdateRun resource. Known values are:
@@ -2062,10 +4400,10 @@ class UpdateRunProperties(_Model):
      UpdateRunStrategy changes can be made directly on the "strategy" field before launching the
      UpdateRun.
     :vartype update_strategy_id: str
-    :ivar strategy: The strategy defines the order in which the clusters will be updated.
-     If not set, all members will be updated sequentially. The UpdateRun status will show a single
-     UpdateStage and a single UpdateGroup targeting all members.
-     The strategy of the UpdateRun can be modified until the run is started.
+    :ivar strategy: The strategy defines the order in which the clusters will be updated. If not
+     set, all members will be updated sequentially. The UpdateRun status will show a single
+     UpdateStage and a single UpdateGroup targeting all members. The strategy of the UpdateRun can
+     be modified until the run is started.
     :vartype strategy: ~azure.mgmt.containerservicefleet.models.UpdateRunStrategy
     :ivar managed_cluster_update: The update to be applied to all clusters in the UpdateRun. The
      managedClusterUpdate can be modified until the run is started. Required.
@@ -2104,10 +4442,10 @@ class UpdateRunProperties(_Model):
     strategy: Optional["_models.UpdateRunStrategy"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """The strategy defines the order in which the clusters will be updated.
-     If not set, all members will be updated sequentially. The UpdateRun status will show a single
-     UpdateStage and a single UpdateGroup targeting all members.
-     The strategy of the UpdateRun can be modified until the run is started."""
+    """The strategy defines the order in which the clusters will be updated. If not set, all members
+     will be updated sequentially. The UpdateRun status will show a single UpdateStage and a single
+     UpdateGroup targeting all members. The strategy of the UpdateRun can be modified until the run
+     is started."""
     managed_cluster_update: "_models.ManagedClusterUpdate" = rest_field(
         name="managedClusterUpdate", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -2150,20 +4488,24 @@ class UpdateRunStatus(_Model):
      update run when ``NodeImageSelection.type`` is ``Consistent``.
     :vartype node_image_selection:
      ~azure.mgmt.containerservicefleet.models.NodeImageSelectionStatus
+    :ivar failure_count: Total member upgrade failures across the entire UpdateRun.
+    :vartype failure_count: int
     """
 
     status: Optional["_models.UpdateStatus"] = rest_field(visibility=["read"])
     """The status of the UpdateRun."""
-    stages: Optional[List["_models.UpdateStageStatus"]] = rest_field(visibility=["read"])
+    stages: Optional[list["_models.UpdateStageStatus"]] = rest_field(visibility=["read"])
     """The stages composing an update run. Stages are run sequentially withing an UpdateRun."""
     node_image_selection: Optional["_models.NodeImageSelectionStatus"] = rest_field(
         name="nodeImageSelection", visibility=["read"]
     )
     """The node image upgrade specs for the update run. It is only set in update run when
      ``NodeImageSelection.type`` is ``Consistent``."""
+    failure_count: Optional[int] = rest_field(name="failureCount", visibility=["read"])
+    """Total member upgrade failures across the entire UpdateRun."""
 
 
-class UpdateRunStrategy(_Model):
+class UpdateRunStrategy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines the update sequence of the clusters via stages and groups.
 
     Stages within a run are executed sequentially one after another.
@@ -2176,14 +4518,14 @@ class UpdateRunStrategy(_Model):
     :vartype stages: list[~azure.mgmt.containerservicefleet.models.UpdateStage]
     """
 
-    stages: List["_models.UpdateStage"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    stages: list["_models.UpdateStage"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The list of stages that compose this update run. Min size: 1. Required."""
 
     @overload
     def __init__(
         self,
         *,
-        stages: List["_models.UpdateStage"],
+        stages: list["_models.UpdateStage"],
     ) -> None: ...
 
     @overload
@@ -2197,7 +4539,7 @@ class UpdateRunStrategy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class UpdateStage(_Model):
+class UpdateStage(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines a stage which contains the groups to update and the steps to take (e.g., wait for a
     time period) before starting the next stage.
 
@@ -2206,9 +4548,37 @@ class UpdateStage(_Model):
     :ivar groups: Defines the groups to be executed in parallel in this stage. Duplicate groups are
      not allowed. Min size: 1.
     :vartype groups: list[~azure.mgmt.containerservicefleet.models.UpdateGroup]
+    :ivar member_selector: Select the members of the stage.
+
+     * If specified without UpdateGroup, one implicit group containing the selected members
+       will be created.
+     * If specified with UpdateGroup, members will be pre-filtered before group-level selection
+       logic is applied.
+     * If not specified, group-level selection logic will be used.
+    :vartype member_selector: ~azure.mgmt.containerservicefleet.models.MemberSelector
     :ivar after_stage_wait_in_seconds: The time in seconds to wait at the end of this stage before
      starting the next one. Defaults to 0 seconds if unspecified.
     :vartype after_stage_wait_in_seconds: int
+    :ivar max_allowed_failures: Limits the number of member (cluster) upgrade failures tolerated
+     within this stage. Failures are evaluated over all members within all groups within this stage.
+     Accepts either: • A fixed count n, where n >= 0 • A percentage p%, where 0 <= p <= 100
+     Percentage resolves at stage start using: resolvedThreshold = ceil(p * N), where p is the
+     percentage as a decimal and N is the number of members in this stage at scope start. Examples:
+     • "3"   --> up to 3 member upgrade failures are tolerated within this stage. The 4th failure
+     would cause the entire stage to fail. • "25%" --> up to 25% of the members in this stage can
+     fail their upgrade before the stage is considered failed.
+    :vartype max_allowed_failures: str
+    :ivar max_concurrency: The max number of upgrades that can run concurrently across all groups
+     in this stage. Acts as a ceiling (and not a quota) for the number of concurrent upgrades within
+     the stage you want to tolerate at a time. Actual concurrency may be lower depending on
+     group-level concurrency limits or individual member conditions. Stage maxConcurrency has a min
+     value of "1". Accepts either: • A fixed count, e.g., "3" • A percentage, e.g., "25%" (range
+     1–100). Percentage is of the total number of clusters across all groups in the stage.
+     Fractional results are rounded down. A minimum of 1 upgrade is enforced. Examples: • "3"
+     --> up to 3 clusters from this stage upgrade at once (across all groups). • "100%"  --> “all at
+     once”; up to all clusters in this stage upgrade at the same time. • "25%"   --> up to 25% of
+     the stage’s total clusters upgrade at the same time.
+    :vartype max_concurrency: str
     :ivar before_gates: A list of Gates that will be created before this Stage is executed.
     :vartype before_gates: list[~azure.mgmt.containerservicefleet.models.GateConfiguration]
     :ivar after_gates: A list of Gates that will be created after this Stage is executed.
@@ -2217,21 +4587,55 @@ class UpdateStage(_Model):
 
     name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The name of the stage. Must be unique within the UpdateRun. Required."""
-    groups: Optional[List["_models.UpdateGroup"]] = rest_field(
+    groups: Optional[list["_models.UpdateGroup"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Defines the groups to be executed in parallel in this stage. Duplicate groups are not allowed.
      Min size: 1."""
+    member_selector: Optional["_models.MemberSelector"] = rest_field(
+        name="memberSelector", visibility=["read", "create"]
+    )
+    """Select the members of the stage.
+ 
+      * If specified without UpdateGroup, one implicit group containing the selected members
+        will be created.
+      * If specified with UpdateGroup, members will be pre-filtered before group-level selection
+        logic is applied.
+      * If not specified, group-level selection logic will be used."""
     after_stage_wait_in_seconds: Optional[int] = rest_field(
         name="afterStageWaitInSeconds", visibility=["read", "create", "update", "delete", "query"]
     )
     """The time in seconds to wait at the end of this stage before starting the next one. Defaults to
      0 seconds if unspecified."""
-    before_gates: Optional[List["_models.GateConfiguration"]] = rest_field(
+    max_allowed_failures: Optional[str] = rest_field(
+        name="maxAllowedFailures", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Limits the number of member (cluster) upgrade failures tolerated within this stage. Failures
+     are evaluated over all members within all groups within this stage. Accepts either: • A fixed
+     count n, where n >= 0 • A percentage p%, where 0 <= p <= 100 Percentage resolves at stage start
+     using: resolvedThreshold = ceil(p * N), where p is the percentage as a decimal and N is the
+     number of members in this stage at scope start. Examples: • \"3\"   --> up to 3 member upgrade
+     failures are tolerated within this stage. The 4th failure would cause the entire stage to fail.
+     • \"25%\" --> up to 25% of the members in this stage can fail their upgrade before the stage is
+     considered failed."""
+    max_concurrency: Optional[str] = rest_field(
+        name="maxConcurrency", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The max number of upgrades that can run concurrently across all groups in this stage. Acts as a
+     ceiling (and not a quota) for the number of concurrent upgrades within the stage you want to
+     tolerate at a time. Actual concurrency may be lower depending on group-level concurrency limits
+     or individual member conditions. Stage maxConcurrency has a min value of \"1\". Accepts either:
+     • A fixed count, e.g., \"3\" • A percentage, e.g., \"25%\" (range 1–100). Percentage is of the
+     total number of clusters across all groups in the stage. Fractional results are rounded down. A
+     minimum of 1 upgrade is enforced. Examples: • \"3\"     --> up to 3 clusters from this stage
+     upgrade at once (across all groups). • \"100%\"  --> “all at once”; up to all clusters in this
+     stage upgrade at the same time. • \"25%\"   --> up to 25% of the stage’s total clusters upgrade
+     at the same time."""
+    before_gates: Optional[list["_models.GateConfiguration"]] = rest_field(
         name="beforeGates", visibility=["read", "create", "update", "delete", "query"]
     )
     """A list of Gates that will be created before this Stage is executed."""
-    after_gates: Optional[List["_models.GateConfiguration"]] = rest_field(
+    after_gates: Optional[list["_models.GateConfiguration"]] = rest_field(
         name="afterGates", visibility=["read", "create", "update", "delete", "query"]
     )
     """A list of Gates that will be created after this Stage is executed."""
@@ -2241,10 +4645,13 @@ class UpdateStage(_Model):
         self,
         *,
         name: str,
-        groups: Optional[List["_models.UpdateGroup"]] = None,
+        groups: Optional[list["_models.UpdateGroup"]] = None,
+        member_selector: Optional["_models.MemberSelector"] = None,
         after_stage_wait_in_seconds: Optional[int] = None,
-        before_gates: Optional[List["_models.GateConfiguration"]] = None,
-        after_gates: Optional[List["_models.GateConfiguration"]] = None,
+        max_allowed_failures: Optional[str] = None,
+        max_concurrency: Optional[str] = None,
+        before_gates: Optional[list["_models.GateConfiguration"]] = None,
+        after_gates: Optional[list["_models.GateConfiguration"]] = None,
     ) -> None: ...
 
     @overload
@@ -2265,6 +4672,14 @@ class UpdateStageStatus(_Model):
     :vartype status: ~azure.mgmt.containerservicefleet.models.UpdateStatus
     :ivar name: The name of the UpdateStage.
     :vartype name: str
+    :ivar failure_count: The total member upgrade failures within the stage.
+    :vartype failure_count: int
+    :ivar max_allowed_failures: The max number of member upgrade failures allowed within this
+     stage, resolved from the UpdateStrategy.UpdateStage.maxAllowedFailures value.
+    :vartype max_allowed_failures: int
+    :ivar max_concurrency: The max number of upgrades that can run concurrently across all groups
+     in this stage, resolved from the UpdateStrategy.UpdateStage.maxConcurrency value.
+    :vartype max_concurrency: int
     :ivar groups: The list of groups to be updated as part of this UpdateStage.
     :vartype groups: list[~azure.mgmt.containerservicefleet.models.UpdateGroupStatus]
     :ivar before_gates: The list of Gates that will run before this UpdateStage.
@@ -2279,11 +4694,19 @@ class UpdateStageStatus(_Model):
     """The status of the UpdateStage."""
     name: Optional[str] = rest_field(visibility=["read"])
     """The name of the UpdateStage."""
-    groups: Optional[List["_models.UpdateGroupStatus"]] = rest_field(visibility=["read"])
+    failure_count: Optional[int] = rest_field(name="failureCount", visibility=["read"])
+    """The total member upgrade failures within the stage."""
+    max_allowed_failures: Optional[int] = rest_field(name="maxAllowedFailures", visibility=["read"])
+    """The max number of member upgrade failures allowed within this stage, resolved from the
+     UpdateStrategy.UpdateStage.maxAllowedFailures value."""
+    max_concurrency: Optional[int] = rest_field(name="maxConcurrency", visibility=["read"])
+    """The max number of upgrades that can run concurrently across all groups in this stage, resolved
+     from the UpdateStrategy.UpdateStage.maxConcurrency value."""
+    groups: Optional[list["_models.UpdateGroupStatus"]] = rest_field(visibility=["read"])
     """The list of groups to be updated as part of this UpdateStage."""
-    before_gates: Optional[List["_models.UpdateRunGateStatus"]] = rest_field(name="beforeGates", visibility=["read"])
+    before_gates: Optional[list["_models.UpdateRunGateStatus"]] = rest_field(name="beforeGates", visibility=["read"])
     """The list of Gates that will run before this UpdateStage."""
-    after_gates: Optional[List["_models.UpdateRunGateStatus"]] = rest_field(name="afterGates", visibility=["read"])
+    after_gates: Optional[list["_models.UpdateRunGateStatus"]] = rest_field(name="afterGates", visibility=["read"])
     """The list of Gates that will run after this UpdateStage."""
     after_stage_wait_status: Optional["_models.WaitStatus"] = rest_field(
         name="afterStageWaitStatus", visibility=["read"]

@@ -3,49 +3,76 @@
 # Licensed under the MIT License. See License in the project root for
 # license information.
 # --------------------------------------------------------------------------
+import os
 from functools import cached_property
 from logging import getLogger, Formatter
-from typing import Dict, List, Optional, cast
-
-from opentelemetry.instrumentation.instrumentor import (  # type: ignore
-    BaseInstrumentor,
-)
+from typing import Any, Dict, List, Optional, cast
 from opentelemetry.metrics import set_meter_provider
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader, MetricReader
 from opentelemetry.sdk.metrics.view import View
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import set_tracer_provider
-from opentelemetry.util._importlib_metadata import (
+from opentelemetry.util._importlib_metadata import (  # pylint: disable=import-error
     EntryPoint,
     distributions,
     entry_points,
 )
 
+# Populate distro version env var so it flows to the exporter
+AZURE_MONITOR_DISTRO_VERSION = "AZURE_MONITOR_DISTRO_VERSION"
+# pylint: disable=wrong-import-position
+from azure.monitor.opentelemetry._version import VERSION
+
+os.environ[AZURE_MONITOR_DISTRO_VERSION] = VERSION
+
+from azure.monitor.opentelemetry._browser_sdk_loader import setup_snippet_injection
+from azure.monitor.opentelemetry._browser_sdk_loader._config import BrowserSDKConfig
 from azure.monitor.opentelemetry._constants import (
     _ALL_SUPPORTED_INSTRUMENTED_LIBRARIES,
     _AZURE_SDK_INSTRUMENTATION_NAME,
+    BROWSER_SDK_LOADER_CONFIG_ARG,
     DISABLE_LOGGING_ARG,
     DISABLE_METRICS_ARG,
     DISABLE_TRACING_ARG,
     ENABLE_LIVE_METRICS_ARG,
+    ENABLE_PERFORMANCE_COUNTERS_ARG,
     LOGGER_NAME_ARG,
     LOGGING_FORMATTER_ARG,
     RESOURCE_ARG,
     SAMPLING_RATIO_ARG,
     SAMPLING_TRACES_PER_SECOND_ARG,
     SPAN_PROCESSORS_ARG,
+    LOG_RECORD_PROCESSORS_ARG,
+    METRIC_READERS_ARG,
     VIEWS_ARG,
+    ENABLE_TRACE_BASED_SAMPLING_ARG,
+    SAMPLING_ARG,
+    SAMPLER_TYPE,
 )
 from azure.monitor.opentelemetry._types import ConfigurationValue
 from azure.monitor.opentelemetry.exporter._quickpulse import (  # pylint: disable=import-error,no-name-in-module
     enable_live_metrics,
 )
+from azure.monitor.opentelemetry.exporter.statsbeat._state import (  # pylint: disable=import-error,no-name-in-module
+    set_statsbeat_live_metrics_feature_set,
+)
+from azure.monitor.opentelemetry.exporter._performance_counters import (  # pylint: disable=import-error,no-name-in-module
+    enable_performance_counters,
+)
+from azure.monitor.opentelemetry.exporter._performance_counters._processor import (  # pylint: disable=import-error,no-name-in-module
+    _PerformanceCountersLogRecordProcessor,
+    _PerformanceCountersSpanProcessor,
+)
 from azure.monitor.opentelemetry.exporter._quickpulse._processor import (  # pylint: disable=import-error,no-name-in-module
     _QuickpulseLogRecordProcessor,
     _QuickpulseSpanProcessor,
+)
+from azure.monitor.opentelemetry.exporter._gen_ai._processor import (  # pylint: disable=import-error,no-name-in-module
+    _GenAIMainAgentLogRecordProcessor,
+    _GenAIMainAgentSpanProcessor,
 )
 from azure.monitor.opentelemetry.exporter import (  # pylint: disable=import-error,no-name-in-module
     ApplicationInsightsSampler,
@@ -57,6 +84,9 @@ from azure.monitor.opentelemetry.exporter._utils import (  # pylint: disable=imp
     _is_attach_enabled,
     _is_on_functions,
 )
+from azure.monitor.opentelemetry.exporter._configuration._state import (  # pylint: disable=import-error,no-name-in-module
+    get_configuration_manager,
+)
 from azure.monitor.opentelemetry._diagnostics.diagnostic_logging import (
     _DISTRO_DETECTS_ATTACH,
     AzureDiagnosticLogging,
@@ -64,8 +94,10 @@ from azure.monitor.opentelemetry._diagnostics.diagnostic_logging import (
 from azure.monitor.opentelemetry._utils.configurations import (
     _get_configurations,
     _is_instrumentation_enabled,
+    _get_sampler_from_name,
 )
 from azure.monitor.opentelemetry._utils.instrumentation import (
+    get_dependency_conflicts,
     get_dist_dependency_conflicts,
 )
 
@@ -93,12 +125,23 @@ def configure_azure_monitor(**kwargs) -> None:  # pylint: disable=C4758
      Attributes take priority over default attributes and those from Resource Detectors.
     :keyword list[~opentelemetry.sdk.trace.SpanProcessor] span_processors: List of `SpanProcessor` objects
      to process every span prior to exporting. Will be run sequentially.
+    :keyword list[~opentelemetry.sdk._logs.LogRecordProcessor] log_record_processors: List of `LogRecordProcessor`
+     objects to process every log record prior to exporting. Will be run sequentially.
+    :keyword list[~opentelemetry.sdk.metrics.MetricReader] metric_readers: List of MetricReader objects to read and
+     export metrics. Each reader can have its own exporter and collection interval.
     :keyword bool enable_live_metrics: Boolean value to determine whether to enable live metrics feature.
-     Defaults to `False`.
+     Defaults to `True`.
+    :keyword bool enable_performance_counters: Boolean value to determine whether to enable performance counters.
+     Defaults to `True`.
     :keyword str storage_directory: Storage directory in which to store retry files. Defaults to
      `<tempfile.gettempdir()>/Microsoft/AzureMonitor/opentelemetry-python-<your-instrumentation-key>`.
     :keyword list[~opentelemetry.sdk.metrics.view.View] views: List of `View` objects to configure and filter
      metric output.
+    :keyword bool enable_trace_based_sampling_for_logs: Boolean value to determine whether to enable trace based
+     sampling for logs. Defaults to `False`
+    :keyword dict browser_sdk_loader_config: Configuration dictionary for browser SDK loader behavior.
+     Supports keys like 'connection_string' (separate connection string for browser SDK), 'enabled' (boolean),
+     and framework-specific options. Defaults to `{}`.
     :rtype: None
     """
 
@@ -106,55 +149,82 @@ def configure_azure_monitor(**kwargs) -> None:  # pylint: disable=C4758
 
     configurations = _get_configurations(**kwargs)
 
+    # Contribute distro-level profile fields to the OneSettings control plane before any exporter is
+    # created. initialize() is idempotent and _ConfigurationProfile.fill() is first-wins per field, so
+    # setting component="dst" and the distro version here makes the profile reflect the distro; the
+    # exporters created below still supply ikey/region without overriding these already-set fields.
+    config_manager = get_configuration_manager()
+    if config_manager:
+        config_manager.initialize(
+            component="dst",
+            version=VERSION,
+        )
+
     disable_tracing = configurations[DISABLE_TRACING_ARG]
     disable_logging = configurations[DISABLE_LOGGING_ARG]
     disable_metrics = configurations[DISABLE_METRICS_ARG]
     enable_live_metrics_config = configurations[ENABLE_LIVE_METRICS_ARG]
 
-    # Setup live metrics
-    if enable_live_metrics_config:
-        _setup_live_metrics(configurations)
-
-    # Setup tracing pipeline
-    if not disable_tracing:
-        _setup_tracing(configurations)
-
-    # Setup logging pipeline
-    if not disable_logging:
-        _setup_logging(configurations)
-
-    # Setup metrics pipeline
+    # Set up metrics pipeline
+    # Set up metrics with Performance Counters before _PerformanceCountersSpanProcessor and
+    # _PerformanceCountersLogRecordProcessor. This avoids a circular dependency in the case that Performance Counter
+    # setup produces a log.
     if not disable_metrics:
         _setup_metrics(configurations)
 
-    # Setup instrumentations
-    # Instrumentations need to be setup last so to use the global providers
-    # instanstiated in the other setup steps
+    # Set up live metrics
+    if enable_live_metrics_config:
+        _setup_live_metrics(configurations)
+    else:
+        # Live metrics is enabled by default. Track explicit local disable in statsbeat.
+        set_statsbeat_live_metrics_feature_set()
+
+    # Set up tracing pipeline
+    if not disable_tracing:
+        _setup_tracing(configurations)
+
+    # Set up logging pipeline
+    if not disable_logging:
+        _setup_logging(configurations)
+
+    # Set up instrumentations
+    # Instrumentations need to be set up last so to use the global providers
+    # instantiated in the other setup steps
     _setup_instrumentations(configurations)
+
+    # Setup browser SDK loader for supported frameworks
+    _setup_browser_sdk_loader(configurations)
 
 
 def _setup_tracing(configurations: Dict[str, ConfigurationValue]):
     resource: Resource = configurations[RESOURCE_ARG]  # type: ignore
-    if SAMPLING_TRACES_PER_SECOND_ARG in configurations:
-        traces_per_second = configurations[SAMPLING_TRACES_PER_SECOND_ARG]
-        tracer_provider = TracerProvider(
-            sampler=RateLimitedSampler(
-                target_spans_per_second_limit=cast(float, traces_per_second)
-            ),
-            resource=resource
-        )
-    else:
+    enable_performance_counters_config = configurations[ENABLE_PERFORMANCE_COUNTERS_ARG]
+    if SAMPLING_ARG in configurations:
+        sampler_arg = configurations[SAMPLING_ARG]
+        sampler_type = configurations[SAMPLER_TYPE]
+        sampler = _get_sampler_from_name(sampler_type, sampler_arg)
+        tracer_provider = TracerProvider(sampler=sampler, resource=resource)
+    elif SAMPLING_RATIO_ARG in configurations:
         sampling_ratio = configurations[SAMPLING_RATIO_ARG]
         tracer_provider = TracerProvider(
             sampler=ApplicationInsightsSampler(sampling_ratio=cast(float, sampling_ratio)), resource=resource
         )
+    else:
+        traces_per_second = configurations[SAMPLING_TRACES_PER_SECOND_ARG]
+        tracer_provider = TracerProvider(
+            sampler=RateLimitedSampler(target_spans_per_second_limit=cast(float, traces_per_second)), resource=resource
+        )
 
-
+    # GenAI main-agent attribution processor must be registered first
+    tracer_provider.add_span_processor(_GenAIMainAgentSpanProcessor())
     for span_processor in configurations[SPAN_PROCESSORS_ARG]:  # type: ignore
         tracer_provider.add_span_processor(span_processor)  # type: ignore
     if configurations.get(ENABLE_LIVE_METRICS_ARG):
         qsp = _QuickpulseSpanProcessor()
         tracer_provider.add_span_processor(qsp)
+    if enable_performance_counters_config:
+        pcsp = _PerformanceCountersSpanProcessor()
+        tracer_provider.add_span_processor(pcsp)
     trace_exporter = AzureMonitorTraceExporter(**configurations)
     bsp = BatchSpanProcessor(
         trace_exporter,
@@ -172,7 +242,7 @@ def _setup_tracing(configurations: Dict[str, ConfigurationValue]):
             # This could possibly be due to breaking change in upstream OpenTelemetry
             # Advise user to upgrade to latest OpenTelemetry version
             _logger.warning(  # pylint: disable=do-not-log-exceptions-if-not-debug
-                "Exception occurred when importing Azure SDK Tracing." \
+                "Exception occurred when importing Azure SDK Tracing."
                 "Please upgrade to the latest OpenTelemetry version: %s.",
                 ex,
             )
@@ -188,21 +258,32 @@ def _setup_logging(configurations: Dict[str, ConfigurationValue]):
     # Use try catch while signal is experimental
     try:
         from opentelemetry._logs import set_logger_provider
-        from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+        from opentelemetry.sdk._logs import LoggerProvider
+        from opentelemetry.instrumentation.logging.handler import LoggingHandler
+        from azure.monitor.opentelemetry.exporter.export.logs._processor import _AzureBatchLogRecordProcessor
 
         from azure.monitor.opentelemetry.exporter import (  # pylint: disable=import-error,no-name-in-module
-            AzureMonitorLogExporter
+            AzureMonitorLogExporter,
         )
 
         resource: Resource = configurations[RESOURCE_ARG]  # type: ignore
+        enable_performance_counters_config = configurations[ENABLE_PERFORMANCE_COUNTERS_ARG]
         logger_provider = LoggerProvider(resource=resource)
+        enable_trace_based_sampling_for_logs = configurations[ENABLE_TRACE_BASED_SAMPLING_ARG]
+        # GenAI main-agent attribution processor must be registered first
+        logger_provider.add_log_record_processor(_GenAIMainAgentLogRecordProcessor())
+        for custom_log_record_processor in configurations[LOG_RECORD_PROCESSORS_ARG]:  # type: ignore
+            logger_provider.add_log_record_processor(custom_log_record_processor)  # type: ignore
         if configurations.get(ENABLE_LIVE_METRICS_ARG):
             qlp = _QuickpulseLogRecordProcessor()
             logger_provider.add_log_record_processor(qlp)
-        log_exporter = AzureMonitorLogExporter(**configurations)
-        log_record_processor = BatchLogRecordProcessor(
-            log_exporter,
+        if enable_performance_counters_config:
+            pclp = _PerformanceCountersLogRecordProcessor()
+            logger_provider.add_log_record_processor(pclp)
+        log_record_exporter = AzureMonitorLogExporter(**configurations)
+        log_record_processor = _AzureBatchLogRecordProcessor(
+            log_record_exporter,
+            {"enable_trace_based_sampling_for_logs": enable_trace_based_sampling_for_logs},
         )
         logger_provider.add_log_record_processor(log_record_processor)
         set_logger_provider(logger_provider)
@@ -223,21 +304,6 @@ def _setup_logging(configurations: Dict[str, ConfigurationValue]):
                     )
             logger.addHandler(handler)
 
-        # Setup Events
-        try:
-            from opentelemetry._events import _set_event_logger_provider
-            from opentelemetry.sdk._events import EventLoggerProvider
-
-            event_provider = EventLoggerProvider(logger_provider)
-            _set_event_logger_provider(event_provider, False)
-        except ImportError as ex:
-            # If the events is not available, we will not set it up.
-            # This could possibly be due to breaking change in upstream OpenTelemetry
-            # Advise user to upgrade to latest OpenTelemetry version
-            _logger.warning(  # pylint: disable=do-not-log-exceptions-if-not-debug
-                "Exception occurred when setting up Events. Please upgrade to the latest OpenTelemetry version: %s.",
-                ex,
-            )
     except ImportError as ex:
         # If the events is not available, we will not set it up.
         # This could possibly be due to breaking change in upstream OpenTelemetry
@@ -251,13 +317,17 @@ def _setup_logging(configurations: Dict[str, ConfigurationValue]):
 def _setup_metrics(configurations: Dict[str, ConfigurationValue]):
     resource: Resource = configurations[RESOURCE_ARG]  # type: ignore
     views: List[View] = configurations[VIEWS_ARG]  # type: ignore
+    readers: list[MetricReader] = configurations[METRIC_READERS_ARG]  # type: ignore
+    enable_performance_counters_config = configurations[ENABLE_PERFORMANCE_COUNTERS_ARG]
     metric_exporter = AzureMonitorMetricExporter(**configurations)
-    reader = PeriodicExportingMetricReader(metric_exporter)
+    readers.append(PeriodicExportingMetricReader(metric_exporter))
     meter_provider = MeterProvider(
-        metric_readers=[reader],
+        metric_readers=readers,
         resource=resource,
         views=views,
     )
+    if enable_performance_counters_config:
+        enable_performance_counters(meter_provider=meter_provider)
     set_meter_provider(meter_provider)
 
 
@@ -304,9 +374,19 @@ def _setup_instrumentations(configurations: Dict[str, ConfigurationValue]):
                 )
                 continue
             # Load the instrumentor via entrypoint
-            instrumentor: BaseInstrumentor = entry_point.load()
+            instrumentor: Any = entry_point.load()
+            instrumentor_instance = instrumentor()
+            if lib_name in ("httpx", "httpx2"):
+                conflict = get_dependency_conflicts(instrumentor_instance.instrumentation_dependencies())
+                if conflict:
+                    _logger.debug(
+                        "Skipping instrumentation %s: %s",
+                        entry_point.name,
+                        conflict,
+                    )
+                    continue
             # tell instrumentation to not run dep checks again as we already did it above
-            instrumentor().instrument(skip_dep_check=True)
+            instrumentor_instance.instrument(skip_dep_check=True)
         except Exception as ex:  # pylint: disable=broad-except
             _logger.warning(
                 "Exception occurred when instrumenting: %s.",
@@ -318,9 +398,17 @@ def _setup_instrumentations(configurations: Dict[str, ConfigurationValue]):
 
 def _send_attach_warning():
     if _is_attach_enabled() and not _is_on_functions():
+        # TODO: When AKS attach is public, update this message with disablement instructions for AKS
+        message = (
+            "Distro detected that automatic instrumentation may have occurred. Only use autoinstrumentation if you "
+            "are not using manual instrumentation of OpenTelemetry in your code, such as with "
+            "azure-monitor-opentelemetry or azure-monitor-opentelemetry-exporter. For App Service resources, disable "
+            "autoinstrumentation in the Application Insights experience on your App Service resource or by setting "
+            "the ApplicationInsightsAgent_EXTENSION_VERSION app setting to 'disabled'."
+        )
+        _logger.warning(message)
         AzureDiagnosticLogging.warning(
-            "Distro detected that automatic attach may have occurred. Check your data to ensure "
-            "that telemetry is not being duplicated. This may impact your cost.",
+            message,
             _DISTRO_DETECTS_ATTACH,
         )
 
@@ -336,6 +424,7 @@ def _setup_additional_azure_sdk_instrumentations(configurations: Dict[str, Confi
     instrumentors = [
         ("azure.ai.inference.tracing", "AIInferenceInstrumentor"),
         ("azure.ai.agents.telemetry", "AIAgentsInstrumentor"),
+        ("azure.ai.projects.telemetry", "AIProjectInstrumentor"),
     ]
 
     for module_path, class_name in instrumentors:
@@ -361,3 +450,42 @@ def _setup_additional_azure_sdk_instrumentations(configurations: Dict[str, Confi
                     class_name,
                     exc_info=ex,
                 )
+
+
+def _setup_browser_sdk_loader(configurations: Dict[str, ConfigurationValue]):
+    """Setup browser SDK loader for supported frameworks.
+
+    :param configurations: Configuration dictionary containing browser SDK loader settings.
+    :type configurations: Dict[str, ConfigurationValue]
+    """
+    try:
+        # Get browser SDK loader configuration
+        browser_sdk_loader_config_value = configurations.get(BROWSER_SDK_LOADER_CONFIG_ARG)
+        if isinstance(browser_sdk_loader_config_value, dict):
+            browser_sdk_loader_config = browser_sdk_loader_config_value
+        else:
+            # Create typed empty dict to satisfy mypy
+            browser_sdk_loader_config = cast(Dict[str, Any], {})
+
+        # Check if browser SDK loader should be enabled (default False)
+        enabled = browser_sdk_loader_config.get("enabled", False)
+        if not enabled:
+            _logger.debug("Browser SDK loader disabled via configuration")
+            return
+
+        # Get connection string (use browser SDK config first, then main config)
+        connection_string = browser_sdk_loader_config.get("connection_string") or cast(
+            str, configurations.get("connection_string", "")
+        )
+        if not connection_string or not isinstance(connection_string, str):
+            _logger.debug("No valid connection string - skipping browser SDK loader setup")
+            return
+
+        # Create BrowserSDKConfig object
+        browser_config = BrowserSDKConfig(enabled=enabled, connection_string=connection_string)
+
+        # Setup snippet injection for supported frameworks
+        setup_snippet_injection(browser_config)
+
+    except Exception as ex:  # pylint: disable=broad-except
+        _logger.debug("Failed to setup browser SDK loader: %s", ex, exc_info=True)

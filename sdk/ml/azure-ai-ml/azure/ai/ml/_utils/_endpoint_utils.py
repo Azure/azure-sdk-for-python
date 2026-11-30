@@ -12,7 +12,6 @@ from concurrent.futures import Future
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Union
 
-from azure.ai.ml._restclient.v2020_09_01_dataplanepreview.models import DataVersion, UriFileJobOutput
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, is_registry_id_for_resource
 from azure.ai.ml._utils._logger_utils import initialize_logger_info
 from azure.ai.ml.constants._common import ARM_ID_PREFIX, AzureMLResourceType, DefaultOpenEncoding, LROConfigurations
@@ -22,6 +21,7 @@ from azure.ai.ml.entities._deployment.deployment import Deployment
 from azure.ai.ml.entities._deployment.model_batch_deployment import ModelBatchDeployment
 from azure.ai.ml.exceptions import ErrorCategory, ErrorTarget, MlException, ValidationErrorType, ValidationException
 from azure.ai.ml.operations._operation_orchestrator import OperationOrchestrator
+from azure.core.credentials import TokenCredential
 from azure.core.exceptions import (
     ClientAuthenticationError,
     HttpResponseError,
@@ -36,6 +36,72 @@ from azure.mgmt.core.exceptions import ARMErrorFormat
 
 module_logger = logging.getLogger(__name__)
 initialize_logger_info(module_logger, terminator="")
+
+
+def check_default_deployment_template(deployment: Deployment, credential: Optional[TokenCredential]) -> None:
+    """Check if a registry model has a default deployment template and log if found.
+
+    :param Deployment deployment: Endpoint deployment object.
+    :param credential: Credential for registry operations.
+    :type credential: Optional[TokenCredential]
+    """
+    if not (credential and deployment.model and is_registry_id_for_resource(deployment.model)):
+        return
+
+    try:
+        import re
+
+        from azure.ai.ml._utils._registry_utils import REGISTRY_DATAPLANE_API_VERSION, get_registry_client
+        from azure.ai.ml.constants._common import REGISTRY_VERSION_PATTERN
+        from azure.core.rest import HttpRequest
+
+        match = re.match(REGISTRY_VERSION_PATTERN, deployment.model, re.IGNORECASE)
+        if not match:
+            return
+
+        registry_name = match.group(1)
+        model_name = match.group(3)
+        model_version = match.group(4)
+
+        try:
+            _, resource_group_name, subscription_id, _, registry_arm_client = get_registry_client(
+                credential=credential,
+                registry_name=registry_name,
+            )
+
+            # Byte-identical to the legacy v2021_10 msrest ``model_versions.get`` (same MFE endpoint + api-version).
+            request = HttpRequest(
+                "GET",
+                f"/subscriptions/{subscription_id}/resourceGroups/{resource_group_name}"
+                f"/providers/Microsoft.MachineLearningServices/registries/{registry_name}"
+                f"/models/{model_name}/versions/{model_version}",
+                params={"api-version": REGISTRY_DATAPLANE_API_VERSION},
+                headers={"Accept": "application/json"},
+            )
+            response = registry_arm_client.send_request(request)
+            response.raise_for_status()
+            model_version_data = response.json()
+
+            properties = model_version_data.get("properties", {}) or {}
+            default_deployment_template = properties.get("defaultDeploymentTemplate") or {}
+            asset_id = default_deployment_template.get("assetId") or default_deployment_template.get("asset_id")
+
+            if asset_id:
+                module_logger.info(
+                    "\nModel '%s' (version %s) from registry '%s' has a "
+                    "default deployment template configured.\n"
+                    "The deployment will use the default deployment template settings, "
+                    "and some deployment parameters may be ignored.\n"
+                    "Default deployment template: %s\n",
+                    model_name,
+                    model_version,
+                    registry_name,
+                    asset_id,
+                )
+        except Exception:  # pylint: disable=broad-except
+            pass
+    except Exception:  # pylint: disable=broad-except
+        pass
 
 
 def get_duration(start_time: float) -> None:
@@ -134,11 +200,15 @@ def validate_response(response: HttpResponse) -> None:
         raise HttpResponseError(response=response, message=failure_msg, error_format=ARMErrorFormat)
 
 
-def upload_dependencies(deployment: Deployment, orchestrators: OperationOrchestrator) -> None:
+def upload_dependencies(
+    deployment: Deployment, orchestrators: OperationOrchestrator, credential: Optional[TokenCredential] = None
+) -> None:
     """Upload code, dependency, model dependencies. For BatchDeployment only register compute.
 
     :param Deployment deployment: Endpoint deployment object.
     :param OperationOrchestrator orchestrators: Operation Orchestrator.
+    :param credential: Optional credential for registry operations.
+    :type credential: Optional[TokenCredential]
     """
 
     module_logger.debug("Uploading the dependencies for deployment %s", deployment.name)
@@ -166,6 +236,9 @@ def upload_dependencies(deployment: Deployment, orchestrators: OperationOrchestr
             if deployment.environment
             else None
         )
+
+    check_default_deployment_template(deployment, credential)
+
     if not is_registry_id_for_resource(deployment.model):
         deployment.model = (
             orchestrators.get_asset_arm_id(deployment.model, azureml_type=AzureMLResourceType.MODEL)
@@ -217,13 +290,14 @@ def validate_scoring_script(deployment):
         ) from err
 
 
-def convert_v1_dataset_to_v2(output_data_set: DataVersion, file_name: str) -> Dict[str, Any]:
+def convert_v1_dataset_to_v2(output_data_set: Dict[str, Any], file_name: str) -> Dict[str, Any]:
+    # ``DataVersion`` / ``UriFileJobOutput`` are not modeled on arm_ml_service; build the wire dict directly
+    # (JSON-direct), byte-identical to the legacy ``UriFileJobOutput(uri=...).serialize()`` output.
+    datastore_id = output_data_set.get("datastore_id")
+    path = output_data_set.get("path")
     if file_name:
-        v2_dataset = UriFileJobOutput(
-            uri=f"azureml://datastores/{output_data_set.datastore_id}/paths/{output_data_set.path}/{file_name}"
-        ).serialize()
+        uri = f"azureml://datastores/{datastore_id}/paths/{path}/{file_name}"
     else:
-        v2_dataset = UriFileJobOutput(
-            uri=f"azureml://datastores/{output_data_set.datastore_id}/paths/{output_data_set.path}"
-        ).serialize()
+        uri = f"azureml://datastores/{datastore_id}/paths/{path}"
+    v2_dataset = {"uri": uri, "jobOutputType": "UriFile"}
     return {"output_name": v2_dataset}

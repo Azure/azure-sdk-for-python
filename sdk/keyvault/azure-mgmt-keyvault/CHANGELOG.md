@@ -1,5 +1,116 @@
 # Release History
 
+## 14.2.0b1 (2026-11-11)
+
+### Features Added
+
+  - Client `KeyVaultManagementClient` added operation group `network_security_perimeter_configurations`
+  - Model `Vault` added property `identity`
+  - Model `VaultCreateOrUpdateParameters` added property `identity`
+  - Model `VaultPatchParameters` added property `identity`
+  - Model `VaultPatchProperties` added property `enable_cross_tenant_access_protection`
+  - Model `VaultPatchProperties` added property `protection_keys_wrapping_key`
+  - Model `VaultPatchProperties` added property `token_binding_parameters`
+  - Model `VaultProperties` added property `enable_cross_tenant_access_protection`
+  - Model `VaultProperties` added property `protection_keys_wrapping_key`
+  - Model `VaultProperties` added property `token_binding_parameters`
+  - Added model `AccessRule`
+  - Added enum `AccessRuleDirection`
+  - Added model `AccessRuleProperties`
+  - Added model `AccessRulePropertiesSubscription`
+  - Added enum `IssueType`
+  - Added model `NetworkSecurityPerimeter`
+  - Added model `NetworkSecurityPerimeterConfiguration`
+  - Added model `NetworkSecurityPerimeterConfigurationProperties`
+  - Added enum `NetworkSecurityPerimeterConfigurationProvisioningState`
+  - Added model `NetworkSecurityProfile`
+  - Added model `ProvisioningIssue`
+  - Added model `ProvisioningIssueProperties`
+  - Added model `ResourceAssociation`
+  - Added enum `ResourceAssociationAccessMode`
+  - Added enum `Severity`
+  - Added enum `TokenBindingMode`
+  - Added model `TokenBindingParameters`
+  - Added enum `TokenBindingStrength`
+  - Added model `WrappingKeyAuthenticationData`
+  - Added model `WrappingKeyConfiguration`
+  - Added model `WrappingKeyValue`
+  - Added operation group `NetworkSecurityPerimeterConfigurationsOperations`
+
+## 14.1.0 (2026-10-08)
+
+### Features Added
+
+  - Enum `JsonWebKeyType` added member `OCT_HSM`
+  - Enum `ManagedHsmSkuName` added member `STANDARD_B10_V2`
+  - Enum `ManagedHsmSkuName` added member `STANDARD_B15_V2`
+  - Enum `ManagedHsmSkuName` added member `STANDARD_B1_V2`
+  - Enum `ManagedHsmSkuName` added member `STANDARD_B20_V2`
+  - Enum `ManagedHsmSkuName` added member `STANDARD_B5_V2`
+
+## 14.0.1 (2026-03-27)
+
+### Bugs Fixed
+
+  - Fix wrong replacement about api-version for `next_link` of API `VaultsOperations.list`
+
+## 14.0.0 (2026-03-18)
+
+### Breaking Changes
+
+  - Deleted or renamed model `ManagedHsmResource`
+
+## 13.0.0 (2025-12-11)
+
+### Features Added
+
+  - Client `KeyVaultManagementClient` added method `send_request`
+  - Model `DeletedManagedHsm` added property `system_data`
+  - Model `DeletedVault` added property `system_data`
+  - Model `Key` added property `properties`
+  - Model `Key` added property `system_data`
+  - Model `MHSMPrivateEndpointConnectionItem` added property `properties`
+  - Model `ManagedHsmKey` added property `properties`
+  - Model `ManagedHsmKey` added property `system_data`
+  - Model `Operation` added property `operation_properties`
+  - Model `Permissions` added property `keys_property`
+  - Model `PrivateEndpointConnection` added property `system_data`
+  - Model `PrivateEndpointConnectionItem` added property `properties`
+  - Model `PrivateLinkResource` added property `system_data`
+  - Model `Resource` added property `system_data`
+  - Model `Secret` added property `system_data`
+  - Model `VaultCheckNameAvailabilityParameters` added property `type`
+  - Added model `CloudError`
+  - Added model `OperationProperties`
+  - Added model `TrackedResource`
+
+### Breaking Changes
+
+  - This version introduces new hybrid models which have dual dictionary and model nature. Please follow https://aka.ms/azsdk/python/migrate/hybrid-models for migration.
+  - Model `Key` moved instance variable `attributes`, `kty`, `key_ops`, `key_size`, `curve_name`, `key_uri`, `key_uri_with_version`, `rotation_policy` and `release_policy` under property `properties`
+  - Model `MHSMPrivateEndpointConnectionItem` moved instance variable `private_endpoint`, `private_link_service_connection_state` and `provisioning_state` under property `properties`
+  - Model `ManagedHsmKey` moved instance variable `attributes`, `kty`, `key_ops`, `key_size`, `curve_name`, `key_uri`, `key_uri_with_version`, `rotation_policy` and `release_policy` under property `properties`
+  - Model `Operation` moved instance variable `service_specification` under property `operation_properties`
+  - Model `PrivateEndpointConnectionItem` moved instance variable `private_endpoint`, `private_link_service_connection_state` and `provisioning_state` under property `properties`
+  - Model `Permissions` renamed its instance variable `keys` to `keys_property`
+  - Model `Resource` deleted or renamed its instance variable `location`
+  - Model `Resource` deleted or renamed its instance variable `tags`
+  - Renamed model `ProxyResourceWithoutSystemData` to `ProxyResource`
+
+## 12.1.1 (2025-10-09)
+
+### Bugs Fixed
+
+- Exclude `generated_samples` and `generated_tests` from wheel
+
+## 12.1.0 (2025-09-22)
+
+### Features Added
+
+  - Model `KeyVaultManagementClient` added parameter `cloud_setting` in method `__init__`
+  - Model `MHSMNetworkRuleSet` added property `service_tags`
+  - Added model `MHSMServiceTagRule`
+
 ## 12.0.0 (2025-07-07)
 
 ### Breaking Changes

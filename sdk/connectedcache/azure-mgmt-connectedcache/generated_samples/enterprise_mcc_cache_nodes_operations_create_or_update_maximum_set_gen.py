@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -53,7 +54,6 @@ def main():
                     "optionalProperty3": "fpnycrbagptsujiotnjfuhlm",
                     "optionalProperty4": "gesqugrxvhxlxxyvatgrautxwlmxsf",
                     "optionalProperty5": "zknjgzpaqtvdqjydd",
-                    "proxyUrl": "ihkzxlzvpcywtzrogupqozkdud",
                     "proxyUrlConfiguration": {"proxyUrl": "hplstyg"},
                 },
                 "cacheNode": {
@@ -69,6 +69,10 @@ def main():
                     "isEnabled": True,
                     "isEnterpriseManaged": True,
                     "maxAllowableEgressInMbps": 27,
+                    "openFirewallPort443": False,
+                    "openFirewallPort5000": False,
+                    "openFirewallPort5001": True,
+                    "openFirewallPort80": True,
                     "shouldMigrate": True,
                 },
                 "error": {},
@@ -82,6 +86,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2023-05-01-preview/EnterpriseMccCacheNodesOperations_CreateOrUpdate_MaximumSet_Gen.json
+# x-ms-original-file: 2026-06-01/EnterpriseMccCacheNodesOperations_CreateOrUpdate_MaximumSet_Gen.json
 if __name__ == "__main__":
     main()

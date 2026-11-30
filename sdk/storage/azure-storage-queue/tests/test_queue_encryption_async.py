@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
+# pylint: disable=too-many-public-methods, unnecessary-lambda-assignment
 
 import os
 import unittest
@@ -11,19 +12,7 @@ from json import dumps, loads
 from unittest import mock
 
 import pytest
-from azure.core.exceptions import HttpResponseError, ResourceExistsError
-from azure.storage.queue import BinaryBase64DecodePolicy, BinaryBase64EncodePolicy, VERSION
-from azure.storage.queue.aio import QueueServiceClient
-from azure.storage.queue._encryption import (
-    _dict_to_encryption_data,
-    _EncryptionAgent,
-    _EncryptionData,
-    _ERROR_OBJECT_INVALID,
-    _GCM_NONCE_LENGTH,
-    _GCM_TAG_LENGTH,
-    _validate_and_unwrap_cek,
-    _WrappedContentKey,
-)
+
 from cryptography.hazmat import backends
 from cryptography.hazmat.primitives.ciphers import Cipher
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -35,6 +24,24 @@ from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils.storage.aio import AsyncStorageRecordedTestCase
 from encryption_test_helper import KeyResolver, KeyWrapper, mock_urandom, RSAKeyWrapper
 from settings.testcase import QueuePreparer
+
+from azure.core.exceptions import HttpResponseError, ResourceExistsError
+from azure.storage.queue import (
+    BinaryBase64DecodePolicy,
+    BinaryBase64EncodePolicy,
+    VERSION,
+)
+from azure.storage.queue.aio import QueueServiceClient
+from azure.storage.queue._encryption import (
+    _dict_to_encryption_data,
+    _EncryptionAgent,
+    _EncryptionData,
+    _ERROR_OBJECT_INVALID,
+    _GCM_NONCE_LENGTH,
+    _GCM_TAG_LENGTH,
+    _validate_and_unwrap_cek,
+    _WrappedContentKey,
+)
 
 # ------------------------------------------------------------------------------
 TEST_QUEUE_PREFIX = "encryptionqueue"
@@ -58,7 +65,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
     async def _create_queue(self, qsc, prefix=TEST_QUEUE_PREFIX, **kwargs):
         queue = self._get_queue_reference(qsc, prefix, **kwargs)
         try:
-            created = await queue.create_queue()
+            await queue.create_queue()
         except ResourceExistsError:
             pass
         return queue
@@ -72,7 +79,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_key = kwargs.pop("storage_account_key")
 
         # Arrange
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         qsc.key_encryption_key = KeyWrapper("key1")
         queue = await self._create_queue(qsc)
         await queue.send_message("encrypted_message_2")
@@ -92,7 +99,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_key = kwargs.pop("storage_account_key")
 
         # Arrange
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         qsc.key_encryption_key = KeyWrapper("key1")
         queue = await self._create_queue(qsc)
         await queue.send_message("encrypted_message_2")
@@ -115,7 +122,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         qsc.key_encryption_key = KeyWrapper("key1")
         queue = await self._create_queue(qsc)
@@ -133,7 +140,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         qsc.key_encryption_key = KeyWrapper("key1")
         queue = await self._create_queue(qsc)
@@ -155,7 +162,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # We can only generate random RSA keys, so this must be run live or
         # the playback test will fail due to a change in kek values.
 
@@ -176,7 +183,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         queue.key_encryption_key = KeyWrapper("key1")
@@ -189,7 +196,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         list_result1.content = "Updated"
 
         # Act
-        message = await queue.update_message(list_result1)
+        await queue.update_message(list_result1)
         async for m in queue.receive_messages():
             messages.append(m)
         list_result2 = messages[0]
@@ -203,10 +210,12 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(
-            qsc, message_encode_policy=BinaryBase64EncodePolicy(), message_decode_policy=BinaryBase64DecodePolicy()
+            qsc,
+            message_encode_policy=BinaryBase64EncodePolicy(),
+            message_decode_policy=BinaryBase64DecodePolicy(),
         )
         queue.key_encryption_key = KeyWrapper("key1")
 
@@ -235,7 +244,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc, message_encode_policy=None, message_decode_policy=None)
         queue.key_encryption_key = KeyWrapper("key1")
@@ -263,7 +272,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc, message_encode_policy=None, message_decode_policy=None)
         queue.key_encryption_key = KeyWrapper("key1")
@@ -296,7 +305,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         queue.key_encryption_key = KeyWrapper("key1")
@@ -305,7 +314,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         with pytest.raises(AttributeError) as e:
             await queue.send_message("message")
 
-        assert str(e.value.args[0]), _ERROR_OBJECT_INVALID.format("key encryption key" == "get_kid")
+        assert str(e.value.args[0]) == _ERROR_OBJECT_INVALID.format("key encryption key", "get_kid")
 
         queue.key_encryption_key = KeyWrapper("key1")
         queue.key_encryption_key.get_kid = None
@@ -323,7 +332,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
 
@@ -360,7 +369,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         queue.key_encryption_key = KeyWrapper("key1")
@@ -381,7 +390,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         queue.key_encryption_key = KeyWrapper("key1")
@@ -411,7 +420,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         kek = KeyWrapper("key1")
@@ -446,7 +455,8 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
 
         message = message["EncryptedMessageContents"]
         content_encryption_key = kek.unwrap_key(
-            encryption_data.wrapped_content_key.encrypted_key, encryption_data.wrapped_content_key.algorithm
+            encryption_data.wrapped_content_key.encrypted_key,
+            encryption_data.wrapped_content_key.algorithm,
         )
 
         # Create decryption cipher
@@ -475,7 +485,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         kek = KeyWrapper("key1")
@@ -497,7 +507,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         await queue.send_message("message")
@@ -517,7 +527,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         message = "a" * 1024 * 64
@@ -536,7 +546,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
 
-        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key)
+        qsc = QueueServiceClient(self.account_url(storage_account_name, "queue"), storage_account_key.secret)
         # Arrange
         queue = await self._create_queue(qsc)
         queue.key_encryption_key = KeyWrapper("key1")
@@ -562,7 +572,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         # Arrange
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             require_encryption=True,
             encryption_version="2.0",
             key_encryption_key=KeyWrapper("key1"),
@@ -586,7 +596,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         # Arrange
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             require_encryption=True,
             encryption_version="2.0",
             key_encryption_key=KeyWrapper("key1"),
@@ -619,7 +629,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         # Arrange
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             require_encryption=True,
             encryption_version="2.0",
             key_encryption_key=RSAKeyWrapper("key2"),
@@ -636,6 +646,69 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
 
     @QueuePreparer()
     @recorded_by_proxy_async
+    async def test_update_encrypted_message_without_kek_v2(self, **kwargs):
+        storage_account_name = kwargs.pop("storage_account_name")
+        storage_account_key = kwargs.pop("storage_account_key")
+
+        kek = KeyWrapper("key1")
+        key_resolver = KeyResolver()
+        key_resolver.put_key(kek)
+        qsc = QueueServiceClient(
+            self.account_url(storage_account_name, "queue"),
+            storage_account_key.secret,
+            encryption_version="2.0",
+            key_encryption_key=kek,
+        )
+        queue = await self._create_queue(qsc)
+        await queue.clear_messages()
+        sent = await queue.send_message("Update Me")
+        queue.key_encryption_key = None
+        encrypted = (await queue.peek_messages())[0]
+        ciphertext = encrypted.content
+        with pytest.raises(ValueError, match="key-encryption-key"):
+            await queue.update_message(sent, visibility_timeout=10)
+        assert (await queue.peek_messages())[0].content == ciphertext
+        queue.key_resolver_function = key_resolver.resolve_key
+        decrypted = (await queue.peek_messages())[0]
+        assert decrypted.content == "Update Me"
+        message = await queue.receive_message()
+        assert message.id == sent.id
+        assert message.content == "Update Me"
+
+        for candidate in (sent, decrypted, message):
+            with pytest.raises(ValueError, match="key-encryption-key"):
+                await queue.update_message(candidate, visibility_timeout=10)
+            with pytest.raises(ValueError, match="key-encryption-key"):
+                await queue.update_message(candidate, content="Updated")
+            with pytest.raises(ValueError, match="key-encryption-key"):
+                await queue.update_message(candidate, content="")
+
+        message.content = "Mutated"
+        with pytest.raises(ValueError, match="key-encryption-key"):
+            await queue.update_message(message)
+        queue.key_resolver_function = None
+        with pytest.raises(ValueError, match="key-encryption-key"):
+            await queue.update_message(message)
+
+        queue.key_encryption_key = kek
+        updated = await queue.update_message(message, content="Updated", visibility_timeout=0)
+        queue.key_encryption_key = None
+        queue.key_resolver_function = key_resolver.resolve_key
+        with pytest.raises(ValueError, match="key-encryption-key"):
+            await queue.update_message(updated)
+        received = await queue.receive_message()
+        assert received.id == updated.id == sent.id
+        assert received.content == "Updated"
+
+        await queue.clear_messages()
+        await queue.send_message("Plaintext")
+        plaintext = await queue.receive_message()
+        updated = await queue.update_message(plaintext, content="Still plaintext", visibility_timeout=0)
+        await queue.update_message(updated.id, updated.pop_receipt, content="ID-only update")
+        assert (await queue.receive_message()).content == "ID-only update"
+
+    @QueuePreparer()
+    @recorded_by_proxy_async
     async def test_update_encrypted_message_v2(self, **kwargs):
         storage_account_name = kwargs.pop("storage_account_name")
         storage_account_key = kwargs.pop("storage_account_key")
@@ -643,7 +716,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         # Arrange
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             require_encryption=True,
             encryption_version="2.0",
             key_encryption_key=KeyWrapper("key1"),
@@ -670,13 +743,15 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         # Arrange
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             requires_encryption=True,
             encryption_version="2.0",
             key_encryption_key=KeyWrapper("key1"),
         )
         queue = await self._create_queue(
-            qsc, message_encode_policy=BinaryBase64EncodePolicy(), message_decode_policy=BinaryBase64DecodePolicy()
+            qsc,
+            message_encode_policy=BinaryBase64EncodePolicy(),
+            message_decode_policy=BinaryBase64DecodePolicy(),
         )
         queue.key_encryption_key = KeyWrapper("key1")
 
@@ -701,7 +776,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         kek = KeyWrapper("key1")
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             requires_encryption=True,
             encryption_version="2.0",
             key_encryption_key=kek,
@@ -747,7 +822,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         kek = KeyWrapper("key1")
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             require_encryption=True,
             encryption_version="2.0",
             key_encryption_key=kek,
@@ -807,7 +882,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         # Test method level keyword
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             require_encryption=True,
             encryption_version="2.0",
             key_encryption_key=kek,
@@ -818,7 +893,7 @@ class TestAsyncStorageQueueEncryption(AsyncStorageRecordedTestCase):
         # Test client constructor level keyword
         qsc = QueueServiceClient(
             self.account_url(storage_account_name, "queue"),
-            storage_account_key,
+            storage_account_key.secret,
             require_encryption=True,
             encryption_version="2.0",
             key_encryption_key=kek,

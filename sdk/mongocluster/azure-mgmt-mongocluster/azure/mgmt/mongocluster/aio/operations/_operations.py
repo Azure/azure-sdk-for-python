@@ -9,7 +9,7 @@
 from collections.abc import MutableMapping
 from io import IOBase
 import json
-from typing import Any, AsyncIterator, Callable, Dict, IO, List, Optional, TypeVar, Union, cast, overload
+from typing import Any, AsyncIterator, Callable, IO, Optional, TypeVar, Union, cast, overload
 import urllib.parse
 
 from azure.core import AsyncPipelineClient
@@ -33,7 +33,7 @@ from azure.core.utils import case_insensitive_dict
 from azure.mgmt.core.exceptions import ARMErrorFormat
 from azure.mgmt.core.polling.async_arm_polling import AsyncARMPolling
 
-from ... import models as _models
+from ... import models as _models, types as _types
 from ..._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from ..._utils.serialization import Deserializer, Serializer
 from ..._validation import api_version_validation
@@ -66,11 +66,11 @@ from ...operations._operations import (
 from .._configuration import MongoClusterMgmtClientConfiguration
 
 T = TypeVar("T")
-ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, Dict[str, Any]], Any]]
-JSON = MutableMapping[str, Any]
+ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, dict[str, Any]], Any]]
+List = list
 
 
-class Operations:
+class Operations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -134,7 +134,10 @@ class Operations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -147,7 +150,10 @@ class Operations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.Operation], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.Operation],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -163,7 +169,10 @@ class Operations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -171,7 +180,7 @@ class Operations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class MongoClustersOperations:
+class MongoClustersOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -190,12 +199,12 @@ class MongoClustersOperations:
 
     @distributed_trace_async
     async def get(self, resource_group_name: str, mongo_cluster_name: str, **kwargs: Any) -> _models.MongoCluster:
-        """Gets information about a mongo cluster.
+        """Gets information about a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :return: MongoCluster. The MongoCluster is compatible with MutableMapping
         :rtype: ~azure.mgmt.mongocluster.models.MongoCluster
@@ -227,6 +236,7 @@ class MongoClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -241,11 +251,14 @@ class MongoClustersOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.MongoCluster, response.json())
 
@@ -254,11 +267,25 @@ class MongoClustersOperations:
 
         return deserialized  # type: ignore
 
+    @api_version_validation(
+        method_added_on="2026-02-01-preview",
+        params_added_on={
+            "2026-02-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "mongo_cluster_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-02-01-preview", "2026-06-01", "2026-06-15-preview", "2026-09-01"],
+    )
     async def _create_or_update_initial(
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        resource: Union[_models.MongoCluster, JSON, IO[bytes]],
+        resource: Union[_models.MongoCluster, _types.MongoCluster, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -297,6 +324,7 @@ class MongoClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -310,14 +338,17 @@ class MongoClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
         if response.status_code == 201:
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -334,13 +365,13 @@ class MongoClustersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.MongoCluster]:
-        """Create or update a mongo cluster. Update overwrites all properties for the resource. To only
-        modify some of the properties, use PATCH.
+        """Create or update a DocumentDB cluster. Update overwrites all properties for the resource. To
+        only modify some of the properties, use PATCH.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param resource: Resource create parameters. Required.
         :type resource: ~azure.mgmt.mongocluster.models.MongoCluster
@@ -358,21 +389,21 @@ class MongoClustersOperations:
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        resource: JSON,
+        resource: _types.MongoCluster,
         *,
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.MongoCluster]:
-        """Create or update a mongo cluster. Update overwrites all properties for the resource. To only
-        modify some of the properties, use PATCH.
+        """Create or update a DocumentDB cluster. Update overwrites all properties for the resource. To
+        only modify some of the properties, use PATCH.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.mongocluster.types.MongoCluster
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -392,13 +423,13 @@ class MongoClustersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.MongoCluster]:
-        """Create or update a mongo cluster. Update overwrites all properties for the resource. To only
-        modify some of the properties, use PATCH.
+        """Create or update a DocumentDB cluster. Update overwrites all properties for the resource. To
+        only modify some of the properties, use PATCH.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param resource: Resource create parameters. Required.
         :type resource: IO[bytes]
@@ -412,24 +443,39 @@ class MongoClustersOperations:
         """
 
     @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-02-01-preview",
+        params_added_on={
+            "2026-02-01-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "mongo_cluster_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-02-01-preview", "2026-06-01", "2026-06-15-preview", "2026-09-01"],
+    )
     async def begin_create_or_update(
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        resource: Union[_models.MongoCluster, JSON, IO[bytes]],
+        resource: Union[_models.MongoCluster, _types.MongoCluster, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.MongoCluster]:
-        """Create or update a mongo cluster. Update overwrites all properties for the resource. To only
-        modify some of the properties, use PATCH.
+        """Create or update a DocumentDB cluster. Update overwrites all properties for the resource. To
+        only modify some of the properties, use PATCH.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param resource: Resource create parameters. Is one of the following types: MongoCluster, JSON,
-         IO[bytes] Required.
-        :type resource: ~azure.mgmt.mongocluster.models.MongoCluster or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a MongoCluster type or a IO[bytes] type.
+         Required.
+        :type resource: ~azure.mgmt.mongocluster.models.MongoCluster or
+         ~azure.mgmt.mongocluster.types.MongoCluster or IO[bytes]
         :return: An instance of AsyncLROPoller that returns MongoCluster. The MongoCluster is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.mongocluster.models.MongoCluster]
@@ -491,7 +537,7 @@ class MongoClustersOperations:
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        properties: Union[_models.MongoClusterUpdate, JSON, IO[bytes]],
+        properties: Union[_models.MongoClusterUpdate, _types.MongoClusterUpdate, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -530,6 +576,7 @@ class MongoClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -543,7 +590,10 @@ class MongoClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -551,7 +601,7 @@ class MongoClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -568,13 +618,13 @@ class MongoClustersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.MongoCluster]:
-        """Updates an existing mongo cluster. The request body can contain one to many of the properties
-        present in the normal mongo cluster definition.
+        """Updates an existing DocumentDB cluster. The request body can contain one to many of the
+        properties present in the normal DocumentDB cluster definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param properties: The resource properties to be updated. Required.
         :type properties: ~azure.mgmt.mongocluster.models.MongoClusterUpdate
@@ -592,21 +642,21 @@ class MongoClustersOperations:
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        properties: JSON,
+        properties: _types.MongoClusterUpdate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.MongoCluster]:
-        """Updates an existing mongo cluster. The request body can contain one to many of the properties
-        present in the normal mongo cluster definition.
+        """Updates an existing DocumentDB cluster. The request body can contain one to many of the
+        properties present in the normal DocumentDB cluster definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
+        :type properties: ~azure.mgmt.mongocluster.types.MongoClusterUpdate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -626,13 +676,13 @@ class MongoClustersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.MongoCluster]:
-        """Updates an existing mongo cluster. The request body can contain one to many of the properties
-        present in the normal mongo cluster definition.
+        """Updates an existing DocumentDB cluster. The request body can contain one to many of the
+        properties present in the normal DocumentDB cluster definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param properties: The resource properties to be updated. Required.
         :type properties: IO[bytes]
@@ -650,20 +700,21 @@ class MongoClustersOperations:
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        properties: Union[_models.MongoClusterUpdate, JSON, IO[bytes]],
+        properties: Union[_models.MongoClusterUpdate, _types.MongoClusterUpdate, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.MongoCluster]:
-        """Updates an existing mongo cluster. The request body can contain one to many of the properties
-        present in the normal mongo cluster definition.
+        """Updates an existing DocumentDB cluster. The request body can contain one to many of the
+        properties present in the normal DocumentDB cluster definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param properties: The resource properties to be updated. Is one of the following types:
-         MongoClusterUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.mongocluster.models.MongoClusterUpdate or JSON or IO[bytes]
+        :param properties: The resource properties to be updated. Is either a MongoClusterUpdate type
+         or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.mongocluster.models.MongoClusterUpdate or
+         ~azure.mgmt.mongocluster.types.MongoClusterUpdate or IO[bytes]
         :return: An instance of AsyncLROPoller that returns MongoCluster. The MongoCluster is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.mongocluster.models.MongoCluster]
@@ -750,6 +801,7 @@ class MongoClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -763,7 +815,10 @@ class MongoClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -771,7 +826,7 @@ class MongoClustersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -782,12 +837,12 @@ class MongoClustersOperations:
     async def begin_delete(
         self, resource_group_name: str, mongo_cluster_name: str, **kwargs: Any
     ) -> AsyncLROPoller[None]:
-        """Deletes a mongo cluster.
+        """Deletes a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :return: An instance of AsyncLROPoller that returns None
         :rtype: ~azure.core.polling.AsyncLROPoller[None]
@@ -839,7 +894,7 @@ class MongoClustersOperations:
 
     @distributed_trace
     def list_by_resource_group(self, resource_group_name: str, **kwargs: Any) -> AsyncItemPaged["_models.MongoCluster"]:
-        """List all the mongo clusters in a given resource group.
+        """List all the DocumentDB clusters in a given resource group.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -889,7 +944,10 @@ class MongoClustersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -902,7 +960,10 @@ class MongoClustersOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.MongoCluster], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.MongoCluster],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -918,7 +979,10 @@ class MongoClustersOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -927,7 +991,7 @@ class MongoClustersOperations:
 
     @distributed_trace
     def list(self, **kwargs: Any) -> AsyncItemPaged["_models.MongoCluster"]:
-        """List all the mongo clusters in a given subscription.
+        """List all the DocumentDB clusters in a given subscription.
 
         :return: An iterator like instance of MongoCluster
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.mongocluster.models.MongoCluster]
@@ -973,7 +1037,10 @@ class MongoClustersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -986,7 +1053,10 @@ class MongoClustersOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.MongoCluster], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.MongoCluster],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -1002,7 +1072,10 @@ class MongoClustersOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -1013,13 +1086,13 @@ class MongoClustersOperations:
     async def list_connection_strings(
         self, resource_group_name: str, mongo_cluster_name: str, **kwargs: Any
     ) -> _models.ListConnectionStringsResult:
-        """List mongo cluster connection strings. This includes the default connection string using
+        """List DocumentDB cluster connection strings. This includes the default connection string using
         SCRAM-SHA-256, as well as other connection strings supported by the cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :return: ListConnectionStringsResult. The ListConnectionStringsResult is compatible with
          MutableMapping
@@ -1052,6 +1125,7 @@ class MongoClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1066,11 +1140,14 @@ class MongoClustersOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.ListConnectionStringsResult, response.json())
 
@@ -1088,7 +1165,7 @@ class MongoClustersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.CheckNameAvailabilityResponse:
-        """Check if mongo cluster name is available for use.
+        """Check if DocumentDB cluster name is available for use.
 
         :param location: The name of the Azure region. Required.
         :type location: str
@@ -1105,14 +1182,19 @@ class MongoClustersOperations:
 
     @overload
     async def check_name_availability(
-        self, location: str, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self,
+        location: str,
+        body: _types.CheckNameAvailabilityRequest,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
     ) -> _models.CheckNameAvailabilityResponse:
-        """Check if mongo cluster name is available for use.
+        """Check if DocumentDB cluster name is available for use.
 
         :param location: The name of the Azure region. Required.
         :type location: str
         :param body: The CheckAvailability request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.mongocluster.types.CheckNameAvailabilityRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1126,7 +1208,7 @@ class MongoClustersOperations:
     async def check_name_availability(
         self, location: str, body: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.CheckNameAvailabilityResponse:
-        """Check if mongo cluster name is available for use.
+        """Check if DocumentDB cluster name is available for use.
 
         :param location: The name of the Azure region. Required.
         :type location: str
@@ -1143,15 +1225,19 @@ class MongoClustersOperations:
 
     @distributed_trace_async
     async def check_name_availability(
-        self, location: str, body: Union[_models.CheckNameAvailabilityRequest, JSON, IO[bytes]], **kwargs: Any
+        self,
+        location: str,
+        body: Union[_models.CheckNameAvailabilityRequest, _types.CheckNameAvailabilityRequest, IO[bytes]],
+        **kwargs: Any
     ) -> _models.CheckNameAvailabilityResponse:
-        """Check if mongo cluster name is available for use.
+        """Check if DocumentDB cluster name is available for use.
 
         :param location: The name of the Azure region. Required.
         :type location: str
-        :param body: The CheckAvailability request. Is one of the following types:
-         CheckNameAvailabilityRequest, JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.mongocluster.models.CheckNameAvailabilityRequest or JSON or IO[bytes]
+        :param body: The CheckAvailability request. Is either a CheckNameAvailabilityRequest type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.mongocluster.models.CheckNameAvailabilityRequest or
+         ~azure.mgmt.mongocluster.types.CheckNameAvailabilityRequest or IO[bytes]
         :return: CheckNameAvailabilityResponse. The CheckNameAvailabilityResponse is compatible with
          MutableMapping
         :rtype: ~azure.mgmt.mongocluster.models.CheckNameAvailabilityResponse
@@ -1192,6 +1278,7 @@ class MongoClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1206,11 +1293,14 @@ class MongoClustersOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.CheckNameAvailabilityResponse, response.json())
 
@@ -1228,7 +1318,6 @@ class MongoClustersOperations:
                 "resource_group_name",
                 "mongo_cluster_name",
                 "content_type",
-                "accept",
             ]
         },
         api_versions_list=[
@@ -1237,13 +1326,19 @@ class MongoClustersOperations:
             "2024-10-01-preview",
             "2025-04-01-preview",
             "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
         ],
     )
     async def _promote_initial(
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        body: Union[_models.PromoteReplicaRequest, JSON, IO[bytes]],
+        body: Union[_models.PromoteReplicaRequest, _types.PromoteReplicaRequest, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -1282,6 +1377,7 @@ class MongoClustersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1295,14 +1391,17 @@ class MongoClustersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
         response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
         response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -1319,12 +1418,12 @@ class MongoClustersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[None]:
-        """Promotes a replica mongo cluster to a primary role.
+        """Promotes a replica DocumentDB cluster to a primary role.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param body: The content of the action request. Required.
         :type body: ~azure.mgmt.mongocluster.models.PromoteReplicaRequest
@@ -1341,20 +1440,20 @@ class MongoClustersOperations:
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        body: JSON,
+        body: _types.PromoteReplicaRequest,
         *,
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[None]:
-        """Promotes a replica mongo cluster to a primary role.
+        """Promotes a replica DocumentDB cluster to a primary role.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param body: The content of the action request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.mongocluster.types.PromoteReplicaRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1373,12 +1472,12 @@ class MongoClustersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[None]:
-        """Promotes a replica mongo cluster to a primary role.
+        """Promotes a replica DocumentDB cluster to a primary role.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param body: The content of the action request. Required.
         :type body: IO[bytes]
@@ -1400,7 +1499,6 @@ class MongoClustersOperations:
                 "resource_group_name",
                 "mongo_cluster_name",
                 "content_type",
-                "accept",
             ]
         },
         api_versions_list=[
@@ -1409,25 +1507,32 @@ class MongoClustersOperations:
             "2024-10-01-preview",
             "2025-04-01-preview",
             "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
         ],
     )
     async def begin_promote(
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
-        body: Union[_models.PromoteReplicaRequest, JSON, IO[bytes]],
+        body: Union[_models.PromoteReplicaRequest, _types.PromoteReplicaRequest, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[None]:
-        """Promotes a replica mongo cluster to a primary role.
+        """Promotes a replica DocumentDB cluster to a primary role.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param body: The content of the action request. Is one of the following types:
-         PromoteReplicaRequest, JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.mongocluster.models.PromoteReplicaRequest or JSON or IO[bytes]
+        :param body: The content of the action request. Is either a PromoteReplicaRequest type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.mongocluster.models.PromoteReplicaRequest or
+         ~azure.mgmt.mongocluster.types.PromoteReplicaRequest or IO[bytes]
         :return: An instance of AsyncLROPoller that returns None
         :rtype: ~azure.core.polling.AsyncLROPoller[None]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1480,7 +1585,7 @@ class MongoClustersOperations:
         return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
 
 
-class FirewallRulesOperations:
+class FirewallRulesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1501,14 +1606,14 @@ class FirewallRulesOperations:
     async def get(
         self, resource_group_name: str, mongo_cluster_name: str, firewall_rule_name: str, **kwargs: Any
     ) -> _models.FirewallRule:
-        """Gets information about a mongo cluster firewall rule.
+        """Gets information about a DocumentDB cluster firewall rule.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param firewall_rule_name: The name of the mongo cluster firewall rule. Required.
+        :param firewall_rule_name: The name of the DocumentDB cluster firewall rule. Required.
         :type firewall_rule_name: str
         :return: FirewallRule. The FirewallRule is compatible with MutableMapping
         :rtype: ~azure.mgmt.mongocluster.models.FirewallRule
@@ -1541,6 +1646,7 @@ class FirewallRulesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1555,11 +1661,14 @@ class FirewallRulesOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.FirewallRule, response.json())
 
@@ -1573,7 +1682,7 @@ class FirewallRulesOperations:
         resource_group_name: str,
         mongo_cluster_name: str,
         firewall_rule_name: str,
-        resource: Union[_models.FirewallRule, JSON, IO[bytes]],
+        resource: Union[_models.FirewallRule, _types.FirewallRule, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -1613,6 +1722,7 @@ class FirewallRulesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1626,7 +1736,10 @@ class FirewallRulesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -1634,7 +1747,7 @@ class FirewallRulesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -1652,14 +1765,14 @@ class FirewallRulesOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.FirewallRule]:
-        """Creates a new firewall rule or updates an existing firewall rule on a mongo cluster.
+        """Creates a new firewall rule or updates an existing firewall rule on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param firewall_rule_name: The name of the mongo cluster firewall rule. Required.
+        :param firewall_rule_name: The name of the DocumentDB cluster firewall rule. Required.
         :type firewall_rule_name: str
         :param resource: Resource create parameters. Required.
         :type resource: ~azure.mgmt.mongocluster.models.FirewallRule
@@ -1678,22 +1791,22 @@ class FirewallRulesOperations:
         resource_group_name: str,
         mongo_cluster_name: str,
         firewall_rule_name: str,
-        resource: JSON,
+        resource: _types.FirewallRule,
         *,
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.FirewallRule]:
-        """Creates a new firewall rule or updates an existing firewall rule on a mongo cluster.
+        """Creates a new firewall rule or updates an existing firewall rule on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param firewall_rule_name: The name of the mongo cluster firewall rule. Required.
+        :param firewall_rule_name: The name of the DocumentDB cluster firewall rule. Required.
         :type firewall_rule_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.mongocluster.types.FirewallRule
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1714,14 +1827,14 @@ class FirewallRulesOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.FirewallRule]:
-        """Creates a new firewall rule or updates an existing firewall rule on a mongo cluster.
+        """Creates a new firewall rule or updates an existing firewall rule on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param firewall_rule_name: The name of the mongo cluster firewall rule. Required.
+        :param firewall_rule_name: The name of the DocumentDB cluster firewall rule. Required.
         :type firewall_rule_name: str
         :param resource: Resource create parameters. Required.
         :type resource: IO[bytes]
@@ -1740,21 +1853,22 @@ class FirewallRulesOperations:
         resource_group_name: str,
         mongo_cluster_name: str,
         firewall_rule_name: str,
-        resource: Union[_models.FirewallRule, JSON, IO[bytes]],
+        resource: Union[_models.FirewallRule, _types.FirewallRule, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.FirewallRule]:
-        """Creates a new firewall rule or updates an existing firewall rule on a mongo cluster.
+        """Creates a new firewall rule or updates an existing firewall rule on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param firewall_rule_name: The name of the mongo cluster firewall rule. Required.
+        :param firewall_rule_name: The name of the DocumentDB cluster firewall rule. Required.
         :type firewall_rule_name: str
-        :param resource: Resource create parameters. Is one of the following types: FirewallRule, JSON,
-         IO[bytes] Required.
-        :type resource: ~azure.mgmt.mongocluster.models.FirewallRule or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a FirewallRule type or a IO[bytes] type.
+         Required.
+        :type resource: ~azure.mgmt.mongocluster.models.FirewallRule or
+         ~azure.mgmt.mongocluster.types.FirewallRule or IO[bytes]
         :return: An instance of AsyncLROPoller that returns FirewallRule. The FirewallRule is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.mongocluster.models.FirewallRule]
@@ -1843,6 +1957,7 @@ class FirewallRulesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1856,7 +1971,10 @@ class FirewallRulesOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -1864,7 +1982,7 @@ class FirewallRulesOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -1875,14 +1993,14 @@ class FirewallRulesOperations:
     async def begin_delete(
         self, resource_group_name: str, mongo_cluster_name: str, firewall_rule_name: str, **kwargs: Any
     ) -> AsyncLROPoller[None]:
-        """Deletes a mongo cluster firewall rule.
+        """Deletes a DocumentDB cluster firewall rule.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param firewall_rule_name: The name of the mongo cluster firewall rule. Required.
+        :param firewall_rule_name: The name of the DocumentDB cluster firewall rule. Required.
         :type firewall_rule_name: str
         :return: An instance of AsyncLROPoller that returns None
         :rtype: ~azure.core.polling.AsyncLROPoller[None]
@@ -1937,12 +2055,12 @@ class FirewallRulesOperations:
     def list_by_mongo_cluster(
         self, resource_group_name: str, mongo_cluster_name: str, **kwargs: Any
     ) -> AsyncItemPaged["_models.FirewallRule"]:
-        """List all the firewall rules in a given mongo cluster.
+        """List all the firewall rules in a given DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :return: An iterator like instance of FirewallRule
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.mongocluster.models.FirewallRule]
@@ -1990,7 +2108,10 @@ class FirewallRulesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2003,7 +2124,10 @@ class FirewallRulesOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.FirewallRule], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.FirewallRule],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -2019,7 +2143,10 @@ class FirewallRulesOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -2027,7 +2154,7 @@ class FirewallRulesOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class PrivateEndpointConnectionsOperations:
+class PrivateEndpointConnectionsOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2053,7 +2180,7 @@ class PrivateEndpointConnectionsOperations:
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :return: An iterator like instance of PrivateEndpointConnectionResource
         :rtype:
@@ -2102,7 +2229,10 @@ class PrivateEndpointConnectionsOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2115,7 +2245,10 @@ class PrivateEndpointConnectionsOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.PrivateEndpointConnectionResource], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.PrivateEndpointConnectionResource],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -2131,7 +2264,10 @@ class PrivateEndpointConnectionsOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -2147,7 +2283,7 @@ class PrivateEndpointConnectionsOperations:
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param private_endpoint_connection_name: The name of the private endpoint connection associated
          with the Azure resource. Required.
@@ -2184,6 +2320,7 @@ class PrivateEndpointConnectionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2198,11 +2335,14 @@ class PrivateEndpointConnectionsOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.PrivateEndpointConnectionResource, response.json())
 
@@ -2216,7 +2356,7 @@ class PrivateEndpointConnectionsOperations:
         resource_group_name: str,
         mongo_cluster_name: str,
         private_endpoint_connection_name: str,
-        resource: Union[_models.PrivateEndpointConnectionResource, JSON, IO[bytes]],
+        resource: Union[_models.PrivateEndpointConnectionResource, _types.PrivateEndpointConnectionResource, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -2256,6 +2396,7 @@ class PrivateEndpointConnectionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2269,7 +2410,10 @@ class PrivateEndpointConnectionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -2277,7 +2421,7 @@ class PrivateEndpointConnectionsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -2300,7 +2444,7 @@ class PrivateEndpointConnectionsOperations:
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param private_endpoint_connection_name: The name of the private endpoint connection associated
          with the Azure resource. Required.
@@ -2323,7 +2467,7 @@ class PrivateEndpointConnectionsOperations:
         resource_group_name: str,
         mongo_cluster_name: str,
         private_endpoint_connection_name: str,
-        resource: JSON,
+        resource: _types.PrivateEndpointConnectionResource,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -2333,13 +2477,13 @@ class PrivateEndpointConnectionsOperations:
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param private_endpoint_connection_name: The name of the private endpoint connection associated
          with the Azure resource. Required.
         :type private_endpoint_connection_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.mongocluster.types.PrivateEndpointConnectionResource
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -2366,7 +2510,7 @@ class PrivateEndpointConnectionsOperations:
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param private_endpoint_connection_name: The name of the private endpoint connection associated
          with the Azure resource. Required.
@@ -2389,7 +2533,7 @@ class PrivateEndpointConnectionsOperations:
         resource_group_name: str,
         mongo_cluster_name: str,
         private_endpoint_connection_name: str,
-        resource: Union[_models.PrivateEndpointConnectionResource, JSON, IO[bytes]],
+        resource: Union[_models.PrivateEndpointConnectionResource, _types.PrivateEndpointConnectionResource, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.PrivateEndpointConnectionResource]:
         """Create a Private endpoint connection.
@@ -2397,15 +2541,15 @@ class PrivateEndpointConnectionsOperations:
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param private_endpoint_connection_name: The name of the private endpoint connection associated
          with the Azure resource. Required.
         :type private_endpoint_connection_name: str
-        :param resource: Resource create parameters. Is one of the following types:
-         PrivateEndpointConnectionResource, JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.mongocluster.models.PrivateEndpointConnectionResource or JSON or
-         IO[bytes]
+        :param resource: Resource create parameters. Is either a PrivateEndpointConnectionResource type
+         or a IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.mongocluster.models.PrivateEndpointConnectionResource or
+         ~azure.mgmt.mongocluster.types.PrivateEndpointConnectionResource or IO[bytes]
         :return: An instance of AsyncLROPoller that returns PrivateEndpointConnectionResource. The
          PrivateEndpointConnectionResource is compatible with MutableMapping
         :rtype:
@@ -2499,6 +2643,7 @@ class PrivateEndpointConnectionsOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2512,7 +2657,10 @@ class PrivateEndpointConnectionsOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -2520,7 +2668,7 @@ class PrivateEndpointConnectionsOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -2536,7 +2684,7 @@ class PrivateEndpointConnectionsOperations:
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :param private_endpoint_connection_name: The name of the private endpoint connection associated
          with the Azure resource. Required.
@@ -2591,7 +2739,7 @@ class PrivateEndpointConnectionsOperations:
         return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
 
 
-class PrivateLinksOperations:
+class PrivateLinksOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2617,7 +2765,7 @@ class PrivateLinksOperations:
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :return: An iterator like instance of PrivateLinkResource
         :rtype:
@@ -2666,7 +2814,10 @@ class PrivateLinksOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2679,7 +2830,10 @@ class PrivateLinksOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.PrivateLinkResource], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.PrivateLinkResource],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -2695,7 +2849,10 @@ class PrivateLinksOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -2703,7 +2860,7 @@ class PrivateLinksOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class ReplicasOperations:
+class ReplicasOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2738,17 +2895,23 @@ class ReplicasOperations:
             "2024-10-01-preview",
             "2025-04-01-preview",
             "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
         ],
     )
     def list_by_parent(
         self, resource_group_name: str, mongo_cluster_name: str, **kwargs: Any
     ) -> AsyncItemPaged["_models.Replica"]:
-        """List all the replicas for the mongo cluster.
+        """List all the replicas for the DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :return: An iterator like instance of Replica
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.mongocluster.models.Replica]
@@ -2796,7 +2959,10 @@ class ReplicasOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -2809,7 +2975,10 @@ class ReplicasOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.Replica], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.Replica],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -2825,7 +2994,10 @@ class ReplicasOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response
@@ -2833,7 +3005,7 @@ class ReplicasOperations:
         return AsyncItemPaged(get_next, extract_data)
 
 
-class UsersOperations:
+class UsersOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -2863,19 +3035,28 @@ class UsersOperations:
                 "accept",
             ]
         },
-        api_versions_list=["2025-04-01-preview", "2025-07-01-preview"],
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
+        ],
     )
     async def get(
         self, resource_group_name: str, mongo_cluster_name: str, user_name: str, **kwargs: Any
     ) -> _models.User:
-        """Gets the defintion of a Mongo cluster user.
+        """Gets the defintion of a DocumentDB cluster user.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param user_name: The name of the mongo cluster user. Required.
+        :param user_name: The name of the DocumentDB cluster user. Required.
         :type user_name: str
         :return: User. The User is compatible with MutableMapping
         :rtype: ~azure.mgmt.mongocluster.models.User
@@ -2908,6 +3089,7 @@ class UsersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -2922,11 +3104,14 @@ class UsersOperations:
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.User, response.json())
 
@@ -2948,14 +3133,23 @@ class UsersOperations:
                 "accept",
             ]
         },
-        api_versions_list=["2025-04-01-preview", "2025-07-01-preview"],
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
+        ],
     )
     async def _create_or_update_initial(
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
         user_name: str,
-        resource: Union[_models.User, JSON, IO[bytes]],
+        resource: Union[_models.User, _types.User, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -2995,6 +3189,7 @@ class UsersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3008,14 +3203,17 @@ class UsersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
         if response.status_code == 201:
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3033,14 +3231,14 @@ class UsersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.User]:
-        """Creates a new user or updates an existing user on a mongo cluster.
+        """Creates a new user or updates an existing user on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param user_name: The name of the mongo cluster user. Required.
+        :param user_name: The name of the DocumentDB cluster user. Required.
         :type user_name: str
         :param resource: Resource create parameters. Required.
         :type resource: ~azure.mgmt.mongocluster.models.User
@@ -3059,22 +3257,22 @@ class UsersOperations:
         resource_group_name: str,
         mongo_cluster_name: str,
         user_name: str,
-        resource: JSON,
+        resource: _types.User,
         *,
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.User]:
-        """Creates a new user or updates an existing user on a mongo cluster.
+        """Creates a new user or updates an existing user on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param user_name: The name of the mongo cluster user. Required.
+        :param user_name: The name of the DocumentDB cluster user. Required.
         :type user_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.mongocluster.types.User
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -3095,14 +3293,14 @@ class UsersOperations:
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.User]:
-        """Creates a new user or updates an existing user on a mongo cluster.
+        """Creates a new user or updates an existing user on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param user_name: The name of the mongo cluster user. Required.
+        :param user_name: The name of the DocumentDB cluster user. Required.
         :type user_name: str
         :param resource: Resource create parameters. Required.
         :type resource: IO[bytes]
@@ -3129,28 +3327,38 @@ class UsersOperations:
                 "accept",
             ]
         },
-        api_versions_list=["2025-04-01-preview", "2025-07-01-preview"],
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
+        ],
     )
     async def begin_create_or_update(
         self,
         resource_group_name: str,
         mongo_cluster_name: str,
         user_name: str,
-        resource: Union[_models.User, JSON, IO[bytes]],
+        resource: Union[_models.User, _types.User, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.User]:
-        """Creates a new user or updates an existing user on a mongo cluster.
+        """Creates a new user or updates an existing user on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param user_name: The name of the mongo cluster user. Required.
+        :param user_name: The name of the DocumentDB cluster user. Required.
         :type user_name: str
-        :param resource: Resource create parameters. Is one of the following types: User, JSON,
-         IO[bytes] Required.
-        :type resource: ~azure.mgmt.mongocluster.models.User or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a User type or a IO[bytes] type.
+         Required.
+        :type resource: ~azure.mgmt.mongocluster.models.User or ~azure.mgmt.mongocluster.types.User or
+         IO[bytes]
         :return: An instance of AsyncLROPoller that returns User. The User is compatible with
          MutableMapping
         :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.mongocluster.models.User]
@@ -3218,10 +3426,18 @@ class UsersOperations:
                 "resource_group_name",
                 "mongo_cluster_name",
                 "user_name",
-                "accept",
             ]
         },
-        api_versions_list=["2025-04-01-preview", "2025-07-01-preview"],
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
+        ],
     )
     async def _delete_initial(
         self, resource_group_name: str, mongo_cluster_name: str, user_name: str, **kwargs: Any
@@ -3253,6 +3469,7 @@ class UsersOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = True
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -3266,7 +3483,10 @@ class UsersOperations:
             except (StreamConsumedError, StreamClosedError):
                 pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
@@ -3274,7 +3494,7 @@ class UsersOperations:
             response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes()
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
@@ -3291,22 +3511,30 @@ class UsersOperations:
                 "resource_group_name",
                 "mongo_cluster_name",
                 "user_name",
-                "accept",
             ]
         },
-        api_versions_list=["2025-04-01-preview", "2025-07-01-preview"],
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
+        ],
     )
     async def begin_delete(
         self, resource_group_name: str, mongo_cluster_name: str, user_name: str, **kwargs: Any
     ) -> AsyncLROPoller[None]:
-        """Deletes a mongo cluster user.
+        """Deletes a DocumentDB cluster user.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
-        :param user_name: The name of the mongo cluster user. Required.
+        :param user_name: The name of the DocumentDB cluster user. Required.
         :type user_name: str
         :return: An instance of AsyncLROPoller that returns None
         :rtype: ~azure.core.polling.AsyncLROPoller[None]
@@ -3369,17 +3597,26 @@ class UsersOperations:
                 "accept",
             ]
         },
-        api_versions_list=["2025-04-01-preview", "2025-07-01-preview"],
+        api_versions_list=[
+            "2025-04-01-preview",
+            "2025-07-01-preview",
+            "2025-08-01-preview",
+            "2025-09-01",
+            "2026-02-01-preview",
+            "2026-06-01",
+            "2026-06-15-preview",
+            "2026-09-01",
+        ],
     )
     def list_by_mongo_cluster(
         self, resource_group_name: str, mongo_cluster_name: str, **kwargs: Any
     ) -> AsyncItemPaged["_models.User"]:
-        """List all the users on a mongo cluster.
+        """List all the users on a DocumentDB cluster.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param mongo_cluster_name: The name of the mongo cluster. Required.
+        :param mongo_cluster_name: The name of the DocumentDB cluster. Required.
         :type mongo_cluster_name: str
         :return: An iterator like instance of User
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.mongocluster.models.User]
@@ -3427,7 +3664,10 @@ class UsersOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -3440,7 +3680,10 @@ class UsersOperations:
 
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(List[_models.User], deserialized.get("value", []))
+            list_of_elem = _deserialize(
+                List[_models.User],
+                deserialized.get("value", []),
+            )
             if cls:
                 list_of_elem = cls(list_of_elem)  # type: ignore
             return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
@@ -3456,7 +3699,10 @@ class UsersOperations:
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(_models.ErrorResponse, response.json())
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
                 raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
             return pipeline_response

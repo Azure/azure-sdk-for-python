@@ -17,7 +17,11 @@ from typing import (
 )
 from urllib.parse import parse_qs, quote
 
-from azure.core.credentials import AzureSasCredential, AzureNamedKeyCredential, TokenCredential
+from azure.core.credentials import (
+    AzureSasCredential,
+    AzureNamedKeyCredential,
+    TokenCredential,
+)
 from azure.core.exceptions import HttpResponseError
 from azure.core.pipeline import Pipeline
 from azure.core.pipeline.transport import (  # pylint: disable=non-abstract-transport-import, no-name-in-module
@@ -35,11 +39,20 @@ from azure.core.pipeline.policies import (
 )
 
 from .authentication import SharedKeyCredentialPolicy
-from .constants import CONNECTION_TIMEOUT, DEFAULT_OAUTH_SCOPE, READ_TIMEOUT, SERVICE_HOST_BASE, STORAGE_OAUTH_SCOPE
+from .constants import (
+    CONNECTION_TIMEOUT,
+    DATA_BLOCK_SIZE,
+    DEFAULT_OAUTH_SCOPE,
+    READ_TIMEOUT,
+    SERVICE_HOST_BASE,
+    STORAGE_OAUTH_SCOPE,
+)
 from .models import LocationMode, StorageConfiguration
+from .parser import DEVSTORE_ACCOUNT_KEY, _get_development_storage_endpoint
 from .policies import (
     ExponentialRetry,
     QueueMessagePolicy,
+    RangeHeaderPolicy,
     StorageBearerTokenCredentialPolicy,
     StorageContentValidation,
     StorageHeadersPolicy,
@@ -47,6 +60,7 @@ from .policies import (
     StorageLoggingPolicy,
     StorageRequestHook,
     StorageResponseHook,
+    StorageSensitiveHeaderCleanupPolicy,
 )
 from .request_handlers import serialize_batch_body, _get_batch_request_delimiter
 from .response_handlers import PartialBatchErrorException, process_storage_error
@@ -56,7 +70,10 @@ from .._shared_access_signature import _is_credential_sastoken
 
 if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
-    from azure.core.pipeline.transport import HttpRequest, HttpResponse  # pylint: disable=C4756
+    from azure.core.pipeline.transport import (  # pylint: disable=C4756
+        HttpRequest,
+        HttpResponse,
+    )
 
 _LOGGER = logging.getLogger(__name__)
 _SERVICE_PARAMS = {
@@ -65,6 +82,38 @@ _SERVICE_PARAMS = {
     "file": {"primary": "FILEENDPOINT", "secondary": "FILESECONDARYENDPOINT"},
     "dfs": {"primary": "BLOBENDPOINT", "secondary": "BLOBENDPOINT"},
 }
+_SECONDARY_SUFFIX = "-secondary"
+_KNOWN_FEATURE_SUFFIXES = {"-ipv6", "-dualstack"}
+
+
+def _construct_endpoints(netloc: str, account_part: str) -> Tuple[str, str, str]:
+    """
+    Construct primary and secondary hostnames from a storage account URL's netloc.
+
+    :param str netloc: The network location in a URL.
+    :param str account_part: The account part after parsing the URL.
+    :return: The account name, primary hostname, and secondary hostname.
+    :rtype: Tuple[str, str, str]
+    """
+    domain_suffix = netloc[len(account_part) :]
+    secondary_idx = account_part.find(_SECONDARY_SUFFIX)
+
+    # Case where customer provides secondary URL
+    if secondary_idx >= 0:
+        account_name = account_part[:secondary_idx]
+        primary_hostname = secondary_hostname = f"{account_part}{domain_suffix}"
+    else:
+        feature_suffix = ""
+        account_name = account_part
+        for suffix in _KNOWN_FEATURE_SUFFIXES:
+            if account_name.endswith(suffix):
+                feature_suffix = suffix
+                account_name = account_name[: -len(suffix)]
+                break
+        primary_hostname = f"{account_part}{domain_suffix}"
+        secondary_hostname = f"{account_name}{_SECONDARY_SUFFIX}{feature_suffix}{domain_suffix}"
+
+    return account_name, primary_hostname, secondary_hostname
 
 
 class StorageAccountHostsMixin(object):
@@ -107,22 +156,32 @@ class StorageAccountHostsMixin(object):
             self._is_localhost = True
             self.account_name = parsed_url.path.strip("/")
 
+        secondary_hostname = ""
+        if len(account) > 1:
+            self.account_name, primary_hostname, secondary_hostname = _construct_endpoints(
+                parsed_url.netloc, account[0]
+            )
+        else:
+            primary_hostname = (parsed_url.netloc + parsed_url.path).rstrip("/")
+
         self.credential = _format_shared_key_credential(self.account_name, credential)
         if self.scheme.lower() != "https" and hasattr(self.credential, "get_token"):
             raise ValueError("Token credential is only supported with HTTPS.")
 
-        secondary_hostname = ""
         if hasattr(self.credential, "account_name"):
+            if not self.account_name:
+                secondary_hostname = f"{self.credential.account_name}-secondary.{service_name}.{SERVICE_HOST_BASE}"
             self.account_name = self.credential.account_name
-            secondary_hostname = f"{self.credential.account_name}-secondary.{service_name}.{SERVICE_HOST_BASE}"
 
         if not self._hosts:
-            if len(account) > 1:
-                secondary_hostname = parsed_url.netloc.replace(account[0], account[0] + "-secondary")
             if kwargs.get("secondary_hostname"):
                 secondary_hostname = kwargs["secondary_hostname"]
-            primary_hostname = (parsed_url.netloc + parsed_url.path).rstrip("/")
-            self._hosts = {LocationMode.PRIMARY: primary_hostname, LocationMode.SECONDARY: secondary_hostname}
+            if not primary_hostname:
+                primary_hostname = (parsed_url.netloc + parsed_url.path).rstrip("/")
+            self._hosts = {
+                LocationMode.PRIMARY: primary_hostname,
+                LocationMode.SECONDARY: secondary_hostname,
+            }
 
         self._sdk_moniker = f"storage-{service}/{VERSION}"
         self._config, self._pipeline = self._create_pipeline(self.credential, sdk_moniker=self._sdk_moniker, **kwargs)
@@ -216,12 +275,27 @@ class StorageAccountHostsMixin(object):
         self,
         sas_token: Optional[str],
         credential: Optional[
-            Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", TokenCredential]
+            Union[
+                str,
+                Dict[str, str],
+                "AzureNamedKeyCredential",
+                "AzureSasCredential",
+                TokenCredential,
+            ]
         ],
         snapshot: Optional[str] = None,
         share_snapshot: Optional[str] = None,
     ) -> Tuple[
-        str, Optional[Union[str, Dict[str, str], "AzureNamedKeyCredential", "AzureSasCredential", TokenCredential]]
+        str,
+        Optional[
+            Union[
+                str,
+                Dict[str, str],
+                "AzureNamedKeyCredential",
+                "AzureSasCredential",
+                TokenCredential,
+            ]
+        ],
     ]:
         query_str = "?"
         if snapshot:
@@ -243,17 +317,25 @@ class StorageAccountHostsMixin(object):
     def _create_pipeline(
         self,
         credential: Optional[
-            Union[str, Dict[str, str], AzureNamedKeyCredential, AzureSasCredential, TokenCredential]
+            Union[
+                str,
+                Dict[str, str],
+                AzureNamedKeyCredential,
+                AzureSasCredential,
+                TokenCredential,
+            ]
         ] = None,
         **kwargs: Any,
     ) -> Tuple[StorageConfiguration, Pipeline]:
         self._credential_policy: Any = None
+        audience = kwargs.pop("audience", None)
+        session_policy_factory = kwargs.pop("_session_policy_factory", None)
         if hasattr(credential, "get_token"):
-            if kwargs.get("audience"):
-                audience = str(kwargs.pop("audience")).rstrip("/") + DEFAULT_OAUTH_SCOPE
+            if audience:
+                scope = str(audience).rstrip("/") + DEFAULT_OAUTH_SCOPE
             else:
-                audience = STORAGE_OAUTH_SCOPE
-            self._credential_policy = StorageBearerTokenCredentialPolicy(cast(TokenCredential, credential), audience)
+                scope = STORAGE_OAUTH_SCOPE
+            self._credential_policy = StorageBearerTokenCredentialPolicy(cast(TokenCredential, credential), scope)
         elif isinstance(credential, SharedKeyCredentialPolicy):
             self._credential_policy = credential
         elif isinstance(credential, AzureSasCredential):
@@ -267,10 +349,12 @@ class StorageAccountHostsMixin(object):
         transport = kwargs.get("transport")
         kwargs.setdefault("connection_timeout", CONNECTION_TIMEOUT)
         kwargs.setdefault("read_timeout", READ_TIMEOUT)
+        kwargs.setdefault("connection_data_block_size", DATA_BLOCK_SIZE)
         if not transport:
             transport = RequestsTransport(**kwargs)
         policies = [
             QueueMessagePolicy(),
+            RangeHeaderPolicy(),
             config.proxy_policy,
             config.user_agent_policy,
             StorageContentValidation(),
@@ -281,11 +365,18 @@ class StorageAccountHostsMixin(object):
             config.headers_policy,
             StorageRequestHook(**kwargs),
             self._credential_policy,
-            config.logging_policy,
-            StorageResponseHook(**kwargs),
-            DistributedTracingPolicy(**kwargs),
-            HttpLoggingPolicy(**kwargs),
         ]
+        if session_policy_factory:
+            policies.append(session_policy_factory(self, credential, transport, audience, kwargs))
+        policies.extend(
+            [
+                StorageSensitiveHeaderCleanupPolicy(**kwargs),
+                config.logging_policy,
+                StorageResponseHook(**kwargs),
+                DistributedTracingPolicy(**kwargs),
+                HttpLoggingPolicy(**kwargs),
+            ]
+        )
         if kwargs.get("_additional_pipeline_policies"):
             policies = policies + kwargs.get("_additional_pipeline_policies")  # type: ignore
         config.transport = transport  # type: ignore
@@ -338,7 +429,9 @@ class StorageAccountHostsMixin(object):
                 parts = list(response.parts())
                 if any(p for p in parts if not 200 <= p.status_code < 300):
                     error = PartialBatchErrorException(
-                        message="There is a partial failure in the batch operation.", response=response, parts=parts
+                        message="There is a partial failure in the batch operation.",
+                        response=response,
+                        parts=parts,
                     )
                     raise error
                 return iter(parts)
@@ -375,7 +468,14 @@ class TransportWrapper(HttpTransport):
 def _format_shared_key_credential(
     account_name: Optional[str],
     credential: Optional[
-        Union[str, Dict[str, str], AzureNamedKeyCredential, AzureSasCredential, "AsyncTokenCredential", TokenCredential]
+        Union[
+            str,
+            Dict[str, str],
+            AzureNamedKeyCredential,
+            AzureSasCredential,
+            "AsyncTokenCredential",
+            TokenCredential,
+        ]
     ] = None,
 ) -> Any:
     if isinstance(credential, str):
@@ -395,24 +495,45 @@ def _format_shared_key_credential(
 
 def parse_connection_str(
     conn_str: str,
-    credential: Optional[Union[str, Dict[str, str], AzureNamedKeyCredential, AzureSasCredential, TokenCredential]],
+    credential: Optional[
+        Union[
+            str,
+            Dict[str, str],
+            AzureNamedKeyCredential,
+            AzureSasCredential,
+            TokenCredential,
+        ]
+    ],
     service: str,
 ) -> Tuple[
     str,
     Optional[str],
-    Optional[Union[str, Dict[str, str], AzureNamedKeyCredential, AzureSasCredential, TokenCredential]],
+    Optional[
+        Union[
+            str,
+            Dict[str, str],
+            AzureNamedKeyCredential,
+            AzureSasCredential,
+            TokenCredential,
+        ]
+    ],
 ]:
     conn_str = conn_str.rstrip(";")
     conn_settings_list = [s.split("=", 1) for s in conn_str.split(";")]
     if any(len(tup) != 2 for tup in conn_settings_list):
         raise ValueError("Connection string is either blank or malformed.")
     conn_settings = dict((key.upper(), val) for key, val in conn_settings_list)
+    if conn_settings.get("USEDEVELOPMENTSTORAGE") == "true":
+        return _get_development_storage_endpoint(service), None, DEVSTORE_ACCOUNT_KEY
     endpoints = _SERVICE_PARAMS[service]
     primary = None
     secondary = None
     if not credential:
         try:
-            credential = {"account_name": conn_settings["ACCOUNTNAME"], "account_key": conn_settings["ACCOUNTKEY"]}
+            credential = {
+                "account_name": conn_settings["ACCOUNTNAME"],
+                "account_key": conn_settings["ACCOUNTKEY"],
+            }
         except KeyError:
             credential = conn_settings.get("SHAREDACCESSSIGNATURE")
     if endpoints["primary"] in conn_settings:

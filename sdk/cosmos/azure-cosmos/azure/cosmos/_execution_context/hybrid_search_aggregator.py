@@ -3,14 +3,19 @@
 
 """Internal class for multi execution context aggregator implementation in the Azure Cosmos database service.
 """
-from typing import List, Union
+import base64
+from typing import Union
 from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
 from azure.cosmos._execution_context import document_producer
 from azure.cosmos._routing import routing_range
 from azure.cosmos import exceptions
+from .._constants import _Constants as Constants
 
 # pylint: disable=protected-access
 RRF_CONSTANT = 60
+_FULL_TEXT_SCORE_SCOPE_KEY = "fullTextScoreScope"
+_FULL_TEXT_SCORE_SCOPE_LOCAL = "Local"
+_FULL_TEXT_SCORE_SCOPE_DEFAULT = "Global"
 
 
 class _Placeholders:
@@ -20,11 +25,9 @@ class _Placeholders:
     formattable_order_by = "{documentdb-formattableorderbyquery-filter}"
 
 
-def _retrieve_component_scores(drained_results):
-    component_scores_list = []
-    for _ in drained_results[0]['payload']['componentScores']:
-        component_scores_list.append([])
-    undefined_components = [-999999] * len(component_scores_list)
+def _retrieve_component_scores(drained_results, component_count):
+    component_scores_list = [[] for _ in range(component_count)]
+    undefined_components = [-999999] * component_count
     for index, result in enumerate(drained_results):
         component_scores = result['payload']['componentScores']
         # Another small fix while backend changes are released to deal with empty component score scenarios
@@ -36,7 +39,7 @@ def _retrieve_component_scores(drained_results):
     return component_scores_list
 
 
-def _compute_rrf_scores(ranks: List[List[int]], component_weights: List[Union[int, float]], query_results: List[dict]):
+def _compute_rrf_scores(ranks: list[list[int]], component_weights: list[Union[int, float]], query_results: list[dict]):
     component_count = len(ranks)
     for index, result in enumerate(query_results):
         rrf_score = 0.0
@@ -52,14 +55,49 @@ def _compute_ranks(component_scores):
     ranks = [[0] * len(component_scores[0]) for _ in range(len(component_scores))]
 
     for component_index, scores in enumerate(component_scores):
-        rank = 1  # ranks are 1-based
         for index, score_tuple in enumerate(scores):
-            # Identical scores should have the same rank
-            if index > 0 and score_tuple[0] != scores[index - 1][0]:
-                rank += 1
-            ranks[component_index][score_tuple[1]] = rank
+            ranks[component_index][score_tuple[1]] = index + 1
 
     return ranks
+
+
+def _get_document_rid(rid):
+    # Cosmos RID base64 uses '-' for '/', not the base64url alphabet.
+    decoded = base64.b64decode(rid.replace("-", "/"), validate=True)
+    if len(decoded) != 16:
+        raise ValueError("Hybrid search requires a 16-byte document resource ID.")
+    return int.from_bytes(decoded[8:16], byteorder="little", signed=False)
+
+
+def _rank_results(drained_results, hybrid_search_query_info):
+    # Use the query-plan weights, defaulting to equal contributions from all components.
+    component_query_infos = hybrid_search_query_info['componentQueryInfos']
+    component_weights = hybrid_search_query_info.get('componentWeights') or [1.0] * len(component_query_infos)
+
+    # Parse once per result, retaining the full RID for identity and deduplication.
+    document_rids = {result['_rid']: _get_document_rid(result['_rid']) for result in drained_results}
+
+    # Size components from the plan because the first result may have no scores.
+    # Build (score, result index) lists so component ranks map back to the original results.
+    component_scores = _retrieve_component_scores(drained_results, len(component_query_infos))
+
+    # Sort each component by score, breaking ties by numeric RID in the same direction.
+    for index, score_tuples in enumerate(component_scores):
+        # Query-plan directions already account for normalized negative weights.
+        ordering = component_query_infos[index].get('orderBy') or ['Descending']
+        score_tuples.sort(
+            key=lambda score: (score[0], document_rids[drained_results[score[1]]['_rid']]),
+            reverse=ordering[0].lower() != 'ascending',
+        )
+
+    # Assign consecutive ordinal ranks, including for tied component scores.
+    ranks = _compute_ranks(component_scores)
+
+    # Combine weighted component contributions into each result's RRF score.
+    _compute_rrf_scores(ranks, component_weights, drained_results)
+
+    # Return highest fused scores first, breaking final ties by numeric RID descending.
+    drained_results.sort(key=lambda result: (result['Score'], document_rids[result['_rid']]), reverse=True)
 
 
 def _coalesce_duplicate_rids(query_results):
@@ -206,7 +244,11 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
     def _run_hybrid_search(self):  # pylint: disable=too-many-branches, too-many-statements
         # Check if we need to run global statistics queries, and if so do for every partition in the container
         if self._hybrid_search_query_info['requiresGlobalStatistics']:
-            target_partition_key_ranges = self._get_target_partition_key_range(target_all_ranges=True)
+            # When FullTextScoreScope is "Local", use only target ranges for statistics.
+            # When "Global" (default), use all ranges.
+            full_text_score_scope = self._options.get(_FULL_TEXT_SCORE_SCOPE_KEY, _FULL_TEXT_SCORE_SCOPE_DEFAULT)
+            use_all_ranges = full_text_score_scope != _FULL_TEXT_SCORE_SCOPE_LOCAL
+            target_partition_key_ranges = self._get_target_partition_key_range(target_all_ranges=use_all_ranges)
             global_statistics_doc_producers = []
             global_statistics_query = self._attach_parameters(self._hybrid_search_query_info['globalStatisticsQuery'])
             partitioned_query_execution_context_list = []
@@ -233,8 +275,10 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                 except exceptions.CosmosHttpResponseError as e:
                     if exceptions._partition_range_is_gone(e):
                         # repairing document producer context on partition split
-                        global_statistics_doc_producers = self._repair_document_producer(global_statistics_query,
-                                                                                         target_all_ranges=True)
+                        global_statistics_doc_producers = self._repair_document_producer(
+                            global_statistics_query,
+                            target_all_ranges=use_all_ranges
+                        )
                     else:
                         raise
                 except StopIteration:
@@ -295,36 +339,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
             self._format_final_results(drained_results)
             return
 
-        # Get the Components weight if any
-        if self._hybrid_search_query_info.get('componentWeights'):
-            component_weights = self._hybrid_search_query_info['componentWeights']
-        else:
-            # If no weights are provided, we assume all components have equal weight
-            component_weights = [1.0] * len(self._hybrid_search_query_info['componentQueryInfos'])
-
-        # Sort drained results by _rid
-        drained_results.sort(key=lambda x: x['_rid'])
-
-        # Compose component scores matrix, where each tuple is (score, index)
-        component_scores = _retrieve_component_scores(drained_results)
-
-        # Sort by scores using component weights
-        for index, score_tuples in enumerate(component_scores):
-            # Ordering of the component query is based on if the weight is negative or positive
-            # A positive weight ordering means descending order, a negative weight ordering means ascending order
-            ordering = self._hybrid_search_query_info['componentQueryInfos'][index]['orderBy'][0]
-            comparison_factor = not ordering.lower() == 'ascending'
-            #  pylint: disable=cell-var-from-loop
-            score_tuples.sort(key=lambda x: x[0], reverse=comparison_factor)
-
-        # Compute the ranks
-        ranks = _compute_ranks(component_scores)
-
-        # Compute the RRF scores and add them to output
-        _compute_rrf_scores(ranks, component_weights, drained_results)
-
-        # Finally, sort on the RRF scores to build the final result to return
-        drained_results.sort(key=lambda x: x['Score'], reverse=True)
+        _rank_results(drained_results, self._hybrid_search_query_info)
         self._format_final_results(drained_results)
 
     def _attach_parameters(self, query):
@@ -441,7 +456,11 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
 
     def _get_target_partition_key_range(self, target_all_ranges):
         if target_all_ranges:
-            return list(self._client._ReadPartitionKeyRanges(collection_link=self._resource_link))
+            feed_options = {}
+            if Constants.ContainerRID in self._options:
+                feed_options[Constants.ContainerRID] = self._options[Constants.ContainerRID]
+            return list(self._client._ReadPartitionKeyRanges(
+                collection_link=self._resource_link, feed_options=feed_options))
         query_ranges = self._partitioned_query_ex_info.get_query_ranges()
         return self._routing_provider.get_overlapping_ranges(
             self._resource_link,

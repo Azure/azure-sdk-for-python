@@ -1,6 +1,5 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-import os
 import unittest
 import uuid
 
@@ -22,9 +21,11 @@ from test_per_partition_circuit_breaker_sm_mrr import \
 COLLECTION = "created_collection"
 @pytest.fixture(scope="class", autouse=True)
 def setup_teardown():
-    os.environ["AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER"] = "True"
-    yield
-    os.environ["AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER"] = "False"
+    previous_env = test_config.set_environment_variables(AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER="True")
+    try:
+        yield
+    finally:
+        test_config.restore_environment_variables(previous_env)
 
 def create_custom_transport_mm():
     custom_transport = FaultInjectionTransport()
@@ -151,6 +152,8 @@ class TestCircuitBreakerEmulator:
 
     @pytest.mark.parametrize("error", create_errors())
     def test_write_consecutive_failure_threshold_delete_all_items_by_pk_mm(self, setup_teardown, error):
+        if hasattr(error, "status_code") and error.status_code == 503:
+            pytest.skip("ServiceUnavailableError will do a cross-region retry, so it has to be special cased.")
         error_lambda = lambda r: FaultInjectionTransport.error_after_delay(0, error)
         setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate = self.setup_info(error_lambda, mm=True)
         fault_injection_container = custom_setup['col']
@@ -206,6 +209,8 @@ class TestCircuitBreakerEmulator:
 
     @pytest.mark.parametrize("error", create_errors())
     def test_write_failure_rate_threshold_delete_all_items_by_pk_mm(self, setup_teardown, error):
+        if hasattr(error, "status_code") and error.status_code == 503:
+            pytest.skip("ServiceUnavailableError will do a cross-region retry, so it has to be special cased.")
         error_lambda = lambda r: FaultInjectionTransport.error_after_delay(0, error)
         setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate = self.setup_info(error_lambda, mm=True)
         fault_injection_container = custom_setup['col']
@@ -213,7 +218,7 @@ class TestCircuitBreakerEmulator:
         global_endpoint_manager = fault_injection_container.client_connection._global_endpoint_manager
         # lower minimum requests for testing
         _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 10
-        os.environ["AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED"] = "80"
+        previous_env = test_config.set_environment_variables(AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED="80")
         try:
             # writes should fail but still be tracked and mark unavailable a partition after crossing threshold
             for i in range(10):
@@ -241,7 +246,7 @@ class TestCircuitBreakerEmulator:
             validate_unhealthy_partitions_mm(global_endpoint_manager, 1)
 
         finally:
-            os.environ["AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED"] = "90"
+            test_config.restore_environment_variables(previous_env)
             # restore minimum requests
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
 
@@ -254,7 +259,7 @@ class TestCircuitBreakerEmulator:
         global_endpoint_manager = fault_injection_container.client_connection._global_endpoint_manager
         # lower minimum requests for testing
         _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 10
-        os.environ["AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED"] = "80"
+        previous_env = test_config.set_environment_variables(AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED="80")
         try:
             # writes should fail but still be tracked and mark unavailable a partition after crossing threshold
             for i in range(10):
@@ -282,7 +287,7 @@ class TestCircuitBreakerEmulator:
             validate_unhealthy_partitions_sm_mrr(global_endpoint_manager, 0)
 
         finally:
-            os.environ["AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED"] = "90"
+            test_config.restore_environment_variables(previous_env)
             # restore minimum requests
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
 

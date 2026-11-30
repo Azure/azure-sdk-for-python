@@ -7,8 +7,8 @@
 # --------------------------------------------------------------------------
 
 from copy import deepcopy
-from typing import Any, TYPE_CHECKING
-from typing_extensions import Self
+import sys
+from typing import Any, Optional, TYPE_CHECKING
 
 from azure.core import PipelineClient
 from azure.core.pipeline import policies
@@ -17,50 +17,79 @@ from azure.core.rest import HttpRequest, HttpResponse
 from ._configuration import AIProjectClientConfiguration
 from ._utils.serialization import Deserializer, Serializer
 from .operations import (
+    AgentInsightMonitorsOperations,
+    AgentsOperations,
+    BetaOperations,
     ConnectionsOperations,
     DatasetsOperations,
     DeploymentsOperations,
-    EvaluationsOperations,
+    EvaluationRulesOperations,
+    EvaluatorsOperations,
     IndexesOperations,
-    RedTeamsOperations,
+    ToolboxesOperations,
+    VoiceAgentsOperations,
 )
+
+if sys.version_info >= (3, 11):
+    from typing import Self
+else:
+    from typing_extensions import Self  # type: ignore
 
 if TYPE_CHECKING:
     from azure.core.credentials import TokenCredential
 
 
-class AIProjectClient:
+class AIProjectClient:  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
     """AIProjectClient.
 
-    :ivar connections: ConnectionsOperations operations
-    :vartype connections: azure.ai.projects.operations.ConnectionsOperations
-    :ivar evaluations: EvaluationsOperations operations
-    :vartype evaluations: azure.ai.projects.operations.EvaluationsOperations
+    :ivar beta: BetaOperations operations
+    :vartype beta: azure.ai.projects.operations.BetaOperations
+    :ivar voice_agents: VoiceAgentsOperations operations
+    :vartype voice_agents: azure.ai.projects.operations.VoiceAgentsOperations
+    :ivar agents: AgentsOperations operations
+    :vartype agents: azure.ai.projects.operations.AgentsOperations
+    :ivar evaluation_rules: EvaluationRulesOperations operations
+    :vartype evaluation_rules: azure.ai.projects.operations.EvaluationRulesOperations
     :ivar datasets: DatasetsOperations operations
     :vartype datasets: azure.ai.projects.operations.DatasetsOperations
-    :ivar indexes: IndexesOperations operations
-    :vartype indexes: azure.ai.projects.operations.IndexesOperations
+    :ivar agent_insight_monitors: AgentInsightMonitorsOperations operations
+    :vartype agent_insight_monitors: azure.ai.projects.operations.AgentInsightMonitorsOperations
+    :ivar connections: ConnectionsOperations operations
+    :vartype connections: azure.ai.projects.operations.ConnectionsOperations
     :ivar deployments: DeploymentsOperations operations
     :vartype deployments: azure.ai.projects.operations.DeploymentsOperations
-    :ivar red_teams: RedTeamsOperations operations
-    :vartype red_teams: azure.ai.projects.operations.RedTeamsOperations
-    :param endpoint: Project endpoint. In the form
-     "https://your-ai-services-account-name.services.ai.azure.com/api/projects/_project"
-     if your Foundry Hub has only one Project, or to use the default Project in your Hub. Or in the
-     form "https://your-ai-services-account-name.services.ai.azure.com/api/projects/your-project-name"
-     if you want to explicitly specify the Foundry Project name. Required.
+    :ivar indexes: IndexesOperations operations
+    :vartype indexes: azure.ai.projects.operations.IndexesOperations
+    :ivar evaluators: EvaluatorsOperations operations
+    :vartype evaluators: azure.ai.projects.operations.EvaluatorsOperations
+    :ivar toolboxes: ToolboxesOperations operations
+    :vartype toolboxes: azure.ai.projects.operations.ToolboxesOperations
+    :param endpoint: Foundry Project endpoint in the form
+     "https://{ai-services-account-name}.services.ai.azure.com/api/projects/{project-name}". If you
+     only have one Project in your Foundry Hub, or to target the default Project in your Hub, use
+     the form "https://{ai-services-account-name}.services.ai.azure.com/api/projects/_project".
+     Required.
     :type endpoint: str
     :param credential: Credential used to authenticate requests to the service. Required.
     :type credential: ~azure.core.credentials.TokenCredential
-    :keyword api_version: The API version to use for this operation. Default value is
-     "2025-05-15-preview". Note that overriding this default value may result in unsupported
-     behavior.
+    :param allow_preview: Whether to enable preview features. Must be specified and set to True to
+     enable preview features. Default value is None.
+    :type allow_preview: bool
+    :keyword api_version: The API version to use for this operation. Known values are "v1" and
+     None. Default value is None. If not set, the operation's default API version will be used. Note
+     that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
+    :keyword int polling_interval: Default waiting time between two polls for LRO operations if no
+     Retry-After header is present.
     """
 
-    def __init__(self, endpoint: str, credential: "TokenCredential", **kwargs: Any) -> None:
+    def __init__(
+        self, endpoint: str, credential: "TokenCredential", allow_preview: Optional[bool] = None, **kwargs: Any
+    ) -> None:
         _endpoint = "{endpoint}"
-        self._config = AIProjectClientConfiguration(endpoint=endpoint, credential=credential, **kwargs)
+        self._config = AIProjectClientConfiguration(
+            endpoint=endpoint, credential=credential, allow_preview=allow_preview, **kwargs
+        )
 
         _policies = kwargs.pop("policies", None)
         if _policies is None:
@@ -84,12 +113,21 @@ class AIProjectClient:
         self._serialize = Serializer()
         self._deserialize = Deserializer()
         self._serialize.client_side_validation = False
-        self.connections = ConnectionsOperations(self._client, self._config, self._serialize, self._deserialize)
-        self.evaluations = EvaluationsOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.beta = BetaOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.voice_agents = VoiceAgentsOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.agents = AgentsOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.evaluation_rules = EvaluationRulesOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
         self.datasets = DatasetsOperations(self._client, self._config, self._serialize, self._deserialize)
-        self.indexes = IndexesOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.agent_insight_monitors = AgentInsightMonitorsOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
+        self.connections = ConnectionsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.deployments = DeploymentsOperations(self._client, self._config, self._serialize, self._deserialize)
-        self.red_teams = RedTeamsOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.indexes = IndexesOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.evaluators = EvaluatorsOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.toolboxes = ToolboxesOperations(self._client, self._config, self._serialize, self._deserialize)
 
     def send_request(self, request: HttpRequest, *, stream: bool = False, **kwargs: Any) -> HttpResponse:
         """Runs the network request through the client's chained policies.

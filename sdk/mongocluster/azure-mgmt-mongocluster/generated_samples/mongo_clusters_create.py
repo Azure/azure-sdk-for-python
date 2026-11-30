@@ -36,7 +36,7 @@ def main():
         resource={
             "location": "westus2",
             "properties": {
-                "administrator": {"password": "password", "userName": "mongoAdmin"},
+                "administrator": {"password": "********", "userName": "mongoAdmin"},
                 "authConfig": {"allowedModes": ["NativeAuth"]},
                 "compute": {"tier": "M30"},
                 "highAvailability": {"targetMode": "ZoneRedundantPreferred"},
@@ -44,11 +44,12 @@ def main():
                 "sharding": {"shardCount": 1},
                 "storage": {"sizeGb": 128},
             },
+            "tags": {"costCenter": "1234", "environment": "production"},
         },
     ).result()
     print(response)
 
 
-# x-ms-original-file: 2025-07-01-preview/MongoClusters_Create.json
+# x-ms-original-file: 2026-09-01/MongoClusters_Create.json
 if __name__ == "__main__":
     main()

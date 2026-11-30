@@ -96,7 +96,7 @@ class PyamqpTransportAsync(PyamqpTransport, AmqpTransportAsync):
         idle_timeout: Optional[float],
         network_trace: bool,
         retry_policy: Any,
-        keep_alive_interval: int,
+        keep_alive_interval: Optional[int],
         client_name: str,
         link_properties: Optional[Dict[str, Any]],
         properties: Optional[Dict[str, Any]] = None,
@@ -277,9 +277,12 @@ class PyamqpTransportAsync(PyamqpTransport, AmqpTransportAsync):
                     # If optional dependency is not installed, do not retry.
                     if isinstance(exception, ImportError):
                         raise exception
-                    if (
-                        isinstance(exception, errors.AMQPLinkError)
-                        and exception.condition == errors.ErrorCondition.LinkStolen  # pylint: disable=no-member
+                    if isinstance(exception, errors.AMQPLinkError) and (
+                        exception.condition  # pylint: disable=no-member
+                        in (
+                            errors.ErrorCondition.LinkStolen,  # pylint: disable=no-member
+                            errors.ErrorCondition.InvalidOffset,  # pylint: disable=no-member
+                        )
                     ):
                         raise await consumer._handle_exception(exception)
                     if not consumer.running:  # exit by close

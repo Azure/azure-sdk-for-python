@@ -1,6 +1,376 @@
 # Release History
 
-## 1.0.0b42 (Unreleased)
+## 1.0.0b60 (Unreleased)
+
+### Features Added
+- Align experimental feature bits with shared bitmap
+  ([49967](https://github.com/Azure/azure-sdk-for-python/pull/49967))
+- Track accepted experimental feature opt-ins through existing Statsbeat feature metrics.
+  ([49964](https://github.com/Azure/azure-sdk-for-python/pull/49964))
+- Add actionable multi-endpoint routing diagnostics
+  for invalid routing attributes, export/storage failures, retention evictions,
+  and capacity limits, without including sensitive routing or telemetry values.
+  ([#49946](https://github.com/Azure/azure-sdk-for-python/pull/49946))
+
+### Breaking Changes
+
+### Bugs Fixed
+
+- Fixed undercounting of trace-sampled logs by exporting their sampling percentage without consuming a log attribute slot.
+  ([#50089](https://github.com/Azure/azure-sdk-for-python/pull/50089))
+- Avoid eager multi-endpoint routed-client creation and limit temporary clients to one per
+  exporter, including concurrent exports. Single-endpoint and offline-storage behavior are unchanged.
+  ([#50130](https://github.com/Azure/azure-sdk-for-python/pull/50130))
+- Count retained routed-storage partitions across exporter lifetimes before admitting new ones.
+  Reuse existing partitions at capacity and use non-persisting overflow without deleting pending batches.
+  Coordination is process-local; single-endpoint storage behavior is unchanged.
+  ([#50140](https://github.com/Azure/azure-sdk-for-python/pull/50140))
+- Fixed Statsbeat routing after accepted ingestion redirects so EU SDK statistics use the EU destination, including Germany North, without resetting metric collection. Preserve OneSettings destination overrides and keep collection and export on the same route.
+  ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
+- Allow Statsbeat configurations with an unknown region to apply OneSettings defaults and resume collection after being re-enabled.
+  ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
+- Allowed ingestion redirects across trusted Azure Monitor domain suffixes within the same cloud.
+  ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
+- Isolate multi-endpoint Microsoft Entra authentication from the host connection
+  string's audience. Configure routed audiences with
+  `APPLICATIONINSIGHTS_MULTI_ENDPOINT_AAD_AUDIENCE`; the default is the public cloud.
+  Reject custom authentication policies in routing mode and refuse credential-bearing,
+  port-changing, or untrusted routed redirects. Preserve the complete path of accepted
+  routed redirects. Single-endpoint behavior is unchanged.
+  ([#49875](https://github.com/Azure/azure-sdk-for-python/pull/49875))
+
+### Other Changes
+
+- Add automated multi-endpoint routing tests for logs, traces, and metrics,
+  covering shared feature selection and provider flush through a mocked ingestion transport.
+  ([#50036](https://github.com/Azure/azure-sdk-for-python/pull/50036))
+
+## 1.0.0b59 (2026-11-05)
+
+### Features Added
+- Add support for experimental features flag
+  ([#49682](https://github.com/Azure/azure-sdk-for-python/pull/49682))
+- Increase the custom properties truncation limit for `gen_ai.input.messages` and
+  `gen_ai.output.messages` to 4MB to support GenAI multimodal (blob) content when the
+  `gen_ai_input_output_limit_increase` experimental feature is enabled; otherwise the
+  existing limits apply (256kb for GenAI attributes and 8kb for all other custom properties)
+  ([#49648](https://github.com/Azure/azure-sdk-for-python/pull/49648))
+- Add opt-in multi-endpoint log, trace, and metric routing with per-item instrumentation keys,
+  explicit per-route authentication, and destination-isolated retry storage.
+  Enable it with `multi_endpoint_routing` through `APPLICATIONINSIGHTS_EXPERIMENTAL_FEATURES`.
+  Span events follow their parent span's route; metrics use each data point's route.
+  Routed cloud role names come from `microsoft.multi_endpoint_cloud_role`; missing
+  or invalid values use `unknown_service`, while role instances remain resource-derived.
+  Routing-enabled exporters can be created without a host connection string.
+  Custom transports and scalar retry settings remain supported, but complete custom
+  pipelines and mutable custom HTTP policies in named, per-call, or per-retry options
+  are rejected because routed destinations require independent exporter-managed policy
+  chains. Sans-I/O policies remain supported.
+  Cached routes and routed offline storage are limited to 64 endpoint/authentication
+  pairs per exporter; additional destinations use short-lived clients without persistence.
+  Routed destinations with available offline storage defer new transmissions
+  during retry backoff, using the existing retry delay or minimum retry interval.
+  Opened storage-backed routes also retry pending telemetry through one shared
+  background worker per exporter, without requiring new telemetry.
+  ([#49706](https://github.com/Azure/azure-sdk-for-python/pull/49706))
+
+### Bugs Fixed
+- Fix HTTP dependency target being rendered as `host:None` when the span has
+  `server.address` but no `server.port` (e.g. default-port requests traced by azure-core)
+  ([#49344](https://github.com/Azure/azure-sdk-for-python/pull/49344))
+- Preserve the sampling decision and sample rate of local parent spans when using the
+  rate-limited sampler
+  ([#49569](https://github.com/Azure/azure-sdk-for-python/pull/49569))
+
+## 1.0.0b58 (2026-10-07)
+
+### Features Added
+- Map the `session.id` attribute on spans and logs to the Azure Monitor session context
+  ([#49179](https://github.com/Azure/azure-sdk-for-python/pull/49179))
+
+### Bugs Fixed
+- Update to the new stable OpenTelemetry database semantic conventions
+  (`db.system.name`, `db.query.text`, `db.operation.name`, `db.namespace`) when
+  mapping `CLIENT` spans to `RemoteDependencyData`
+  ([#48979](https://github.com/Azure/azure-sdk-for-python/pull/48979))
+
+## 1.0.0b57 (2026-09-02)
+
+### Features Added
+- Remove `microsoft.availability.testTimestamp` and use the LogRecord timestamp instead for availability data
+  ([#48841](https://github.com/Azure/azure-sdk-for-python/pull/48841))
+- Add the required `force_flush` method to the log exporter to align with upstream OpenTelemetry changes in [LogRecordExporter](https://github.com/open-telemetry/opentelemetry-python/pull/5294)
+  ([#48823](https://github.com/Azure/azure-sdk-for-python/pull/48823))
+- Populate `measurements` on telemetry from the `microsoft.custom_measurements` attribute
+  ([#48750](https://github.com/Azure/azure-sdk-for-python/pull/48750))
+- Add support for availability telemetry from `microsoft.availability.*` log attributes
+  ([#48812](https://github.com/Azure/azure-sdk-for-python/pull/48812))
+
+### Other Changes
+- Extend OneSettings configuration evaluation to parse JSON-encoded feature settings and support explicit string
+  override values, list-valued matching conditions, and caller-specified value conversion while preserving existing
+  boolean feature-flag behavior.
+  ([#48595](https://github.com/Azure/azure-sdk-for-python/pull/48595))
+
+## 1.0.0b56 (2026-08-06)
+
+### Features Added
+- Retry payloads for which request is sent successfully but no response is received, per [SPEC.](https://github.com/aep-health-and-standards/Telemetry-Collection-Spec/pull/1018)
+  ([#47870](https://github.com/Azure/azure-sdk-for-python/pull/47870))
+
+### Bugs Fixed
+- Propagate main agent attribute to child spans
+  ([#47950](https://github.com/Azure/azure-sdk-for-python/pull/47950))
+- Live Metrics now honors the `APPLICATIONINSIGHTS_AUTHENTICATION_STRING` environment variable for AAD
+  authentication as a fallback when no explicit credential is supplied and local authentication is disabled.
+  ([#48284](https://github.com/Azure/azure-sdk-for-python/pull/48284))
+- Fix a memory leak where exporters registered as OneSettings configuration callbacks were retained for the
+  process lifetime; bound-method callbacks are now held via weak references so discarded exporters can be
+  garbage collected.
+  ([#48379](https://github.com/Azure/azure-sdk-for-python/pull/48379))
+
+### Other Changes
+- Simplify OneSettings change detection to use ETag-based mechanism instead of change version tracking to reflect spec update
+- Change OneSettings log messages from warning to debug level to reduce noise for users with firewalls
+  ([#47949](https://github.com/Azure/azure-sdk-for-python/pull/47949))
+- Harden OneSettings configuration manager and worker: handle non-retryable HTTP errors by slow-polling instead of retrying, fix worker holding its lock across network I/O, make shutdown a soft reset that leaves the singleton reusable, and make callback registration thread-safe and initialization-independent
+  ([#48027](https://github.com/Azure/azure-sdk-for-python/pull/48027))
+- Align OneSettings feature-flag evaluation with the control-plane schema: use full-name `os`/`rp`/`attach` values, add `ikey` and `region` conditions, require exact single-value matches (removing list and version-range support), and only honor a `ver` condition when a matching `component` is also present
+  ([#48059](https://github.com/Azure/azure-sdk-for-python/pull/48059))
+- Support remote toggling of local (offline) storage via the OneSettings `FEATURE_LOCAL_STORAGE` feature flag: the control plane can disable or re-enable disk-backed retry storage at runtime, but never overrides an explicit `disable_offline_storage=True` user opt-out. Statsbeat storage is decoupled from the user setting (always off), while customer-sdkstats honors the user setting and follows the remote toggle.
+  ([#48379](https://github.com/Azure/azure-sdk-for-python/pull/48379))
+- Enable the OneSettings control plane in the base exporter: it now starts the configuration worker and registers the process profile (os/rp/attach/component/version/region/ikey) so feature flags can be evaluated. `_ConfigurationManager.initialize` merges profile fields first-wins across calls, letting a dependent component (e.g. the Azure Monitor distro) set `component` before the exporter contributes ikey/region.
+  ([#48429](https://github.com/Azure/azure-sdk-for-python/pull/48429))
+
+## 1.0.0b55 (2026-07-01)
+
+### Bugs Fixed
+- Align GenAI main-agent span processor with upstream OpenTelemetry SDK (>= 1.43)
+  immutable `BoundedAttributes` on span end, fixing a `TypeError` when writing
+  `microsoft.gen_ai.main_agent.*` attributes in `on_end`
+  ([#47796](https://github.com/Azure/azure-sdk-for-python/pull/47796))
+
+## 1.0.0b54 (2026-06-30)
+
+### Features Added
+- Add `StatsbeatManager.add_metric_callback` to let SDKs/distros add their own metric
+  observations to built-in statsbeat metrics
+  ([#47363](https://github.com/Azure/azure-sdk-for-python/pull/47363))
+- Implement RFC Retry-After header parsing for 429 responses per [spec](https://github.com/aep-health-and-standards/Telemetry-Collection-Spec/pull/822)
+  ([#47601](https://github.com/Azure/azure-sdk-for-python/pull/47601))
+
+### Breaking Changes
+- Customer Facing SDKStats: Renamed metric dimension attributes from snake_case/dotted to camelCase
+  (`compute_type` -> `computeType`, `telemetry_type` -> `telemetryType`, `telemetry_success` -> `telemetrySuccess`,
+  `drop.code` -> `dropCode`, `drop.reason` -> `dropReason`, `retry.code` -> `retryCode`, `retry.reason` -> `retryReason`)
+  ([#47469](https://github.com/Azure/azure-sdk-for-python/pull/47469))
+
+
+## 1.0.0b53 (2026-06-08)
+
+### Features Added
+- Read for global feature sdkstats bitmap and add a 15 second delay timer
+  ([#47031](https://github.com/Azure/azure-sdk-for-python/pull/47031))
+- Use `APPLICATIONINSIGHTS_PYTHON_ATTACHTYPE` environment variable in `_is_attach_enabled` to
+  reliably detect successful auto-instrumentation attach, with fallback to legacy path-based detection
+  ([#46955](https://github.com/Azure/azure-sdk-for-python/pull/46955))
+- Safeguard URL redirection issues
+  ([#47265](https://github.com/Azure/azure-sdk-for-python/pull/47265))
+- Add client-side token-bucket rate limiter for telemetry export
+  ([#46999](https://github.com/Azure/azure-sdk-for-python/pull/46999))
+
+### Bugs Fixed
+- Validate QuickPulse redirect targets against trusted Azure domains
+  ([#46966](https://github.com/Azure/azure-sdk-for-python/pull/46966))
+- Fix retry amplification storm in Azure Monitor OpenTelemetry exporter
+  ([#47002](https://github.com/Azure/azure-sdk-for-python/pull/47002))
+
+### Other Changes
+- Track live metrics disabling in feature SDKstats
+  ([#47297](https://github.com/Azure/azure-sdk-for-python/pull/47297))
+
+## 1.0.0b52 (2026-05-12)
+
+### Features Added
+- Add ownership checks for storage directories
+  ([#46725](https://github.com/Azure/azure-sdk-for-python/pull/46725))
+- Add logger name to custom dimensions for Message, Exception and Event telemetry
+  ([#46096](https://github.com/Azure/azure-sdk-for-python/pull/46096))
+- Add support for populating SDK version from distro and Microsoft OpenTelemetry distro environment variables
+  ([#46613](https://github.com/Azure/azure-sdk-for-python/pull/46613))
+- Add GenAI main-agent attribution processors to propagate `microsoft.gen_ai.main_agent.*` attributes
+  across spans and log records in multi-agent systems per [spec](https://github.com/aep-health-and-standards/Telemetry-Collection-Spec/blob/main/ApplicationInsights/genai_main_agent_attribution.md)
+  ([#46700](https://github.com/Azure/azure-sdk-for-python/pull/46700))
+
+### Breaking Changes
+- Dropped support for Python 3.9. This package now supports Python 3.10+. [Follows upstream otel dropping support](https://github.com/open-telemetry/opentelemetry-python/pull/5076)
+  ([#46694](https://github.com/Azure/azure-sdk-for-python/pull/46694))
+
+### Bugs Fixed
+- Fix `success` field on HTTP request telemetry resolving to an integer instead of a boolean when no status code is present
+  ([#46311](https://github.com/Azure/azure-sdk-for-python/pull/46311))
+
+### Other Changes
+- Skip the transient storage tests
+  ([#46827](https://github.com/Azure/azure-sdk-for-python/pull/46827))
+
+## 1.0.0b51 (2026-04-07)
+
+### Bugs Fixed
+- Added credential authentication support for customer sdkstats
+  ([#46143](https://github.com/Azure/azure-sdk-for-python/pull/46143))
+
+## 1.0.0b50 (2026-04-03)
+
+### Bugs Fixed
+- Fix duplicate authentication policy in live metrics exporter causing Unauthorized errors
+  for authenticated Application Insights resources
+  ([#46024](https://github.com/Azure/azure-sdk-for-python/pull/46024))
+- Suppress internal sdkstats HTTP pipeline logs from appearing in user's logs
+  ([#45966](https://github.com/Azure/azure-sdk-for-python/pull/45966))
+- Kubernetes pod name takes precedence when populating `cloud_RoleInstance`
+  ([#45884](https://github.com/Azure/azure-sdk-for-python/pull/45884))
+
+### Other Changes
+- Revert custom properties limit to 8kb
+  ([#46066](https://github.com/Azure/azure-sdk-for-python/pull/46066))
+
+## 1.0.0b49 (2026-03-19)
+
+### Features Added
+- Added a 256kb custom properties truncation limit on specific GenAI attributes
+  ([#45749](https://github.com/Azure/azure-sdk-for-python/pull/45749))
+- Add Browser SDK loader SDK Stats feature bit
+  ([#42904](https://github.com/Azure/azure-sdk-for-python/pull/42904))
+
+### Bugs Fixed
+- Exempt specific GenAI attributes values from custom properties truncation
+  ([#45596](https://github.com/Azure/azure-sdk-for-python/pull/45596))
+- Fix attributes override in Rate Limited Sampler
+  ([#45592](https://github.com/Azure/azure-sdk-for-python/pull/45592))
+- Add environment variable to disable/enable custom properties truncation
+  ([#45479](https://github.com/Azure/azure-sdk-for-python/pull/45479))
+- Fix io counters import issue in performance counters
+  ([#45286](https://github.com/Azure/azure-sdk-for-python/pull/45286))
+- Remove custom properties truncation
+  ([#45118](https://github.com/Azure/azure-sdk-for-python/pull/45118))
+- Fix fallback logic when connection string is provided only via environment variable
+  ([#45252](https://github.com/Azure/azure-sdk-for-python/pull/45252))
+
+### Other Changes
+- Change import path for `LoggingHandler` to accommodate upstream breaking changes -
+[core](https://github.com/open-telemetry/opentelemetry-python/pull/4919) and [contrib](https://github.com/open-telemetry/opentelemetry-python-contrib/pull/4210)
+  ([#45516](https://github.com/Azure/azure-sdk-for-python/pull/45516))
+- Generate exporter with TypeSpec
+  ([#44442](https://github.com/Azure/azure-sdk-for-python/pull/44442))
+- Generate LiveMetrics from TypeSpec
+  ([#44696](https://github.com/Azure/azure-sdk-for-python/pull/44696))
+
+## 1.0.0b48 (2026-02-05)
+
+### Bugs Fixed
+- Fix CPU usage calculation logic for live metrics
+  ([#45005](https://github.com/Azure/azure-sdk-for-python/pull/45005))
+
+### Other Changes
+- Fix Ingestion-Side Sampling Disk Persist Behavior
+  ([#44980](https://github.com/Azure/azure-sdk-for-python/pull/44980))
+
+## 1.0.0b47 (2026-02-03)
+
+### Features Added
+- Rename metric names for customer sdk stats and set it on by default
+  ([#44849](https://github.com/Azure/azure-sdk-for-python/pull/44849))
+- Add auto detection for application ID from connection string if not set 
+  ([#44644](https://github.com/Azure/azure-sdk-for-python/pull/44644))
+- Add support for user id and authId
+  ([#44662](https://github.com/Azure/azure-sdk-for-python/pull/44662))
+
+### Bugs Fixed
+- Add custom metric mapping for customer sdkstats metric names to preserve casing
+  ([#44855](https://github.com/Azure/azure-sdk-for-python/pull/44855))
+- Fix customer SDK stats metrics to display drop code and retry code enum values without the prefix
+  ([#44852](https://github.com/Azure/azure-sdk-for-python/pull/44852))
+
+### Other Changes
+- Feature tracking for when customer sdkstats is disabled by the user
+  ([#44888](https://github.com/Azure/azure-sdk-for-python/pull/44888))
+- Update maximum size of custom properties
+  ([#44684](https://github.com/Azure/azure-sdk-for-python/pull/44684))
+- Declare support for Python 3.13 and 3.14
+  ([#44550](https://github.com/Azure/azure-sdk-for-python/pull/44550))
+
+## 1.0.0b46 (2025-12-04)
+
+### Breaking Changes
+- Fix to accommodate breaking log changes from Otel
+  ([#43626](https://github.com/Azure/azure-sdk-for-python/pull/43626))
+- Pin OpenTelemetry versions to guard against upstream logging breaking changes
+  ([#44220](https://github.com/Azure/azure-sdk-for-python/pull/44220))
+
+### Bugs Fixed
+- Fixes LogDeprecated warnings - `LogDeprecatedInitWarning: LogRecord init with trace_id, span_id, and/or trace_flags is deprecated since 1.35.0. Use context instead`
+  ([#44090](https://github.com/Azure/azure-sdk-for-python/pull/44090))
+- Fixes issue #43442: SyntaxWarning: 'return' in a 'finally' block in azure-monitor-opentelemetry-exporter with Python 3.14
+  ([#44053](https://github.com/Azure/azure-sdk-for-python/pull/44053))
+
+### Other Changes
+- Commented OneSettings configuration manager temporarily to avoid user impact during feature testing.
+  ([#44179](https://github.com/Azure/azure-sdk-for-python/pull/44179))
+
+## 1.0.0b45 (2025-11-14)
+
+### Features Added
+- Added new log record processor to support Trace Based Sampling
+  ([#43811](https://github.com/Azure/azure-sdk-for-python/pull/43811))
+- Added Operation Name Propagation for Dependencies and Logs
+  ([#43588](https://github.com/Azure/azure-sdk-for-python/pull/43588))
+- Added local storage support for multiple users on the same Linux system
+  ([#43483](https://github.com/Azure/azure-sdk-for-python/pull/43483))
+
+### Bugs Fixed
+- Modified logic for message body on Microsoft.ApplicationInsights.MessageData to include default message for messages with empty body and export logs
+  ([#43091](https://github.com/Azure/azure-sdk-for-python/pull/43091))
+
+### Other Changes
+- Unpinned fixedint dependency
+  ([#43475](https://github.com/Azure/azure-sdk-for-python/pull/43475))
+- Remove fixedint dependency
+  ([#43659](https://github.com/Azure/azure-sdk-for-python/pull/43659))
+
+## 1.0.0b44 (2025-10-14)
+
+### Bugs Fixed
+- Fixed issue where AAD authentication for Live Metrics failed for users in sovereign cloud environments
+  ([#43392](https://github.com/Azure/azure-sdk-for-python/pull/43392))
+
+## 1.0.0b43 (2025-10-08)
+
+### Features Added
+- OneSettings control plane: Add live metrics feature control
+  ([#43032](https://github.com/Azure/azure-sdk-for-python/pull/43032))
+- Adding customer sdkstats to feature statsbeat
+  ([#43066](https://github.com/Azure/azure-sdk-for-python/pull/43066))
+- OneSettings control plane: Add killswitch + exponential  backoff + sdkstats feature control
+  ([#43147](https://github.com/Azure/azure-sdk-for-python/pull/43147))
+- Performance Counters
+  ([#43024](https://github.com/Azure/azure-sdk-for-python/pull/43024))
+- Performance Counters: Include Consumer spans
+  ([#43261](https://github.com/Azure/azure-sdk-for-python/pull/43261))
+
+### Bugs Fixed
+- Fixes issues #42897 - TypeError in _transmit_from_storage: LocalFileBlob.get() returns None
+  ([#42897](https://github.com/Azure/azure-sdk-for-python/pull/42951))
+- Fix logic for message field on Microsoft.ApplicationInsights.Message to sync with Breeze
+  ([#43060](https://github.com/Azure/azure-sdk-for-python/pull/43060))
+- Skip tests from test_storage.py causing transient build pipeline failures
+  ([#43122](https://github.com/Azure/azure-sdk-for-python/pull/43122))
+- Fix spelling for OTEL_PYTHON_EXCLUDED_URLS in samples
+  ([#43141](https://github.com/Azure/azure-sdk-for-python/pull/43141))
+- Revert #43060
+  ([#43087](https://github.com/Azure/azure-sdk-for-python/pull/43087))
+
+## 1.0.0b42 (2025-09-17)
 
 ### Features Added
 - Customer Facing Statsbeat: Added remaining drop codes to base
@@ -11,7 +381,7 @@
   ([#42542](https://github.com/Azure/azure-sdk-for-python/pull/42542))
 - Customer Facing SDKStats: Added the export interval env var for customer sdkstats
   ([#42551](https://github.com/Azure/azure-sdk-for-python/pull/42551))
-- Rename Customer Statsbeat to Customer SDKStats as per [Spec] - https://github.com/aep-health-and-standards/Telemetry-Collection-Spec/pull/581
+- Rename Customer Statsbeat to Customer SDKStats as per [Spec](https://github.com/aep-health-and-standards/Telemetry-Collection-Spec/pull/581#issuecomment-3165624749)
   ([#42573](https://github.com/Azure/azure-sdk-for-python/pull/42573))
 - Customer Facing SDKStats: Exception categorization as per [Spec] - https://github.com/aep-health-and-standards/Telemetry-Collection-Spec/blob/main/ApplicationInsights/sdkstats/customer_facing_sdk_stats.md
   ([#42695](https://github.com/Azure/azure-sdk-for-python/pull/42695))
@@ -20,9 +390,9 @@
 - Customer Facing SDKStats: Added telemetry_success field to dropped items as per [Spec] - https://github.com/aep-health-and-standards/Telemetry-Collection-Spec/pull/606
   ([#42846](https://github.com/Azure/azure-sdk-for-python/pull/42846))
 
-### Breaking Changes
-
 ### Bugs Fixed
+- Customer Facing SDKStats: Refactor to use `Manager` and `Singleton` pattern
+  ([#42969](https://github.com/Azure/azure-sdk-for-python/pull/42969))
 
 ### Other Changes
 

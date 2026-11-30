@@ -28,7 +28,11 @@ from ._models import (
 from ._shared.base_client import StorageAccountHostsMixin
 
 class ShareClient(StorageAccountHostsMixin):
+    share_name: str
     snapshot: Optional[str]
+    allow_trailing_dot: Optional[bool]
+    allow_source_trailing_dot: Optional[bool]
+    file_request_intent: Optional[Literal["backup"]]
     def __init__(
         self,
         account_url: str,
@@ -88,6 +92,8 @@ class ShareClient(StorageAccountHostsMixin):
     ) -> Self: ...
     def get_directory_client(self, directory_path: Optional[str] = None) -> ShareDirectoryClient: ...
     def get_file_client(self, file_path: str) -> ShareFileClient: ...
+    def get_file_client_by_file_id(self, file_id: str) -> ShareFileClient: ...
+    def get_directory_client_by_file_id(self, file_id: str) -> ShareDirectoryClient: ...
     @distributed_trace
     def acquire_lease(
         self,
@@ -111,6 +117,7 @@ class ShareClient(StorageAccountHostsMixin):
         paid_bursting_iops: Optional[int] = None,
         provisioned_iops: Optional[int] = None,
         provisioned_bandwidth_mibps: Optional[int] = None,
+        enable_smb_directory_lease: Optional[bool] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> Dict[str, Any]: ...
@@ -153,6 +160,7 @@ class ShareClient(StorageAccountHostsMixin):
         paid_bursting_iops: Optional[int] = None,
         provisioned_iops: Optional[int] = None,
         provisioned_bandwidth_mibps: Optional[int] = None,
+        enable_smb_directory_lease: Optional[bool] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> Dict[str, Any]: ...
@@ -221,6 +229,7 @@ class ShareClient(StorageAccountHostsMixin):
         owner: Optional[str] = None,
         group: Optional[str] = None,
         file_mode: Optional[str] = None,
+        file_property_semantics: Optional[Literal["New", "Restore"]] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> ShareDirectoryClient: ...

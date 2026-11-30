@@ -8,11 +8,11 @@ from pytest_mock import MockFixture
 from requests import Response
 
 from azure.ai.ml import load_batch_endpoint
-from azure.ai.ml._restclient.v2023_10_01.models import BatchEndpoint as BatchEndpointData
-from azure.ai.ml._restclient.v2023_10_01.models import BatchEndpointProperties as RestBatchEndpoint
+from azure.ai.ml._restclient.arm_ml_service.models import BatchEndpoint as BatchEndpointData
+from azure.ai.ml._restclient.arm_ml_service.models import BatchEndpointProperties as RestBatchEndpoint
 from azure.ai.ml._scope_dependent_operations import OperationConfig, OperationScope
 from azure.ai.ml.constants._common import AssetTypes, AzureMLResourceType
-from azure.ai.ml.constants._endpoint import EndpointYamlFields
+from azure.ai.ml.constants._endpoint import EndpointInvokeFields, EndpointYamlFields
 from azure.ai.ml.entities._endpoint.batch_endpoint import BatchEndpoint
 from azure.ai.ml.entities._inputs_outputs import Input
 from azure.ai.ml.operations import (
@@ -53,13 +53,13 @@ def mock_datastore_operations(
     mock_workspace_scope: OperationScope,
     mock_operation_config: OperationConfig,
     mock_aml_services_2024_01_01_preview: Mock,
-    mock_aml_services_2024_07_01_preview: Mock,
+    mock_aml_services_2024_10_01_preview: Mock,
 ) -> CodeOperations:
     yield DatastoreOperations(
         operation_scope=mock_workspace_scope,
         operation_config=mock_operation_config,
         serviceclient_2024_01_01_preview=mock_aml_services_2024_01_01_preview,
-        serviceclient_2024_07_01_preview=mock_aml_services_2024_07_01_preview,
+        serviceclient_2024_10_01_preview=mock_aml_services_2024_10_01_preview,
     )
 
 
@@ -189,6 +189,48 @@ class TestBatchEndpointOperations:
         mock_create_or_update_batch_endpoint.assert_called_once()
         # mock_batch_endpoint_operations.create_or_update.assert_called_once()
 
+    def test_batch_invoke_uses_request_local_headers(
+        self,
+        mock_batch_endpoint_operations: BatchEndpointOperations,
+        mocker: MockFixture,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(EndpointInvokeFields, "DEFAULT_HEADER", {"Content-Type": "application/json"})
+        operations = mock_batch_endpoint_operations
+        scoring_uris = {"endpoint-a": "https://endpoint-a.test/jobs", "endpoint-b": "https://endpoint-b.test/jobs"}
+        operations._batch_operation.get.side_effect = lambda **kwargs: Mock(
+            properties=Mock(scoring_uri=scoring_uris[kwargs["endpoint_name"]])
+        )
+        operations._credentials = Mock()
+        operations._credentials.get_token.side_effect = [Mock(token="token-a"), Mock(token="token-b")]
+        mocker.patch.object(operations, "_validate_deployment_name")
+        mocker.patch("azure.ai.ml.operations._batch_endpoint_operations.BatchJob._from_rest_object")
+        response = Mock(status_code=200, text=lambda: "{}")
+        sent_headers = {}
+
+        def post(url, json, headers):
+            if url == scoring_uris["endpoint-a"]:
+                # Simulate another invocation running before endpoint-a's request copies its headers.
+                operations.invoke(endpoint_name="endpoint-b")
+            sent_headers[url] = dict(headers)
+            return response
+
+        mocker.patch.object(operations._requests_pipeline, "post", side_effect=post)
+
+        operations.invoke(endpoint_name="endpoint-a", deployment_name="blue")
+
+        endpoint_a_headers = sent_headers[scoring_uris["endpoint-a"]]
+        endpoint_b_headers = sent_headers[scoring_uris["endpoint-b"]]
+        assert endpoint_a_headers[EndpointInvokeFields.AUTHORIZATION] == "Bearer token-a"
+        assert endpoint_a_headers[EndpointInvokeFields.MODEL_DEPLOYMENT] == "blue"
+        assert endpoint_b_headers[EndpointInvokeFields.AUTHORIZATION] == "Bearer token-b"
+        assert EndpointInvokeFields.MODEL_DEPLOYMENT not in endpoint_b_headers
+        assert (
+            endpoint_a_headers[EndpointInvokeFields.REPEATABILITY_REQUEST_ID]
+            != endpoint_b_headers[EndpointInvokeFields.REPEATABILITY_REQUEST_ID]
+        )
+        assert EndpointInvokeFields.DEFAULT_HEADER == {"Content-Type": "application/json"}
+
     @pytest.mark.skip(reason="invoke is going to change in the next pr until then it is commented")
     @patch.object(BatchEndpoint, "_from_rest_object")
     def test_batch_invoke(
@@ -285,12 +327,14 @@ class TestBatchEndpointOperations:
             return_value="https://some-url.com",
         )
         mockresponse = Mock()
-        mockresponse.text = '{"key": "value"}'
+        mockresponse.text = Mock(return_value='{"value": [], "nextLink": null}')
         mockresponse.status_code = 200
-        mocker.patch("requests.request", return_value=mockresponse)
+        # list_jobs pages the MFE endpoint via the raw requests pipeline (no arm equivalent for the
+        # v2020_09 dataplane op), so mock that pipeline rather than the old client method.
+        mocker.patch.object(mock_batch_endpoint_operations._requests_pipeline, "get", return_value=mockresponse)
 
         mock_batch_endpoint_operations.list_jobs(endpoint_name="ept")
-        mock_batch_endpoint_operations._batch_job_endpoint.list.assert_called_once()
+        mock_batch_endpoint_operations._requests_pipeline.get.assert_called_once()
 
     def test_list_deployment_jobs(
         self, mock_batch_endpoint_operations: BatchEndpointOperations, mocker: MockFixture
@@ -300,12 +344,14 @@ class TestBatchEndpointOperations:
             return_value="https://some-url.com",
         )
         mockresponse = Mock()
-        mockresponse.text = '{"key": "value"}'
+        mockresponse.text = Mock(return_value='{"value": [], "nextLink": null}')
         mockresponse.status_code = 200
-        mocker.patch("requests.request", return_value=mockresponse)
+        # list_jobs pages the MFE endpoint via the raw requests pipeline (no arm equivalent for the
+        # v2020_09 dataplane op), so mock that pipeline rather than the old client method.
+        mocker.patch.object(mock_batch_endpoint_operations._requests_pipeline, "get", return_value=mockresponse)
 
         mock_batch_endpoint_operations.list_jobs(endpoint_name="ept")
-        mock_batch_endpoint_operations._batch_job_endpoint.list.assert_called_once()
+        mock_batch_endpoint_operations._requests_pipeline.get.assert_called_once()
 
     def test_batch_get(
         self,

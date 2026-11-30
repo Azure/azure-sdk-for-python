@@ -3,7 +3,7 @@
 import logging
 import os
 
-from typing import Dict, Optional, Union, Any
+from typing import Dict, List, Optional, Union, Any
 
 from opentelemetry.environment_variables import OTEL_METRICS_EXPORTER
 from opentelemetry.util.types import Attributes
@@ -39,11 +39,21 @@ from azure.monitor.opentelemetry.exporter._constants import (
     _APPLICATIONINSIGHTS_METRICS_TO_LOGANALYTICS_ENABLED,
     _APPLICATIONINSIGHTS_METRIC_NAMESPACE_OPT_IN,
     _AUTOCOLLECTED_INSTRUMENT_NAMES,
+    _EXPORTER_DOMAIN_SCHEMA_VERSION,
+    _CUSTOMER_SDKSTATS_METRIC_NAME_MAPPINGS,
     _METRIC_ENVELOPE_NAME,
+    _MULTI_ENDPOINT_ROUTING_ATTRIBUTES,
     _STATSBEAT_METRIC_NAME_MAPPINGS,
 )
 from azure.monitor.opentelemetry.exporter import _utils
-from azure.monitor.opentelemetry.exporter._generated.models import (
+from azure.monitor.opentelemetry.exporter._routing import (
+    _get_cloud_role,
+    _get_ingestion_endpoint,
+    _get_instrumentation_key,
+    _is_aad_route,
+    _is_valid_route,
+)
+from azure.monitor.opentelemetry.exporter._generated.exporter.models import (
     ContextTagKeys,
     MetricDataPoint,
     MetricsData,
@@ -55,7 +65,9 @@ from azure.monitor.opentelemetry.exporter.export._base import (
     ExportResult,
 )
 from azure.monitor.opentelemetry.exporter.export.trace import _utils as trace_utils
-
+from azure.monitor.opentelemetry.exporter._performance_counters._constants import (
+    _PERFORMANCE_COUNTER_METRIC_NAME_MAPPINGS,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -103,6 +115,7 @@ class AzureMonitorMetricExporter(BaseExporter, MetricExporter):
         :rtype: ~opentelemetry.sdk.metrics.export.MetricExportResult
         """
         envelopes = []
+        groups: Dict[tuple[str, bool], List[TelemetryItem]] = {}
         if metrics_data is None:
             return MetricExportResult.SUCCESS
         for resource_metric in metrics_data.resource_metrics:
@@ -110,6 +123,8 @@ class AzureMonitorMetricExporter(BaseExporter, MetricExporter):
                 for metric in scope_metric.metrics:
                     for point in metric.data.data_points:
                         if point is not None:
+                            if self._enable_multi_endpoint_routing and not _is_valid_route(point.attributes):
+                                continue
                             envelope = self._point_to_envelope(
                                 point,
                                 metric.name,
@@ -117,13 +132,25 @@ class AzureMonitorMetricExporter(BaseExporter, MetricExporter):
                                 scope_metric.scope,
                             )
                             if envelope is not None:
-                                envelopes.append(envelope)
+                                if self._enable_multi_endpoint_routing:
+                                    key = _get_ingestion_endpoint(point.attributes), _is_aad_route(point.attributes)
+                                    groups.setdefault(key, []).append(envelope)
+                                else:
+                                    envelopes.append(envelope)
         try:
-            result = self._transmit(envelopes)
-            self._handle_transmit_from_storage(envelopes, result)
+            if self._enable_multi_endpoint_routing:
+                result = self._transmit_routed(groups)
+            else:
+                result = self._transmit(envelopes)
+                self._handle_transmit_from_storage(envelopes, result)
             return _get_metric_export_result(result)
         except Exception:  # pylint: disable=broad-except
-            _logger.exception("Exception occurred while exporting the data.")  # pylint: disable=C4769
+            if self._enable_multi_endpoint_routing:
+                _logger.error(
+                    "Multi-endpoint routing: Failed to export routed metrics. Check exporter configuration.",
+                )
+            else:
+                _logger.exception("Exception occurred while exporting the data.")  # pylint: disable=C4769
             return _get_metric_export_result(ExportResult.FAILED_NOT_RETRYABLE)
 
     def force_flush(
@@ -146,8 +173,12 @@ class AzureMonitorMetricExporter(BaseExporter, MetricExporter):
         :param timeout_millis: The maximum amount of time to wait for shutdown. Not currently used.
         :type timeout_millis: float
         """
-        if self.storage:
-            self.storage.close()
+        try:
+            if self._enable_multi_endpoint_routing:
+                self._shutdown_route_exporters()
+        finally:
+            if self.storage:
+                self.storage.close()
 
     # pylint: disable=protected-access
     def _point_to_envelope(
@@ -165,17 +196,34 @@ class AzureMonitorMetricExporter(BaseExporter, MetricExporter):
         final_metric_name = name
         if self._is_sdkstats and name in _STATSBEAT_METRIC_NAME_MAPPINGS:
             final_metric_name = _STATSBEAT_METRIC_NAME_MAPPINGS[name]
+        # Apply customer sdkstats metric name mapping if this is a customer sdkstats exporter
+        if self._is_customer_sdkstats and name in _CUSTOMER_SDKSTATS_METRIC_NAME_MAPPINGS:
+            final_metric_name = _CUSTOMER_SDKSTATS_METRIC_NAME_MAPPINGS[name]
 
-        envelope = _convert_point_to_envelope(point, final_metric_name, resource, scope)
+        envelope = _convert_point_to_envelope(
+            point,
+            final_metric_name,
+            resource,
+            scope,
+            increase_truncation_limit=self._is_experimental_feature_enabled("gen_ai_input_output_limit_increase"),
+            exclude_routing_attributes=self._enable_multi_endpoint_routing,
+        )
+        if self._enable_multi_endpoint_routing:
+            assert envelope.tags is not None
+            envelope.tags[ContextTagKeys.AI_CLOUD_ROLE] = _get_cloud_role(point.attributes)
+        # Note that Performance Counters are not counted as "Autocollected standard metrics"
         if name in _AUTOCOLLECTED_INSTRUMENT_NAMES:
             envelope = _handle_std_metric_envelope(envelope, name, point.attributes)  # type: ignore
         if envelope is not None:
-            envelope.instrumentation_key = self._instrumentation_key
+            envelope.instrumentation_key = (
+                _get_instrumentation_key(point.attributes)
+                if self._enable_multi_endpoint_routing
+                else self._instrumentation_key
+            )
             # Only set SentToAMW on AKS Attach
             if _utils._is_on_aks() and _utils._is_attach_enabled() and not self._is_stats_exporter():
-                if (
-                    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT in os.environ
-                    and "otlp" in os.environ.get(OTEL_METRICS_EXPORTER, "")
+                if OTEL_EXPORTER_OTLP_METRICS_ENDPOINT in os.environ and "otlp" in os.environ.get(
+                    OTEL_METRICS_EXPORTER, ""
                 ):
                     envelope.data.base_data.properties["_MS.SentToAMW"] = "True"  # type: ignore
                 else:
@@ -224,7 +272,13 @@ class AzureMonitorMetricExporter(BaseExporter, MetricExporter):
 
 # pylint: disable=protected-access
 def _convert_point_to_envelope(
-    point: DataPointT, name: str, resource: Optional[Resource] = None, scope: Optional[InstrumentationScope] = None
+    point: DataPointT,
+    name: str,
+    resource: Optional[Resource] = None,
+    scope: Optional[InstrumentationScope] = None,
+    *,
+    increase_truncation_limit: bool = False,
+    exclude_routing_attributes: bool = False,
 ) -> TelemetryItem:
     envelope = _utils._create_telemetry_item(point.time_unix_nano)
     envelope.name = _METRIC_ENVELOPE_NAME
@@ -249,7 +303,16 @@ def _convert_point_to_envelope(
         max_ = point.max
 
     # truncation logic
-    properties = _utils._filter_custom_properties(point.attributes)
+    properties = _utils._filter_custom_properties(
+        point.attributes,
+        lambda key, val: not (exclude_routing_attributes and key in _MULTI_ENDPOINT_ROUTING_ATTRIBUTES),
+        increase_truncation_limit=increase_truncation_limit,
+    )
+
+    # Map OTel-friendly name to Breeze Performance Counter name
+    # Note that Performance Counters are not counted as "Autocollected standard metrics"
+    if name in _PERFORMANCE_COUNTER_METRIC_NAME_MAPPINGS:
+        name = _PERFORMANCE_COUNTER_METRIC_NAME_MAPPINGS.get(name)  # type: ignore
 
     data_point = MetricDataPoint(
         name=str(name)[:1024],
@@ -261,6 +324,7 @@ def _convert_point_to_envelope(
     )
 
     data = MetricsData(
+        version=_EXPORTER_DOMAIN_SCHEMA_VERSION,
         properties=properties,
         metrics=[data_point],
     )
@@ -291,7 +355,7 @@ def _handle_std_metric_envelope(
         properties["_MS.MetricId"] = "dependencies/duration"
         properties["_MS.IsAutocollected"] = "True"
         properties["Dependency.Type"] = "http"
-        properties["Dependency.Success"] = str(_is_status_code_success(status_code))  # type: ignore
+        properties["Dependency.Success"] = str(_utils._is_status_code_success(status_code))  # type: ignore
         target, _ = trace_utils._get_target_and_path_for_http_dependency(attributes)
         properties["dependency/target"] = target  # type: ignore
         properties["dependency/resultCode"] = str(status_code)
@@ -306,7 +370,7 @@ def _handle_std_metric_envelope(
             properties["operation/synthetic"] = "True"
         properties["cloud/roleInstance"] = tags["ai.cloud.roleInstance"]  # type: ignore
         properties["cloud/roleName"] = tags["ai.cloud.role"]  # type: ignore
-        properties["Request.Success"] = str(_is_status_code_success(status_code))  # type: ignore
+        properties["Request.Success"] = str(_utils._is_status_code_success(status_code))  # type: ignore
     else:
         # Any other autocollected metrics are not supported yet for standard metrics
         # We ignore these envelopes in these cases
@@ -317,17 +381,6 @@ def _handle_std_metric_envelope(
     envelope.data.base_data.properties = properties  # type: ignore
 
     return envelope
-
-
-def _is_status_code_success(status_code: Optional[str]) -> bool:
-    if status_code is None or status_code == 0:
-        return False
-    try:
-        # Success criteria based solely off status code is True only if status_code < 400
-        # for both client and server spans
-        return int(status_code) < 400
-    except ValueError:
-        return False
 
 
 def _is_metric_namespace_opted_in() -> bool:

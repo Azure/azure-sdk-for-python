@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 import datetime
+from typing import TYPE_CHECKING
 from base64 import b64encode
 from hashlib import sha256
 from hmac import HMAC
@@ -12,11 +13,16 @@ import time
 from datetime import timezone
 from .types import TYPE, VALUE, AMQPTypes
 from ._encode import encode_payload
+from .message import Properties
+
+if TYPE_CHECKING:
+    from .message import Message
 
 TZ_UTC: timezone = timezone.utc
 # Number of seconds between the Unix epoch (1/1/1970) and year 1 CE.
 # This is the lowest value that can be represented by an AMQP timestamp.
 CE_ZERO_SECONDS: int = -62_135_596_800
+
 
 def utc_from_timestamp(timestamp: float) -> datetime.datetime:
     """
@@ -74,6 +80,13 @@ def add_batch(batch, message):
     encode_payload(output, message)
     batch[5].append(output)
 
+def set_message_properties(message, properties: list):
+    if not message[3]:
+        message[3] = Properties(*properties)
+
+def set_message_annotations(message, annotations: dict):
+    if not message[2]:
+        message[2] = annotations
 
 def encode_str(data, encoding="utf-8"):
     try:
@@ -113,6 +126,18 @@ def amqp_long_value(value):
 def amqp_uint_value(value):
     # A helper method to wrap a Python int as AMQP uint
     return {TYPE: AMQPTypes.uint, VALUE: value}
+
+
+def amqp_int_value(value):
+    # A helper method to wrap a Python int as AMQP int
+    return {TYPE: AMQPTypes.int, VALUE: value}
+
+
+def amqp_timestamp_value(value):
+    # A helper method to wrap a Python int (milliseconds since the epoch) as an
+    # AMQP timestamp. Used for wire values that fall outside the datetime range,
+    # such as the DateTime.MaxValue sentinel (year 10000).
+    return {TYPE: AMQPTypes.timestamp, VALUE: value}
 
 
 def amqp_string_value(value):

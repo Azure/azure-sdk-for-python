@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See License in the project root for
 # license information.
 # --------------------------------------------------------------------------
+
 from azure.monitor.opentelemetry import configure_azure_monitor
 
 # Enable or disable supported instrumentations with the instrumentation_options parameter
@@ -16,5 +17,7 @@ configure_azure_monitor(
         "requests": {"enabled": True},
         "urllib": {"enabled": False},
         "urllib3": {"enabled": True},
+        "httpx": {"enabled": True},
+        "httpx2": {"enabled": True},
     }
 )

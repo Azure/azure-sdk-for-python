@@ -7,10 +7,13 @@ import math
 
 from opentelemetry.semconv.attributes import (
     client_attributes,
+    db_attributes,
     server_attributes,
     url_attributes,
     user_agent_attributes,
 )
+
+from opentelemetry.semconv._incubating.attributes import db_attributes as db_attributes_incubating
 from opentelemetry.context import Context
 from opentelemetry.trace import get_current_span
 from opentelemetry.sdk.trace.sampling import (
@@ -21,15 +24,12 @@ from opentelemetry.sdk.trace.sampling import (
 from opentelemetry.semconv.trace import DbSystemValues, SpanAttributes
 from opentelemetry.util.types import Attributes
 
-# pylint:disable=no-name-in-module
-from fixedint import Int32
-
 from azure.monitor.opentelemetry.exporter._constants import _SAMPLE_RATE_KEY
 
 from azure.monitor.opentelemetry.exporter._constants import (
     _SAMPLING_HASH,
-    _INTEGER_MAX,
-    _INTEGER_MIN,
+    _INT32_MAX,
+    _INT32_MIN,
 )
 
 
@@ -41,16 +41,16 @@ def _get_default_port_db(db_system: str) -> int:
         return 9042
     if db_system in (DbSystemValues.MARIADB.value, DbSystemValues.MYSQL.value):
         return 3306
-    if db_system == DbSystemValues.MSSQL.value:
+    if db_system in (DbSystemValues.MSSQL.value, db_attributes.DbSystemNameValues.MICROSOFT_SQL_SERVER.value):
         return 1433
     # TODO: Add in memcached
     if db_system == "memcached":
         return 11211
-    if db_system == DbSystemValues.DB2.value:
+    if db_system in (DbSystemValues.DB2.value, db_attributes_incubating.DbSystemNameValues.IBM_DB2.value):
         return 50000
-    if db_system == DbSystemValues.ORACLE.value:
+    if db_system in (DbSystemValues.ORACLE.value, db_attributes_incubating.DbSystemNameValues.ORACLE_DB.value):
         return 1521
-    if db_system == DbSystemValues.H2.value:
+    if db_system in (DbSystemValues.H2.value, db_attributes_incubating.DbSystemNameValues.H2DATABASE.value):
         return 8082
     if db_system == DbSystemValues.DERBY.value:
         return 1527
@@ -71,15 +71,19 @@ def _get_default_port_http(attributes: Attributes) -> int:
 def _is_sql_db(db_system: str) -> bool:
     return db_system in (
         DbSystemValues.DB2.value,
+        db_attributes_incubating.DbSystemNameValues.IBM_DB2.value,
         DbSystemValues.DERBY.value,
         DbSystemValues.MARIADB.value,
         DbSystemValues.MSSQL.value,
+        db_attributes.DbSystemNameValues.MICROSOFT_SQL_SERVER.value,
         DbSystemValues.ORACLE.value,
+        db_attributes_incubating.DbSystemNameValues.ORACLE_DB.value,
         DbSystemValues.SQLITE.value,
         DbSystemValues.OTHER_SQL.value,
         # spell-checker:ignore HSQLDB
         DbSystemValues.HSQLDB.value,
         DbSystemValues.H2.value,
+        db_attributes_incubating.DbSystemNameValues.H2DATABASE.value,
     )
 
 
@@ -98,8 +102,7 @@ def _get_azure_sdk_target_source(attributes: Attributes) -> Optional[str]:
 
 def _get_http_scheme(attributes: Attributes) -> Optional[str]:
     if attributes:
-        scheme = attributes.get(url_attributes.URL_SCHEME) or \
-            attributes.get(SpanAttributes.HTTP_SCHEME)
+        scheme = attributes.get(url_attributes.URL_SCHEME) or attributes.get(SpanAttributes.HTTP_SCHEME)
         if scheme:
             return str(scheme)
     return None
@@ -163,8 +166,11 @@ def _get_target_for_dependency_from_peer(attributes: Attributes) -> Optional[str
                 port = attributes[SpanAttributes.NET_PEER_PORT]
                 # TODO: check default port for rpc
                 # This logic assumes default ports never conflict across dependency types
-                if port != _get_default_port_http(attributes) and \
-                    port != _get_default_port_db(str(attributes.get(SpanAttributes.DB_SYSTEM))):
+                # Honor both the new stable `db.system.name` and the deprecated `db.system`.
+                db_system_for_port = attributes.get(db_attributes.DB_SYSTEM_NAME) or attributes.get(
+                    SpanAttributes.DB_SYSTEM
+                )
+                if port != _get_default_port_http(attributes) and port != _get_default_port_db(str(db_system_for_port)):
                     target = "{}:{}".format(target, port)
     return target
 
@@ -194,7 +200,7 @@ def _get_target_and_path_for_http_dependency(
             target = attributes[server_attributes.SERVER_ADDRESS]
             server_port = attributes.get(server_attributes.SERVER_PORT)
             # if not default port, include port in target
-            if server_port != default_port:
+            if server_port and server_port != default_port:
                 target = "{}:{}".format(target, server_port)
         # Target from peer.service
         elif SpanAttributes.PEER_SERVICE in attributes:
@@ -234,7 +240,15 @@ def _get_target_for_db_dependency(
     attributes: Attributes,
 ) -> Optional[str]:
     if attributes:
-        db_name = attributes.get(SpanAttributes.DB_NAME)
+        if not target:
+            server_address = attributes.get(server_attributes.SERVER_ADDRESS)
+            if server_address:
+                target = str(server_address)
+                server_port = attributes.get(server_attributes.SERVER_PORT)
+                if server_port and server_port != _get_default_port_db(str(db_system)):
+                    target = "{}:{}".format(target, server_port)
+        # Prefer new stable `db.namespace`, fall back to deprecated `db.name`.
+        db_name = attributes.get(db_attributes.DB_NAMESPACE) or attributes.get(SpanAttributes.DB_NAME)
         if db_name:
             if not target:
                 target = str(db_name)
@@ -267,17 +281,19 @@ def _get_target_for_rpc_dependency(target: Optional[str], attributes: Attributes
 
 # Request
 
+
 @no_type_check
 def _get_location_ip(attributes: Attributes) -> Optional[str]:
-    return attributes.get(client_attributes.CLIENT_ADDRESS) or \
-        attributes.get(SpanAttributes.HTTP_CLIENT_IP) or \
-        attributes.get(SpanAttributes.NET_PEER_IP) # We assume non-http spans don't have http related attributes
+    return (
+        attributes.get(client_attributes.CLIENT_ADDRESS)
+        or attributes.get(SpanAttributes.HTTP_CLIENT_IP)
+        or attributes.get(SpanAttributes.NET_PEER_IP)
+    )  # We assume non-http spans don't have http related attributes
 
 
 @no_type_check
 def _get_user_agent(attributes: Attributes) -> Optional[str]:
-    return attributes.get(user_agent_attributes.USER_AGENT_ORIGINAL) or \
-        attributes.get(SpanAttributes.HTTP_USER_AGENT)
+    return attributes.get(user_agent_attributes.USER_AGENT_ORIGINAL) or attributes.get(SpanAttributes.HTTP_USER_AGENT)
 
 
 @no_type_check
@@ -296,10 +312,7 @@ def _get_url_for_http_request(attributes: Attributes) -> Optional[str]:
         if url_attributes.URL_PATH in attributes:
             http_target = attributes.get(url_attributes.URL_PATH, "")
             if http_target and url_attributes.URL_QUERY in attributes:
-                http_target = "{}?{}".format(
-                    http_target,
-                    attributes.get(url_attributes.URL_QUERY, "")
-                )
+                http_target = "{}?{}".format(http_target, attributes.get(url_attributes.URL_QUERY, ""))
         elif SpanAttributes.HTTP_TARGET in attributes:
             http_target = attributes.get(SpanAttributes.HTTP_TARGET)
         if scheme and http_target:
@@ -308,10 +321,7 @@ def _get_url_for_http_request(attributes: Attributes) -> Optional[str]:
             if server_attributes.SERVER_ADDRESS in attributes:
                 http_host = attributes.get(server_attributes.SERVER_ADDRESS, "")
                 if http_host and server_attributes.SERVER_PORT in attributes:
-                    http_host = "{}:{}".format(
-                        http_host,
-                        attributes.get(server_attributes.SERVER_PORT, "")
-                    )
+                    http_host = "{}:{}".format(http_host, attributes.get(server_attributes.SERVER_PORT, ""))
             elif SpanAttributes.HTTP_HOST in attributes:
                 http_host = attributes.get(SpanAttributes.HTTP_HOST, "")
             if http_host:
@@ -340,64 +350,70 @@ def _get_url_for_http_request(attributes: Attributes) -> Optional[str]:
                 )
     return url
 
+
 def _get_DJB2_sample_score(trace_id_hex: str) -> float:
     # This algorithm uses 32bit integers
-    hash_value = Int32(_SAMPLING_HASH)
+    hash_value = _SAMPLING_HASH
     for char in trace_id_hex:
         hash_value = ((hash_value << 5) + hash_value) + ord(char)
+        # Correctly emulate signed 32-bit integer overflow using two's complement
+        hash_value = ((hash_value + 2**31) % 2**32) - 2**31
 
-    if hash_value == _INTEGER_MIN:
-        hash_value = int(_INTEGER_MAX)
+    if hash_value == _INT32_MIN:
+        hash_value = int(_INT32_MAX)
     else:
         hash_value = abs(hash_value)
 
-    # divide by _INTEGER_MAX for value between 0 and 1 for sampling score
-    return float(hash_value) / _INTEGER_MAX
+    # divide by _INT32_MAX for value between 0 and 1 for sampling score
+    return float(hash_value) / _INT32_MAX
+
 
 def _round_down_to_nearest(sampling_percentage: float) -> float:
     if sampling_percentage == 0:
         return 0
     # Handle extremely small percentages that would cause overflow
-    if sampling_percentage <= _INTEGER_MIN:  # Extremely small threshold
+    if sampling_percentage <= _INT32_MIN:  # Extremely small threshold
         return 0.0
     item_count = 100.0 / sampling_percentage
     # Handle case where item_count is infinity or too large for math.ceil
-    if not math.isfinite(item_count) or item_count >= _INTEGER_MAX:
+    if not math.isfinite(item_count) or item_count >= _INT32_MAX:
         return 0.0
     return 100.0 / math.ceil(item_count)
 
+
 def parent_context_sampling(
-    parent_context: Optional[Context],
-    attributes: Attributes = None
+    parent_context: Optional[Context], attributes: Attributes = None
 ) -> Optional["SamplingResult"]:
+    parent_span = get_current_span(parent_context)
+    parent_span_context = parent_span.get_span_context()
+    if parent_span_context.is_valid and not parent_span_context.is_remote:
+        if not parent_span_context.trace_flags.sampled:
+            # Parent was dropped, drop this child too.
+            new_attributes = {} if attributes is None else dict(attributes)
+            new_attributes[_SAMPLE_RATE_KEY] = 0.0
+            return SamplingResult(
+                Decision.DROP,
+                new_attributes,
+                _get_parent_trace_state(parent_context),
+            )
 
-    if parent_context is not None:
-        parent_span = get_current_span(parent_context)
-        parent_span_context = parent_span.get_span_context()
-        if parent_span_context.is_valid and not parent_span_context.is_remote:
-            if not parent_span.is_recording():
-                # Parent was dropped, drop this child too
-                new_attributes = {} if attributes is None else dict(attributes)
-                new_attributes[_SAMPLE_RATE_KEY] = 0.0
+        parent_attributes = getattr(parent_span, "attributes", {}) or {}
+        parent_sample_rate = parent_attributes.get(_SAMPLE_RATE_KEY)
+        if parent_sample_rate is not None:
+            # Honor the parent's sampling rate when it was rate limited.
+            new_attributes = {} if attributes is None else dict(attributes)
+            new_attributes[_SAMPLE_RATE_KEY] = parent_sample_rate
+            return SamplingResult(
+                Decision.RECORD_AND_SAMPLE,
+                new_attributes,
+                _get_parent_trace_state(parent_context),
+            )
 
-                return SamplingResult(
-                    Decision.DROP,
-                    new_attributes,
-                    _get_parent_trace_state(parent_context),
-                )
-
-            parent_attributes = getattr(parent_span, 'attributes', {})
-            parent_sample_rate = parent_attributes.get(_SAMPLE_RATE_KEY)
-
-            if parent_sample_rate is not None:
-                # Honor parent's sampling rate
-                new_attributes = {} if attributes is None else dict(attributes)
-                new_attributes[_SAMPLE_RATE_KEY] = parent_sample_rate
-
-                return SamplingResult(
-                    Decision.RECORD_AND_SAMPLE,
-                    new_attributes,
-                    _get_parent_trace_state(parent_context),
-                )
-        return None
+        # A missing rate attribute represents a parent sampled at 100%.
+        # Do not rate limit a child of a sampled local parent or mutate its attributes.
+        return SamplingResult(
+            Decision.RECORD_AND_SAMPLE,
+            attributes,
+            _get_parent_trace_state(parent_context),
+        )
     return None
