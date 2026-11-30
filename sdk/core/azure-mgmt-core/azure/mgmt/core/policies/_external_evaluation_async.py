@@ -1,10 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-from typing import Any, Awaitable, Callable, Mapping, Union
+from typing import Any, Awaitable, Callable, Mapping, Optional, Union
 from urllib.parse import urlsplit
 
-from azure.core.exceptions import AzureError
+from azure.core.exceptions import AzureError, HttpResponseError
 from azure.core.pipeline import PipelineRequest, PipelineResponse
 from azure.core.pipeline.policies import AsyncHTTPPolicy
 from azure.core.pipeline.transport import AsyncHttpResponse as LegacyAsyncHttpResponse
@@ -13,23 +13,26 @@ from azure.core.rest import AsyncHttpResponse
 from ._external_evaluation import (
     HTTPRequestType,
     PolicyTokenRequestContext,
+    _API_VERSION,
     _acquisition_context,
+    _acquisition_request,
+    _acquisition_token,
     _denied,
     _eligible,
     _get_token,
     _missing_token_details,
     _replay_request,
+    _validate_api_version,
 )
 
 AsyncHTTPResponseType = Union[LegacyAsyncHttpResponse, AsyncHttpResponse]
 
 
 class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPResponseType]):
-    """Opt in to asynchronous, subscription-level ARM external evaluation.
+    """Opt in to asynchronous ARM external evaluation using downstream acquisition.
 
     Install using ``per_call_policies`` before retry and authentication.
-    The provider must use a separate async client without this policy, disable
-    acquisition body logging, and return the complete acquisition response.
+    Acquisition uses downstream retry/authentication unless a provider is supplied.
     Streaming bodies and automatic ChangeSafety integration are not supported.
 
     :param policy_token_provider: Async callback receiving an immutable operation
@@ -40,11 +43,35 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
 
     def __init__(
         self,
-        policy_token_provider: Callable[[PolicyTokenRequestContext], Awaitable[Mapping[str, Any]]],
+        policy_token_provider: Optional[Callable[[PolicyTokenRequestContext], Awaitable[Mapping[str, Any]]]] = None,
+        *,
+        api_version: str = _API_VERSION,
     ) -> None:
-        if not callable(policy_token_provider):
+        if policy_token_provider is not None and not callable(policy_token_provider):
             raise TypeError("policy_token_provider must be callable.")
+        _validate_api_version(api_version)
         self._provider = policy_token_provider
+        self._api_version = api_version
+
+    async def _acquire(
+        self,
+        request: PipelineRequest,
+        context: PolicyTokenRequestContext,
+        options: Mapping[str, Any],
+        original_response: Any,
+    ) -> str:
+        acquisition = _acquisition_request(request, context, self._api_version, options)
+        response = (await self.next.send(acquisition)).http_response
+        try:
+            if isinstance(response, AsyncHttpResponse):
+                await response.read()
+            else:
+                load_body = getattr(response, "load_body", None)
+                if load_body is not None:
+                    await load_body()
+            return _acquisition_token(response, original_response)
+        finally:
+            await response.__aexit__(None, None, None)
 
     async def send(
         self, request: PipelineRequest[HTTPRequestType]
@@ -57,6 +84,7 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
         :rtype: ~azure.core.pipeline.PipelineResponse
         :raises ~azure.core.exceptions.HttpResponseError: If acquisition or evaluation fails.
         """
+        options = dict(request.context.options)
         initially_eligible = _eligible(request.http_request)
         original_origin = urlsplit(request.http_request.url).netloc.lower()
         response = await self.next.send(request)
@@ -79,13 +107,18 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
             return response
         context = _acquisition_context(http_request, response.http_response, hints)
         try:
-            result = await self._provider(context)
+            token = (
+                _get_token(await self._provider(context), response.http_response)
+                if self._provider is not None
+                else await self._acquire(request, context, options, response.http_response)
+            )
         except AzureError as error:
+            if isinstance(error, HttpResponseError) and error.response is response.http_response:
+                raise
             raise _denied(
                 response.http_response,
                 "Policy-token acquisition failed; see the chained exception.",
             ) from error
-        token = _get_token(result, response.http_response)
         await response.http_response.__aexit__(None, None, None)
         request.http_request = _replay_request(http_request, context, token)
         request.context.options.update(permit_redirects=False, logging_enable=False)

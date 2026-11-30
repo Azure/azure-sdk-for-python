@@ -11,7 +11,7 @@ from typing import Any, Callable, Mapping, Optional, Union
 from urllib.parse import urlsplit
 
 from azure.core.exceptions import AzureError, HttpResponseError
-from azure.core.pipeline import PipelineRequest, PipelineResponse
+from azure.core.pipeline import PipelineContext, PipelineRequest, PipelineResponse
 from azure.core.pipeline.policies import HTTPPolicy
 from azure.core.pipeline.transport import (
     HttpRequest as LegacyHttpRequest,
@@ -28,8 +28,48 @@ _SUBSCRIPTION = re.compile(
     r"^/subscriptions/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)",
     re.IGNORECASE,
 )
+_RESOURCE_GROUP = re.compile(r"^(/subscriptions/[0-9a-f-]{36}/resourceGroups/[^/]+)(?:/|$)", re.IGNORECASE)
+_MANAGEMENT_GROUP = re.compile(r"^(/providers/Microsoft.Management/managementGroups/[^/]+)(?:/|$)", re.IGNORECASE)
+_API_VERSION = "2026-07-01"
 HTTPRequestType = Union[LegacyHttpRequest, HttpRequest]
 HTTPResponseType = Union[LegacyHttpResponse, HttpResponse]
+
+
+class PolicyTokenAcquisitionError(AzureError):
+    """An acquisition failure chained beneath the original ARM denial.
+
+    The response can be HTTP 2xx without a usable token. Its body is buffered.
+    Do not log the response or value: acquisition traffic can contain tokens.
+
+    :param response: The acquisition HTTP response, if available.
+    :type response: object
+    :param value: Parsed acquisition details, if available.
+    :type value: object
+    """
+
+    def __init__(self, response: Any = None, value: Any = None) -> None:
+        super().__init__("Policy-token acquisition did not return a valid token.")
+        self.response = response
+        self.value = value
+
+
+def _scope_path(uri: str) -> Optional[str]:
+    path = urlsplit(uri).path
+    management_group = _MANAGEMENT_GROUP.match(path)
+    if management_group:
+        return management_group.group(1)
+    subscription = _SUBSCRIPTION.match(path)
+    if subscription:
+        resource_group = _RESOURCE_GROUP.match(path)
+        if resource_group:
+            return resource_group.group(1)
+        return "/subscriptions/" + subscription.group(1)
+    return None
+
+
+def _validate_api_version(api_version: str) -> None:
+    if not isinstance(api_version, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:-preview)?", api_version):
+        raise ValueError("Invalid policy-token API version.")
 
 
 @dataclass(frozen=True)
@@ -38,7 +78,7 @@ class PolicyTokenRequestContext:
 
     :param str uri: The complete URI of the guarded operation.
     :param str http_method: The HTTP method of the guarded operation.
-    :param str subscription_id: The subscription identified by the operation URI.
+    :param str subscription_id: The subscription ID, or empty for management-group scope.
     :param content: The exact UTF-8 JSON body, or None for a bodyless operation.
     :type content: bytes or None
     """
@@ -47,6 +87,23 @@ class PolicyTokenRequestContext:
     http_method: str
     subscription_id: str
     content: Optional[bytes]
+
+    def get_acquisition_url(self, api_version: str = _API_VERSION) -> str:
+        """Select acquisition scope from the trusted original operation URL.
+
+        :param str api_version: Policy API version.
+        :return: Acquisition URL on the original ARM host.
+        :rtype: str
+        :raises ValueError: If the scope or API version is unsupported.
+        """
+        _validate_api_version(api_version)
+        scope = _scope_path(self.uri)
+        if scope is None:
+            raise ValueError("Unsupported ARM acquisition scope.")
+        url = urlsplit(self.uri)
+        return "{}://{}{}/providers/Microsoft.Authorization/acquirePolicyToken?api-version={}".format(
+            url.scheme, url.netloc, scope, api_version
+        )
 
     def get_request_body(self) -> bytes:
         """Build the acquisition envelope without reserializing the operation body.
@@ -71,7 +128,7 @@ def _eligible(request: HTTPRequestType) -> bool:
         and url.hostname is not None
         and url.username is None
         and url.password is None
-        and _SUBSCRIPTION.match(url.path) is not None
+        and _scope_path(request.url) is not None
         and not url.path.lower().rstrip("/").endswith("/acquirepolicytoken")
     )
 
@@ -88,26 +145,36 @@ def _missing_token_details(text: str) -> list[Mapping[str, Any]]:
     if not isinstance(error, Mapping) or error.get("code") != "RequestDisallowedByPolicy":
         return []
 
-    def collect(node: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-        hints = []
-        additional_info = node.get("additionalInfo", [])
-        if isinstance(additional_info, list):
-            for entry in additional_info:
-                if not isinstance(entry, Mapping):
-                    continue
-                info = entry.get("info")
-                evaluation = info.get("evaluationDetails") if isinstance(info, Mapping) else None
-                hint = evaluation.get("missingPolicyTokenDetails") if isinstance(evaluation, Mapping) else None
-                if isinstance(hint, Mapping):
-                    hints.append(hint)
-        details = node.get("details", [])
-        if isinstance(details, list):
-            for detail in details:
-                if isinstance(detail, Mapping):
-                    hints.extend(collect(detail))
-        return hints
+    hints = []
 
-    return collect(error)
+    def collect(node: Mapping[str, Any]) -> bool:
+        additional_info = node.get("additionalInfo", [])
+        if not isinstance(additional_info, list):
+            return False
+        for entry in additional_info:
+            if not isinstance(entry, Mapping):
+                return False
+            if entry.get("type") != "PolicyViolation":
+                continue
+            info = entry.get("info")
+            evaluation = info.get("evaluationDetails") if isinstance(info, Mapping) else None
+            hint = evaluation.get("missingPolicyTokenDetails") if isinstance(evaluation, Mapping) else None
+            if not isinstance(hint, Mapping) or hint.get("shouldDeny") is not True:
+                return False
+            hints.append(hint)
+        details = node.get("details", [])
+        if not isinstance(details, list):
+            return False
+        for detail in details:
+            if (
+                not isinstance(detail, Mapping)
+                or detail.get("code", "RequestDisallowedByPolicy") != "RequestDisallowedByPolicy"
+                or not collect(detail)
+            ):
+                return False
+        return True
+
+    return hints if collect(error) else []
 
 
 def _denied(response: Any, message: str) -> HttpResponseError:
@@ -151,36 +218,46 @@ def _acquisition_context(
         except UnicodeError as error:
             raise _denied(response, "External evaluation requires a valid UTF-8 JSON body.") from error
     match = _SUBSCRIPTION.match(urlsplit(request.url).path)
-    if match is None:
-        raise _denied(response, "External evaluation could not identify the subscription.")
-    return PolicyTokenRequestContext(request.url, request.method, match.group(1), body)
+    return PolicyTokenRequestContext(request.url, request.method, match.group(1) if match else "", body)
 
 
-def _get_token(result: Mapping[str, Any], response: Any) -> str:
-    if not isinstance(result, Mapping) or result.get("result") != "Succeeded":
-        raise _denied(
-            response,
-            "Policy-token acquisition failed; the original operation was not replayed.",
-        )
-    results = result.get("results")
-    if (
-        not isinstance(results, list)
-        or not results
-        or any(
-            not isinstance(item, Mapping)
-            or item.get("result", "Succeeded") != "Succeeded"
-            or item.get("policyAction") not in ("Allow", "Audit")
-            for item in results
-        )
-    ):
-        raise _denied(
-            response,
-            "External evaluation did not allow the operation; inspect the original policy details.",
-        )
-    token = result.get("token")
+def _get_token(result: Any, response: Any, acquisition_response: Any = None) -> str:
+    token = result.get("token") if isinstance(result, Mapping) else None
     if not isinstance(token, str) or not token.strip() or "\r" in token or "\n" in token:
-        raise _denied(response, "Policy-token acquisition did not return a valid token.")
+        raise _denied(
+            response, "Policy-token acquisition did not return a valid token."
+        ) from PolicyTokenAcquisitionError(acquisition_response, result)
     return token
+
+
+def _acquisition_request(
+    request: PipelineRequest, context: PolicyTokenRequestContext, api_version: str, options: Mapping[str, Any]
+) -> PipelineRequest:
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    body = context.get_request_body()
+    url = context.get_acquisition_url(api_version)
+    http_request: HTTPRequestType
+    if isinstance(request.http_request, HttpRequest):
+        http_request = HttpRequest("POST", url, headers=headers, content=body)
+    else:
+        http_request = LegacyHttpRequest("POST", url, headers=headers, data=body)
+    acquisition_options = dict(options)
+    for name in ("raw_response_hook", "raw_request_hook", "request_id"):
+        acquisition_options.pop(name, None)
+    acquisition_options.update(stream=False, logging_enable=False, permit_redirects=False)
+    return PipelineRequest(http_request, PipelineContext(request.context.transport, **acquisition_options))
+
+
+def _acquisition_token(acquisition_response: Any, original_response: Any) -> str:
+    try:
+        value = json.loads(acquisition_response.text())
+    except (ValueError, UnicodeError):
+        value = None
+    if not 200 <= acquisition_response.status_code < 300:
+        raise _denied(original_response, "Policy-token acquisition failed; see the chained response.") from (
+            PolicyTokenAcquisitionError(acquisition_response, value)
+        )
+    return _get_token(value, original_response, acquisition_response)
 
 
 def _replay_request(request: HTTPRequestType, context: PolicyTokenRequestContext, token: str) -> HTTPRequestType:
@@ -194,27 +271,46 @@ def _replay_request(request: HTTPRequestType, context: PolicyTokenRequestContext
 
 
 class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
-    """Opt in to subscription-level ARM external evaluation.
+    """Opt in to ARM external evaluation using downstream acquisition.
 
     Install before the retry and authentication policies, using ``per_call_policies``.
-    The provider must use a separate client without this policy and protect the
-    acquisition response from body logging. Only replayable, in-memory JSON and
+    By default acquisition uses the same downstream retry/authentication chain.
+    An optional provider remains supported for compatibility. Only in-memory JSON and
     bodyless write requests are supported. ChangeSafety is not automated.
 
-    :param policy_token_provider: Callback returning the acquisition response, including
-        ``result``, ``results``, and the opaque ``token``. The callback receives an
-        immutable request context.
+    :param policy_token_provider: Optional callback returning the opaque ``token``.
     :type policy_token_provider: callable[
         [~azure.mgmt.core.policies.PolicyTokenRequestContext], Mapping[str, Any]]
     """
 
     def __init__(
         self,
-        policy_token_provider: Callable[[PolicyTokenRequestContext], Mapping[str, Any]],
+        policy_token_provider: Optional[Callable[[PolicyTokenRequestContext], Mapping[str, Any]]] = None,
+        *,
+        api_version: str = _API_VERSION,
     ) -> None:
-        if not callable(policy_token_provider):
+        if policy_token_provider is not None and not callable(policy_token_provider):
             raise TypeError("policy_token_provider must be callable.")
+        _validate_api_version(api_version)
         self._provider = policy_token_provider
+        self._api_version = api_version
+
+    def _acquire(
+        self,
+        request: PipelineRequest,
+        context: PolicyTokenRequestContext,
+        options: Mapping[str, Any],
+        original_response: Any,
+    ) -> str:
+        acquisition = _acquisition_request(request, context, self._api_version, options)
+        response = self.next.send(acquisition).http_response
+        try:
+            if isinstance(response, HttpResponse):
+                response.read()
+            return _acquisition_token(response, original_response)
+        finally:
+            if isinstance(response, HttpResponse):
+                response.close()
 
     def send(self, request: PipelineRequest[HTTPRequestType]) -> PipelineResponse[HTTPRequestType, HTTPResponseType]:
         """Acquire and replay once when ARM reports a missing policy token.
@@ -225,6 +321,7 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
         :rtype: ~azure.core.pipeline.PipelineResponse
         :raises ~azure.core.exceptions.HttpResponseError: If acquisition or evaluation fails.
         """
+        options = dict(request.context.options)
         initially_eligible = _eligible(request.http_request)
         original_origin = urlsplit(request.http_request.url).netloc.lower()
         response = self.next.send(request)
@@ -243,13 +340,18 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
             return response
         context = _acquisition_context(http_request, response.http_response, hints)
         try:
-            result = self._provider(context)
+            token = (
+                _get_token(self._provider(context), response.http_response)
+                if self._provider is not None
+                else self._acquire(request, context, options, response.http_response)
+            )
         except AzureError as error:
+            if isinstance(error, HttpResponseError) and error.response is response.http_response:
+                raise
             raise _denied(
                 response.http_response,
                 "Policy-token acquisition failed; see the chained exception.",
             ) from error
-        token = _get_token(result, response.http_response)
         request.http_request = _replay_request(http_request, context, token)
         # Do not forward the token through a redirect or expose it in debug body/header logs.
         request.context.options.update(permit_redirects=False, logging_enable=False)
