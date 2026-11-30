@@ -126,11 +126,16 @@ class TestUtils:
         assert not ensure_private_directory(shared_directory)
         assert not shared_directory.exists()
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX file ownership is not used on Windows")
     def test_ensure_private_directory_rejects_directory_owned_by_another_user(self, tmp_path, monkeypatch) -> None:
         directory = tmp_path / "cache"
         directory.mkdir()
+        os.chmod(directory, 0o700)
+        # The directory is private, so only the ownership check can reject it.
+        assert ensure_private_directory(directory)
+
         other_uid = os.lstat(directory).st_uid + 1
-        monkeypatch.setattr(os, "getuid", lambda: other_uid, raising=False)
+        monkeypatch.setattr(os, "getuid", lambda: other_uid)
         assert not ensure_private_directory(directory)
 
     @pytest.mark.skipif(os.name == "nt", reason="POSIX file permissions and symlinks are not used on Windows")
