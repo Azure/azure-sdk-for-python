@@ -93,6 +93,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-10-01/EdgeMachineJobs_CreateOrUpdate_ProvisionOs.json
+# x-ms-original-file: 2027-01-01/EdgeMachineJobs_CreateOrUpdate_ProvisionOs.json
 if __name__ == "__main__":
     main()

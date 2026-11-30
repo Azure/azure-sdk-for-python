@@ -132,6 +132,54 @@ class AvailabilityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The system will notify the user when update content becomes available."""
 
 
+class CapacityMachineConnectivityStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Connectivity status reported by Arc for a cluster machine."""
+
+    CONNECTED = "Connected"
+    """The machine is connected to Arc."""
+    DISCONNECTED = "Disconnected"
+    """The machine is disconnected from Arc."""
+    EXPIRED = "Expired"
+    """The machine has expired Arc credentials."""
+    UNKNOWN = "Unknown"
+    """The connectivity status is unknown."""
+
+
+class CapacityMachineState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Cluster-perspective state of a machine for capacity and placement."""
+
+    ACTIVE = "Active"
+    """The machine is an active placement target."""
+    RESERVED = "Reserved"
+    """The machine is explicitly reserved (for example, listed in appliedPolicy.reservedNodes)."""
+    DRAINING = "Draining"
+    """The machine is being drained for maintenance or upgrade."""
+    MAINTENANCE = "Maintenance"
+    """The machine is in maintenance and not a placement target."""
+    EXCLUDED = "Excluded"
+    """The machine is excluded from placement for another reason."""
+    UNKNOWN = "Unknown"
+    """The machine is in an unknown state."""
+
+
+class ClusterNodeState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Failover cluster membership state of a node, as reported by the cluster agent. Mirrors the
+    Windows failover cluster node state.
+    """
+
+    UNKNOWN = "Unknown"
+    """The cluster agent did not report a state, or reported a state that is not recognized by the
+    service."""
+    NODE_UP = "NodeUp"
+    """The node is up and participating in the cluster."""
+    NODE_DOWN = "NodeDown"
+    """The node is down and not participating in the cluster."""
+    NODE_PAUSED = "NodePaused"
+    """The node is paused and is not hosting workloads."""
+    NODE_JOINING = "NodeJoining"
+    """The node is in the process of joining the cluster."""
+
+
 class ClusterNodeType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Specifies the type of hardware vendor for all nodes in the cluster. Indicates whether the nodes
     are provided by Microsoft or a third-party vendor.
@@ -171,6 +219,28 @@ class ComplianceStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The resource is non-compliant."""
     PENDING = "Pending"
     """The resource compliance status is pending."""
+
+
+class ConfidentialVmIntent(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Captures the customer's intent to enable or disable Confidential Virtual Machine (CVM) support
+    on the cluster, either during initial deployment (Day-0) or at a later stage (Day-N).
+    """
+
+    ENABLE = "Enable"
+    """Indicates that the customer intends to enable CVM support on the cluster."""
+    DISABLE = "Disable"
+    """Indicates that the customer intends to disable CVM support on the cluster."""
+
+
+class ConfidentialVmStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Captures the current status of Confidential Virtual Machine (CVM) support on the cluster."""
+
+    ENABLED = "Enabled"
+    """CVM support is fully enabled on the cluster. All nodes are CVM capable."""
+    PARTIALLY_ENABLED = "PartiallyEnabled"
+    """CVM support is partially enabled. At least one node in the cluster is CVM capable."""
+    DISABLED = "Disabled"
+    """CVM support is disabled. None of the nodes in the cluster are CVM capable."""
 
 
 class ConnectionState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -418,6 +488,13 @@ class EdgeMachineConnectivityStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta
     """The machine resource is connected."""
 
 
+class EdgeMachineGpuJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """GPU Job Type supported for Edge Machine GPU operations."""
+
+    CREATE_PARTITION = "CreatePartition"
+    """Create GPU partitions for virtualization and workload isolation."""
+
+
 class EdgeMachineJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Job Type supported."""
 
@@ -541,6 +618,17 @@ class ExtensionManagedBy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The extension is managed by Azure."""
 
 
+class GpuMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """GPU modes supported."""
+
+    UNKNOWN = "Unknown"
+    """Unknown mode."""
+    GPUP = "GPUP"
+    """GPU-P mode."""
+    DDA = "DDA"
+    """DDA mode."""
+
+
 class HardwareClass(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Hardware class of the cluster."""
 
@@ -568,8 +656,14 @@ class HciJobType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Job to add a server to the cluster."""
     REPAIR_SERVER = "RepairServer"
     """Job to repair a server in the cluster."""
+    GPU_CREATE_PARTITION = "GpuCreatePartition"
+    """Job to create GPU partitions for the cluster."""
+    CONFIGURE_CVM = "ConfigureCVM"
+    """Job to CVM  intent for the cluster."""
     CONFIGURE_SDN_INTEGRATION = "ConfigureSdnIntegration"
     """Job to configure SDN (Software Defined Networking) integration for the cluster."""
+    CONFIGURE_LOCAL_AVAILABILITY_ZONE = "ConfigureLocalAvailabilityZone"
+    """Job to configure local availability zones for the cluster."""
 
 
 class HealthState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -600,6 +694,18 @@ class IdentityProvider(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     LOCAL_IDENTITY = "LocalIdentity"
     """Uses a local identity system integrated with Azure Key Vault for authentication. Suitable for
     AD-less environments where Active Directory is not available or required."""
+
+
+class IgvmStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Represents the IGVM support status for the device."""
+
+    UNKNOWN = "Unknown"
+    """The IGVM status could not be determined due to a query failure or inconsistent system state."""
+    ENABLED = "Enabled"
+    """IGVM support is enabled, indicating that confidential VM features are available on this device."""
+    DISABLED = "Disabled"
+    """IGVM status is disabled, indicating that confidential VM features are not supported on this
+    device."""
 
 
 class ImdsAttestation(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -687,6 +793,8 @@ class LifecycleOperationStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Operation is in progress."""
     COMPLETED = "Completed"
     """Operation has completed successfully."""
+    SKIPPED = "Skipped"
+    """Operation was skipped."""
     FAILED = "Failed"
     """Operation has failed."""
 
@@ -1036,6 +1144,8 @@ class RemoteSupportProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMet
     """A Revoke operation is in progress."""
     SUCCEEDED = "Succeeded"
     """The last operation completed successfully."""
+    PARTIALLY_SUCCEEDED = "PartiallySucceeded"
+    """The last operation succeeded on some nodes but failed on others."""
     FAILED = "Failed"
     """The last operation failed."""
 
