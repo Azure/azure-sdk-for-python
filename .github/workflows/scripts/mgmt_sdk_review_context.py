@@ -1004,14 +1004,11 @@ def collect_suppression_sources(context):
             continue
         repository, revision, path = location
         if MAX_SNAPSHOT_BYTES - byte_count < MAX_TEXT_FILE_BYTES:
-            record = {
-                "path": path,
-                "revision": revision,
-                "status": "truncated",
-                "error": "Insufficient snapshot text budget for suppression lookup.",
-            }
-        else:
-            record = read_public_specification_file(repository, revision, path)
+            context.setdefault("sourceCollectionIssues", []).append(
+                f"{breaking['packagePath']}: Insufficient snapshot text budget for suppression lookup."
+            )
+            continue
+        record = read_public_specification_file(repository, revision, path)
         source = source_record(repository, record, breaking["packagePath"], "specification")
         source["roles"].append("suppression")
         context["sources"].append(source)

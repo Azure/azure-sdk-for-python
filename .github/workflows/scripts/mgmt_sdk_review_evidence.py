@@ -80,7 +80,7 @@ def suppression_location(breaking):
     latest = breaking["specificationSources"]["latest"]
     provenance = breaking.get("provenance", {}).get("latest", {})
     directory = ((provenance.get("metadata") or {}).get("typespec_src") or {}).get("value")
-    directory = directory or provenance.get("tspLocation", {}).get("directory")
+    directory = directory or (provenance.get("tspLocation") or {}).get("directory")
     if (
         latest["status"] != "available"
         or not isinstance(directory, str)
@@ -119,13 +119,14 @@ def parse_suppressions(content, package):
     languages, packages = set(), set()
     scope_line = 0
     in_changes = False
+    change_indent = None
     result = {}
     lines = [
         (index, line)
         for index, line in enumerate(content.splitlines(), 1)
         if line.strip() and not line.lstrip().startswith("#")
     ]
-    if not lines or lines[0][1].strip() != "suppressions:":
+    if not lines or lines[0][1].rstrip() != "suppressions:":
         return {}
     try:
         for index, line in lines[1:]:
@@ -147,10 +148,15 @@ def parse_suppressions(content, package):
                 continue
             if re.fullmatch(r"      breaking-changes:\s*(?:#.*)?", line) and name and not in_changes:
                 in_changes = True
+                change_indent = None
                 continue
-            match = re.fullmatch(r" {6}(?: {2})?- (.+)", line)
+            match = re.fullmatch(r"( {6}(?: {2})?)- (.+)", line)
             if match and in_changes:
-                value = scalar(match[1])
+                indent = len(match[1])
+                if change_indent is not None and indent != change_indent:
+                    return {}
+                change_indent = indent
+                value = scalar(match[2])
                 if language == "azure-sdk-for-python" and name == package:
                     result[normalize_breaking_change(value)] = (scope_line, index)
                 continue

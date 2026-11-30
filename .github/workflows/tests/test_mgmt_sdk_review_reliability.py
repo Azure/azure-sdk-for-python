@@ -291,6 +291,51 @@ class ApprovedSuppressionTests(unittest.TestCase):
         )
         self.assertEqual({}, evidence.parse_suppressions(content + "  azure-sdk-for-python:\n", "azure-mgmt-example"))
 
+    def test_suppression_root_must_start_at_column_zero(self):
+        _, trusted = self.fixture(count=1, approved=(0,))
+        content = trusted["sources"][-1]["content"]
+        self.assertTrue(
+            evidence.parse_suppressions(content.replace("suppressions:", "suppressions:   "), "azure-mgmt-example")
+        )
+        for indentation in ("  ", "\t"):
+            with self.subTest(indentation=indentation):
+                self.assertEqual({}, evidence.parse_suppressions(indentation + content, "azure-mgmt-example"))
+
+    def test_breaking_change_items_require_consistent_indentation(self):
+        _, trusted = self.fixture(count=2, approved=(0, 1))
+        content = trusted["sources"][-1]["content"]
+        for indentation in (6, 8):
+            with self.subTest(indentation=indentation):
+                consistent = content.replace("        - ", " " * indentation + "- ")
+                self.assertEqual(2, len(evidence.parse_suppressions(consistent, "azure-mgmt-example")))
+                inconsistent = consistent.replace(" " * indentation + "- ", " " * (14 - indentation) + "- ", 1)
+                self.assertEqual({}, evidence.parse_suppressions(inconsistent, "azure-mgmt-example"))
+        other_package = (
+            "    - package: azure-mgmt-other\n"
+            "      breaking-changes:\n"
+            "      - Deleted or renamed model `OtherWidget`\n"
+        )
+        self.assertEqual(2, len(evidence.parse_suppressions(content + other_package, "azure-mgmt-example")))
+
+    def test_nullable_tsp_location_keeps_entries_reviewable_without_aborting_collection(self):
+        for status in ("missing", "unverified"):
+            for count in (0, 2):
+                with self.subTest(status=status, count=count):
+                    _, trusted = self.fixture(count=count, approved=())
+                    breaking = trusted["breakingChangeContext"][0]
+                    breaking["provenance"]["latest"] = collector.summarize_provenance(
+                        [
+                            {"path": PACKAGE + "/_metadata.json", "status": "available", "content": "{}"},
+                            {"path": PACKAGE + "/tsp-location.yaml", "status": status, "error": "Not readable."},
+                        ]
+                    )
+                    self.assertIsNone(evidence.suppression_location(breaking))
+                    draft = contract.draft_template(trusted)
+                    self.assertEqual(count, len(draft["packages"][0]["attribution"]))
+                    with mock.patch.object(collector, "read_public_specification_file") as reader:
+                        collector.collect_suppression_sources(trusted)
+                    reader.assert_not_called()
+
     def test_publisher_requires_original_suppression_and_detects_changed_content(self):
         draft, trusted = self.fixture(count=2, approved=(0,))
         payload = submit(draft, trusted)
@@ -321,12 +366,26 @@ class ApprovedSuppressionTests(unittest.TestCase):
         reader.assert_not_called()
 
     def test_collector_does_not_fetch_past_snapshot_limit(self):
-        _, trusted = self.fixture()
-        trusted["sources"][-1]["content"] = "x" * evidence.MAX_SNAPSHOT_BYTES
-        with mock.patch.object(collector, "read_public_specification_file") as reader:
+        draft, trusted = self.fixture(count=2, approved=())
+        original = trusted["sources"].pop()
+        source_count = len(trusted["sources"])
+        with (
+            mock.patch.object(collector, "MAX_SNAPSHOT_BYTES", 0),
+            mock.patch.object(collector, "read_public_specification_file") as reader,
+        ):
             collector.collect_suppression_sources(trusted)
         reader.assert_not_called()
-        self.assertEqual("truncated", trusted["sources"][-1]["status"])
+        with mock.patch.object(service, "read_public_specification_file", return_value=original) as reader:
+            payload = submit(draft, trusted)
+            body = contract.prepare_output(payload, trusted, service.EvidenceRegistry(trusted).resolve)["items"][0][
+                "body"
+            ]
+        reader.assert_not_called()
+        self.assertEqual(source_count, len(trusted["sources"]))
+        self.assertEqual([], payload["items"][0]["data"]["registrations"])
+        self.assertIn("Insufficient snapshot text budget for suppression lookup.", body)
+        self.assertIn("Source collection", body)
+        self.assertNotIn("Approved suppression (skipped)", body)
 
 
 class EvidenceAndChecksTests(unittest.TestCase):
