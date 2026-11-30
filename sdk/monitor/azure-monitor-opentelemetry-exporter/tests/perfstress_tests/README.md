@@ -49,4 +49,3 @@ The tests currently written for the T2 SDK:
 ```cmd
 (env) ~/azure-monitor-opentelemetry-exporter/tests> perfstress MonitorExporterPerfTest --sync --num-spans=10
 ```
-
