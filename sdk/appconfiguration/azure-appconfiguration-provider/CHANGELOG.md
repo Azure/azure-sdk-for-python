@@ -8,6 +8,8 @@
 
 ### Bugs Fixed
 
+- Raised the minimum `azure-appconfiguration` dependency to `>=1.11.0`. The previous `>=1.10.0b1` requirement allowed `azure-appconfiguration` 1.10.0, which does not include `FeatureFlag` or `FeatureFlagClient`, so importing `azure.appconfiguration.provider` failed with `ImportError: cannot import name 'FeatureFlag'`.
+
 ### Other Changes
 
 ## 2.6.0b1 (2026-08-25)
