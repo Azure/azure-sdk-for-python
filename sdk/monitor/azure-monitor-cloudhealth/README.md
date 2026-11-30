@@ -40,6 +40,14 @@ Use the returned token credential to authenticate the client:
 >>> client = DataPlaneClient(endpoint='<endpoint>', credential=DefaultAzureCredential())
 ```
 
+## Key concepts
+
+- **Health models** organize the entities and signals used to evaluate the health of monitored resources and application components.
+- **Entities** represent the resources or components whose health you want to monitor.
+- **Signals** provide the health information used to evaluate an entity.
+
+The `DataPlaneClient` provides operations for querying entity health, health and transition history, diagnosis, signal history, and data annotations, and for ingesting health reports.
+
 ## Examples
 
 ```python
@@ -54,6 +62,17 @@ Use the returned token credential to authenticate the client:
         print('service responds error: {}'.format(e.response.json()))
 
 ```
+
+## Troubleshooting
+
+The client raises exceptions defined in `azure.core.exceptions` when a request fails. Catch `HttpResponseError` to inspect service errors, including the HTTP status code and error details.
+
+For authentication failures, verify your `azure-identity` credential configuration and that the identity has access to the health model.
+
+## Next steps
+
+- Explore the [generated samples](generated_samples/) for examples of querying health data and ingesting health reports.
+- See the [API inventory](api.md) for the available clients, operations, and models.
 
 ## Contributing
 
