@@ -11,7 +11,7 @@ from typing import Any, Callable, Mapping, Optional, Union
 from urllib.parse import urlsplit
 
 from azure.core.exceptions import AzureError, HttpResponseError
-from azure.core.pipeline import PipelineContext, PipelineRequest, PipelineResponse
+from azure.core.pipeline import Pipeline, PipelineContext, PipelineRequest, PipelineResponse
 from azure.core.pipeline.policies import HTTPPolicy
 from azure.core.pipeline.transport import (
     HttpRequest as LegacyHttpRequest,
@@ -271,16 +271,18 @@ def _replay_request(request: HTTPRequestType, context: PolicyTokenRequestContext
 
 
 class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
-    """Opt in to ARM external evaluation using downstream acquisition.
+    """Opt in to ARM external evaluation using a dedicated acquisition pipeline.
 
-    Install before the retry and authentication policies, using ``per_call_policies``.
-    By default acquisition uses the same downstream retry/authentication chain.
-    An optional provider remains supported for compatibility. Only in-memory JSON and
+    Use ``external_evaluation=True`` on the ARM client to configure acquisition.
+    Manual insertion requires an acquisition pipeline or an optional provider.
+    Only in-memory JSON and
     bodyless write requests are supported. ChangeSafety is not automated.
 
     :param policy_token_provider: Optional callback returning the opaque ``token``.
     :type policy_token_provider: callable[
         [~azure.mgmt.core.policies.PolicyTokenRequestContext], Mapping[str, Any]]
+    :keyword acquisition_pipeline: A separate pipeline without external evaluation.
+    :paramtype acquisition_pipeline: ~azure.core.pipeline.Pipeline
     """
 
     def __init__(
@@ -288,12 +290,14 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
         policy_token_provider: Optional[Callable[[PolicyTokenRequestContext], Mapping[str, Any]]] = None,
         *,
         api_version: str = _API_VERSION,
+        acquisition_pipeline: Optional[Pipeline] = None,
     ) -> None:
         if policy_token_provider is not None and not callable(policy_token_provider):
             raise TypeError("policy_token_provider must be callable.")
         _validate_api_version(api_version)
         self._provider = policy_token_provider
         self._api_version = api_version
+        self._acquisition_pipeline = acquisition_pipeline
 
     def _acquire(
         self,
@@ -303,7 +307,9 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
         original_response: Any,
     ) -> str:
         acquisition = _acquisition_request(request, context, self._api_version, options)
-        response = self.next.send(acquisition).http_response
+        if self._acquisition_pipeline is None:
+            raise ValueError("Use external_evaluation=True or supply a dedicated acquisition pipeline.")
+        response = self._acquisition_pipeline.run(acquisition.http_request, **acquisition.context.options).http_response
         try:
             if isinstance(response, HttpResponse):
                 response.read()

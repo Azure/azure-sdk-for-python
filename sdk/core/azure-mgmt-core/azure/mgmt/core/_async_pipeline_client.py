@@ -26,7 +26,7 @@
 from typing import TypeVar, AsyncContextManager, Any
 from collections.abc import MutableSequence
 from azure.core import AsyncPipelineClient
-from ._external_evaluation_pipeline import configure_external_evaluation
+from ._external_evaluation_pipeline import bind_acquisition_pipeline, configure_external_evaluation
 from .policies import (
     AsyncARMAutoResourceProviderRegistrationPolicy,
     ARMHttpLoggingPolicy,
@@ -54,7 +54,7 @@ class AsyncARMPipelineClient(AsyncPipelineClient[HTTPRequestType, AsyncHTTPRespo
     """
 
     def __init__(self, base_url: str, **kwargs: Any):
-        configure_external_evaluation(kwargs, asynchronous=True)
+        external_policy = configure_external_evaluation(kwargs, asynchronous=True)
         if "policies" not in kwargs:
             config = kwargs.get("config")
             if not config:
@@ -72,3 +72,4 @@ class AsyncARMPipelineClient(AsyncPipelineClient[HTTPRequestType, AsyncHTTPRespo
                 config.http_logging_policy = kwargs.get("http_logging_policy", ARMHttpLoggingPolicy(**kwargs))
             kwargs["config"] = config
         super(AsyncARMPipelineClient, self).__init__(base_url, **kwargs)
+        bind_acquisition_pipeline(self._pipeline, external_policy, asynchronous=True)

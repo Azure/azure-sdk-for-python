@@ -5,7 +5,7 @@ from typing import Any, Awaitable, Callable, Mapping, Optional, Union
 from urllib.parse import urlsplit
 
 from azure.core.exceptions import AzureError, HttpResponseError
-from azure.core.pipeline import PipelineRequest, PipelineResponse
+from azure.core.pipeline import AsyncPipeline, PipelineRequest, PipelineResponse
 from azure.core.pipeline.policies import AsyncHTTPPolicy
 from azure.core.pipeline.transport import AsyncHttpResponse as LegacyAsyncHttpResponse
 from azure.core.rest import AsyncHttpResponse
@@ -29,16 +29,18 @@ AsyncHTTPResponseType = Union[LegacyAsyncHttpResponse, AsyncHttpResponse]
 
 
 class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPResponseType]):
-    """Opt in to asynchronous ARM external evaluation using downstream acquisition.
+    """Opt in to asynchronous ARM external evaluation using a dedicated pipeline.
 
-    Install using ``per_call_policies`` before retry and authentication.
-    Acquisition uses downstream retry/authentication unless a provider is supplied.
+    Use ``external_evaluation=True`` on the ARM client to configure acquisition.
+    Manual insertion requires a separate async pipeline or an optional provider.
     Streaming bodies and automatic ChangeSafety integration are not supported.
 
     :param policy_token_provider: Async callback receiving an immutable operation
         context and returning the acquisition response.
     :type policy_token_provider: callable[
         [~azure.mgmt.core.policies.PolicyTokenRequestContext], Awaitable[Mapping[str, Any]]]
+    :keyword acquisition_pipeline: A separate pipeline without external evaluation.
+    :paramtype acquisition_pipeline: ~azure.core.pipeline.AsyncPipeline
     """
 
     def __init__(
@@ -46,12 +48,14 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
         policy_token_provider: Optional[Callable[[PolicyTokenRequestContext], Awaitable[Mapping[str, Any]]]] = None,
         *,
         api_version: str = _API_VERSION,
+        acquisition_pipeline: Optional[AsyncPipeline] = None,
     ) -> None:
         if policy_token_provider is not None and not callable(policy_token_provider):
             raise TypeError("policy_token_provider must be callable.")
         _validate_api_version(api_version)
         self._provider = policy_token_provider
         self._api_version = api_version
+        self._acquisition_pipeline = acquisition_pipeline
 
     async def _acquire(
         self,
@@ -61,7 +65,11 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
         original_response: Any,
     ) -> str:
         acquisition = _acquisition_request(request, context, self._api_version, options)
-        response = (await self.next.send(acquisition)).http_response
+        if self._acquisition_pipeline is None:
+            raise ValueError("Use external_evaluation=True or supply a dedicated acquisition pipeline.")
+        response = (
+            await self._acquisition_pipeline.run(acquisition.http_request, **acquisition.context.options)
+        ).http_response
         try:
             if isinstance(response, AsyncHttpResponse):
                 await response.read()

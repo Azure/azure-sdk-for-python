@@ -17,17 +17,17 @@ Use both the `azure-core` and `azure-mgmt-core` sources from this prototype:
 the accompanying core fix keeps per-operation logging overrides effective across
 retries. A released minimum-core dependency must be selected before shipping.
 
-This is the **JS-style downstream-chain prototype**. When an ARM write returns
+This is the **Go-style dedicated-pipeline prototype**. When an ARM write returns
 `403 RequestDisallowedByPolicy` and every blocking `PolicyViolation` has
 `missingPolicyTokenDetails.shouldDeny=true`, the policy sends acquisition through
-its existing downstream chain, then replays the operation once with the token.
-Each acquisition has a fresh call context. There is no second pipeline,
-customer-created Policy client, or dependency on `azure-mgmt-resource-policy`.
+a separate pipeline, then replays the operation once on the management pipeline.
+Each acquisition has a fresh call context. Customers do not create a Policy
+client, and there is no dependency on `azure-mgmt-resource-policy`.
 
 The shared ARM client accepts `external_evaluation=True`, including when generated
 clients supply explicit policy lists. No generated service source is changed.
-For manual policy insertion, use `per_call_policies=[ExternalEvaluationPolicy()]`
-(or the async policy). Do not combine both opt-in forms.
+For manual policy insertion, explicitly provide a separate `acquisition_pipeline`
+to the sync/async policy. Do not combine manual insertion with the client flag.
 
 Install `azure-mgmt-storage` and `azure-identity`. Set `AZURE_SUBSCRIPTION_ID`,
 `AZURE_RESOURCE_GROUP`, and `AZURE_STORAGE_ACCOUNT_NAME` to identify an existing
@@ -106,15 +106,26 @@ Append `/providers/Microsoft.Authorization/acquirePolicyToken` to that prefix.
 Use the original trusted ARM host, including sovereign-cloud hosts. A subscription
 under a management group still uses its own subscription/resource-group scope.
 
-The downstream prototype naturally reuses authentication, retry, tracing,
-logging configuration, and transport. Acquisition does not run policies upstream
-of external evaluation. Replay also uses the downstream chain. Install the policy
-before retry/authentication and any policies that must process acquisition.
+This prototype builds one acquisition pipeline per opted-in ARM client by
+shallow-copying the resolved management policies. It includes upstream policies
+and preserves their configured credential, scopes, retry, tracing, logging, and
+transport settings. It excludes external-evaluation and resource-provider
+registration policies. Original and replay operations stay on the management
+pipeline. Replay uses its downstream chain.
 
-The comparison prototype instead builds a dedicated acquisition pipeline.
-That pipeline can run upstream policies too, but must reproduce the management
-client's configured policies without rewiring the original chain or owning its
-transport twice. These are design-review alternatives, not approved APIs.
+HTTP policy instances must be copied: reusing them would rewire their `next`
+links. Only the management pipeline owns and closes the shared transport.
+
+**Prototype limitation:** the factory reads private pipeline runner details and
+uses shallow copies. Custom policies must support a distinct shallow copy and
+must be safe if their nested mutable state is shared across pipelines.
+Non-copyable policies and copies returning the original instance are rejected.
+This does not prove that arbitrary custom policies can be reproduced faithfully.
+A production policy-factory contract or emitter integration still needs review.
+
+The comparison prototype instead uses the existing downstream chain, avoids
+policy copies, and skips upstream acquisition policies. These are design-review
+alternatives, not approved APIs.
 
 ### Compatibility with the old provider prototype
 
@@ -152,8 +163,8 @@ passed verbatim. A new policy instance should be used for each client pipeline.
   and test recordings must not expose
   tokens. Do not add this header to logging allowlists.
 - Caller-supplied opaque pipelines cannot be modified by the client flag.
-  They remain unchanged when the flag is absent. Manual downstream-policy
-  insertion remains possible when the caller owns pipeline construction.
+  They remain unchanged when the flag is absent. Manual insertion with an
+  explicitly supplied acquisition pipeline remains possible.
 - Do not choose the acquisition endpoint from the challenge payload.
 - Live service byte-binding, authorization, LRO integration, and cross-language
   API approval remain review/validation work before this can ship.

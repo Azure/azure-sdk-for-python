@@ -17,8 +17,10 @@ from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.exceptions import HttpResponseError, ServiceRequestError
 from azure.core.pipeline import AsyncPipeline, Pipeline
 from azure.core.pipeline.policies import (
+    AsyncHTTPPolicy,
     AsyncRetryPolicy,
     HttpLoggingPolicy,
+    HTTPPolicy,
     NetworkTraceLoggingPolicy,
     RedirectPolicy,
     RetryPolicy,
@@ -876,11 +878,11 @@ def test_builtin_acquisition_and_replay_reuse_retry_without_logging_tokens(built
     assert TOKEN not in caplog.text
 
 
-def test_builtin_downstream_approach_skips_upstream_acquisition_policies(builtin_flow):
+def test_builtin_dedicated_approach_runs_upstream_acquisition_policies(builtin_flow):
     calls, events, response = builtin_flow(HttpRequest("DELETE", URI))
     assert response.status_code == 200
-    assert sum(event[0] == "upstream" for event in events) == 1
-    assert "x-test-upstream" not in calls[1][3]
+    assert sum(event[0] == "upstream" for event in events) == 2
+    assert calls[1][3]["x-test-upstream"] == "configured"
 
 
 def test_builtin_second_denial_does_not_reacquire(builtin_flow):
@@ -988,3 +990,80 @@ def test_concurrent_async_builtin_requests_do_not_share_tokens():
         assert len(calls) == 6
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_dedicated_pipeline_does_not_rewire_http_policies_or_close_transport_twice(asynchronous):
+    events = []
+    closed = []
+    responses = [(403, DENIAL), (200, {"token": TOKEN}), (200, {})] * 2
+
+    class Stage(HTTPPolicy):
+        def send(self, request):
+            events.append(request.http_request.url)
+            return self.next.send(request)
+
+    class AsyncStage(AsyncHTTPPolicy):
+        async def send(self, request):
+            events.append(request.http_request.url)
+            return await self.next.send(request)
+
+    class Transport(MemoryTransport):
+        def close(self):
+            closed.append(True)
+
+    class AsyncTransport(MemoryAsyncTransport):
+        async def close(self):
+            closed.append(True)
+
+    if not asynchronous:
+        transport = Transport(responses)
+        with ARMPipelineClient(
+            "https://management.azure.com",
+            policies=[RetryPolicy()],
+            per_call_policies=[Stage()],
+            transport=transport,
+            external_evaluation=True,
+        ) as client:
+            for _ in range(2):
+                assert client._pipeline.run(HttpRequest("DELETE", URI)).http_response.status_code == 200
+        calls = transport.calls
+    else:
+
+        async def exercise():
+            transport = AsyncTransport(responses)
+            async with AsyncARMPipelineClient(
+                "https://management.azure.com",
+                policies=[AsyncRetryPolicy()],
+                per_call_policies=[AsyncStage()],
+                transport=transport,
+                external_evaluation=True,
+            ) as client:
+                for _ in range(2):
+                    assert (await client._pipeline.run(HttpRequest("DELETE", URI))).http_response.status_code == 200
+            return transport.calls
+
+        calls = asyncio.run(exercise())
+    assert len(calls) == 6
+    assert len(events) == 4
+    assert sum("/acquirePolicyToken?" in event for event in events) == 2
+    assert len(closed) == 1
+
+
+@pytest.mark.parametrize("copy_behavior", ["raises", "same_instance"])
+@pytest.mark.parametrize("client_type", [ARMPipelineClient, AsyncARMPipelineClient])
+def test_dedicated_pipeline_rejects_unsafe_custom_policy_copies(copy_behavior, client_type):
+    class CustomPolicy(SansIOHTTPPolicy):
+        def __copy__(self):
+            if copy_behavior == "raises":
+                raise TypeError("Cannot copy this policy")
+            return self
+
+    policy = CustomPolicy()
+    with pytest.raises(ValueError, match="cop|distinct instance"):
+        client_type("https://management.azure.com", policies=[policy], external_evaluation=True)
+    client = client_type("https://management.azure.com", policies=[policy])
+    if client_type is AsyncARMPipelineClient:
+        asyncio.run(client.close())
+    else:
+        client.close()

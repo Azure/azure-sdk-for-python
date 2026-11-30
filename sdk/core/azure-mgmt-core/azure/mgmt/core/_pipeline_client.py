@@ -27,7 +27,7 @@ from typing import TypeVar, Any
 from collections.abc import MutableSequence
 from azure.core import PipelineClient
 from .policies import ARMAutoResourceProviderRegistrationPolicy, ARMHttpLoggingPolicy
-from ._external_evaluation_pipeline import configure_external_evaluation
+from ._external_evaluation_pipeline import bind_acquisition_pipeline, configure_external_evaluation
 
 HTTPResponseType = TypeVar("HTTPResponseType")
 HTTPRequestType = TypeVar("HTTPRequestType")
@@ -49,7 +49,7 @@ class ARMPipelineClient(PipelineClient[HTTPRequestType, HTTPResponseType]):
     """
 
     def __init__(self, base_url: str, **kwargs: Any) -> None:
-        configure_external_evaluation(kwargs)
+        external_policy = configure_external_evaluation(kwargs)
         if "policies" not in kwargs:
             config = kwargs.get("config")
             if not config:
@@ -67,3 +67,4 @@ class ARMPipelineClient(PipelineClient[HTTPRequestType, HTTPResponseType]):
                 config.http_logging_policy = kwargs.get("http_logging_policy", ARMHttpLoggingPolicy(**kwargs))
             kwargs["config"] = config
         super(ARMPipelineClient, self).__init__(base_url, **kwargs)
+        bind_acquisition_pipeline(self._pipeline, external_policy)
