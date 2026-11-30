@@ -1,17 +1,19 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Binding calls that read or replace throughput offer records.
+//! Functions that read or replace throughput.
 //!
-//! Offers belong to the account, not an item partition. The Python wrapper
-//! prepares the query or replacement body before calling these functions.
+//! The throughput of a database or container is stored in an offer record.
+//! Offers belong to the account, so these functions need no container link or
+//! partition key. The SDK's Python code builds the query or the new offer body
+//! before calling them.
 
 use super::*;
 
-/// Query the account's offers using PreparedRequest.body_bytes.
-/// Read account-scoped settings without container or partition-key inputs.
-/// Return a binding response tuple with an `{"Offers":[...]}` body.
-/// The execution helper supplies query headers when absent.
+/// Find offers with the query in `PreparedRequest.body_bytes`.
+/// Every result page is read and combined, so the response body is one
+/// `{"Offers": [...]}` list. The query headers `Content-Type` and
+/// `x-ms-documentdb-isquery` are added if the request does not already have them.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn get_throughput<'py>(
@@ -22,7 +24,7 @@ pub(crate) fn get_throughput<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "get_throughput")?;
-    let (modifiers, body_bytes) = extract_offer_body_inputs(prepared)?;
+    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
     run_get_throughput_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -34,10 +36,10 @@ pub(crate) fn get_throughput<'py>(
     )
 }
 
-/// Replace the offer named by the resource id in PreparedRequest.item_id.
-/// The Python wrapper has already updated the offer body. Return the updated
-/// record as body bytes in a binding response tuple, not an Offers list.
-/// The execution helper requests response content for the throughput result.
+/// Replace the offer whose resource id is in `PreparedRequest.item_id` with the
+/// offer in `PreparedRequest.body_bytes`. The response body is the updated offer
+/// record, not an `Offers` list. The updated record is always requested, even if
+/// the request settings ask for no response content.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn replace_throughput<'py>(
@@ -48,7 +50,11 @@ pub(crate) fn replace_throughput<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "replace_throughput")?;
-    let (modifiers, offer_id, body_bytes) = extract_replace_throughput_inputs(prepared)?;
+    let OfferReplaceInputs {
+        modifiers,
+        offer_id,
+        body_bytes,
+    } = extract_replace_throughput_inputs(prepared)?;
     run_replace_throughput_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -61,7 +67,7 @@ pub(crate) fn replace_throughput<'py>(
     )
 }
 
-/// Async twin of `get_throughput`.
+/// Async form of `get_throughput`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn get_throughput_async<'py>(
@@ -72,7 +78,7 @@ pub(crate) fn get_throughput_async<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "get_throughput")?;
-    let (modifiers, body_bytes) = extract_offer_body_inputs(prepared)?;
+    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
     run_get_throughput_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -84,7 +90,7 @@ pub(crate) fn get_throughput_async<'py>(
     )
 }
 
-/// Async twin of `replace_throughput`.
+/// Async form of `replace_throughput`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn replace_throughput_async<'py>(
@@ -95,7 +101,11 @@ pub(crate) fn replace_throughput_async<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "replace_throughput")?;
-    let (modifiers, offer_id, body_bytes) = extract_replace_throughput_inputs(prepared)?;
+    let OfferReplaceInputs {
+        modifiers,
+        offer_id,
+        body_bytes,
+    } = extract_replace_throughput_inputs(prepared)?;
     run_replace_throughput_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -149,13 +159,17 @@ class OfferRequest:
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             let prepared = prepared_offer(py);
-            let (modifiers, body) = extract_offer_body_inputs(&prepared).unwrap();
+            let (modifiers, body) = extract_account_body_inputs(&prepared).unwrap();
             assert_eq!(body, br#"{"query":"SELECT * FROM c"}"#);
             assert_eq!(
                 modifiers.custom_headers[&HeaderName::from_static("x-app")].as_str(),
                 "retained",
             );
-            let (_, id, replacement) = extract_replace_throughput_inputs(&prepared).unwrap();
+            let OfferReplaceInputs {
+                offer_id: id,
+                body_bytes: replacement,
+                ..
+            } = extract_replace_throughput_inputs(&prepared).unwrap();
             assert_eq!(id, "offer-rid");
             assert_eq!(replacement, body);
         });
@@ -193,7 +207,7 @@ class OfferRequest:
         Python::with_gil(|py| {
             let prepared = prepared_offer(py);
             prepared.setattr("protocol_version", 0).unwrap();
-            assert!(extract_offer_body_inputs(&prepared)
+            assert!(extract_account_body_inputs(&prepared)
                 .err()
                 .unwrap()
                 .is_instance_of::<PyValueError>(py));
@@ -204,14 +218,14 @@ class OfferRequest:
                 .unwrap()
                 .setattr("protocol_version", 0)
                 .unwrap();
-            assert!(extract_offer_body_inputs(&prepared)
+            assert!(extract_account_body_inputs(&prepared)
                 .err()
                 .unwrap()
                 .is_instance_of::<PyValueError>(py));
 
             let prepared = prepared_offer(py);
             prepared.setattr("body_bytes", "not bytes").unwrap();
-            assert!(extract_offer_body_inputs(&prepared)
+            assert!(extract_account_body_inputs(&prepared)
                 .err()
                 .unwrap()
                 .is_instance_of::<PyTypeError>(py));

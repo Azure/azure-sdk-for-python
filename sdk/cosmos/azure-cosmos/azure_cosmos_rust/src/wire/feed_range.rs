@@ -1,13 +1,16 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
+//! Feed-range operations: read all feed ranges of a container, work out the
+//! feed range for one partition key, and check whether one feed range is
+//! inside another.
+
 use super::partition_key_input::BindingPartitionKey;
 #[cfg(any(test, feature = "test-probes"))]
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
@@ -19,9 +22,11 @@ use azure_data_cosmos_driver::{
 
 use super::deadline::{with_local_deadline, with_operation_timeout};
 #[cfg(any(test, feature = "test-probes"))]
-use super::diagnostics::BINDING_OP_COUNT;
-use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
-use super::errors::{catch_operation_panic, operation_join_error};
+use super::diagnostics::OPERATION_COUNT;
+use super::driver_runner::{
+    async_task_error, run_driver_operation_async, run_driver_operation_sync, ResponseTupleConverter,
+};
+use super::errors::catch_operation_panic;
 use super::request::parse_container_link;
 use super::response::{
     tuple_from_feed_range_from_partition_key_result,
@@ -60,16 +65,18 @@ pub(super) struct FeedRangeFromPartitionKeyPayload {
 }
 
 #[derive(Debug)]
-/// Errors that preserve the Python behavior of feed-range calculation.
+/// Errors from feed-range calculation. `Cosmos` is a service backend or driver
+/// error, `Validation` becomes ValueError, and `Attribute` becomes AttributeError.
 pub(super) enum FeedRangeFromPartitionKeyError {
     Cosmos(CosmosError),
     Validation(String),
-    LegacyAttribute(String),
+    Attribute(String),
 }
 
-/// Return a fixed range for the empty sentinel. An explicit empty sequence falls
-/// through for MultiHash containers and returns a legacy attribute error otherwise.
-pub(super) fn maybe_handle_feed_range_partition_key_special_case(
+/// Handle the two special partition-key inputs. The empty marker gives the fixed
+/// range ["", "00"). An explicit empty list is calculated normally for MultiHash
+/// containers; for other containers it returns an `Attribute` error.
+pub(super) fn special_partition_key_range(
     definition: &PartitionKeyDefinition,
     source: FeedRangePartitionKeySource,
 ) -> Result<Option<FeedRangeFromPartitionKeyPayload>, FeedRangeFromPartitionKeyError> {
@@ -84,7 +91,7 @@ pub(super) fn maybe_handle_feed_range_partition_key_special_case(
             if definition.kind() == PartitionKeyKind::MultiHash {
                 Ok(None)
             } else {
-                Err(FeedRangeFromPartitionKeyError::LegacyAttribute(
+                Err(FeedRangeFromPartitionKeyError::Attribute(
                     "'int' object has no attribute 'upper'".to_string(),
                 ))
             }
@@ -92,15 +99,14 @@ pub(super) fn maybe_handle_feed_range_partition_key_special_case(
     }
 }
 
-/// Entry point that enumerates every partition-key range for one container.
-/// The Python wrapper uses this to implement `ContainerProxy.read_feed_ranges`
-/// on the Rust path (sync version).
+/// Read every partition-key range of one container. Used by
+/// `ContainerProxy.read_feed_ranges`.
 pub(crate) fn run_read_feed_ranges_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     container_link: &str,
     force_refresh: bool,
-    op_name: &str,
+    operation_name: &str,
     timeout: Option<Duration>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -108,28 +114,25 @@ pub(crate) fn run_read_feed_ranges_operation<'py>(
     run_driver_operation_sync(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
             with_operation_timeout(
                 timeout,
-                run_read_feed_ranges_future(driver, database_name, container_name, force_refresh),
+                read_feed_ranges(driver, database_name, container_name, force_refresh),
             )
         },
-        if include_attempts {
-            |py, result| tuple_from_partition_key_ranges_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_partition_key_ranges_result(py, result?)
-        },
+        feed_ranges_converter(include_attempts),
     )
 }
 
-/// Async sibling of `run_read_feed_ranges_operation`.
+/// Async form of `run_read_feed_ranges_operation`. Returns an awaitable that
+/// gives the same result.
 pub(crate) fn run_read_feed_ranges_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     container_link: &str,
     force_refresh: bool,
-    op_name: &str,
+    operation_name: &str,
     timeout: Option<Duration>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -137,28 +140,25 @@ pub(crate) fn run_read_feed_ranges_operation_async<'py>(
     run_driver_operation_async(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
             with_operation_timeout(
                 timeout,
-                run_read_feed_ranges_future(driver, database_name, container_name, force_refresh),
+                read_feed_ranges(driver, database_name, container_name, force_refresh),
             )
         },
-        if include_attempts {
-            |py, result| tuple_from_partition_key_ranges_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_partition_key_ranges_result(py, result?)
-        },
+        feed_ranges_converter(include_attempts),
     )
 }
 
-/// Entry point that computes the feed range one partition key falls into.
+/// Work out the feed range that one partition key belongs to. Used by
+/// `ContainerProxy.feed_range_from_partition_key`.
 pub(crate) fn run_feed_range_from_partition_key_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     container_link: &str,
     partition_key_input: BindingPartitionKey,
-    op_name: &str,
+    operation_name: &str,
     timeout: Option<Duration>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -167,11 +167,11 @@ pub(crate) fn run_feed_range_from_partition_key_operation<'py>(
     run_driver_operation_sync(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
             with_operation_timeout(
                 timeout,
-                run_feed_range_from_partition_key_future(
+                compute_feed_range_for_partition_key(
                     driver,
                     database_name,
                     container_name,
@@ -179,21 +179,18 @@ pub(crate) fn run_feed_range_from_partition_key_operation<'py>(
                 ),
             )
         },
-        if include_attempts {
-            |py, result| tuple_from_feed_range_from_partition_key_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_feed_range_from_partition_key_result(py, result?)
-        },
+        partition_key_range_converter(include_attempts),
     )
 }
 
-/// Async sibling of `run_feed_range_from_partition_key_operation`.
+/// Async form of `run_feed_range_from_partition_key_operation`. Returns an
+/// awaitable that gives the same result.
 pub(crate) fn run_feed_range_from_partition_key_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     container_link: &str,
     partition_key_input: BindingPartitionKey,
-    op_name: &str,
+    operation_name: &str,
     timeout: Option<Duration>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -202,11 +199,11 @@ pub(crate) fn run_feed_range_from_partition_key_operation_async<'py>(
     run_driver_operation_async(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
             with_operation_timeout(
                 timeout,
-                run_feed_range_from_partition_key_future(
+                compute_feed_range_for_partition_key(
                     driver,
                     database_name,
                     container_name,
@@ -214,17 +211,46 @@ pub(crate) fn run_feed_range_from_partition_key_operation_async<'py>(
                 ),
             )
         },
-        if include_attempts {
-            |py, result| tuple_from_feed_range_from_partition_key_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_feed_range_from_partition_key_result(py, result?)
-        },
+        partition_key_range_converter(include_attempts),
     )
 }
-/// Resolve the container and ask the Rust driver for its partition-key ranges.
-/// Pass force_refresh to the Rust driver; cache lookup and range ordering are
-/// its responsibility, not work performed by this helper.
-async fn run_read_feed_ranges_future(
+
+/// Pick the response builder for `read_feed_ranges`, with or without attempt
+/// details.
+fn feed_ranges_converter(
+    include_attempts: bool,
+) -> ResponseTupleConverter<
+    PyResult<
+        Result<
+            Option<Vec<azure_data_cosmos_driver::models::partition_key_range::PartitionKeyRange>>,
+            CosmosError,
+        >,
+    >,
+> {
+    if include_attempts {
+        |py, result| tuple_from_partition_key_ranges_result_with_attempts(py, result?)
+    } else {
+        |py, result| tuple_from_partition_key_ranges_result(py, result?)
+    }
+}
+
+/// Pick the response builder for `feed_range_from_partition_key`, with or
+/// without attempt details.
+fn partition_key_range_converter(
+    include_attempts: bool,
+) -> ResponseTupleConverter<
+    PyResult<Result<FeedRangeFromPartitionKeyPayload, FeedRangeFromPartitionKeyError>>,
+> {
+    if include_attempts {
+        |py, result| tuple_from_feed_range_from_partition_key_result_with_attempts(py, result?)
+    } else {
+        |py, result| tuple_from_feed_range_from_partition_key_result(py, result?)
+    }
+}
+
+/// Look up the container, then ask the driver for all of its partition-key
+/// ranges. `force_refresh` is passed to the driver unchanged.
+async fn read_feed_ranges(
     driver: Arc<CosmosDriver>,
     database_name: String,
     container_name: String,
@@ -241,9 +267,10 @@ async fn run_read_feed_ranges_future(
         .await
 }
 
-/// Resolve container metadata and compute bounds for the supplied partition key.
-/// Return the bounds and inclusivity flag; response.rs builds the Python body.
-async fn run_feed_range_from_partition_key_future(
+/// Look up the container, then work out the min and max of the range for the
+/// partition key. A full key gives a single-value range that includes max. A
+/// MultiHash prefix key gives a wider range that excludes max.
+async fn compute_feed_range_for_partition_key(
     driver: Arc<CosmosDriver>,
     database_name: String,
     container_name: String,
@@ -254,9 +281,7 @@ async fn run_feed_range_from_partition_key_future(
         .await
         .map_err(FeedRangeFromPartitionKeyError::Cosmos)?;
     let definition = container.partition_key_definition();
-    if let Some(payload) =
-        maybe_handle_feed_range_partition_key_special_case(definition, partition_key_input.source)?
-    {
+    if let Some(payload) = special_partition_key_range(definition, partition_key_input.source)? {
         return Ok(payload);
     }
     let partition_key = partition_key_input.partition_key;
@@ -274,9 +299,9 @@ async fn run_feed_range_from_partition_key_future(
 
     let (max, is_max_inclusive) =
         if definition.kind() == PartitionKeyKind::MultiHash && pk_len < path_len {
-            // Prefix key semantics on MultiHash match the legacy Python helper:
-            // normal prefix -> max = min + "FF"; MIN/MAX sentinels keep max = min.
-            // All prefix ranges have an exclusive maximum.
+            // A MultiHash key with fewer parts than the container's paths is a
+            // prefix key. Its max is min + "FF", except when min is "" or "FF",
+            // where max equals min. Every prefix range excludes its max.
             if epk.is_empty() {
                 (String::new(), false)
             } else if epk == "FF" {
@@ -294,7 +319,9 @@ async fn run_feed_range_from_partition_key_future(
         is_max_inclusive,
     })
 }
+
 /// Check whether the child range in the request body is inside the parent range.
+/// This is worked out locally and does not call the service backend.
 pub(crate) fn run_is_feed_range_subset_operation<'py>(
     py: Python<'py>,
     body_bytes: Vec<u8>,
@@ -302,7 +329,7 @@ pub(crate) fn run_is_feed_range_subset_operation<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     #[cfg(any(test, feature = "test-probes"))]
-    BINDING_OP_COUNT.fetch_add(1, Ordering::Relaxed);
+    OPERATION_COUNT.fetch_add(1, Ordering::Relaxed);
     let deadline = timeout.map(|duration| Instant::now() + duration);
     let result = catch_operation_panic(|| {
         with_local_deadline(deadline, || compute_is_feed_range_subset(&body_bytes))
@@ -310,6 +337,8 @@ pub(crate) fn run_is_feed_range_subset_operation<'py>(
     catch_operation_panic(|| subset_response(py, result, include_attempts))
 }
 
+/// Build the response tuple for a subset check. Adds attempt details when
+/// `include_attempts` is true.
 fn subset_response<'py>(
     py: Python<'py>,
     result: Result<bool, String>,
@@ -328,20 +357,20 @@ fn subset_response<'py>(
     }
 }
 
-/// Schedule the local subset comparison on the Tokio runtime and return an awaitable.
-/// This path requires an initialized RuntimeContext but does not look up a
-/// CosmosDriver object or contact the service backend.
+/// Async form of `run_is_feed_range_subset_operation`. Returns an awaitable that
+/// gives the same result. The SDK must be set up first, but no request is sent
+/// to the service backend.
 pub(crate) fn run_is_feed_range_subset_operation_async<'py>(
     py: Python<'py>,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     timeout: Option<Duration>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     #[cfg(any(test, feature = "test-probes"))]
-    BINDING_OP_COUNT.fetch_add(1, Ordering::Relaxed);
+    OPERATION_COUNT.fetch_add(1, Ordering::Relaxed);
     let deadline = timeout.map(|duration| Instant::now() + duration);
-    let runtime_ctx = require_runtime_context(op_name)?;
+    let runtime_ctx = require_runtime_context(operation_name)?;
 
     let join = runtime_ctx.tokio_rt.spawn(async move {
         with_local_deadline(deadline, || compute_is_feed_range_subset(&body_bytes))
@@ -350,18 +379,70 @@ pub(crate) fn run_is_feed_range_subset_operation_async<'py>(
 
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let _abort_guard = abort_guard;
-        let result = join.await.map_err(|join_error| {
-            operation_join_error(join_error, |join_error| {
-                if join_error.is_cancelled() {
-                    PyRuntimeError::new_err("cosmos async operation was cancelled before it completed")
-                } else {
-                    PyRuntimeError::new_err(format!("cosmos async operation task failed: {join_error}"))
-                }
-            })
-        })??;
+        let result = join.await.map_err(async_task_error)??;
         Python::with_gil(|py| {
             catch_operation_panic(|| subset_response(py, result, include_attempts))
                 .map(|tuple| tuple.into_any().unbind())
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        special_partition_key_range, FeedRangeFromPartitionKeyError, FeedRangePartitionKeySource,
+    };
+    use azure_data_cosmos_driver::models::{
+        PartitionKeyDefinition, PartitionKeyKind, PartitionKeyVersion,
+    };
+
+    #[test]
+    fn empty_marker_gives_minimum_range_for_every_key_kind() {
+        let definitions = [
+            PartitionKeyDefinition::from("/pk").with_version(PartitionKeyVersion::V1),
+            PartitionKeyDefinition::from("/pk").with_version(PartitionKeyVersion::V2),
+            PartitionKeyDefinition::new(vec!["/a".into(), "/b".into()])
+                .with_kind(PartitionKeyKind::MultiHash)
+                .with_version(PartitionKeyVersion::V2),
+        ];
+        for definition in definitions {
+            let payload = special_partition_key_range(
+                &definition,
+                FeedRangePartitionKeySource::EmptySentinel,
+            )
+            .expect("the empty marker should not error")
+            .expect("_Empty should return the minimum range");
+            assert_eq!(payload.min, "");
+            assert_eq!(payload.max, "00");
+            assert!(!payload.is_max_inclusive);
+        }
+    }
+
+    #[test]
+    fn explicit_empty_list_errors_for_hash_and_passes_through_for_multihash() {
+        let hash_v2 = PartitionKeyDefinition::from("/pk")
+            .with_kind(PartitionKeyKind::Hash)
+            .with_version(PartitionKeyVersion::V2);
+        let hash_err = special_partition_key_range(
+            &hash_v2,
+            FeedRangePartitionKeySource::ExplicitEmptySequence,
+        )
+        .expect_err("hash container should reject explicit empty sequence");
+        match hash_err {
+            FeedRangeFromPartitionKeyError::Attribute(message) => {
+                assert!(message.contains("'int' object has no attribute 'upper'"));
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+
+        let multihash_v2 = PartitionKeyDefinition::new(vec!["/a".into(), "/b".into()])
+            .with_kind(PartitionKeyKind::MultiHash)
+            .with_version(PartitionKeyVersion::V2);
+        let passthrough = special_partition_key_range(
+            &multihash_v2,
+            FeedRangePartitionKeySource::ExplicitEmptySequence,
+        )
+        .expect("multihash explicit empty sequence should not error");
+        assert!(passthrough.is_none());
+    }
 }

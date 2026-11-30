@@ -1,33 +1,16 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy default-indexing-policy check, re-run on the Rust engine.
+"""Check the indexing policy the service fills in for a new container.
 
-Why this file exists: when a customer creates a container without spelling out
-a full indexing policy, the service fills in the rest. The filled-in policy
-decides which fields can be used in a query without a scan, so it decides what
-the customer's queries cost. This test creates containers with four different
-partly-specified policies and checks the service filled each one in the same
-way. If Rust sent the partly-specified policy differently -- for example by
-turning an empty policy into a missing one -- the container would come back
-with a policy the customer did not ask for.
+When a container is created with no indexing policy, or with only part of one,
+the service fills in the rest. The filled-in policy decides which fields
+queries can use without scanning every item, so it affects what queries cost.
 
-What it does: the real legacy test copied from ``tests/test_crud_container.py``,
-changed in one place -- the client is built with ``_backend="rust"``. The
-helper it calls, ``_check_default_indexing_policy_paths``, is copied with it
-because the test cannot run without it.
-
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: it creates and deletes its own database, so it shares no state
-with any other test. The original's first leg reads a shared container named by
-``test_config.TestConfig``; this copy creates that container itself with no
-indexing policy given, which is the case the leg is testing. The class name and
-method name match the source (apart from the method's ``_rust`` suffix), so the two test
-IDs differ by path and method suffix.
+Each test creates and deletes its own database.
 
 Run with::
 
-    pytest --noconftest tests/create_container/sync/test_crud_container.py -v
+    pytest tests/create_container/sync/test_crud_container.py -v
 """
 
 import unittest
@@ -37,11 +20,15 @@ import pytest
 
 import azure.cosmos.documents as documents
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_setup_client
 from create_container._setup import SyncCreationCase
 
 
 @pytest.mark.cosmosLong
 class TestCRUDContainerOperations(SyncCreationCase):
+
+    def _create_client(self):
+        return create_setup_client(_backend="rust")
 
     def setUp(self) -> None:
         super().setUp()
@@ -61,7 +48,7 @@ class TestCRUDContainerOperations(SyncCreationCase):
 
         # '/_etag' is present in excluded paths by default
         self.assertEqual(1, len(indexing_policy["excludedPaths"]))
-        # included paths should be 1: '/'.
+        # There is exactly one included path: '/*'.
         self.assertEqual(1, len(indexing_policy["includedPaths"]))
 
         root_included_path = __get_first(
@@ -91,15 +78,15 @@ class TestCRUDContainerOperations(SyncCreationCase):
         db = self.databaseForTest
 
         # no indexing policy specified
-        collection = db.get_container_client(self._default_policy_container_id)
+        container = db.get_container_client(self._default_policy_container_id)
 
-        collection_properties = collection.read()
+        container_properties = container.read()
         self._check_default_indexing_policy_paths(
-            collection_properties["indexingPolicy"]
+            container_properties["indexingPolicy"]
         )
 
         # partial policy specified
-        collection = db.create_container(
+        container = db.create_container(
             id="test_create_default_indexing_policy TestCreateDefaultPolicy01"
             + str(uuid.uuid4()),
             indexing_policy={
@@ -108,40 +95,40 @@ class TestCRUDContainerOperations(SyncCreationCase):
             },
             partition_key=PartitionKey(path="/id", kind="Hash"),
         )
-        collection_properties = collection.read()
+        container_properties = container.read()
         self._check_default_indexing_policy_paths(
-            collection_properties["indexingPolicy"]
+            container_properties["indexingPolicy"]
         )
-        db.delete_container(container=collection)
+        db.delete_container(container=container)
 
         # default policy
-        collection = db.create_container(
+        container = db.create_container(
             id="test_create_default_indexing_policy TestCreateDefaultPolicy03"
             + str(uuid.uuid4()),
             indexing_policy={},
             partition_key=PartitionKey(path="/id", kind="Hash"),
         )
-        collection_properties = collection.read()
+        container_properties = container.read()
         self._check_default_indexing_policy_paths(
-            collection_properties["indexingPolicy"]
+            container_properties["indexingPolicy"]
         )
-        db.delete_container(container=collection)
+        db.delete_container(container=container)
 
         # missing indexes
-        collection = db.create_container(
+        container = db.create_container(
             id="test_create_default_indexing_policy TestCreateDefaultPolicy04"
             + str(uuid.uuid4()),
             indexing_policy={"includedPaths": [{"path": "/*"}]},
             partition_key=PartitionKey(path="/id", kind="Hash"),
         )
-        collection_properties = collection.read()
+        container_properties = container.read()
         self._check_default_indexing_policy_paths(
-            collection_properties["indexingPolicy"]
+            container_properties["indexingPolicy"]
         )
-        db.delete_container(container=collection)
+        db.delete_container(container=container)
 
         # missing precision
-        collection = db.create_container(
+        container = db.create_container(
             id="test_create_default_indexing_policy TestCreateDefaultPolicy05"
             + str(uuid.uuid4()),
             indexing_policy={
@@ -163,11 +150,11 @@ class TestCRUDContainerOperations(SyncCreationCase):
             },
             partition_key=PartitionKey(path="/id", kind="Hash"),
         )
-        collection_properties = collection.read()
+        container_properties = container.read()
         self._check_default_indexing_policy_paths(
-            collection_properties["indexingPolicy"]
+            container_properties["indexingPolicy"]
         )
-        db.delete_container(container=collection)
+        db.delete_container(container=container)
 
 
 if __name__ == "__main__":

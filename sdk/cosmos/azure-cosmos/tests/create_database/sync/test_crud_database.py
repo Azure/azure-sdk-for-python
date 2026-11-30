@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Legacy database assertions using Rust and the retained get_throughput name."""
+"""Check database throughput and the rules for database ids."""
 import os
 import unittest
 import uuid
@@ -38,9 +38,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
         reports that figure, then raises it to 2000 through
         ``replace_throughput`` and confirms the new value comes back.
 
-        Three separate operations have to agree about the same number. The
-        replace is the interesting one: it must return the updated figure
-        rather than echoing the value it was created with.
+        The replace must return the new value, not the value the database was created with.
         """
         # Source: tests/test_crud_database.py::TestCRUDDatabaseOperations.test_database_level_offer_throughput
         offer_throughput = 1000
@@ -67,6 +65,9 @@ class TestDatabaseIdValidation(unittest.TestCase):
         self.addCleanup(self.key_client.close)
 
     def test_id_validation_rust(self):
+        """Database ids that end with a space or contain ``/``, ``\\``, ``?`` or ``#`` are rejected
+        with a ``ValueError``. An id that starts with a space is accepted.
+        """
         # Source: tests/test_crud_database.py::TestCRUDDatabaseOperations.test_id_validation
         try:
             self.key_client.create_database(id="id_with_space ")
@@ -98,6 +99,7 @@ class TestDatabaseIdValidation(unittest.TestCase):
         except ValueError as e:
             self.assertEqual("Id contains illegal chars.", e.args[0])
 
+        # Id can begin with space
         db = self.key_client.create_database(id=" " + unique_database_id("id-begin-space"))
         self.addCleanup(self.key_client.delete_database, db.id)
         self.assertTrue(True)

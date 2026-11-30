@@ -1,12 +1,12 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Read the typed partition key supplied by the Python wrapper.
+//! Read the partition key that the Python part of the SDK sends with a
+//! request.
 //!
-//! For an order read, kind="components" and values=("customer-17",) become a
-//! Rust driver PartitionKey. This is not JSON parsed from an HTTP header.
-//! Other kinds preserve distinctions such as extracting a key from an item
-//! body versus querying the full container; each operation checks which it accepts.
+//! For example, kind="components" with values ("customer-17",) gives a
+//! one-level partition key. Other kinds say where the key comes from instead:
+//! read it from the item body, or use the whole container.
 
 use azure_data_cosmos_driver::models::{PartitionKey, PartitionKeyValue};
 use pyo3::{
@@ -19,27 +19,37 @@ use super::feed_range::{FeedRangePartitionKeyInput, FeedRangePartitionKeySource}
 use super::query::QueryTarget;
 use super::request::partition_key_from_components;
 
+/// The partition key of a request, or where to find it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum BindingPartitionKey {
+    /// Values given by the caller, 1 to 3 levels.
     Components(PartitionKey),
+    /// No key was given; read it from the item body (create and upsert).
     Extract,
+    /// The whole container.
     CrossPartition,
+    /// `NonePartitionKeyValue` was given.
     EmptySentinel,
+    /// An empty list `[]` was given.
     EmptySequence,
 }
 
 impl BindingPartitionKey {
+    /// Use this key for an item call. `None` means read the key from the item
+    /// body. Other kinds are an error.
     pub(crate) fn into_item_key(self) -> PyResult<Option<PartitionKey>> {
         match self {
             Self::Components(key) => Ok(Some(key)),
             Self::Extract => Ok(None),
             Self::EmptySentinel => Err(PyValueError::new_err(
-                "Partitionless container keys are not supported by the Rust driver; use the legacy backend",
+                "NonePartitionKeyValue is not supported. This SDK does not support partitionless containers (containers created without a partition key).",
             )),
-            _ => Err(PyValueError::new_err("An item operation requires partition-key components")),
+            _ => Err(PyValueError::new_err("An item call needs a partition key value.")),
         }
     }
 
+    /// Use this key for a query: one partition or the whole container. Other
+    /// kinds are an error.
     pub(super) fn into_query_target(self) -> PyResult<QueryTarget> {
         match self {
             Self::Components(key) => Ok(QueryTarget::Partition(key)),
@@ -50,6 +60,9 @@ impl BindingPartitionKey {
         }
     }
 
+    /// Use this key to look up a feed range. Values, `NonePartitionKeyValue`
+    /// and `[]` are accepted; each is kept apart because they give different
+    /// feed ranges.
     pub(super) fn into_feed_range_key(self) -> PyResult<FeedRangePartitionKeyInput> {
         let (partition_key, source) = match self {
             Self::Components(key) => (key, FeedRangePartitionKeySource::Standard),
@@ -74,11 +87,12 @@ impl BindingPartitionKey {
     }
 }
 
+/// Read the `partition_key` of a request and check its values.
 pub(crate) fn extract_partition_key(prepared: &Bound<'_, PyAny>) -> PyResult<BindingPartitionKey> {
     super::settings::validate_request_protocol(prepared)?;
-    let input = prepared.getattr("partition_key").map_err(|_| PyTypeError::new_err(
-        "Incompatible partition-key protocol: a typed BindingPartitionKey is required; rebuild azure.cosmos._rust",
-    ))?;
+    let input = prepared
+        .getattr("partition_key")
+        .map_err(|_| PyTypeError::new_err(super::settings::PROTOCOL_MISMATCH))?;
     let kind: String = input.getattr("kind")?.extract()?;
     let values = input.getattr("values")?;
     let values = values.downcast::<PyTuple>()?;
@@ -127,13 +141,15 @@ pub(crate) fn extract_partition_key(prepared: &Bound<'_, PyAny>) -> PyResult<Bin
         };
         components.push(component);
     }
-    Ok(BindingPartitionKey::Components(partition_key_from_components(
-        components,
-    )?))
+    Ok(BindingPartitionKey::Components(
+        partition_key_from_components(components)?,
+    ))
 }
 
 #[cfg(test)]
-/// Convert legacy header examples into typed inputs for tests, not production requests.
+/// Build a partition key input from its JSON form, for tests. `None` gives
+/// extract, "[]" gives cross_partition, "[[]]" gives empty_sequence. Other
+/// arrays give components, with `{}` meaning undefined.
 pub(crate) fn test_partition_key<'py>(py: Python<'py>, header: Option<&str>) -> Bound<'py, PyAny> {
     use pyo3::types::PyDict;
     use serde_json::Value;
@@ -151,7 +167,7 @@ pub(crate) fn test_partition_key<'py>(py: Python<'py>, header: Option<&str>) -> 
                     Value::Number(value) => value.as_f64().unwrap().into_py(py),
                     Value::String(value) => value.into_py(py),
                     Value::Object(value) if value.is_empty() => py.Ellipsis(),
-                    other => panic!("Invalid legacy test key: {other}"),
+                    other => panic!("Invalid test key: {other}"),
                 })
                 .collect();
             ("components", values)
@@ -170,9 +186,32 @@ pub(crate) fn test_partition_key<'py>(py: Python<'py>, header: Option<&str>) -> 
         .unwrap()
 }
 
+/// Build the expected partition key from its JSON form, for tests. For
+/// example, `["a", null]` gives a two-level key, and `{}` means undefined.
+#[cfg(test)]
+pub(super) fn partition_key_from_json(text: &str) -> PyResult<PartitionKey> {
+    let parsed: Vec<serde_json::Value> = serde_json::from_str(text)
+        .map_err(|e| PyValueError::new_err(format!("invalid partition key JSON {text:?}: {e}")))?;
+    if parsed.is_empty() {
+        return Err(PyValueError::new_err(
+            "An empty partition key `[]` is not a valid item key.",
+        ));
+    }
+    if parsed.len() > 3 {
+        return Err(PyValueError::new_err(format!(
+            "partition key has {} levels; at most 3 are allowed",
+            parsed.len()
+        )));
+    }
+    parsed
+        .into_iter()
+        .map(super::request::json_value_to_pk_component)
+        .collect::<PyResult<Vec<_>>>()
+        .and_then(partition_key_from_components)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::legacy_partition_key::legacy_partition_key_header;
     use super::*;
     use pyo3::types::PyDict;
 
@@ -189,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn native_scalars_match_core_python_routing_keys() {
+    fn python_values_give_the_same_key_as_the_json_form() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             let cases: Vec<(PyObject, &str)> = vec![
@@ -215,7 +254,7 @@ mod tests {
                 ("customer-17".into_py(py), r#"["customer-17"]"#),
                 ("\u{4e2d}\u{1f600}".into_py(py), r#"["\u4e2d\ud83d\ude00"]"#),
             ];
-            for (value, legacy) in cases {
+            for (value, json_key) in cases {
                 let key = test_partition_key(py, Some("[null]"));
                 key.setattr("values", PyTuple::new_bound(py, [value]))
                     .unwrap();
@@ -224,14 +263,14 @@ mod tests {
                     .into_item_key()
                     .unwrap()
                     .unwrap();
-                let expected = legacy_partition_key_header(legacy).unwrap();
-                assert_eq!(actual, expected, "{legacy}");
+                let expected = partition_key_from_json(json_key).unwrap();
+                assert_eq!(actual, expected, "{json_key}");
             }
         });
     }
 
     #[test]
-    fn source_states_are_not_interchangeable() {
+    fn each_kind_is_accepted_only_where_it_applies() {
         assert!(BindingPartitionKey::CrossPartition.into_item_key().is_err());
         assert!(BindingPartitionKey::EmptySentinel.into_item_key().is_err());
         assert!(BindingPartitionKey::EmptySequence
@@ -264,7 +303,7 @@ mod tests {
     }
 
     #[test]
-    fn malformed_values_and_old_protocol_fail_before_driver_work() {
+    fn invalid_values_and_old_protocol_are_rejected() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             for value in [
@@ -284,5 +323,32 @@ mod tests {
             request.setattr("protocol_version", 2).unwrap();
             assert!(extract_partition_key(&request).is_err());
         });
+    }
+
+    #[test]
+    fn json_form_accepts_every_supported_shape() {
+        // Scalars, null, true/false, `{}` (undefined), and 2 or 3 levels.
+        for text in [
+            r#"["customerA"]"#,
+            "[123]",
+            "[true]",
+            "[null]",
+            "[{}]",
+            r#"["t1","r1"]"#,
+            r#"["t1","r1","s1"]"#,
+            r#"["t1",null]"#,
+        ] {
+            assert!(
+                partition_key_from_json(text).is_ok(),
+                "should parse: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn json_form_rejects_empty_overflow_and_garbage() {
+        assert!(partition_key_from_json("[]").is_err());
+        assert!(partition_key_from_json(r#"["a","b","c","d"]"#).is_err());
+        assert!(partition_key_from_json("nonsense").is_err());
     }
 }

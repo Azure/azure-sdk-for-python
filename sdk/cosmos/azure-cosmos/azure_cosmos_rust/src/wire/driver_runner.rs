@@ -1,12 +1,13 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Share driver-reference retention, waiting, and result conversion across binding calls.
+//! Shared code that runs one operation on the driver, in sync or async form.
 //!
-//! For example, an item read retains the CosmosDriver owned by its driver handle.
-//! The sync path waits on the calling thread with Python's global interpreter
-//! lock (GIL) released. The async path schedules work on the Tokio runtime and
-//! returns a Python awaitable. Both convert the result with the GIL held.
+//! For example, an item read gets the driver from its driver handle and builds
+//! the operation. The sync form waits on the calling thread with Python's global
+//! interpreter lock (GIL) released, so other Python threads can run. The async
+//! form starts the operation as a background task and returns an awaitable. Both
+//! turn the result into a Python tuple with the GIL held.
 
 use std::future::Future;
 #[cfg(any(test, feature = "test-probes"))]
@@ -21,18 +22,21 @@ use pyo3::types::PyTuple;
 use azure_data_cosmos_driver::driver::CosmosDriver;
 
 #[cfg(any(test, feature = "test-probes"))]
-use super::diagnostics::BINDING_OP_COUNT;
+use super::diagnostics::OPERATION_COUNT;
 use super::errors::{catch_operation_panic, operation_join_error};
 use super::AbortOnDrop;
 use crate::runtime::require_runtime_context;
 
-/// Convert a Rust driver result into the binding response tuple returned to Python.
+/// Turns the driver's result into the tuple returned to Python.
 pub(super) type ResponseTupleConverter<R> =
     for<'py> fn(Python<'py>, R) -> PyResult<Bound<'py, PyTuple>>;
 
-/// Let Ctrl+C interrupt a synchronous wait without restarting the operation.
-/// A raising signal handler drops this future, not work already sent to the service.
-/// Only Python's main thread handles signals; blocking Rust code cannot be preempted.
+/// How often a sync wait checks for Ctrl+C.
+const SIGNAL_CHECK_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Waits for `future` while checking for Ctrl+C every 100 ms. If Ctrl+C raises an
+/// error, the wait stops and the operation is dropped. Requests already sent to
+/// the service backend are not undone. Only Python's main thread receives Ctrl+C.
 pub(super) fn block_on_with_signals<F>(
     py: Python<'_>,
     runtime: &tokio::runtime::Runtime,
@@ -47,8 +51,9 @@ where
         py.check_signals()?;
         let result = py.allow_threads(|| {
             runtime.block_on(async {
-                // Borrow the same pinned future: only the wait slice expires.
-                tokio::time::timeout(Duration::from_millis(100), future.as_mut()).await
+                // Each pass waits at most this long on the same future. The
+                // operation keeps running and is not restarted.
+                tokio::time::timeout(SIGNAL_CHECK_INTERVAL, future.as_mut()).await
             })
         });
         py.check_signals()?;
@@ -58,8 +63,8 @@ where
     }
 }
 
-/// Run an operation on the Tokio runtime and return its binding response tuple.
-/// Release the GIL while waiting; this still blocks the calling thread.
+/// Runs an operation and waits for its result. The GIL is released while
+/// waiting, but the calling thread is blocked.
 pub(super) fn run_driver_operation_sync<'py, R, F, Fut>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -81,7 +86,8 @@ where
     )
 }
 
-/// Retain the handle's driver before preparation, preserving synchronous validation errors.
+/// Same as `run_driver_operation_sync`, but `prepare` can reject bad input with
+/// an error before anything runs.
 pub(super) fn run_prepared_driver_operation_sync<'py, R, F, Fut>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -96,7 +102,7 @@ where
 {
     catch_operation_panic(|| {
         #[cfg(any(test, feature = "test-probes"))]
-        BINDING_OP_COUNT.fetch_add(1, Ordering::Relaxed);
+        OPERATION_COUNT.fetch_add(1, Ordering::Relaxed);
         let driver = driver_handle.driver();
         let future = prepare(driver)?;
         let runtime_ctx = require_runtime_context(operation_name)?;
@@ -105,9 +111,8 @@ where
     })
 }
 
-/// Start an operation on the Tokio runtime and return a Python awaitable.
-/// The Rust bridge future owns a guard that requests task cancellation when
-/// dropped. Merely discarding a Python reference is not a cancellation contract.
+/// Starts an operation as a background task and returns an awaitable. If the
+/// customer app cancels the awaitable, the task is cancelled too.
 pub(super) fn run_driver_operation_async<'py, R, F, Fut>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -129,7 +134,8 @@ where
     )
 }
 
-/// Preparation errors are raised before returning the awaitable, not on await.
+/// Same as `run_driver_operation_async`, but `prepare` can reject bad input.
+/// Those errors are raised right away, not when the awaitable is awaited.
 pub(super) fn run_prepared_driver_operation_async<'py, R, F, Fut>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -143,7 +149,7 @@ where
     R: Send + 'static,
 {
     #[cfg(any(test, feature = "test-probes"))]
-    BINDING_OP_COUNT.fetch_add(1, Ordering::Relaxed);
+    OPERATION_COUNT.fetch_add(1, Ordering::Relaxed);
     let driver = driver_handle.driver();
     let future = catch_operation_panic(|| prepare(driver))?;
     let runtime_ctx = require_runtime_context(operation_name)?;
@@ -151,23 +157,22 @@ where
     let abort_guard = AbortOnDrop(join.abort_handle());
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let _abort_guard = abort_guard;
-        let response_result = join.await.map_err(|join_error| {
-            operation_join_error(join_error, |join_error| {
-                if join_error.is_cancelled() {
-                    PyRuntimeError::new_err(
-                        "cosmos async operation was cancelled before it completed",
-                    )
-                } else {
-                    PyRuntimeError::new_err(format!(
-                        "cosmos async operation task failed: {join_error}"
-                    ))
-                }
-            })
-        })?;
+        let response_result = join.await.map_err(async_task_error)?;
         Python::with_gil(|py| {
             catch_operation_panic(|| convert_response(py, response_result))
                 .map(|tuple| tuple.into_any().unbind())
         })
+    })
+}
+
+/// Turns a failed background task into a Python `RuntimeError`.
+pub(super) fn async_task_error(join_error: tokio::task::JoinError) -> PyErr {
+    operation_join_error(join_error, |join_error| {
+        if join_error.is_cancelled() {
+            PyRuntimeError::new_err("The async operation was cancelled before it finished.")
+        } else {
+            PyRuntimeError::new_err(format!("The async operation failed: {join_error}"))
+        }
     })
 }
 
@@ -251,7 +256,7 @@ mod tests {
         run_prepared_driver_operation_sync(
             py,
             handle,
-            "panic parity test",
+            "panic test",
             move |_| prepare(phase),
             convert,
         )
@@ -271,7 +276,7 @@ mod tests {
         run_prepared_driver_operation_async(
             py,
             handle,
-            "panic parity test",
+            "panic test",
             move |_| prepare(phase),
             convert,
         )
@@ -280,7 +285,7 @@ mod tests {
     #[test]
     fn operation_panics_are_catchable_and_match_across_sync_and_async() {
         crate::test_support::prepare_python();
-        let endpoint = Url::parse("https://panic-parity.emulator.local").unwrap();
+        let endpoint = Url::parse("https://panic-test.emulator.local").unwrap();
         let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
             VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
                 .unwrap(),
@@ -304,7 +309,7 @@ mod tests {
                 .unwrap(),
             )
             .unwrap();
-            let exports = PyModule::new_bound(py, "panic_parity_exports").unwrap();
+            let exports = PyModule::new_bound(py, "panic_test_exports").unwrap();
             exports
                 .add_function(wrap_pyfunction!(sync_call, &exports).unwrap())
                 .unwrap();
@@ -328,8 +333,8 @@ def invoke(function, handle, phase, asynchronous):
     except BaseException as error:
         return (type(error).__name__, isinstance(error, Exception), str(error))
 "#,
-                "panic_parity_test.py",
-                "panic_parity_test",
+                "panic_test.py",
+                "panic_test",
             )
             .unwrap();
             for phase in ["prepare", "execute", "convert", "validation", "success"] {
@@ -339,7 +344,7 @@ def invoke(function, handle, phase, asynchronous):
                     _ => (
                         "RuntimeError",
                         true,
-                        "Rust operation panicked: injected operation panic",
+                        "The SDK hit an internal error: injected operation panic",
                     ),
                 };
                 for asynchronous in [false, true] {

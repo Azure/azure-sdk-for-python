@@ -4,10 +4,11 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""The Rust binding rejects the typed partitionless-key sentinel on create.
+"""The SDK doesn't support containers created without a partition key.
 
-This does not establish the external driver's routing behavior or replace a
-test against a partitionless container.
+This test sends a create with that kind of key straight to the compiled part of
+the SDK (azure.cosmos._rust), through ``BindingAdapter``, and checks that it is
+refused.
 """
 import json
 import os
@@ -23,23 +24,17 @@ from azure.cosmos._backend.partition_key_input import BindingPartitionKey
 pytestmark = pytest.mark.cosmosEmulator
 
 
-def test_partitionless_container_rejected_by_rust_binding_rust():
-    """Check rejection of the explicit typed partitionless-key sentinel.
+def test_partitionless_partition_key_is_rejected_rust():
+    """The request is refused with ``ValueError`` or ``RuntimeError``, and the message contains "partitionless"."""
 
-    Accept ValueError or RuntimeError and require 'partitionless' in its message.
-    A cross-partition query scope is not this sentinel. This test does not
-    independently detect whether initialization performed network I/O.
-    """
-
-    # Real configuration is required by this test's lazy driver initialization.
-    # No network recorder or prohibition is installed here.
+    # The client starts before the partition key is checked, so real account
+    # settings (ACCOUNT_HOST, ACCOUNT_KEY) are needed.
     endpoint = os.environ.get("ACCOUNT_HOST")
     master_key = os.environ.get("ACCOUNT_KEY")
     if not endpoint or not master_key:
         pytest.skip(
-            "ACCOUNT_HOST / ACCOUNT_KEY not set; this test needs a real "
-            "endpoint to bootstrap the Rust driver before the binding "
-            "ever inspects the typed partition key."
+            "ACCOUNT_HOST / ACCOUNT_KEY not set; the client starts before "
+            "the partition key is checked, so real account settings are needed."
         )
 
     backend = BindingAdapter(endpoint=endpoint, master_key=master_key)
@@ -61,6 +56,6 @@ def test_partitionless_container_rejected_by_rust_binding_rust():
 
     message = str(excinfo.value)
     assert "partitionless" in message.lower(), (
-        "Rust binding must reject the empty_sentinel partition key with a message "
-        "naming the partitionless-container limitation; got: {!r}".format(message)
+        "A partitionless partition key must be refused with a message that "
+        "says 'partitionless'; got: {!r}".format(message)
     )

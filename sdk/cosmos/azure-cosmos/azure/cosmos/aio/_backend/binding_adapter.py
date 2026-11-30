@@ -5,7 +5,7 @@
 # -------------------------------------------------------------------------
 
 
-"""Run async client operations through the compiled Rust part of the SDK.
+"""Run async client operations through the compiled part of the SDK.
 
 For example, when the customer app awaits a read of database "sales",
 AsyncBindingAdapter passes the prepared read to read_database_async in
@@ -13,11 +13,11 @@ azure.cosmos._rust and awaits the result. azure.cosmos._rust sends the request
 to the service backend and turns the result into Python values, or into a
 Python exception if the read failed.
 
-The binding runs Rust work with the Tokio runtime; service I/O does not use
-a Python executor worker per request. Driver acquisition is different: it can
-block, so both adapters use a daemon worker for each client's pending acquisition.
-Python preparation, locks, token acquisition, and calling-thread cleanup can
-still block.
+Sending a request does not use a Python worker thread. Getting the driver
+handle can block, so it runs on a background thread, and requests that arrive
+meanwhile wait for that same attempt. Python work such as preparing the
+request, taking locks, getting a token and cleanup can still block the event
+loop for a short time.
 """
 from __future__ import annotations
 
@@ -84,11 +84,11 @@ try:
 except ImportError:
     _LOGGER.debug(
         "_rust module not available; AsyncBindingAdapter construction raises "
-        "ImportError if the compiled Rust extension cannot be loaded."
+        "ImportError if the compiled part of the SDK (azure.cosmos._rust) cannot be loaded."
     )
 
-# The binding's transport error means no HTTP response was received, not that
-# the service backend performed no work. Convert it without legacy replay.
+# A transport error from azure.cosmos._rust means no response was received.
+# The service backend may still have done the work, so the request is not sent again here.
 _DRIVER_TRANSPORT_ERROR = driver_transport_error_type(_rust_module)
 _DRIVER_RESPONSE_ERROR = _binding_error_type(_rust_module, "_DriverResponseError")
 _UNSUPPORTED_QUERY_ERROR = driver_unsupported_query_error_type(_rust_module)
@@ -103,7 +103,7 @@ def _binding_function_for_op(op: str) -> Optional[Any]:
     Return None if the operation has no mapping, the binding is absent, or the
     async function is missing. A missing export does not establish why it is absent.
 
-    :param op: The Python wrapper's operation name, from the prepared request.
+    :param op: The SDK's operation name, from the prepared request.
     :type op: str
     :returns: The matching async binding function, or ``None``.
     :rtype: typing.Callable or None
@@ -434,9 +434,10 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         :return: Raw binding response tuple, before response normalization.
         :rtype: typing.Any
         """
-        # Call the binding function and await its result, without a Python executor
-        # job for service I/O. Translate response-less errors to ServiceResponseError,
-        # without assuming no request was sent or invoking legacy retry policies.
+        # Call the async function and await its result. A transport error (no response)
+        # becomes ServiceResponseError. The request may have reached the service backend,
+        # so it is not retried here. A timeout becomes the operation timeout error when a
+        # deadline was set. Other timeouts and credential errors are raised as they are.
         try:
             binding_kwargs: dict[str, Any] = {}
             if deadline is not None:
@@ -498,7 +499,9 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
             )
         binding_function = getattr(_rust_module, "get_container_metadata_async", None)
         if binding_function is None:
-            raise NotImplementedError("The Rust binding does not expose get_container_metadata_async")
+            raise NotImplementedError(
+                "The installed azure.cosmos._rust module does not provide get_container_metadata_async."
+            )
         operation = get_operation(self, op) if op is not None else None
         try:
             driver_handle = await run_with_deadline(self._ensure_driver_handle, deadline)
@@ -512,7 +515,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         if operation is not None:
             binding_kwargs["include_attempts"] = True
         try:
-            # The non-None export is a native callable; pylint cannot inspect the extension.
+            # The non-None export is a function from azure.cosmos._rust; pylint cannot inspect that module.
             # pylint: disable-next=not-callable
             result = await binding_function(driver_handle, container_link, **binding_kwargs)
         except TimeoutError as exc:
@@ -638,7 +641,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         call the binding's cursor constructor synchronously, without acquiring
         a driver handle or fetching a page.
 
-        :return: New empty native item-feed cursor.
+        :return: New empty item-feed cursor.
         :rtype: ~azure.cosmos._rust._ItemFeedCursor
         """
         if _rust_module is None:
@@ -649,5 +652,5 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
             raise RuntimeError(
                 "The compiled binding lacks _ItemFeedCursor; rebuild it from the current source."
             )
-        # This private export is the native cursor constructor used by the adapter.
+        # This private function from azure.cosmos._rust creates the item-feed cursor.
         return _rust_module._ItemFeedCursor()  # pylint: disable=protected-access

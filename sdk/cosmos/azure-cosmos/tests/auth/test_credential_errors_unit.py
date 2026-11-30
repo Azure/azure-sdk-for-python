@@ -33,8 +33,8 @@ class CustomAuthenticationError(ClientAuthenticationError):
 
 class CustomTimeoutError(TimeoutError):
     """A TimeoutError that fails the test if the client reads or sets its credential-
-    error attribute through normal attribute access. The client must read that
-    attribute without running the error's own code.
+    error attribute through normal attribute access. The client must read and set
+    that attribute without running the error's own code.
     """
     def __getattribute__(self, name):
         if name in ("__dict__", "_cosmos_credential_error"):
@@ -43,7 +43,7 @@ class CustomTimeoutError(TimeoutError):
 
     def __setattr__(self, name, value):
         if name == "_cosmos_credential_error":
-            raise AssertionError("the client must not read this attribute through the error's own code")
+            raise AssertionError("the client must not set this attribute through the error's own code")
         super().__setattr__(name, value)
 
 
@@ -85,9 +85,9 @@ def test_credential_error_reaches_caller_unchanged_rust(client_kind, error_type)
         client = AsyncCosmosClient(endpoint, credential, _backend="rust")
         try:
             assert client._adapter.name == "rust"
-            with pytest.raises(error_type) as current:
+            with pytest.raises(error_type) as current_path_error:
                 await client.get_database_client("db").read(timeout=2)
-            assert current.value is old_path_error.value
+            assert current_path_error.value is old_path_error.value
         finally:
             await client.close()
 
@@ -98,9 +98,9 @@ def test_credential_error_reaches_caller_unchanged_rust(client_kind, error_type)
         client = CosmosClient(endpoint, credential, _backend="rust")
         try:
             assert client._adapter.name == "rust"
-            with pytest.raises(error_type) as current:
+            with pytest.raises(error_type) as current_path_error:
                 client.get_database_client("db").read(timeout=2)
-            assert current.value is old_path_error.value
+            assert current_path_error.value is old_path_error.value
         finally:
             client.close()
     else:
@@ -125,6 +125,9 @@ def test_credential_timeout_is_not_reported_as_operation_timeout_rust(
     """
     error = CustomTimeoutError("offline timeout")
     if credential_error:
+        # Mark the error as coming from the credential, the same way the compiled
+        # extension does: write straight into the error's attributes, so the checks
+        # in CustomTimeoutError are not triggered.
         BaseException.__dict__["__dict__"].__get__(error)["_cosmos_credential_error"] = True
     module = async_adapter if async_mode else sync_adapter
     cls = module.AsyncBindingAdapter if async_mode else module.BindingAdapter

@@ -1,7 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
+import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock, call
 
 import pytest
 
@@ -185,6 +186,9 @@ def fake_setup(monkeypatch):
     monkeypatch.setattr(fixtures.resources, "create_owned_container", Mock(return_value=Mock()))
     monkeypatch.setattr(fixtures.resources, "CONTROL_PLANE_MAX_ATTEMPTS", 2)
     monkeypatch.setattr(fixtures.resources.time, "sleep", Mock())
+    monkeypatch.setattr(fixtures.uuid, "uuid4", Mock(side_effect=[
+        SimpleNamespace(hex=f"{index:032x}") for index in range(4)
+    ]))
     request = SimpleNamespace(node=SimpleNamespace(nodeid="controlled-case"))
     return client, fixtures.owned_target.__wrapped__(request)
 
@@ -201,10 +205,68 @@ def test_fixture_cleans_owned_database_after_assertion_failure_rust(fake_setup):
 
 def test_fixture_does_not_delete_resource_when_create_conflicts_rust(fake_setup):
     client, fixture = fake_setup
-    fixtures.resources.create_owned_database.side_effect = exceptions.CosmosResourceExistsError(409)
-    with pytest.raises(exceptions.CosmosResourceExistsError):
+    error = exceptions.CosmosResourceExistsError(409)
+    fixtures.resources.create_owned_database.side_effect = error
+    with pytest.raises(exceptions.CosmosResourceExistsError) as caught:
         next(fixture)
+    assert caught.value is error
+    assert fixtures.resources.create_owned_database.call_count == 3
+    assert client.get_database_client.return_value.read.call_count == 3
+    fixtures.resources.create_owned_container.assert_not_called()
     client.delete_database.assert_not_called()
+    client.__exit__.assert_called_once()
+
+
+@pytest.mark.parametrize("conflicts", [1, 2])
+@pytest.mark.parametrize("test_fails", [False, True])
+def test_fixture_uses_fresh_names_after_conflicts_and_cleans_only_owned_database_rust(
+    fake_setup, capsys, conflicts, test_fails,
+):
+    client, fixture = fake_setup
+    database = Mock()
+    error = exceptions.CosmosResourceExistsError(409)
+    error.headers.update({"x-ms-activity-id": "create-conflict", "authorization": "must-not-be-logged"})
+    fixtures.resources.create_owned_database.side_effect = [error] * conflicts + [database]
+
+    database_id, container = next(fixture)
+    names = [f"fault_create_{index:032x}" for index in range(1, conflicts + 2)]
+    assert database_id == names[-1]
+    assert fixtures.resources.create_owned_database.call_args_list == [call(client, id=name) for name in names]
+    assert client.get_database_client.call_args_list == [call(name) for name in names]
+    fixtures.resources.create_owned_container.assert_called_once_with(
+        database, id=f"orders_{0:032x}", partition_key=fixtures.PartitionKey("/pk"),
+    )
+    assert container is fixtures.resources.create_owned_container.return_value
+    client.delete_database.assert_not_called()
+    if test_fails:
+        with pytest.raises(AssertionError, match="case failed"):
+            fixture.throw(AssertionError("case failed"))
+    else:
+        with pytest.raises(StopIteration):
+            next(fixture)
+    client.delete_database.assert_called_once_with(database_id)
+    assert client.get_database_client.call_args_list == [call(name) for name in names] + [call(database_id)]
+    client.__exit__.assert_called_once()
+    output = capsys.readouterr().out
+    events = [json.loads(line.removeprefix("FAULT_EVIDENCE ")) for line in output.splitlines()]
+    conflict_events = [event for event in events if event["kind"] == "ownership_conflict"]
+    assert [event["database_id"] for event in conflict_events] == names[:-1]
+    assert [event["attempt"] for event in conflict_events] == list(range(1, conflicts + 1))
+    assert all(event["status"] == 409 and event["activity_id"] == "create-conflict" for event in conflict_events)
+    assert "must-not-be-logged" not in output
+
+
+def test_fixture_does_not_retry_container_conflict_rust(fake_setup):
+    client, fixture = fake_setup
+    error = exceptions.CosmosResourceExistsError(409)
+    fixtures.resources.create_owned_container.side_effect = error
+    with pytest.raises(exceptions.CosmosResourceExistsError) as caught:
+        next(fixture)
+    assert caught.value is error
+    fixtures.resources.create_owned_database.assert_called_once()
+    fixtures.resources.create_owned_container.assert_called_once()
+    database_id = fixtures.resources.create_owned_database.call_args.kwargs["id"]
+    client.delete_database.assert_called_once_with(database_id)
     client.__exit__.assert_called_once()
 
 
@@ -218,12 +280,19 @@ def test_fixture_surfaces_cleanup_failure_rust(fake_setup):
     client.__exit__.assert_called_once()
 
 
-def test_fixture_cleans_ambiguous_setup_failure_rust(fake_setup):
+@pytest.mark.parametrize("error", [
+    RuntimeError("setup failed"),
+    exceptions.CosmosHttpResponseError(403),
+    exceptions.CosmosHttpResponseError(500),
+])
+def test_fixture_cleans_ambiguous_setup_failure_rust(fake_setup, error):
     client, fixture = fake_setup
-    fixtures.resources.create_owned_database.side_effect = RuntimeError("setup failed")
+    fixtures.resources.create_owned_database.side_effect = error
     client.delete_database.side_effect = exceptions.CosmosResourceNotFoundError(404)
-    with pytest.raises(RuntimeError, match="setup failed"):
+    with pytest.raises(type(error)) as caught:
         next(fixture)
+    assert caught.value is error
+    fixtures.resources.create_owned_database.assert_called_once()
     client.delete_database.assert_called_once()
     assert client.get_database_client.return_value.read.call_count == 2
 

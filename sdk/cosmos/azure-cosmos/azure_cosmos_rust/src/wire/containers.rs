@@ -1,11 +1,11 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Execute container operations using the Rust driver.
+//! Container operations: create, read, replace, delete, list, and query
+//! containers.
 //!
-//! For example, a read names database "sales" and container "orders". Replacement
-//! and deletion first resolve container metadata; their helpers keep lookup and
-//! the final operation within one supplied timeout.
+//! Replace and delete look up the container first. One time limit covers the
+//! lookup and the write.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -18,24 +18,26 @@ use pyo3::types::PyTuple;
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     error::CosmosError,
-    models::{
-        ActivityId, CosmosOperation, CosmosResponse, DatabaseReference, ResponseBody, SessionToken,
-    },
+    models::{CosmosOperation, CosmosResponse, DatabaseReference, ResponseBody},
     options::{ContentResponseOnWrite, OperationOptions},
 };
 
 use super::deadline::{
-    parse_remaining_timeout, with_deadline, with_operation_timeout, with_timeout,
+    parse_remaining_timeout, with_deadline, with_operation_timeout, with_page_timeout,
+    with_timeout_error,
 };
-use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
-use super::request::{build_operation_options, RequestHeadersAndOptions};
+use super::driver_runner::{
+    run_driver_operation_async, run_driver_operation_sync, ResponseTupleConverter,
+};
+use super::request::{build_operation_options, with_request_ids, RequestHeadersAndOptions};
 use super::response::{
-    tuple_from_container_feed_result, tuple_from_container_feed_result_with_attempts,
-    tuple_from_query_containers_result, tuple_from_query_containers_result_with_attempts,
-    tuple_from_resolved_result_with_attempts, tuple_from_result, tuple_from_result_with_attempts,
+    resolved_response_converter, response_converter, tuple_from_container_feed_result,
+    tuple_from_container_feed_result_with_attempts, tuple_from_query_containers_result,
+    tuple_from_query_containers_result_with_attempts,
 };
 
-/// Create a container and convert the response for synchronous Python code.
+/// Create a container. Used by `DatabaseProxy.create_container` and
+/// `DatabaseProxy.create_container_if_not_exists`.
 pub(crate) fn run_create_container_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -52,25 +54,18 @@ pub(crate) fn run_create_container_operation<'py>(
         driver_handle,
         operation_name,
         move |driver| {
-            let timed = with_timeout(
+            with_timeout_error(
                 timeout,
-                run_create_container_future(driver, modifiers, database_id, body_bytes),
-            );
-            async move {
-                timed.await.map_err(|error| {
-                    PyTimeoutError::new_err(format!("Container creation timed out: {error}"))
-                })
-            }
+                send_create_container(driver, modifiers, database_id, body_bytes),
+                "Container creation timed out",
+            )
         },
-        if include_attempts {
-            |py, result| tuple_from_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        response_converter(include_attempts),
     )
 }
 
-/// Create a container and return a Python awaitable.
+/// Async form of `run_create_container_operation`. Returns an awaitable that
+/// gives the same result.
 pub(crate) fn run_create_container_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -87,25 +82,18 @@ pub(crate) fn run_create_container_operation_async<'py>(
         driver_handle,
         operation_name,
         move |driver| {
-            let timed = with_timeout(
+            with_timeout_error(
                 timeout,
-                run_create_container_future(driver, modifiers, database_id, body_bytes),
-            );
-            async move {
-                timed.await.map_err(|error| {
-                    PyTimeoutError::new_err(format!("Container creation timed out: {error}"))
-                })
-            }
+                send_create_container(driver, modifiers, database_id, body_bytes),
+                "Container creation timed out",
+            )
         },
-        if include_attempts {
-            |py, result| tuple_from_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        response_converter(include_attempts),
     )
 }
 
-/// Read a container and convert the response for synchronous Python code.
+/// Read a container. Used by `ContainerProxy.read` and
+/// `DatabaseProxy.create_container_if_not_exists`.
 pub(crate) fn run_read_container_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -121,18 +109,13 @@ pub(crate) fn run_read_container_operation<'py>(
         py,
         driver_handle,
         operation_name,
-        move |driver| {
-            run_read_container_future(driver, modifiers, database_id, container_id, timeout)
-        },
-        if include_attempts {
-            |py, result| tuple_from_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        move |driver| read_container(driver, modifiers, database_id, container_id, timeout),
+        response_converter(include_attempts),
     )
 }
 
-/// Read a container and return a Python awaitable.
+/// Async form of `run_read_container_operation`. Returns an awaitable that gives
+/// the same result.
 pub(crate) fn run_read_container_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -148,18 +131,12 @@ pub(crate) fn run_read_container_operation_async<'py>(
         py,
         driver_handle,
         operation_name,
-        move |driver| {
-            run_read_container_future(driver, modifiers, database_id, container_id, timeout)
-        },
-        if include_attempts {
-            |py, result| tuple_from_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        move |driver| read_container(driver, modifiers, database_id, container_id, timeout),
+        response_converter(include_attempts),
     )
 }
 
-/// Delete a container and convert the response for synchronous Python code.
+/// Delete a container. Used by `DatabaseProxy.delete_container`.
 pub(crate) fn run_delete_container_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -173,16 +150,13 @@ pub(crate) fn run_delete_container_operation<'py>(
         py,
         driver_handle,
         operation_name,
-        move |driver| run_delete_container_future(driver, modifiers, database_id, container_id),
-        if include_attempts {
-            |py, result| tuple_from_resolved_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        move |driver| delete_container(driver, modifiers, database_id, container_id),
+        resolved_response_converter(include_attempts),
     )
 }
 
-/// Delete a container and return a Python awaitable.
+/// Async form of `run_delete_container_operation`. Returns an awaitable that
+/// gives the same result.
 pub(crate) fn run_delete_container_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -196,16 +170,12 @@ pub(crate) fn run_delete_container_operation_async<'py>(
         py,
         driver_handle,
         operation_name,
-        move |driver| run_delete_container_future(driver, modifiers, database_id, container_id),
-        if include_attempts {
-            |py, result| tuple_from_resolved_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        move |driver| delete_container(driver, modifiers, database_id, container_id),
+        resolved_response_converter(include_attempts),
     )
 }
 
-/// Replace a container and convert its response for synchronous Python code.
+/// Replace a container. Used by `DatabaseProxy.replace_container`.
 pub(crate) fn run_replace_container_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -220,18 +190,13 @@ pub(crate) fn run_replace_container_operation<'py>(
         py,
         driver_handle,
         operation_name,
-        move |driver| {
-            run_replace_container_future(driver, modifiers, database_id, container_id, body_bytes)
-        },
-        if include_attempts {
-            |py, result| tuple_from_resolved_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        move |driver| replace_container(driver, modifiers, database_id, container_id, body_bytes),
+        resolved_response_converter(include_attempts),
     )
 }
 
-/// Replace a container and return a Python awaitable.
+/// Async form of `run_replace_container_operation`. Returns an awaitable that
+/// gives the same result.
 pub(crate) fn run_replace_container_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -246,18 +211,13 @@ pub(crate) fn run_replace_container_operation_async<'py>(
         py,
         driver_handle,
         operation_name,
-        move |driver| {
-            run_replace_container_future(driver, modifiers, database_id, container_id, body_bytes)
-        },
-        if include_attempts {
-            |py, result| tuple_from_resolved_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        move |driver| replace_container(driver, modifiers, database_id, container_id, body_bytes),
+        resolved_response_converter(include_attempts),
     )
 }
 
-/// Read one page of containers and convert it for synchronous Python code.
+/// Read one page of all containers in a database. Used by
+/// `DatabaseProxy.list_containers`.
 pub(crate) fn run_list_containers_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -267,26 +227,23 @@ pub(crate) fn run_list_containers_operation<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let timeout = super::deadline::parse_remaining_timeout(timeout_seconds)?;
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            super::deadline::with_page_timeout(
+            with_page_timeout(
                 timeout,
-                run_list_containers_future(driver, modifiers, database_id),
+                list_containers_page(driver, modifiers, database_id),
             )
         },
-        if include_attempts {
-            |py, result| tuple_from_container_feed_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_container_feed_result(py, result?)
-        },
+        container_list_converter(include_attempts),
     )
 }
 
-/// Read one page of containers and return a Python awaitable.
+/// Async form of `run_list_containers_operation`. Returns an awaitable that
+/// gives the same result.
 pub(crate) fn run_list_containers_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -296,26 +253,23 @@ pub(crate) fn run_list_containers_operation_async<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let timeout = super::deadline::parse_remaining_timeout(timeout_seconds)?;
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            super::deadline::with_page_timeout(
+            with_page_timeout(
                 timeout,
-                run_list_containers_future(driver, modifiers, database_id),
+                list_containers_page(driver, modifiers, database_id),
             )
         },
-        if include_attempts {
-            |py, result| tuple_from_container_feed_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_container_feed_result(py, result?)
-        },
+        container_list_converter(include_attempts),
     )
 }
 
-/// Run one page of a container query for synchronous Python code.
+/// Read one page of containers that match a query. Used by
+/// `DatabaseProxy.query_containers`.
 pub(crate) fn run_query_containers_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -326,26 +280,23 @@ pub(crate) fn run_query_containers_operation<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let timeout = super::deadline::parse_remaining_timeout(timeout_seconds)?;
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_sync(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            super::deadline::with_page_timeout(
+            with_page_timeout(
                 timeout,
-                run_query_containers_future(driver, modifiers, database_id, body_bytes),
+                query_containers_page(driver, modifiers, database_id, body_bytes),
             )
         },
-        if include_attempts {
-            |py, result| tuple_from_query_containers_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_query_containers_result(py, result?)
-        },
+        container_query_converter(include_attempts),
     )
 }
 
-/// Run one page of a container query and return a Python awaitable.
+/// Async form of `run_query_containers_operation`. Returns an awaitable that
+/// gives the same result.
 pub(crate) fn run_query_containers_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -356,37 +307,53 @@ pub(crate) fn run_query_containers_operation_async<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let timeout = super::deadline::parse_remaining_timeout(timeout_seconds)?;
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_driver_operation_async(
         py,
         driver_handle,
         operation_name,
         move |driver| {
-            super::deadline::with_page_timeout(
+            with_page_timeout(
                 timeout,
-                run_query_containers_future(driver, modifiers, database_id, body_bytes),
+                query_containers_page(driver, modifiers, database_id, body_bytes),
             )
         },
-        if include_attempts {
-            |py, result| tuple_from_query_containers_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_query_containers_result(py, result?)
-        },
+        container_query_converter(include_attempts),
     )
 }
 
-/// Attach the activity id and session token, when supplied, and build container operation options.
+/// Pick the response builder for a container list page, with or without
+/// attempt details.
+fn container_list_converter(
+    include_attempts: bool,
+) -> ResponseTupleConverter<PyResult<Result<Option<CosmosResponse>, CosmosError>>> {
+    if include_attempts {
+        |py, result| tuple_from_container_feed_result_with_attempts(py, result?)
+    } else {
+        |py, result| tuple_from_container_feed_result(py, result?)
+    }
+}
+
+/// Pick the response builder for a container query page, with or without
+/// attempt details.
+fn container_query_converter(
+    include_attempts: bool,
+) -> ResponseTupleConverter<PyResult<Result<Option<CosmosResponse>, CosmosError>>> {
+    if include_attempts {
+        |py, result| tuple_from_query_containers_result_with_attempts(py, result?)
+    } else {
+        |py, result| tuple_from_query_containers_result(py, result?)
+    }
+}
+
+/// Add the activity ID and session token when given, and build the request
+/// options.
 fn prepare_container_operation(
-    mut op: CosmosOperation,
+    op: CosmosOperation,
     modifiers: RequestHeadersAndOptions,
     content_response: Option<ContentResponseOnWrite>,
 ) -> (CosmosOperation, OperationOptions) {
-    if let Some(activity) = modifiers.activity_header {
-        op = op.with_activity_id(ActivityId::from(activity));
-    }
-    if let Some(session) = modifiers.session_header {
-        op = op.with_session_token(SessionToken::from(session));
-    }
+    let op = with_request_ids(op, modifiers.activity_header, modifiers.session_header);
     let options = build_operation_options(
         content_response,
         modifiers.excluded_regions_value,
@@ -394,14 +361,16 @@ fn prepare_container_operation(
         modifiers.availability_strategy,
         modifiers.throughput_control,
         modifiers.utf8_decoding_mode,
-        modifiers.read_consistency_strategy.filter(|_| op.is_read_only()),
+        modifiers
+            .read_consistency_strategy
+            .filter(|_| op.is_read_only()),
         modifiers.custom_headers,
     );
     (op, options)
 }
 
-/// Send a create-container request and return the Rust driver's response.
-async fn run_create_container_future(
+/// Send the create-container request to the service backend.
+async fn send_create_container(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     database_id: String,
@@ -418,7 +387,7 @@ async fn run_create_container_future(
 ///
 /// The deadline is recorded now. The read gets the whole budget; the cache refresh
 /// gets only the time left, and running out there still returns the read.
-fn run_read_container_future(
+fn read_container(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     database_id: String,
@@ -457,14 +426,13 @@ fn run_read_container_future(
     }
 }
 
-/// Update the Rust driver's container cache when `read()` finds a recreated container.
+/// If the container was deleted and created again with the same name, update the
+/// SDK's cached copy.
 ///
-/// Example: "orders" was cached with partition key path "/pk", then deleted and
-/// recreated with "/id". Legacy `read()` refreshes its cached metadata, so the next
-/// write uses "/id". The driver only refreshes after a failed request, so we compare
-/// the `_rid` just read with the cached one and refresh only when they differ.
-/// The read already succeeded, so a failed refresh is ignored; the driver still
-/// recovers on its next stale-cache error.
+/// For example, `orders` was cached with partition key path `/pk`, then recreated
+/// with `/id`. After `read()`, the next write must use `/id`. The ID just read is
+/// compared with the cached ID, and the cache is refreshed only when they differ.
+/// A failed refresh is ignored because the read already succeeded.
 async fn refresh_cached_container_if_recreated(
     driver: &CosmosDriver,
     database_id: &str,
@@ -498,8 +466,10 @@ async fn refresh_cached_container_if_recreated(
     }
 }
 
+/// Request options for the container lookup. They keep region, timeout and
+/// decoding settings, but not the caller's conditions or custom headers, because
+/// those belong to the write.
 fn container_resolution_options(modifiers: &RequestHeadersAndOptions) -> OperationOptions {
-    // Conditions and customer app headers belong to the write, not its metadata GET.
     build_operation_options(
         None,
         modifiers.excluded_regions_value.clone(),
@@ -512,8 +482,8 @@ fn container_resolution_options(modifiers: &RequestHeadersAndOptions) -> Operati
     )
 }
 
-/// Ask the Rust driver to resolve metadata; one timeout covers lookup and deletion.
-fn run_delete_container_future(
+/// Look up the container, then delete it. One time limit covers both steps.
+fn delete_container(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     database_id: String,
@@ -534,8 +504,9 @@ fn run_delete_container_future(
     })
 }
 
-/// One timeout covers metadata lookup and PUT; only PUT receives the replacement conditions.
-fn run_replace_container_future(
+/// Look up the container, then replace it. One time limit covers both steps.
+/// Only the replace request gets the caller's conditions and headers.
+fn replace_container(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     database_id: String,
@@ -557,6 +528,8 @@ fn run_replace_container_future(
     })
 }
 
+/// The time limit for delete and replace: the smaller of the caller's `timeout`
+/// and the client's configured request timeout.
 fn container_operation_timeout(modifiers: &RequestHeadersAndOptions) -> Option<Duration> {
     let configured = modifiers
         .configured_driver_timeout_policy
@@ -568,9 +541,9 @@ fn container_operation_timeout(modifiers: &RequestHeadersAndOptions) -> Option<D
     }
 }
 
-/// Execute one page of a container feed.
-/// `None` means the feed has no page to return.
-async fn run_container_feed_future(
+/// Send one page request for a container list or query. `None` means there is no
+/// page to return.
+async fn fetch_container_page(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     op: CosmosOperation,
@@ -580,18 +553,18 @@ async fn run_container_feed_future(
 }
 
 /// Read one page of all containers in a database.
-async fn run_list_containers_future(
+async fn list_containers_page(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     database_id: String,
 ) -> Result<Option<CosmosResponse>, CosmosError> {
     let database = DatabaseReference::from_name(driver.account().clone(), database_id);
     let op = CosmosOperation::read_all_containers(database);
-    run_container_feed_future(driver, modifiers, op).await
+    fetch_container_page(driver, modifiers, op).await
 }
 
 /// Return one page of containers that match the query body.
-async fn run_query_containers_future(
+async fn query_containers_page(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     database_id: String,
@@ -599,7 +572,7 @@ async fn run_query_containers_future(
 ) -> Result<Option<CosmosResponse>, CosmosError> {
     let database = DatabaseReference::from_name(driver.account().clone(), database_id);
     let op = CosmosOperation::query_containers(database).with_body(body_bytes);
-    run_container_feed_future(driver, modifiers, op).await
+    fetch_container_page(driver, modifiers, op).await
 }
 
 #[cfg(test)]
@@ -612,27 +585,15 @@ mod tests {
 
     #[test]
     fn resolution_does_not_inherit_write_conditions() {
-        let modifiers = RequestHeadersAndOptions {
-            activity_header: None,
-            session_header: None,
-            content_response_on_write: ContentResponseOnWrite::Enabled,
-            excluded_regions_value: None,
-            configured_driver_timeout_policy: Some(EndToEndOperationLatencyPolicy::new(
-                Duration::from_secs(2),
-            )),
-            remaining_binding_timeout: None,
-            availability_strategy: None,
-            read_consistency_strategy: None,
-            patch_strategy: None,
-            throughput_control: None,
-            utf8_decoding_mode: None,
-            custom_headers: [(
-                HeaderName::from_static("if-none-match"),
-                HeaderValue::from_static("*"),
-            )]
-            .into_iter()
-            .collect(),
-        };
+        let mut modifiers = RequestHeadersAndOptions::for_tests();
+        modifiers.configured_driver_timeout_policy =
+            Some(EndToEndOperationLatencyPolicy::new(Duration::from_secs(2)));
+        modifiers.custom_headers = [(
+            HeaderName::from_static("if-none-match"),
+            HeaderValue::from_static("*"),
+        )]
+        .into_iter()
+        .collect();
         let options = container_resolution_options(&modifiers);
         assert!(options.custom_headers.is_none());
         assert_eq!(
@@ -644,20 +605,7 @@ mod tests {
 
     #[test]
     fn container_mutation_uses_remaining_budget_without_rounding_or_extension() {
-        let mut modifiers = RequestHeadersAndOptions {
-            activity_header: None,
-            session_header: None,
-            content_response_on_write: ContentResponseOnWrite::Enabled,
-            excluded_regions_value: None,
-            configured_driver_timeout_policy: None,
-            remaining_binding_timeout: None,
-            availability_strategy: None,
-            read_consistency_strategy: None,
-            patch_strategy: None,
-            throughput_control: None,
-            utf8_decoding_mode: None,
-            custom_headers: Default::default(),
-        };
+        let mut modifiers = RequestHeadersAndOptions::for_tests();
         assert_eq!(container_operation_timeout(&modifiers), None);
         modifiers.configured_driver_timeout_policy =
             Some(EndToEndOperationLatencyPolicy::new(Duration::from_secs(2)));
@@ -803,23 +751,11 @@ mod tests {
                     )
                     .await
                     .unwrap();
-                let modifiers = RequestHeadersAndOptions {
-                    activity_header: None,
-                    session_header: None,
-                    content_response_on_write: ContentResponseOnWrite::Enabled,
-                    excluded_regions_value: None,
-                    configured_driver_timeout_policy: None,
-                    remaining_binding_timeout: Some(Duration::from_secs(1)),
-                    availability_strategy: None,
-                    read_consistency_strategy: None,
-                    patch_strategy: None,
-                    throughput_control: None,
-                    utf8_decoding_mode: None,
-                    custom_headers: Default::default(),
-                };
+                let mut modifiers = RequestHeadersAndOptions::for_tests();
+                modifiers.remaining_binding_timeout = Some(Duration::from_secs(1));
                 // Each future is about 28 KB; Box::pin keeps it on the heap, not the stack.
                 let result = if replace {
-                    Box::pin(run_replace_container_future(
+                    Box::pin(replace_container(
                         driver,
                         modifiers,
                         "db".into(),
@@ -832,7 +768,7 @@ mod tests {
                     ))
                     .await
                 } else {
-                    Box::pin(run_delete_container_future(
+                    Box::pin(delete_container(
                         driver,
                         modifiers,
                         "db".into(),
@@ -902,21 +838,8 @@ mod tests {
             .unwrap();
         assert_eq!(stale.rid(), old.rid());
 
-        let modifiers = RequestHeadersAndOptions {
-            activity_header: None,
-            session_header: None,
-            content_response_on_write: ContentResponseOnWrite::Enabled,
-            excluded_regions_value: None,
-            configured_driver_timeout_policy: None,
-            remaining_binding_timeout: None,
-            availability_strategy: None,
-            read_consistency_strategy: None,
-            patch_strategy: None,
-            throughput_control: None,
-            utf8_decoding_mode: None,
-            custom_headers: Default::default(),
-        };
-        Box::pin(run_read_container_future(
+        let modifiers = RequestHeadersAndOptions::for_tests();
+        Box::pin(read_container(
             driver.clone(),
             modifiers,
             "db".into(),
@@ -988,21 +911,8 @@ mod tests {
             )
             .await
             .unwrap();
-        let modifiers = RequestHeadersAndOptions {
-            activity_header: None,
-            session_header: None,
-            content_response_on_write: ContentResponseOnWrite::Enabled,
-            excluded_regions_value: None,
-            configured_driver_timeout_policy: None,
-            remaining_binding_timeout: None,
-            availability_strategy: None,
-            read_consistency_strategy: None,
-            patch_strategy: None,
-            throughput_control: None,
-            utf8_decoding_mode: None,
-            custom_headers: Default::default(),
-        };
-        let response = Box::pin(run_read_container_future(
+        let modifiers = RequestHeadersAndOptions::for_tests();
+        let response = Box::pin(read_container(
             driver,
             modifiers,
             "db".into(),

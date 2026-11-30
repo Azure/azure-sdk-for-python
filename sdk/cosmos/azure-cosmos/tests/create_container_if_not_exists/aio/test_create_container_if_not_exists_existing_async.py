@@ -4,10 +4,11 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""Async ``create_container_if_not_exists`` on Rust returns an existing container unchanged.
+"""Async ``create_container_if_not_exists`` returns an existing container unchanged.
 
-Application startup calls this on every process start, so the existing-container
-leg must read the container rather than reconcile it with the requested settings.
+Applications often call this every time they start, so when the container already
+exists the call must just read it and must not change its settings to match the
+ones passed in.
 """
 from __future__ import annotations
 
@@ -24,15 +25,15 @@ from common._rust_checks import run_on_rust_async
 pytestmark = [pytest.mark.asyncio, pytest.mark.cosmosEmulator, pytest.mark.cosmosLong]
 
 
-def _sync_rust_client():
+def _create_sync_client():
     return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
 
 
 @pytest.fixture(scope="module")
 def database_id():
-    """A throwaway database, deleted after the module along with everything created in it."""
-    name = "rust_ccine_a_" + uuid.uuid4().hex[:8]
-    with _sync_rust_client() as client:
+    """A new database for this module, deleted at the end along with everything in it."""
+    name = "create_if_not_exists_async_" + uuid.uuid4().hex[:8]
+    with _create_sync_client() as client:
         try:
             client.create_database(id=name)
             yield name
@@ -47,7 +48,7 @@ def database_id():
 def existing_container_id(database_id):
     """A container that is already there, with settings the call must not change."""
     name = "existing_" + uuid.uuid4().hex[:8]
-    with _sync_rust_client() as client:
+    with _create_sync_client() as client:
         client.get_database_client(database_id).create_container(
             id=name,
             partition_key=PartitionKey(path="/original", kind="Hash"),

@@ -4,7 +4,7 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""Async ``create_container`` on Rust stores the settings the caller asked for.
+"""Async ``create_container`` stores the settings the caller asked for.
 
 A partition key cannot be changed after creation, so the stored settings must
 be exactly what was requested.
@@ -25,7 +25,7 @@ from common._rust_checks import run_on_rust_async
 pytestmark = [pytest.mark.asyncio, pytest.mark.cosmosLong]
 
 
-def _rust_client():
+def _create_client():
     return AsyncCosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
     )
@@ -33,8 +33,11 @@ def _rust_client():
 
 @pytest.fixture(scope="module")
 def database_id():
-    """A throwaway database, deleted after the module along with everything created in it."""
-    name = "rust_create_container_a_" + uuid.uuid4().hex[:8]
+    """A new database shared by the tests in this file.
+
+    It is deleted, with everything in it, after they finish.
+    """
+    name = "create_container_a_" + uuid.uuid4().hex[:8]
     with CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
     ) as client:
@@ -52,7 +55,7 @@ async def test_create_container_stores_explicit_partition_key_and_indexing_polic
     database_id,
 ):
     """A container created with an explicit partition key and indexing policy keeps both."""
-    async with _rust_client() as client:
+    async with _create_client() as client:
         database = client.get_database_client(database_id)
         container = await run_on_rust_async(
             client,
@@ -81,8 +84,12 @@ async def test_create_container_stores_explicit_partition_key_and_indexing_polic
 async def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook_async_rust(
     database_id,
 ):
-    """default_ttl and unique_key_policy are stored; the hook runs once and its header edits stay private."""
-    async with _rust_client() as client:
+    """default_ttl and unique_key_policy are stored.
+
+    The response hook runs once, and changes it makes to the headers or body
+    do not affect the returned result.
+    """
+    async with _create_client() as client:
         database = client.get_database_client(database_id)
         hooks = []
 

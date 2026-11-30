@@ -3,29 +3,20 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Fast, in-process tests for the sync create helper (no network, no emulator).
+"""Offline tests for the sync create helper. No request is sent.
 
-The create helper sits between the public create call and the backend. On
-each call it finds the container's resource id, builds the request, and
-then drives it through the configured backend: the real (or a Rust-shaped
-test) backend builds+sends+parses a prepared request, while the explicit
-``LegacyBackend`` runs the existing client.
-These tests check each of those steps on its own.
-
-The async version is covered in
-``tests/create_item/aio/test_item_helper_async_unit.py``. Which backend a
-client uses is covered in ``tests/common/test_backend_wiring_unit.py``.
+``TestItemHelperFallThrough`` checks the old request path (``LegacyItemHelper``).
+The other tests check the current path: the helper
+builds the request, passes it to the backend, and turns the response into a dict.
 """
 from common.request_preparation import call_create_item_helper
 from common.typed_requests import partition_key_header_text
-import logging
 import unittest
 from unittest.mock import MagicMock
 
 from azure.cosmos._backend.cosmos_backend import CosmosBackend
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._backend.legacy import LEGACY_BACKEND
 from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos._helpers._item_operations import ItemHelper
 from azure.cosmos._helpers._legacy_item_operations import LegacyItemHelper
@@ -55,13 +46,9 @@ def _make_cc_with_cache_hit(rid="rid-cached"):
 
 
 def _capturing_backend(response):
-    """Build a real ``CosmosBackend`` that captures the prepared request it
-    receives and returns ``response`` from ``execute``.
+    """A ``CosmosBackend`` that records the request it gets and returns ``response``.
 
-    Inheriting from ``CosmosBackend`` (rather than a bare ``MagicMock``) means
-    ``run_operation`` is the genuine default implementation -- build the
-    request, call ``execute``, parse the reply -- so these tests exercise the
-    real dispatch template, not a mocked stand-in for it.
+    It subclasses ``CosmosBackend``, so the real ``run_operation`` runs.
     """
     class _CapturingSender(CosmosBackend):
         name = "rust"
@@ -80,19 +67,15 @@ def _capturing_backend(response):
 
 
 # ---------------------------------------------------------------------------
-# When no backend handles the call, the helper uses the existing client
+# Old request path
 # ---------------------------------------------------------------------------
 
 class TestItemHelperFallThrough(unittest.TestCase):
-    """When no Rust backend is set, the helper calls the
-    existing client via the explicit ``LegacyBackend``.
+    """Old request path: the helper calls ``CreateItem`` on the connection.
 
-    These tests check the call the helper makes: the id-generation and
-    indexing options, and the container resource id (both when it is
-    already cached and when it has to be refreshed). The request the
-    helper builds *for a backend* is checked separately in
-    ``test_backend_execute_offered_a_prepared_request`` below, which uses a
-    real (non-``None``) backend.
+    These tests check the options it passes: id generation, indexing, and the
+    container's resource id (both when it is already cached and when the cache
+    has to be refreshed).
     """
 
     def test_disable_automatic_id_generation_lands_in_options_rust(self):
@@ -173,14 +156,14 @@ class TestItemHelperFallThrough(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# When the backend handles the call, the existing client is not used
+# Current request path
 # ---------------------------------------------------------------------------
 
 class TestItemHelperConfiguredBackend(unittest.TestCase):
-    """When the backend handles the call, the existing client is not used.
+    """Current request path: the backend handles the call.
 
-    The helper turns the backend's response into the dict the caller
-    expects and does not call the existing client.
+    The helper turns the backend's response into the dict the caller expects,
+    and the old request path is not used.
     """
 
     def test_backend_offered_a_well_formed_prepared_request_rust(self):
@@ -188,7 +171,7 @@ class TestItemHelperConfiguredBackend(unittest.TestCase):
         checks the request carries the right operation, container, and body.
         """
         cc = _make_cc_with_cache_hit()
-        cc.CreateItem = MagicMock(side_effect=AssertionError("legacy must not run"))
+        cc.CreateItem = MagicMock(side_effect=AssertionError("the old request path must not run"))
         backend = _capturing_backend(BackendResponse(
             status_code=201,
             sub_status=0,
@@ -211,9 +194,9 @@ class TestItemHelperConfiguredBackend(unittest.TestCase):
 
     def test_real_backend_response_parsed_into_cosmos_dict_rust(self):
         """A successful backend response is returned to the caller as a
-        dict; the existing client is not called."""
+        dict; the old request path is not used."""
         cc = _make_cc_with_cache_hit()
-        cc.CreateItem = MagicMock(side_effect=AssertionError("legacy must not run"))
+        cc.CreateItem = MagicMock(side_effect=AssertionError("the old request path must not run"))
 
         backend = _capturing_backend(BackendResponse(
             status_code=201,
@@ -236,9 +219,11 @@ class TestItemHelperConfiguredBackend(unittest.TestCase):
 
 
 class TestItemHelperMetadataIndependence(unittest.TestCase):
-    """Python does not resolve metadata before dispatching an item."""
+    """The helper doesn't look up the container before sending."""
 
     def test_item_does_not_call_python_metadata_getter_rust(self):
+        """The helper never calls ``get_container_metadata`` and sets no partition key;
+        azure.cosmos._rust handles both."""
         backend = _capturing_backend(BackendResponse(201, 0, {}, b'{"id":"x"}'))
         backend.get_container_metadata = MagicMock(side_effect=BindingProtocolError("Missing metadata"))
         result = call_create_item_helper(ItemHelper(backend),container_link="dbs/db/colls/c", body={"id": "x"})

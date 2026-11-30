@@ -1,38 +1,18 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy async create-container-if-not-exists checks, re-run on the Rust engine.
+"""Check what the async client's create_container_if_not_exists returns with ``return_properties=True``.
 
-Why this file exists: the async client is a separate code path from the sync
-client, so it has to be proved separately. ``create_container_if_not_exists``
-has two legs. If the container is not there it creates it; if it is already
-there it reads it and returns that instead. Startup code calls this on every
-process start, so the second leg runs far more often than the first, and both
-have to return the same shape. With ``return_properties`` set the call returns
-a pair whose second half carries the response headers -- that is where a
-customer reads how many request units the call cost, and the number differs
-between the two legs.
+It returns a pair: the ``ContainerProxy`` and the container's properties, whose
+response headers show how many request units the call used. The first test
+creates a new container. The second calls twice with the same id, so the second
+call finds the container already there and reads it. Both must return non-empty
+headers.
 
-What it does: two real legacy tests copied from
-``tests/test_cosmos_responses_async.py``, changed in one place -- the client is
-built with ``_backend="rust"``.
-``test_create_container_if_not_exists_headers_async`` uses a fresh id, so it
-takes the create leg.
-``test_create_container_if_not_exists_headers_negative_async`` calls twice with
-the same fixed id, so the second call takes the read leg, and checks that
-call's headers are not empty.
-
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: it creates and deletes its own database, so the fixed id
-``responses_test1`` cannot collide with a container another test left behind.
-The class name and method names match the source (apart from the method's ``_rust``
-suffix), so the two test IDs differ by path and method suffix. The file name drops the
-``_async`` suffix because the audit
-reporter pairs sync and async copies by stripping it.
+Each test creates and deletes its own database.
 
 Run with::
 
-    pytest --noconftest tests/create_container_if_not_exists/aio/test_cosmos_responses.py -v
+    pytest tests/create_container_if_not_exists/aio/test_cosmos_responses.py -v
 """
 import os
 import unittest
@@ -86,12 +66,12 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         skipped: the same id is requested twice, so the second call takes the
         already-exists branch and reads the container instead of creating it.
 
-        That branch is a different code path with a different response, and it
-        is the one at risk of coming back with empty headers. A customer
-        reading the request unit charge must get a value either way.
+        That call reads the container instead of creating it, so its headers
+        come from a different response. A customer reading the request unit
+        charge must get a value either way.
         """
         # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_container_if_not_exists_headers_negative_async
-        first_response = await self.test_database.create_container_if_not_exists(
+        await self.test_database.create_container_if_not_exists(
             id="responses_test1",
             partition_key=PartitionKey(path="/company"), return_properties=True)
         second_response = await self.test_database.create_container_if_not_exists(

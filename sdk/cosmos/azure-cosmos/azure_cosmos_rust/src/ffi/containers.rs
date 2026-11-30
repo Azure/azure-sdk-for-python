@@ -1,11 +1,14 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Binding calls for container operations and metadata.
+//! Functions that read a container's details and create, read, delete,
+//! replace, list and query containers.
 //!
-//! Prepared requests name the database and, when needed, the container:
-//! for example, "sales" and "orders". Metadata takes explicit arguments instead.
-//! The helpers under wire/ run the Rust driver operation and convert its result.
+//! Most take a `PreparedRequest` whose `container_link` names the database and,
+//! when needed, the container, for example `"dbs/sales/colls/orders"`.
+//! `create_container` reads the database name from `item_id`.
+//! `get_container_metadata` takes the container link directly. Each operation
+//! has a sync form and an async form. The async form returns an awaitable.
 
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
@@ -13,8 +16,7 @@ use pyo3::types::PyTuple;
 use crate::wire::{
     extract_body_bytes, extract_container_feed_prepared_inputs,
     extract_container_point_prepared_inputs, extract_database_prepared_inputs,
-    get_container_metadata as run_get_container_metadata,
-    get_container_metadata_async as run_get_container_metadata_async,
+    run_get_container_metadata_operation, run_get_container_metadata_operation_async,
     run_create_container_operation, run_create_container_operation_async,
     run_delete_container_operation, run_delete_container_operation_async,
     run_list_containers_operation, run_list_containers_operation_async,
@@ -26,7 +28,11 @@ use crate::wire::{
 const CREATE_CONTAINER_DATABASE_REQUIRED: &str =
     "create_container: PreparedRequest.item_id is required (the id of the database to create the container in)";
 
-/// Resolve a container name to its resource id and partition key definition.
+/// Look up the container named by `container_link`, for example
+/// `"dbs/sales/colls/orders"`. Returns `(resource id, partition key paths, kind,
+/// None)`, where kind is `"Hash"`, `"MultiHash"` or `"Range"`. The last value is
+/// `None` because the SDK does not know the container's `systemKey` value. This
+/// is not a response tuple.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, container_link, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn get_container_metadata<'py>(
@@ -36,10 +42,10 @@ pub(crate) fn get_container_metadata<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    run_get_container_metadata(py, &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?, container_link, timeout_seconds, include_attempts)
+    run_get_container_metadata_operation(py, &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?, container_link, timeout_seconds, include_attempts)
 }
 
-/// Return an awaitable that resolves a container's metadata.
+/// Async form of `get_container_metadata`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, container_link, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn get_container_metadata_async<'py>(
@@ -49,11 +55,13 @@ pub(crate) fn get_container_metadata_async<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    run_get_container_metadata_async(py, &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?, container_link, timeout_seconds, include_attempts)
+    run_get_container_metadata_operation_async(py, &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?, container_link, timeout_seconds, include_attempts)
 }
 
-/// Create a container from the definition prepared by Python.
-/// The returned tuple contains the service response used by `DatabaseProxy.create_container`.
+/// Create a container from the JSON in `PreparedRequest.body_bytes`, in the
+/// database named in `PreparedRequest.item_id`. The response body is the new
+/// container record. It is always requested, even if the request settings ask
+/// for no response content.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn create_container<'py>(
@@ -79,7 +87,7 @@ pub(crate) fn create_container<'py>(
     )
 }
 
-/// Return an awaitable that creates a container.
+/// Async form of `create_container`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn create_container_async<'py>(
@@ -105,7 +113,10 @@ pub(crate) fn create_container_async<'py>(
     )
 }
 
-/// Read a container's properties by database and container name.
+/// Read the container named in `PreparedRequest.container_link`. The response
+/// body is the container record. If the container was deleted and created again
+/// with the same name, this also updates the container details the SDK has
+/// saved, so later item requests use the new partition key.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn read_container<'py>(
@@ -129,7 +140,7 @@ pub(crate) fn read_container<'py>(
     )
 }
 
-/// Return an awaitable that reads a container's properties.
+/// Async form of `read_container`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn read_container_async<'py>(
@@ -153,7 +164,8 @@ pub(crate) fn read_container_async<'py>(
     )
 }
 
-/// Delete a container identified by database and container name.
+/// Delete the container named in `PreparedRequest.container_link`. The SDK first
+/// looks up the container; one timeout covers the lookup and the delete.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn delete_container<'py>(
@@ -179,7 +191,7 @@ pub(crate) fn delete_container<'py>(
     )
 }
 
-/// Return an awaitable that deletes a container.
+/// Async form of `delete_container`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn delete_container_async<'py>(
@@ -205,7 +217,10 @@ pub(crate) fn delete_container_async<'py>(
     )
 }
 
-/// Replace a container's properties using its database and container names.
+/// Replace the container named in `PreparedRequest.container_link` with the JSON
+/// in `PreparedRequest.body_bytes`. The SDK first looks up the container; one
+/// timeout covers the lookup and the replace. The response body is the updated
+/// container record, which is always requested.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn replace_container<'py>(
@@ -232,7 +247,7 @@ pub(crate) fn replace_container<'py>(
     )
 }
 
-/// Return an awaitable that replaces a container's properties.
+/// Async form of `replace_container`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn replace_container_async<'py>(
@@ -259,7 +274,10 @@ pub(crate) fn replace_container_async<'py>(
     )
 }
 
-/// Read one page of containers in a database.
+/// Read one page of the containers in a database. `PreparedRequest.container_link`
+/// holds the database link, for example `"dbs/sales"`. The response body is
+/// `{"DocumentCollections": [...]}`. Later pages work the same way as
+/// `list_databases`.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn list_containers<'py>(
@@ -282,7 +300,7 @@ pub(crate) fn list_containers<'py>(
     )
 }
 
-/// Return an awaitable that reads one page of containers.
+/// Async form of `list_containers`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn list_containers_async<'py>(
@@ -305,7 +323,9 @@ pub(crate) fn list_containers_async<'py>(
     )
 }
 
-/// Run a container query and return one page of matching containers.
+/// Run the container query in `PreparedRequest.body_bytes` against the database
+/// in `PreparedRequest.container_link` (`"dbs/sales"`). Returns one page as
+/// `{"DocumentCollections": [...]}`.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn query_containers<'py>(
@@ -330,7 +350,7 @@ pub(crate) fn query_containers<'py>(
     )
 }
 
-/// Return an awaitable that runs one page of a container query.
+/// Async form of `query_containers`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn query_containers_async<'py>(

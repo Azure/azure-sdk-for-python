@@ -125,7 +125,7 @@ class LegacyFileSpec:
     class_name: str
 
     #: Prefix for the per-test database id (a uuid suffix is appended), e.g.
-    #: ``"legacy_none_options"``.
+    #: ``"create_none_options"``.
     db_id_prefix: str
 
     #: The module docstring text (no surrounding quotes). Use
@@ -551,24 +551,25 @@ CREATE_ITEM_SYNC_NONE_OPTIONS = LegacyFileSpec(
     surface="sync",
     filename="test_none_options.py",
     class_name="TestNoneOptions",
-    db_id_prefix="legacy_none_options",
+    db_id_prefix="create_none_options",
     configured_data_auth=True,
-    docstring=build_docstring(
-        "sync",
-        "test_container_create_item_none_options",
-        "tests/test_none_options.py",
-        "tests/create_item/sync/test_none_options.py",
-        configured_data_auth=True,
-    ),
+    docstring="""\
+Live test: ``create_item`` accepts ``None`` for its optional settings.
+
+The test creates its own database and container with the account key. Once the
+database has been created, it is deleted at the end, even if a later setup step
+fails. Item calls use the configured key or Azure AD sign-in.
+
+Run with::
+
+    pytest --noconftest tests/create_item/sync/test_none_options.py -v""",
     methods=(
         LegacyMethod(
             name="test_container_create_item_none_options",
             source="tests/test_none_options.py::TestNoneOptions.test_container_create_item_none_options",
             body="""\
-        # The source also passes pre_trigger_include=None and
-        # post_trigger_include=None. The Rust path rejects trigger arguments
-        # even when they are None (triggers are out of scope),
-        # so they are left out here.
+        # Trigger settings are left out: create_item refuses them, even when
+        # they are None.
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 1}
         created = self.container.create_item(
             item,
@@ -588,8 +589,7 @@ CREATE_ITEM_SYNC_NONE_OPTIONS = LegacyFileSpec(
 
 
 _HEADERS_MODULE_CODE_SYNC = """\
-# Preserve the original values at the typed native boundary.
-# Wire-header conversion is checked by the binding settings tests.
+# The tests check the values passed to azure.cosmos._rust create_item.
 client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
 client_priority = "Low"
@@ -598,8 +598,8 @@ request_priority = "High"
 
 def _create_settings(client, db_id, container_id, **kwargs):
     container = client.get_database_client(db_id).get_container_client(container_id)
-    binding = importlib.import_module(type(client._adapter).__module__)._rust_module
-    with patch.object(binding, "create_item", wraps=binding.create_item) as operation:
+    rust_module = importlib.import_module(type(client._adapter).__module__)._rust_module
+    with patch.object(rust_module, "create_item", wraps=rust_module.create_item) as operation:
         created = container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, **kwargs)
     operation.assert_called_once()
     prepared = operation.call_args.args[1]
@@ -613,24 +613,19 @@ CREATE_ITEM_SYNC_HEADERS = LegacyFileSpec(
     filename="test_headers.py",
     class_name="TestHeaders",
     configured_data_auth=True,
-    db_id_prefix="legacy_headers",
+    db_id_prefix="create_headers",
     license_style="mit",
     fixture="class",
     cosmos_imports=("PartitionKey",),
     extra_imports=("import importlib", "from unittest.mock import patch", "from config import clients"),
     module_code=_HEADERS_MODULE_CODE_SYNC,
     docstring="""\
-Sync create-item header tests from ``tests/test_headers.py`` against
-the ``_backend="rust"`` path: the request throughput bucket, plus client-level
-values and request-level precedence for priority and throughput bucket.
+Live ``create_item`` tests for throughput bucket and priority: a request-level
+throughput bucket, client-level priority and throughput bucket, and a request-level
+value replacing the client-level one.
 
-The other methods in the source ``TestHeaders`` class cover correlated
-activity ids, dedicated-gateway max-age, query headers, etc.; they
-belong to their own operations' ``legacy/`` folders.
-
-Self-contained: key-owned setup registers cleanup in ``setUpClass``;
-data operations follow the configured key/AAD lane. The class name matches
-``tests/test_headers.py``; copied method names add ``_rust``.
+The class creates its own database and container with the account key and deletes
+them afterwards. Item calls use the configured key or Azure AD sign-in.
 
 Run with::
 
@@ -640,8 +635,8 @@ Run with::
             name="test_container_create_item_throughput_bucket",
             source="tests/test_headers.py::TestHeaders.test_container_create_item_throughput_bucket",
             body="""\
-        binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
-        with patch.object(binding, "create_item", wraps=binding.create_item) as operation:
+        rust_module = importlib.import_module(type(self.client._adapter).__module__)._rust_module
+        with patch.object(rust_module, "create_item", wraps=rust_module.create_item) as operation:
             created = self.container.create_item(
                 body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
                 throughput_bucket=request_throughput_bucket_number)
@@ -689,8 +684,7 @@ Run with::
 
 
 _HEADERS_MODULE_CODE_AIO = """\
-# Preserve the original values at the typed native boundary.
-# Wire-header conversion is checked by the binding settings tests.
+# The tests check the values passed to azure.cosmos._rust create_item.
 client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
 client_priority = "Low"
@@ -700,8 +694,8 @@ request_priority = "High"
 async def _create_settings(client_kwargs, db_id, container_id, **kwargs):
     async with clients.create_data_client_async(**client_kwargs) as client:
         container = client.get_database_client(db_id).get_container_client(container_id)
-        binding = importlib.import_module(type(client._adapter).__module__)._rust_module
-        with patch.object(binding, "create_item_async", wraps=binding.create_item_async) as operation:
+        rust_module = importlib.import_module(type(client._adapter).__module__)._rust_module
+        with patch.object(rust_module, "create_item_async", wraps=rust_module.create_item_async) as operation:
             created = await container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, **kwargs)
     operation.assert_called_once()
     prepared = operation.call_args.args[1]
@@ -715,23 +709,18 @@ CREATE_ITEM_AIO_HEADERS = LegacyFileSpec(
     filename="test_headers.py",
     class_name="TestHeadersAsync",
     configured_data_auth=True,
-    db_id_prefix="legacy_headers_async",
+    db_id_prefix="create_headers_async",
     license_style="mit",
     cosmos_imports=("PartitionKey",),
     extra_imports=("import importlib", "from unittest.mock import patch", "from config import clients"),
     module_code=_HEADERS_MODULE_CODE_AIO,
     docstring="""\
-Async create-item header tests from ``tests/test_headers_async.py``
-against the ``_backend="rust"`` path: the request throughput bucket, plus
-client-level values and request-level precedence for priority and
-throughput bucket.
+Live ``create_item`` tests for throughput bucket and priority: a request-level
+throughput bucket, client-level priority and throughput bucket, and a request-level
+value replacing the client-level one. Async version.
 
-The other methods in the source ``TestHeadersAsync`` class cover other
-operations; they belong to their own operations' ``legacy/`` folders.
-
-Self-contained: key-owned setup registers cleanup in ``asyncSetUp``;
-data operations follow the configured key/AAD lane. The class name matches
-``tests/test_headers_async.py``; copied method names add ``_rust``.
+The class creates its own database and container with the account key and deletes
+them afterwards. Item calls use the configured key or Azure AD sign-in.
 
 Run with::
 
@@ -741,8 +730,8 @@ Run with::
             name="test_container_create_item_throughput_bucket_async",
             source="tests/test_headers_async.py::TestHeadersAsync.test_container_create_item_throughput_bucket_async",
             body="""\
-        binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
-        with patch.object(binding, "create_item_async", wraps=binding.create_item_async) as operation:
+        rust_module = importlib.import_module(type(self.client._adapter).__module__)._rust_module
+        with patch.object(rust_module, "create_item_async", wraps=rust_module.create_item_async) as operation:
             created = await self.container.create_item(
                 body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
                 throughput_bucket=request_throughput_bucket_number)
@@ -828,7 +817,7 @@ CREATE_ITEM_AIO_NONE_OPTIONS = LegacyFileSpec(
     surface="aio",
     filename="test_none_options.py",
     class_name="TestNoneOptionsAsync",
-    db_id_prefix="legacy_none_options_async",
+    db_id_prefix="create_none_options_async",
     docstring=build_docstring(
         "aio",
         "test_container_create_item_none_options_async",

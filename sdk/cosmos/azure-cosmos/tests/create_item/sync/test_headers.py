@@ -1,16 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Sync create-item header tests from ``tests/test_headers.py`` against
-the ``_backend="rust"`` path: the request throughput bucket, plus client-level
-values and request-level precedence for priority and throughput bucket.
+"""Live ``create_item`` tests for throughput bucket and priority: a request-level
+throughput bucket, client-level priority and throughput bucket, and a request-level
+value replacing the client-level one.
 
-The other methods in the source ``TestHeaders`` class cover correlated
-activity ids, dedicated-gateway max-age, query headers, etc.; they
-belong to their own operations' ``legacy/`` folders.
-
-Self-contained: key-owned setup registers cleanup in ``setUpClass``;
-data operations follow the configured key/AAD lane. The class name matches
-``tests/test_headers.py``; copied method names add ``_rust``.
+The class creates its own database and container with the account key and deletes
+them afterwards. Item calls use the configured key or Azure AD sign-in.
 
 Run with::
 
@@ -35,8 +30,7 @@ KEY = os.environ.get(
 )
 
 
-# Preserve the original values at the typed native boundary.
-# Wire-header conversion is checked by the binding settings tests.
+# The tests check the values passed to azure.cosmos._rust create_item.
 client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
 client_priority = "Low"
@@ -45,8 +39,8 @@ request_priority = "High"
 
 def _create_settings(client, db_id, container_id, **kwargs):
     container = client.get_database_client(db_id).get_container_client(container_id)
-    binding = importlib.import_module(type(client._adapter).__module__)._rust_module
-    with patch.object(binding, "create_item", wraps=binding.create_item) as operation:
+    rust_module = importlib.import_module(type(client._adapter).__module__)._rust_module
+    with patch.object(rust_module, "create_item", wraps=rust_module.create_item) as operation:
         created = container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, **kwargs)
     operation.assert_called_once()
     prepared = operation.call_args.args[1]
@@ -62,7 +56,7 @@ class TestHeaders(unittest.TestCase):
     def setUpClass(cls):
         cls.key_client = CosmosClient(HOST, KEY, _backend="rust")
         cls.addClassCleanup(cls.key_client.close)
-        cls._db_id = "legacy_headers_" + uuid.uuid4().hex[:8]
+        cls._db_id = "create_headers_" + uuid.uuid4().hex[:8]
         cls._container_id = "c_" + uuid.uuid4().hex[:8]
         key_database = cls.key_client.create_database(cls._db_id)
         cls.addClassCleanup(cls.key_client.delete_database, cls._db_id)
@@ -76,8 +70,8 @@ class TestHeaders(unittest.TestCase):
 
     def test_container_create_item_throughput_bucket_rust(self):
         # Source: tests/test_headers.py::TestHeaders.test_container_create_item_throughput_bucket
-        binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
-        with patch.object(binding, "create_item", wraps=binding.create_item) as operation:
+        rust_module = importlib.import_module(type(self.client._adapter).__module__)._rust_module
+        with patch.object(rust_module, "create_item", wraps=rust_module.create_item) as operation:
             created = self.container.create_item(
                 body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
                 throughput_bucket=request_throughput_bucket_number)

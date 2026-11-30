@@ -1,6 +1,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Concurrent callers using real service responses, with a forced read/create race."""
+"""Eight callers run ``create_container_if_not_exists`` for the same new container at the same time.
+
+Each caller's first read is held until all eight have seen "not found", so all eight
+try to create the container. One create succeeds and the others read the existing
+container. Every caller must get back the same container, and each caller's response
+hook must run once.
+"""
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
@@ -31,8 +37,8 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
         return dict(return_properties=True, response_hook=hook, timeout=30)
 
     def verify(result, hooks):
-        proxy, properties = result
-        assert proxy.id == properties["id"] == "orders"
+        container, properties = result
+        assert container.id == properties["id"] == "orders"
         assert properties["partitionKey"]["paths"] == ["/pk"]
         assert len(hooks) == 1
         assert hooks[0][1]["_rid"] == properties["_rid"]
@@ -40,7 +46,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
         return properties["_rid"]
 
     async def async_steps():
-        gate = asyncio.Event()
+        all_callers_ready = asyncio.Event()
         missing_reads = 0
         original_read = AsyncContainerHelper.read_container
 
@@ -54,8 +60,8 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
                 if is_initial_read:
                     missing_reads += 1
                     if missing_reads == 8:
-                        gate.set()
-                    await asyncio.wait_for(gate.wait(), 15)
+                        all_callers_ready.set()
+                    await asyncio.wait_for(all_callers_ready.wait(), 15)
                 raise
 
         async with create_data_client_async(_backend="rust") as client:
@@ -69,6 +75,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
                     )
                     return verify(result, hooks)
 
+                # Hold each caller's first read until all eight have seen "not found".
                 with patch.object(AsyncContainerHelper, "read_container", read_then_wait):
                     results = await asyncio.gather(*[create() for _ in range(8)], return_exceptions=True)
                 assert missing_reads == 8
@@ -81,7 +88,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
         asyncio.run(async_steps())
         return
 
-    gate = Barrier(8)
+    all_callers_ready = Barrier(8)
     original_read = ContainerHelper.read_container
 
     def read_then_wait(helper, *args, **kwargs):
@@ -91,7 +98,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
             return original_read(helper, *args, **kwargs)
         except CosmosResourceNotFoundError:
             if is_initial_read:
-                gate.wait(timeout=15)
+                all_callers_ready.wait(timeout=15)
             raise
 
     with create_data_client(_backend="rust") as client:
@@ -105,6 +112,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
                 )
                 return verify(result, hooks)
 
+            # Hold each caller's first read until all eight have seen "not found".
             with patch.object(ContainerHelper, "read_container", read_then_wait):
                 with ThreadPoolExecutor(max_workers=8) as pool:
                     results = list(pool.map(lambda _: create(), range(8)))

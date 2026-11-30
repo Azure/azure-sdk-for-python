@@ -1,11 +1,13 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Measure prepared-request extraction without executing a Rust driver operation.
+//! Measures how long it takes to read the inputs of a request (read, create
+//! and query), without running the operation.
 //!
-//! These test-only Python functions call the production extractors. They are
-//! not binding exports in the installed extension, and the timing does not
-//! measure a complete request or service-backend latency.
+//! The three functions below are test-only and call the same input readers as
+//! the real functions. The timing does not include sending the request or the
+//! time the service backend takes. This test is skipped by default; run it with
+//! `--release --ignored --nocapture`.
 
 use super::*;
 use std::hint::black_box;

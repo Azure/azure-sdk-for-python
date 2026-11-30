@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Creation assertions copied from main e1c0306c77b2: test_vector_policy.py."""
+"""Create containers with a vector embedding policy and vector indexes, and check that
+invalid ones are rejected with a 400 error.
+"""
 
 import uuid
 import pytest
@@ -13,6 +15,7 @@ from create_container._setup import SyncCreationCase
 class TestVectorPolicy(SyncCreationCase):
 
     def test_create_valid_vector_embedding_policy_rust(self):
+        """Each supported vector data type is accepted and stored."""
         data_types = ["float32", "float16", "int8", "uint8"]
         for data_type in data_types:
             vector_embedding_policy = {
@@ -43,6 +46,7 @@ class TestVectorPolicy(SyncCreationCase):
                 self.test_db.delete_container(container_id)
 
     def test_create_vector_embedding_container_rust(self):
+        """Vector embeddings and flat, quantizedFlat and diskANN indexes are stored as sent."""
         indexing_policy = {
             "vectorIndexes": [
                 {"path": "/vector1", "type": "flat"},
@@ -130,6 +134,7 @@ class TestVectorPolicy(SyncCreationCase):
             self.test_db.delete_container(container_id)
 
     def test_fail_create_vector_indexing_policy_rust(self):
+        """Invalid vector indexes are rejected with a 400 error and a clear message."""
         vector_embedding_policy = {
             "vectorEmbeddings": [
                 {
@@ -322,6 +327,9 @@ class TestVectorPolicy(SyncCreationCase):
             )
 
     def test_fail_create_vector_embedding_policy_rust(self):
+        """A bad data type, too many or negative dimensions, or an unknown distance function
+        is rejected with a 400 error.
+        """
         vector_embedding_policy = {
             "vectorEmbeddings": [
                 {

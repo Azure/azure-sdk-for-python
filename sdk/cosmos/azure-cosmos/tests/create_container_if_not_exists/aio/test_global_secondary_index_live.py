@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Async counterpart of main 57f59d5d4851's GSI get-or-create assertions."""
+"""Async version of the check that ``create_container_if_not_exists`` works for a global secondary
+index container: the first call creates it and the second call returns the same container.
+"""
 
 import os
 import uuid

@@ -77,7 +77,7 @@ def test_indexing_report_preserves_create_transport_before_observer_read_rust(
     monkeypatch.setattr(
         service_tests, "target", lambda client, *args: legacy_container if client is legacy_client else container
     )
-    monkeypatch.setattr(service_tests, "observe_native_create", lambda *args, **kwargs: native)
+    monkeypatch.setattr(service_tests, "observe_rust_create", lambda *args, **kwargs: native)
 
     async def run():
         await service_tests.test_create_indexing_directive_matches_legacy_rust(

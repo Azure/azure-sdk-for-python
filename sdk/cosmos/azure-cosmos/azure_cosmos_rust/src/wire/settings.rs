@@ -1,17 +1,19 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Combine PreparedRequest headers with its typed request settings.
+//! Read the request settings that the Python part of the SDK sends with each
+//! call.
 //!
-//! For example, query.max_item_count=2 replaces a prepared x-ms-max-item-count
-//! header with "2". Other values, such as a session token or timeout, become
-//! typed operation fields or options instead of remaining in custom_headers.
+//! Each setting becomes either a request header or a request option. A typed
+//! setting wins over the same raw header. For example, max_item_count=2
+//! replaces an x-ms-max-item-count header with "2". Other values, such as the
+//! session token or the timeout, become request options instead of headers.
 
 use super::request::RequestHeadersAndOptions;
 use azure_core::http::headers::{HeaderName, HeaderValue};
 use azure_data_cosmos_driver::options::{
     AvailabilityStrategy, ContentResponseOnWrite, EndToEndOperationLatencyPolicy, HedgeThreshold,
-    HedgingStrategy, PriorityLevel, ThroughputControlOptionsBuilder,
+    HedgingStrategy, PriorityLevel, ThroughputControlOptions, ThroughputControlOptionsBuilder,
 };
 #[cfg(test)]
 use pyo3::types::PyDict;
@@ -22,7 +24,11 @@ use pyo3::{
 };
 use std::{any::TypeId, collections::HashMap, time::Duration};
 
-fn optional<'py, T: FromPyObject<'py> + 'static>(
+/// Read one optional setting. `None` means the setting is not set.
+///
+/// `True` and `False` are rejected where a number or text is expected, and a
+/// number or text is rejected where `True` or `False` is expected.
+fn optional_setting<'py, T: FromPyObject<'py> + 'static>(
     obj: &Bound<'py, PyAny>,
     name: &str,
 ) -> PyResult<Option<T>> {
@@ -39,27 +45,29 @@ fn optional<'py, T: FromPyObject<'py> + 'static>(
     value.extract().map(Some)
 }
 
-trait WireValue {
-    fn wire(self) -> String;
+/// Turn a setting value into the text sent in its header.
+trait HeaderText {
+    fn header_text(self) -> String;
 }
-impl WireValue for String {
-    fn wire(self) -> String {
+impl HeaderText for String {
+    fn header_text(self) -> String {
         self
     }
 }
-impl WireValue for i64 {
-    fn wire(self) -> String {
+impl HeaderText for i64 {
+    fn header_text(self) -> String {
         self.to_string()
     }
 }
 
+/// The indexing directive can be given as text or as a number.
 #[derive(FromPyObject)]
 enum IndexingValue {
     Text(String),
     Number(i64),
 }
-impl WireValue for IndexingValue {
-    fn wire(self) -> String {
+impl HeaderText for IndexingValue {
+    fn header_text(self) -> String {
         match self {
             Self::Text(v) => v,
             Self::Number(v) => v.to_string(),
@@ -67,8 +75,9 @@ impl WireValue for IndexingValue {
     }
 }
 
-// Boolean casing is a per-header Cosmos contract, not a universal HTTP rule.
-// A bool without an explicit encoding fails to compile (no WireValue impl).
+// Each header expects true/false in its own casing ("true" or "True"), so
+// every bool field must name its casing. A bool without one fails to compile,
+// because bool has no HeaderText impl.
 macro_rules! header_text {
     ($value:expr, lowercase) => {
         $value.to_string()
@@ -77,15 +86,17 @@ macro_rules! header_text {
         (if $value { "True" } else { "False" }).to_owned()
     };
     ($value:expr) => {
-        $value.wire()
+        $value.header_text()
     };
 }
 
+// Define a group of settings that become headers: a const with the field
+// names, and a function that writes the headers for the fields that are set.
 macro_rules! header_group {
     ($reader:ident, $names:ident, {$($field:ident : $ty:ty => $wire:literal $([$encoding:ident])?),* $(,)?}) => {
         const $names: &[&str] = &[$(stringify!($field)),*];
         fn $reader(obj: &Bound<'_, PyAny>, headers: &mut HashMap<HeaderName, HeaderValue>) -> PyResult<()> {
-            $(if let Some(value) = optional::<$ty>(obj, stringify!($field))? {
+            $(if let Some(value) = optional_setting::<$ty>(obj, stringify!($field))? {
                 headers.insert(HeaderName::from_static($wire), HeaderValue::from(header_text!(value $(, $encoding)?)));
             })*
             Ok(())
@@ -126,6 +137,17 @@ header_group!(resource_headers, RESOURCE_FIELDS, {
     content_type: String => "content-type",
 });
 
+/// Query settings that are used for paging through query results. They are
+/// read by the query code, not sent as headers.
+const QUERY_FEED_FIELDS: &[&str] = &[
+    "max_buffered_query_window",
+    "full_text_score_scope",
+    "hybrid_search_max_items",
+    "vector_search_max_items",
+];
+
+/// Top-level setting names. `item`, `query` and `resource` hold the groups
+/// above.
 const CORE_FIELDS: &[&str] = &[
     "priority",
     "throughput_bucket",
@@ -143,36 +165,59 @@ const CORE_FIELDS: &[&str] = &[
     "resource",
 ];
 
+/// Calls that only read data. For these calls a consistency level becomes a
+/// read option. For all other calls it stays a header.
+const READ_OPERATIONS: &[&str] = &[
+    "read_item",
+    "read_items",
+    "read_all_items",
+    "query_items",
+    "query_items_change_feed",
+    "read_database",
+    "list_databases",
+    "query_databases",
+    "read_container",
+    "list_containers",
+    "query_containers",
+    "get_throughput",
+];
+
+/// The setting names this module reads, grouped by settings class.
+///
+/// The Python part of the SDK compares this with its own list when it loads,
+/// so a mismatch between the two is found early.
 #[pyfunction]
 pub(crate) fn _request_settings_schema() -> HashMap<String, Vec<String>> {
+    let query_fields: Vec<&str> = QUERY_FIELDS
+        .iter()
+        .chain(QUERY_FEED_FIELDS)
+        .copied()
+        .collect();
     [
         ("RequestSettings", CORE_FIELDS),
         ("ItemSettings", ITEM_FIELDS),
-        ("QuerySettings", QUERY_FIELDS),
+        ("QuerySettings", &query_fields[..]),
         ("ResourceSettings", RESOURCE_FIELDS),
         ("HedgingSettings", &["enabled", "threshold_ms"][..]),
         ("BindingPartitionKey", &["kind", "values"][..]),
     ]
     .into_iter()
     .map(|(name, fields)| {
-        let mut fields: Vec<String> = fields.iter().map(|s| (*s).to_owned()).collect();
-        if name == "QuerySettings" {
-            fields.push("max_buffered_query_window".to_owned());
-            fields.push("full_text_score_scope".to_owned());
-            fields.push("hybrid_search_max_items".to_owned());
-            fields.push("vector_search_max_items".to_owned());
-        }
-        (name.to_owned(), fields)
+        (
+            name.to_owned(),
+            fields.iter().map(|s| (*s).to_owned()).collect(),
+        )
     })
     .collect()
 }
 
+/// Check that the request comes from a matching version of the Python part
+/// of the SDK.
 pub(crate) fn validate_request_protocol(prepared: &Bound<'_, PyAny>) -> PyResult<()> {
-    let version = prepared.getattr("protocol_version")
+    let version = prepared
+        .getattr("protocol_version")
         .and_then(|value| value.extract::<u32>())
-        .map_err(|_| PyTypeError::new_err(
-            "Incompatible request protocol: version 3 with typed partition keys is required; rebuild azure.cosmos._rust",
-        ))?;
+        .map_err(|_| PyTypeError::new_err(PROTOCOL_MISMATCH))?;
     if version != 3 {
         return Err(PyValueError::new_err(
             "Incompatible request protocol version",
@@ -181,43 +226,35 @@ pub(crate) fn validate_request_protocol(prepared: &Bound<'_, PyAny>) -> PyResult
     Ok(())
 }
 
-/// Check the protocol, copy prepared headers, then apply typed settings.
-/// Typed values take precedence where supplied. Operation-specific code may
-/// consume a header later, such as converting If-Match to a patch precondition.
+pub(super) const PROTOCOL_MISMATCH: &str =
+    "The installed azure.cosmos._rust does not match this version of the SDK. Reinstall the package.";
+
+/// Read all request settings into headers and request options.
+///
+/// Steps: check the protocol, copy the raw headers, then apply the typed
+/// settings. A typed setting wins over the same raw header. Code for a
+/// specific call may use a header later; for example, patch turns If-Match
+/// into a patch condition.
 pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestHeadersAndOptions> {
     validate_request_protocol(prepared)?;
-    let settings = prepared.getattr("settings").map_err(|_| {
-        PyTypeError::new_err(
-        "Incompatible request protocol: typed settings are required; rebuild azure.cosmos._rust"
-    )
-    })?;
+    let settings = prepared
+        .getattr("settings")
+        .map_err(|_| PyTypeError::new_err(PROTOCOL_MISMATCH))?;
     if settings.getattr("protocol_version")?.extract::<u32>()? != 3 {
         return Err(PyValueError::new_err(
             "Incompatible request settings protocol version",
         ));
     }
 
-    let mut custom_headers = HashMap::new();
-    let mut raw_activity = None;
-    let mut raw_session = None;
-    for pair in prepared.getattr("headers")?.call_method0("items")?.iter()? {
-        let (key, value) = pair?.extract::<(String, String)>()?;
-        let name = key.to_ascii_lowercase();
-        reject_trigger_header(&name)?;
-        if name == "x-ms-activity-id" {
-            raw_activity = Some(value.clone());
-        }
-        if name == "x-ms-session-token" {
-            raw_session = Some(value.clone());
-        }
-        custom_headers.insert(HeaderName::from(name), HeaderValue::from(value));
-    }
+    let PreparedHeaders {
+        mut custom_headers,
+        activity_id,
+        session_token,
+    } = copy_prepared_headers(prepared)?;
     let item = settings.getattr("item")?;
     for field in ["pre_triggers", "post_triggers"] {
         if item.hasattr(field)? && !item.getattr(field)?.is_none() {
-            return Err(PyTypeError::new_err(format!(
-                "{field} is not supported by the Rust-backed APIs; triggers are excluded."
-            )));
+            return Err(triggers_not_supported(field));
         }
     }
     item_headers(&item, &mut custom_headers)?;
@@ -230,70 +267,20 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
         ),
         ("consistency_level", "x-ms-consistency-level"),
     ] {
-        if let Some(value) = optional::<String>(&settings, field)? {
+        if let Some(value) = optional_setting::<String>(&settings, field)? {
             custom_headers.insert(HeaderName::from(wire), HeaderValue::from(value));
         }
     }
-    let priority = optional::<String>(&settings, "priority")?
-        .map(|value| {
-            value
-                .parse::<PriorityLevel>()
-                .map_err(|_| PyValueError::new_err("priority must be High or Low"))
-        })
-        .transpose()?;
-    let bucket = optional::<u32>(&settings, "throughput_bucket")?;
-    let throughput_control = if priority.is_some() || bucket.is_some() {
-        let mut builder = ThroughputControlOptionsBuilder::new();
-        if let Some(priority) = priority {
-            builder = builder.with_priority_level(priority);
-            custom_headers.remove(&HeaderName::from_static("x-ms-cosmos-priority-level"));
-        }
-        if let Some(bucket) = bucket {
-            builder = builder.with_throughput_bucket(bucket);
-            custom_headers.remove(&HeaderName::from_static("x-ms-cosmos-throughput-bucket"));
-        }
-        Some(builder.build())
-    } else {
-        None
-    };
-    let activity_header = optional::<String>(&settings, "activity_id")?.or(raw_activity);
-    let session_header = optional::<String>(&settings, "session_token")?.or(raw_session);
-    custom_headers.remove(&HeaderName::from_static("x-ms-activity-id"));
-    custom_headers.remove(&HeaderName::from_static("x-ms-session-token"));
-    let no_response = optional::<bool>(&settings, "no_response")?;
-    let excluded = optional::<Vec<String>>(&settings, "excluded_locations")?;
-    let configured_timeout_seconds = optional::<f64>(&settings, "timeout_seconds")?;
+    let throughput_control = read_throughput_control(&settings, &mut custom_headers)?;
+    let activity_header = optional_setting::<String>(&settings, "activity_id")?.or(activity_id);
+    let session_header = optional_setting::<String>(&settings, "session_token")?.or(session_token);
+    let no_response = optional_setting::<bool>(&settings, "no_response")?;
+    let excluded = optional_setting::<Vec<String>>(&settings, "excluded_locations")?;
+    let configured_timeout_seconds = optional_setting::<f64>(&settings, "timeout_seconds")?;
     let configured_driver_timeout_policy =
         super::deadline::parse_remaining_timeout(configured_timeout_seconds)?
             .map(EndToEndOperationLatencyPolicy::new);
-    let hedging = settings.getattr("hedging")?;
-    let availability_strategy = if hedging.is_none() {
-        None
-    } else {
-        if hedging.hasattr("threshold_steps_ms")? {
-            return Err(PyTypeError::new_err(
-                "threshold_steps_ms is not supported by the Rust-backed APIs",
-            ));
-        }
-        let enabled = optional::<bool>(&hedging, "enabled")?
-            .ok_or_else(|| PyTypeError::new_err("hedging.enabled is required"))?;
-        let threshold = optional::<u64>(&hedging, "threshold_ms")?;
-        Some(if enabled {
-            let threshold = threshold
-                .and_then(|ms| HedgeThreshold::new(Duration::from_millis(ms)))
-                .ok_or_else(|| {
-                    PyValueError::new_err("Enabled hedging requires positive threshold_ms")
-                })?;
-            AvailabilityStrategy::Hedging(HedgingStrategy::new(threshold))
-        } else {
-            if threshold.is_some() {
-                return Err(PyValueError::new_err(
-                    "Disabled hedging cannot have a threshold",
-                ));
-            }
-            AvailabilityStrategy::Disabled
-        })
-    };
+    let availability_strategy = read_hedging(&settings.getattr("hedging")?)?;
     let mut result = RequestHeadersAndOptions {
         activity_header,
         session_header,
@@ -309,48 +296,145 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
         read_consistency_strategy: None,
         patch_strategy: None,
         throughput_control,
-        utf8_decoding_mode: optional::<String>(&settings, "utf8_decoding_mode")?
+        utf8_decoding_mode: optional_setting::<String>(&settings, "utf8_decoding_mode")?
             .as_deref()
             .map(crate::runtime::utf8_decoding_mode_from_str)
             .transpose()?,
         custom_headers,
     };
-    let consistency_header = HeaderName::from_static("x-ms-consistency-level");
-    if result.custom_headers.contains_key(&consistency_header) {
-        let operation = prepared.getattr("op")?.extract::<String>()?;
-        if matches!(
-            operation.as_str(),
-            "read_item"
-                | "read_items"
-                | "read_all_items"
-                | "query_items"
-                | "query_items_change_feed"
-                | "read_database"
-                | "list_databases"
-                | "query_databases"
-                | "read_container"
-                | "list_containers"
-                | "query_containers"
-                | "get_throughput"
-        ) {
-            result.read_consistency_strategy = result.parse_read_consistency()?;
-            result.custom_headers.remove(&consistency_header);
-        }
-    }
+    apply_read_consistency(prepared, &mut result)?;
     Ok(result)
 }
 
-pub(crate) fn reject_trigger_header(name: &str) -> PyResult<()> {
-    if name.eq_ignore_ascii_case("x-ms-documentdb-pre-trigger-include")
-        || name.eq_ignore_ascii_case("x-ms-documentdb-post-trigger-include")
-    {
-        return Err(PyTypeError::new_err(format!(
-            "{name} is not supported by the Rust-backed APIs; triggers are excluded."
-        )));
+/// The raw headers of a prepared request, with the activity ID and session
+/// token taken out so that typed settings can replace them.
+struct PreparedHeaders {
+    custom_headers: HashMap<HeaderName, HeaderValue>,
+    activity_id: Option<String>,
+    session_token: Option<String>,
+}
+
+/// Copy the raw headers of the prepared request. Header names are made
+/// lowercase. Trigger headers are rejected.
+fn copy_prepared_headers(prepared: &Bound<'_, PyAny>) -> PyResult<PreparedHeaders> {
+    let mut custom_headers = HashMap::new();
+    for pair in prepared.getattr("headers")?.call_method0("items")?.iter()? {
+        let (key, value) = pair?.extract::<(String, String)>()?;
+        let name = key.to_ascii_lowercase();
+        reject_trigger_header(&name)?;
+        custom_headers.insert(HeaderName::from(name), HeaderValue::from(value));
+    }
+    let mut take = |name: &'static str| {
+        custom_headers
+            .remove(&HeaderName::from_static(name))
+            .map(|value| value.as_str().to_owned())
+    };
+    let activity_id = take("x-ms-activity-id");
+    let session_token = take("x-ms-session-token");
+    Ok(PreparedHeaders {
+        custom_headers,
+        activity_id,
+        session_token,
+    })
+}
+
+/// Read the priority and throughput bucket settings. A typed value removes
+/// the matching raw header, so the value is not sent twice.
+fn read_throughput_control(
+    settings: &Bound<'_, PyAny>,
+    custom_headers: &mut HashMap<HeaderName, HeaderValue>,
+) -> PyResult<Option<ThroughputControlOptions>> {
+    let priority = optional_setting::<String>(settings, "priority")?
+        .map(|value| {
+            value
+                .parse::<PriorityLevel>()
+                .map_err(|_| PyValueError::new_err("priority must be High or Low"))
+        })
+        .transpose()?;
+    let bucket = optional_setting::<u32>(settings, "throughput_bucket")?;
+    if priority.is_none() && bucket.is_none() {
+        return Ok(None);
+    }
+    let mut builder = ThroughputControlOptionsBuilder::new();
+    if let Some(priority) = priority {
+        builder = builder.with_priority_level(priority);
+        custom_headers.remove(&HeaderName::from_static("x-ms-cosmos-priority-level"));
+    }
+    if let Some(bucket) = bucket {
+        builder = builder.with_throughput_bucket(bucket);
+        custom_headers.remove(&HeaderName::from_static("x-ms-cosmos-throughput-bucket"));
+    }
+    Ok(Some(builder.build()))
+}
+
+/// Read the hedging setting.
+///
+/// Not set means the client setting is used. `enabled=False` turns hedging
+/// off for this call. `enabled=True` needs a positive `threshold_ms`.
+fn read_hedging(hedging: &Bound<'_, PyAny>) -> PyResult<Option<AvailabilityStrategy>> {
+    if hedging.is_none() {
+        return Ok(None);
+    }
+    if hedging.hasattr("threshold_steps_ms")? {
+        return Err(PyTypeError::new_err(
+            "threshold_steps_ms is not supported. Set only threshold_ms.",
+        ));
+    }
+    let enabled = optional_setting::<bool>(hedging, "enabled")?
+        .ok_or_else(|| PyTypeError::new_err("hedging.enabled is required"))?;
+    let threshold = optional_setting::<u64>(hedging, "threshold_ms")?;
+    if !enabled {
+        if threshold.is_some() {
+            return Err(PyValueError::new_err(
+                "Disabled hedging cannot have a threshold",
+            ));
+        }
+        return Ok(Some(AvailabilityStrategy::Disabled));
+    }
+    let threshold = threshold
+        .and_then(|ms| HedgeThreshold::new(Duration::from_millis(ms)))
+        .ok_or_else(|| PyValueError::new_err("Enabled hedging requires positive threshold_ms"))?;
+    Ok(Some(AvailabilityStrategy::Hedging(HedgingStrategy::new(
+        threshold,
+    ))))
+}
+
+/// For read calls, turn the consistency level header into a read option and
+/// remove the header. For other calls the header is sent as it is.
+fn apply_read_consistency(
+    prepared: &Bound<'_, PyAny>,
+    result: &mut RequestHeadersAndOptions,
+) -> PyResult<()> {
+    let consistency_header = HeaderName::from_static("x-ms-consistency-level");
+    if !result.custom_headers.contains_key(&consistency_header) {
+        return Ok(());
+    }
+    let operation = prepared.getattr("op")?.extract::<String>()?;
+    if READ_OPERATIONS.contains(&operation.as_str()) {
+        result.read_consistency_strategy = result.parse_read_consistency()?;
+        result.custom_headers.remove(&consistency_header);
     }
     Ok(())
 }
 
+fn triggers_not_supported(name: &str) -> PyErr {
+    PyTypeError::new_err(format!(
+        "{name} is not supported. This SDK does not support triggers."
+    ))
+}
+
+/// Reject the pre-trigger and post-trigger headers. This SDK does not
+/// support triggers.
+pub(crate) fn reject_trigger_header(name: &str) -> PyResult<()> {
+    if name.eq_ignore_ascii_case("x-ms-documentdb-pre-trigger-include")
+        || name.eq_ignore_ascii_case("x-ms-documentdb-post-trigger-include")
+    {
+        return Err(triggers_not_supported(name));
+    }
+    Ok(())
+}
+
+/// Build a settings object with every field set to `None`, for tests.
 #[cfg(test)]
 pub(crate) fn test_settings(py: Python<'_>) -> Bound<'_, PyAny> {
     let namespace = py
@@ -389,10 +473,18 @@ mod tests {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             for operation in [
-                "read_item", "read_items", "read_all_items", "query_items",
-                "query_items_change_feed", "read_database", "list_databases",
-                "query_databases", "read_container", "list_containers",
-                "query_containers", "get_throughput",
+                "read_item",
+                "read_items",
+                "read_all_items",
+                "query_items",
+                "query_items_change_feed",
+                "read_database",
+                "list_databases",
+                "query_databases",
+                "read_container",
+                "list_containers",
+                "query_containers",
+                "get_throughput",
             ] {
                 for (level, expected) in [
                     ("Eventual", ReadConsistencyStrategy::Eventual),
@@ -404,31 +496,59 @@ mod tests {
                     for typed in [false, true] {
                         let request = prepared(py);
                         request.setattr("op", operation).unwrap();
-                        request.getattr("headers").unwrap()
-                            .set_item("X-MS-CONSISTENCY-LEVEL", if typed { "Session" } else { level })
+                        request
+                            .getattr("headers")
+                            .unwrap()
+                            .set_item(
+                                "X-MS-CONSISTENCY-LEVEL",
+                                if typed { "Session" } else { level },
+                            )
                             .unwrap();
                         if typed {
-                            request.getattr("settings").unwrap()
-                                .setattr("consistency_level", level).unwrap();
+                            request
+                                .getattr("settings")
+                                .unwrap()
+                                .setattr("consistency_level", level)
+                                .unwrap();
                         }
                         let result = extract_settings(&request).unwrap();
                         let options = super::super::request::build_operation_options(
-                            None, None, None, None, None, None,
-                            result.read_consistency_strategy, result.custom_headers,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            None,
+                            result.read_consistency_strategy,
+                            result.custom_headers,
                         );
-                        assert_eq!(options.read_consistency_strategy, Some(expected), "{operation}");
+                        assert_eq!(
+                            options.read_consistency_strategy,
+                            Some(expected),
+                            "{operation}"
+                        );
                         assert!(options.custom_headers.is_none(), "{operation}");
                     }
                 }
                 let request = prepared(py);
                 request.setattr("op", operation).unwrap();
-                assert!(extract_settings(&request).unwrap().read_consistency_strategy.is_none());
+                assert!(extract_settings(&request)
+                    .unwrap()
+                    .read_consistency_strategy
+                    .is_none());
                 for invalid in ["Default", "unknown", ""] {
-                    request.getattr("settings").unwrap()
-                        .setattr("consistency_level", invalid).unwrap();
-                    assert!(extract_settings(&request).err().unwrap()
-                        .is_instance_of::<PyValueError>(py),
-                        "{operation}: {invalid}");
+                    request
+                        .getattr("settings")
+                        .unwrap()
+                        .setattr("consistency_level", invalid)
+                        .unwrap();
+                    assert!(
+                        extract_settings(&request)
+                            .err()
+                            .unwrap()
+                            .is_instance_of::<PyValueError>(py),
+                        "{operation}: {invalid}"
+                    );
                 }
             }
         });
@@ -439,19 +559,33 @@ mod tests {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             for operation in [
-                "create_item", "upsert_item", "replace_item", "patch_item", "delete_item",
-                "execute_item_batch", "create_database", "delete_database",
-                "create_container", "replace_container", "delete_container", "replace_throughput",
+                "create_item",
+                "upsert_item",
+                "replace_item",
+                "patch_item",
+                "delete_item",
+                "execute_item_batch",
+                "create_database",
+                "delete_database",
+                "create_container",
+                "replace_container",
+                "delete_container",
+                "replace_throughput",
             ] {
                 let request = prepared(py);
                 request.setattr("op", operation).unwrap();
-                request.getattr("settings").unwrap()
-                    .setattr("consistency_level", "Session").unwrap();
+                request
+                    .getattr("settings")
+                    .unwrap()
+                    .setattr("consistency_level", "Session")
+                    .unwrap();
                 let result = extract_settings(&request).unwrap();
                 assert!(result.read_consistency_strategy.is_none(), "{operation}");
                 assert_eq!(
-                    result.custom_headers[&HeaderName::from_static("x-ms-consistency-level")].as_str(),
-                    "Session", "{operation}",
+                    result.custom_headers[&HeaderName::from_static("x-ms-consistency-level")]
+                        .as_str(),
+                    "Session",
+                    "{operation}",
                 );
             }
         });

@@ -671,7 +671,7 @@ def test_create_copies_use_configured_data_auth_rust(monkeypatch, mode, surface,
             assert next(fixture) is data_client
             fixture.close()
     else:
-        monkeypatch.setattr(module, "observe_native_create", Mock(return_value=None))
+        monkeypatch.setattr(module, "observe_rust_create", Mock(return_value=None))
         monkeypatch.setattr(module, "assert_created", Mock())
         monkeypatch.setattr(module, "assert_fields", Mock())
         args = {

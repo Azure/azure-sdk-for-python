@@ -1,50 +1,23 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Acquire and release CosmosDriver objects for the Python wrapper.
+//! Creates, shares, and releases drivers.
 //!
-//! A customer app reading database "sales" needs that read to use its account
-//! address, credential, and applicable client settings. The Python wrapper
-//! retains those inputs and passes them to this binding module.
+//! A driver is the object that sends operations for one account. It is built
+//! from the account address, the credential, and client settings such as
+//! preferred regions. Database, container, and item names are not part of it;
+//! they are given with each operation.
 //!
-//! A CosmosDriver is an object supplied by the separately owned Rust driver
-//! library, configured for an account and used to perform operations. When a
-//! new object is needed, the binding prepares the library's configuration from
-//! the supplied inputs and asks the library to create it.
+//! Clients with the same account, credential, settings, and driver runtime
+//! share one driver. Each `acquire_driver_handle` call adds 1 to the driver's
+//! count. Each handle takes 1 away when it is released, by
+//! `release_driver_handle` or when it is dropped. Releasing it again does
+//! nothing. When the count reaches 0, the driver is removed from the cache. A
+//! handle that an operation still holds keeps its driver alive until the
+//! operation ends.
 //!
-//! The configuration combines:
-//!   - account address: which Cosmos DB account to access
-//!   - credential: authentication information for that account
-//!   - applicable client settings: for example, a preferred region
-//!
-//! Preferred region is an optional client setting, not a separate required
-//! input category. Database, container, and item identifiers belong to
-//! individual operation calls; the object is not specific to database "sales"
-//! or container "orders".
-//!
-//! Two matching clients can reuse a CosmosDriver object rather than build one
-//! each. The binding computes a driver identity from the endpoint, credential,
-//! and PreparedClientConfig fields, then adds the selected runtime identity.
-//! Python receives an opaque handle retaining that exact CosmosDriver, not its
-//! cache key. Each acquisition adds to the entry's count; a balanced final
-//! release removes the entry. Handles already held by operations keep the
-//! original driver alive even before those operations enter the binding.
-//!
-//! Reading database "sales" requires communication with the service backend.
-//! The account address, credential, and client settings describe the account
-//! access; they are not the connections used to perform it.
-//!
-//! The binding selects the client's explicit CosmosDriverRuntime or the default
-//! singleton from driver_runtime.rs. Connection settings belong to that runtime,
-//! not to the client acquiring a driver. Runtime identity participates in driver
-//! reuse: separately created runtimes never receive each other's cached drivers.
-//!
-//! RuntimeContext retains only the shared Tokio executor. Creating a custom
-//! driver runtime does not create another executor. Each CosmosDriver retains
-//! its selected driver runtime independently of the Python runtime object.
-//!
-//! Preferred regions and driver operation defaults are prepared separately for
-//! DriverOptions.
+//! Drivers made for different driver runtimes are never shared. All driver
+//! runtimes run their work on one shared Tokio runtime.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock, Weak};
@@ -555,11 +528,11 @@ pub(crate) fn validate_runtime_configuration(config: Option<&Bound<'_, PyAny>>) 
 /// Return an initialized RuntimeContext without creating it.
 /// Operation helpers use its Tokio runtime. Missing initialization raises an
 /// error naming the required acquisition step.
-pub(crate) fn require_runtime_context(op_name: &str) -> PyResult<&'static RuntimeContext> {
+pub(crate) fn require_runtime_context(operation_name: &str) -> PyResult<&'static RuntimeContext> {
     match RUNTIME_CONTEXT.get() {
         Some(ctx) => Ok(ctx),
         None => Err(PyRuntimeError::new_err(format!(
-            "acquire_driver_handle must be called before {op_name}"
+            "acquire_driver_handle must be called before {operation_name}"
         ))),
     }
 }
@@ -573,18 +546,18 @@ pub(crate) fn runtime_configuration() -> Option<(f64, f64, f64)> {
 // acquire_driver_handle
 // ---------------------------------------------------------------------------
 //
-/// Acquire a CosmosDriver object and return a driver handle for later binding calls.
-/// The Python adapter requests this during async `__aenter__()` or on the first
-/// operation needing a driver handle. This function does not enforce one
-/// acquisition per Python client.
+/// Returns a driver handle for the given account, credential, and settings.
+/// The Python part of the SDK calls this when a client first needs one.
 ///
-/// A cache hit increments its count. On a miss, serialize creation for this key,
-/// recheck the cache, and build outside the global cache lock only if still absent.
-/// CosmosDriverRuntime is selected explicitly or from the default singleton;
-/// preferred regions and driver operation defaults belong in DriverOptions.
+/// Matching calls share one driver. Each call adds 1 to that driver's count,
+/// and `release_driver_handle` takes 1 away. If no matching driver exists, one
+/// is created. Only one creation runs at a time for the same key; other keys
+/// are not blocked.
 ///
-/// Exactly one of `master_key` and Python `credential` must be present.
-/// PyTokenCredential handles a synchronous credential or AsyncTokenCredentialBridge.
+/// `runtime` picks the driver runtime. Without it, the shared default runtime
+/// is used.
+///
+/// Exactly one of `master_key` and `credential` must be given.
 
 #[pyfunction]
 #[pyo3(signature = (endpoint, master_key=None, config=None, credential=None, runtime=None))]
@@ -719,10 +692,9 @@ fn validate_region_names(names: &[String]) -> PyResult<()> {
     Ok(())
 }
 
-/// Convert an optional prepared suffix to the Rust driver's UserAgentSuffix.
-/// Missing, None, or empty means no suffix. Use try_new so a value rejected by
-/// the Rust driver's length or character rules raises ValueError rather than
-/// panicking across the binding call.
+/// Turns the optional user agent suffix into the driver's type. Missing or empty
+/// means no suffix. A value that breaks the driver's length or character rules
+/// raises `ValueError`.
 fn user_agent_suffix_from_settings(settings: &ClientSettings) -> PyResult<Option<UserAgentSuffix>> {
     let suffix = match &settings.user_agent_suffix {
         Some(suffix) => suffix,
@@ -846,7 +818,7 @@ fn fault_rules_from_settings(settings: &ClientSettings) -> PyResult<Vec<Arc<Faul
     Ok(rules)
 }
 
-/// Build Rust driver OperationOptions from the ClientSettings snapshot:
+/// Builds the driver's default operation options from the client settings:
 /// UTF-8 decoding mode, operation timeout, custom headers, excluded regions,
 /// throttle-retry caps, hedging, and read consistency. Individual operations can
 /// also supply options; this function does not establish their final merged values.
@@ -916,7 +888,8 @@ fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<Operat
 
     // hedging threshold -> AvailabilityStrategy::Hedging. Present only when the
     // customer app enabled hedging (availability_strategy True / dict). The
-    // Python wrapper validates threshold_ms > 0; reject an invalid hand-built config too.
+    // Python part of the SDK already checks that the threshold is above 0. This
+    // check also catches settings built by hand.
     if let Some(threshold_ms) = settings.hedging_threshold_ms {
         let threshold = HedgeThreshold::new(Duration::from_millis(threshold_ms))
             .ok_or_else(|| PyValueError::new_err("hedging_threshold_ms must be positive"))?;
@@ -1053,7 +1026,7 @@ pub(crate) fn _debug_fault_injection_rule_hit_count(driver_handle: &DriverHandle
 }
 
 /// Toggle only an explicitly configured rule; callers must use isolated rule IDs.
-// PyO3 generates the identity PyErr conversion in the Python-call wrapper.
+// Clippy flags a no-op error conversion in the code PyO3 generates for this function.
 #[allow(clippy::useless_conversion)]
 #[cfg(any(test, feature = "test-probes"))]
 #[pyfunction]
@@ -1753,8 +1726,7 @@ class ExplicitNone:
         assert!(weak_driver.upgrade().is_none());
     }
 
-    // Check the binding's string-to-strategy mapping, not request transmission
-    // or customer-visible consistency guarantees.
+    // Checks only how each level name maps to a setting. No request is sent.
     #[test]
     fn read_consistency_maps_supported_levels() {
         assert_eq!(
@@ -2719,12 +2691,12 @@ second = Credential()
     }
 
     #[test]
-    fn same_token_credential_reuses_native_driver() {
+    fn same_token_credential_reuses_driver() {
         assert_token_credential_driver_sharing(true);
     }
 
     #[test]
-    fn distinct_token_credentials_isolate_native_drivers() {
+    fn distinct_token_credentials_use_separate_drivers() {
         assert_token_credential_driver_sharing(false);
     }
 
@@ -2756,5 +2728,70 @@ second = Credential()
                 assert!(operation_options_from_config(Some(&config)).is_err());
             }
         });
+    }
+
+    mod handle_ownership_tests {
+        use crate::driver_runtime::RuntimeHandle;
+        use crate::runtime::{acquire_driver_handle, drivers, release_driver_handle, runtime_context};
+        use azure_data_cosmos_driver::in_memory_emulator::{
+            InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
+        };
+        use pyo3::prelude::*;
+        use std::sync::Arc;
+        use url::Url;
+
+        #[test]
+        fn handle_retains_original_driver_across_close_and_recreation() {
+            crate::test_support::prepare_python();
+            let endpoint = Url::parse("https://owning-handle.emulator.local").unwrap();
+            let config = VirtualAccountConfig::new(vec![
+                VirtualRegion::new("East US", endpoint.clone()),
+            ]).unwrap();
+            let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
+            let runtime = runtime_context().tokio_rt
+                .block_on(emulator.runtime_builder().build()).unwrap();
+            Python::with_gil(|py| {
+                let runtime = Py::new(py, RuntimeHandle::new(runtime)).unwrap();
+                let acquire = || acquire_driver_handle(
+                    py, endpoint.as_str(), Some("ZW11bGF0b3Ita2V5"), None, None,
+                    Some(runtime.borrow(py)),
+                ).unwrap();
+                let first = acquire();
+                let second = acquire();
+                let key = first.cache_key().to_owned();
+                let original = Arc::downgrade(&first.driver());
+                assert!(Arc::ptr_eq(&first.driver(), &second.driver()));
+
+                // The pending call still holds the handle; the operation has not started yet.
+                let first = Py::new(py, first).unwrap();
+                let pending_call = first.clone_ref(py);
+                release_driver_handle(&first.borrow(py)).unwrap();
+                release_driver_handle(&first.borrow(py)).unwrap();
+                assert!(drivers().read().contains_key(&key));
+                release_driver_handle(&second).unwrap();
+                drop(second);
+                drop(first);
+                assert!(!drivers().read().contains_key(&key));
+                assert!(original.upgrade().is_some());
+
+                let before_recreation = pending_call.borrow(py).driver();
+                let replacement = acquire();
+                assert_eq!(replacement.cache_key(), key);
+                let after_recreation = pending_call.borrow(py).driver();
+                assert!(Arc::ptr_eq(&before_recreation, &after_recreation));
+                assert!(!Arc::ptr_eq(&after_recreation, &replacement.driver()));
+
+                // Old cleanup must not consume the replacement's acquisition.
+                release_driver_handle(&pending_call.borrow(py)).unwrap();
+                assert!(drivers().read().contains_key(&key));
+                drop(pending_call);
+                drop(before_recreation);
+                drop(after_recreation);
+                assert!(original.upgrade().is_none());
+                // Dropping an unreleased handle also balances its cache acquisition.
+                drop(replacement);
+                assert!(!drivers().read().contains_key(&key));
+            });
+        }
     }
 }

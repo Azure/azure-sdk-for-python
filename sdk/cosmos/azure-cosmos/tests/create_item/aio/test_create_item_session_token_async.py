@@ -4,7 +4,9 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""Live async ``create_item(session_token=...)`` behavior on the Rust backend."""
+"""Live test (async client): a session token passed to ``create_item`` reaches the compiled
+part of the SDK (azure.cosmos._rust) unchanged.
+"""
 
 import os
 import uuid
@@ -36,10 +38,11 @@ def container_ids():
 
 @pytest.mark.asyncio
 async def test_create_forwards_service_issued_session_token_unchanged_async_rust(container_ids, monkeypatch):
-    """A service-issued session token passed to async create_item reaches the Rust driver unchanged.
+    """A session token from the service reaches azure.cosmos._rust unchanged.
 
-    A fresh async client creates an item with the token another client received; the create
-    succeeds and exactly one native create call carried the same token in its typed session setting.
+    One async client creates an item and keeps the session token from the response. A second
+    async client creates another item with that token. The create succeeds, and the one call to
+    azure.cosmos._rust ``create_item`` carried the same token.
     """
     database_id, container_id = container_ids
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as seeder:
@@ -51,13 +54,13 @@ async def test_create_forwards_service_issued_session_token_unchanged_async_rust
     assert token, "Seed create must return a service-issued token"
 
     select = binding_adapter._binding_function_for_op
-    native_create = select("create_item")
-    native_ids = []
+    real_create = select("create_item")
+    sent_ids = []
 
     async def capture(handle, prepared, **kwargs):
-        assert prepared.settings.session_token == token, "Rust must receive the unchanged token"
-        native_ids.append(prepared.item_id)
-        return await native_create(handle, prepared, **kwargs)
+        assert prepared.settings.session_token == token, "azure.cosmos._rust must receive the token unchanged"
+        sent_ids.append(prepared.item_id)
+        return await real_create(handle, prepared, **kwargs)
 
     monkeypatch.setattr(
         binding_adapter, "_binding_function_for_op",
@@ -72,4 +75,4 @@ async def test_create_forwards_service_issued_session_token_unchanged_async_rust
 
     assert created["id"] == body["id"]
     assert created["pk"] == "a"
-    assert native_ids == [body["id"]], "Expected one real native create"
+    assert sent_ids == [body["id"]], "Expected exactly one create call"

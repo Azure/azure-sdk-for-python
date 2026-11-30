@@ -1,14 +1,15 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Fetch one item-query page without retaining a feed cursor.
+//! Fetches one page of an item query without keeping a feed cursor.
 //!
-//! The binding chooses the scope from the typed partition key, asks the Rust
-//! driver for one page, and returns a binding response tuple. Public retained
-//! paging uses the feed cursor in item_feed.rs instead of these compatibility helpers.
+//! The query scope comes from the partition key: one partition, or the whole
+//! container. Feeds that keep a cursor between pages are handled by the item feed module.
 
 use super::partition_key_input::BindingPartitionKey;
+use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
@@ -16,15 +17,17 @@ use pyo3::types::PyTuple;
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     error::CosmosError,
-    models::{ActivityId, CosmosOperation, CosmosResponse, FeedRange, PartitionKey, SessionToken},
+    models::{CosmosOperation, CosmosResponse, FeedRange, PartitionKey},
 };
 
 use super::deadline::{parse_remaining_timeout, with_page_timeout};
 use super::driver_runner::{
     run_prepared_driver_operation_async, run_prepared_driver_operation_sync,
 };
-use super::request::{build_operation_options, parse_container_link, RequestHeadersAndOptions};
-use super::response::tuple_from_feed_result;
+use super::request::{
+    build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
+};
+use super::response::tuple_from_item_feed_result;
 
 /// The scope of the query, worked out from `PreparedRequest.partition_key`.
 /// A supplied key is converted to a feed range using the container definition.
@@ -35,9 +38,9 @@ pub(super) enum QueryTarget {
     CrossPartition,
 }
 
-/// Prepare and execute one query page, then return its binding response tuple.
-/// Resolve the container link and typed query scope before waiting. The supplied
-/// page timeout covers metadata resolution and execution together.
+/// Fetches one page of an item query and returns it as a response tuple. Bad
+/// input is rejected before anything runs. The time limit covers both looking up
+/// the container and running the query.
 pub(crate) fn run_query_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -45,34 +48,30 @@ pub(crate) fn run_query_operation<'py>(
     partition_key_input: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_prepared_driver_operation_sync(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
-            let (database_name, container_name) = parse_container_link(container_link)?;
-            let query_target = partition_key_input.into_query_target()?;
-            Ok(with_page_timeout(
+            prepare_query_page(
+                driver,
+                container_link,
+                partition_key_input,
+                modifiers,
+                body_bytes,
                 timeout,
-                run_query_future(
-                    driver,
-                    database_name,
-                    container_name,
-                    query_target,
-                    modifiers,
-                    body_bytes,
-                ),
-            ))
+            )
         },
-        |py, result| tuple_from_feed_result(py, result?),
+        |py, result| tuple_from_item_feed_result(py, result?),
     )
 }
 
-/// Async sibling of `run_query_operation`.
+/// Async form of `run_query_operation`. Returns an awaitable that gives the same
+/// result.
 pub(crate) fn run_query_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -80,39 +79,60 @@ pub(crate) fn run_query_operation_async<'py>(
     partition_key_input: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     run_prepared_driver_operation_async(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
-            let (database_name, container_name) = parse_container_link(container_link)?;
-            let query_target = partition_key_input.into_query_target()?;
-            Ok(with_page_timeout(
+            prepare_query_page(
+                driver,
+                container_link,
+                partition_key_input,
+                modifiers,
+                body_bytes,
                 timeout,
-                run_query_future(
-                    driver,
-                    database_name,
-                    container_name,
-                    query_target,
-                    modifiers,
-                    body_bytes,
-                ),
-            ))
+            )
         },
-        |py, result| tuple_from_feed_result(py, result?),
+        |py, result| tuple_from_item_feed_result(py, result?),
     )
 }
 
-/// The actual driver work for one query page. Resolves the container, builds a
-/// `FeedRange` that limits the search to one partition or opens it to the whole
-/// container, then builds a `query_items` operation carrying the query JSON (from
-/// the request body) plus the session token, activity id, excluded regions,
-/// timeout, and any custom headers the wrapper attached. Returns one page.
-async fn run_query_future(
+/// Checks the inputs shared by the sync and async forms and returns the timed
+/// page future.
+fn prepare_query_page(
+    driver: Arc<CosmosDriver>,
+    container_link: &str,
+    partition_key_input: BindingPartitionKey,
+    modifiers: RequestHeadersAndOptions,
+    body_bytes: Vec<u8>,
+    timeout: Option<Duration>,
+) -> PyResult<
+    impl Future<Output = PyResult<Result<Option<CosmosResponse>, CosmosError>>> + Send + 'static,
+> {
+    let (database_name, container_name) = parse_container_link(container_link)?;
+    let query_target = partition_key_input.into_query_target()?;
+    Ok(with_page_timeout(
+        timeout,
+        fetch_query_page(
+            driver,
+            database_name,
+            container_name,
+            query_target,
+            modifiers,
+            body_bytes,
+        ),
+    ))
+}
+
+/// Looks up the container, limits the search to one partition or the whole
+/// container, and runs the query from `body_bytes`. Sends the session token,
+/// activity id, excluded regions, time limit and custom headers from
+/// `modifiers`. Returns one page.
+async fn fetch_query_page(
     driver: Arc<CosmosDriver>,
     database_name: String,
     container_name: String,
@@ -129,14 +149,11 @@ async fn run_query_future(
         }
         QueryTarget::CrossPartition => FeedRange::full(),
     };
-    let mut op = CosmosOperation::query_items(container, Some(feed_range)).with_body(body_bytes);
-
-    if let Some(activity) = modifiers.activity_header.as_ref() {
-        op = op.with_activity_id(ActivityId::from(activity.clone()));
-    }
-    if let Some(session) = modifiers.session_header.as_ref() {
-        op = op.with_session_token(SessionToken::from(session.clone()));
-    }
+    let op = with_request_ids(
+        CosmosOperation::query_items(container, Some(feed_range)).with_body(body_bytes),
+        modifiers.activity_header,
+        modifiers.session_header,
+    );
 
     let options = build_operation_options(
         None,

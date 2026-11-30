@@ -1,11 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Rust-adapter replacements for the retired legacy cache regressions.
+"""Offline checks that one create makes one call to azure.cosmos._rust.
 
-Both public clients use their real Rust adapters; only the extension boundary
-and clock are faked. Native items.rs tests separately verify the resolved RID,
-metadata/write routing, and one deadline across actual driver execution.
-The legacy Python cache-lock assertion has no Rust equivalent and is retired.
+The compiled part of the SDK (azure.cosmos._rust) and the clock are faked; the
+SDK code above them is real. Each test runs with the sync and the async client.
 """
 
 import pytest
@@ -17,6 +15,7 @@ from create_item.test_create_item_contract_unit import (  # pylint: disable=unus
     point_create, point_read,
 )
 
+# Run every test with the sync and the async client.
 pytestmark = pytest.mark.parametrize(
     "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
 )
@@ -52,13 +51,14 @@ def test_container_identity_is_resolved_by_driver_rust(rust_create, legacy_cache
 
 
 @pytest.mark.parametrize("excluded", [[], ["West US"], ["West US", "East US"]])
-def test_metadata_exclusions_reach_native_create_rust(rust_create, excluded):
-    """One native call carries the exclusions used during lazy metadata resolution."""
+def test_excluded_regions_reach_rust_create_rust(rust_create, excluded):
+    """Excluded regions given to create_item reach azure.cosmos._rust in a single call."""
     supplied = list(excluded)
     created = rust_create.call({"id": "item", "pk": "A"}, excluded_locations=supplied)
     assert created["id"] == "item"
     assert rust_create.compiled_calls == 1
     assert rust_create.prepared.settings.excluded_locations == tuple(excluded)
+    # The SDK must not change the caller's list.
     assert supplied == excluded
 
 
@@ -67,9 +67,16 @@ def test_metadata_exclusions_reach_native_create_rust(rust_create, excluded):
     (0.25, 0.75, 0, True, [("metadata", 0.75)]),
     (0.25, 0.5, 0.5, True, [("metadata", 0.75), ("write", 0.25)]),
 ])
-def test_initialization_metadata_and_create_share_budget_rust(
+def test_startup_lookup_and_create_share_time_limit_rust(
     rust_create, init_delay, metadata_delay, write_delay, expires, events
 ):
+    """Client start-up, the container lookup and the create share one timeout.
+
+    With ``timeout=1``, start-up takes 0.25 seconds, so the lookup gets
+    1 - 0.25 = 0.75 seconds and the create gets what the lookup leaves. Each
+    event records a step and the seconds it was given. The call fails when a step
+    needs more time than is left.
+    """
     rust_create.init_delay = init_delay
     rust_create.metadata_delay = metadata_delay
     rust_create.write_delay = write_delay
@@ -80,4 +87,5 @@ def test_initialization_metadata_and_create_share_budget_rust(
         assert rust_create.call({"id": "item", "pk": "A"}, timeout=1)["id"] == "item"
     assert rust_create.compiled_calls == 1
     assert rust_create.events == events
+    # The fake clock starts at 100, so 101 means one second has passed.
     assert rust_create.clock.now <= 101

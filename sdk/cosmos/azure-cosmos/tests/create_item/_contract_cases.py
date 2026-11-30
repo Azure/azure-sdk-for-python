@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original create-only vectors from composite CRUD/encoding/validation tests."""
+"""Invalid ids, incomplete hierarchical partition keys and text cases used by the create tests."""
 
 import json
 
@@ -9,6 +9,9 @@ import pytest
 from azure.cosmos import PartitionKey
 from azure.cosmos.http_constants import SubStatusCodes
 
+# The strings keep their original text: "back/slash" contains a forward slash
+# and "forward_slashes" contains a backslash. Each id names the character the
+# string really contains.
 INVALID_IDS = [
     pytest.param("ID_with_back/slash", id="slash"),
     pytest.param("ID_\\with_forward_slashes", id="backslash"),
@@ -18,8 +21,8 @@ INVALID_IDS = [
     pytest.param("ID\r_with_return_carriage", id="carriage-return"),
     pytest.param("ID_with_newline\n", id="trailing-newline"),
     pytest.param("ID_with_newline\n2", id="embedded-newline"),
-    pytest.param("ID_with_more_than_255" + "_add" * 255, id="oversize-sync"),
-    pytest.param("ID_with_more_than_255" + "_added" * 255, id="oversize-async"),
+    pytest.param("ID_with_more_than_255" + "_add" * 255, id="too-long-1041-chars"),
+    pytest.param("ID_with_more_than_255" + "_added" * 255, id="too-long-1551-chars"),
     pytest.param("ID_with_trailing_spaces   ", id="trailing-spaces"),
 ]
 
@@ -47,19 +50,25 @@ AAD_CONTENT = "\u65e5\u672c\U0001f389"
 MEBIBYTE = 1024 * 1024
 
 
-def assert_bad_hierarchical_key(error, native):
+def assert_bad_hierarchical_key(error, rust_create):
     assert error.status_code == 400
     assert error.sub_status == SubStatusCodes.PARTITION_KEY_MISMATCH
-    if native is not None:
-        native.assert_called_once()
+    if rust_create is not None:
+        rust_create.assert_called_once()
 
 
-def assert_native_body(native, body, *, compact):
-    """Observe prepared bytes; binding transport tests separately pin no re-encoding."""
-    if native is None:
+def assert_rust_create_body(rust_create, body, *, compact):
+    """Check the body the SDK passed to the compiled part of the SDK (azure.cosmos._rust).
+
+    There must be one call, the bytes must parse to ``body``, and they must equal
+    compact ``json.dumps`` output. With ``compact=True`` non-ASCII characters are
+    written as they are; otherwise they are written as ``\\uXXXX`` escapes. Does
+    nothing when ``rust_create`` is ``None``.
+    """
+    if rust_create is None:
         return
-    native.assert_called_once()
-    prepared = native.call_args.args[1]
+    rust_create.assert_called_once()
+    prepared = rust_create.call_args.args[1]
     assert isinstance(prepared.body_bytes, bytes)
     assert json.loads(prepared.body_bytes) == body
     expected = json.dumps(body, separators=(",", ":"), ensure_ascii=not compact).encode("utf-8")

@@ -1,11 +1,11 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Extract prepared-request fields and build Rust driver operation options.
+//! Read the inputs of a request from the Python part of the SDK, and build
+//! the request options.
 //!
-//! For example, "dbs/sales/colls/orders" becomes database "sales" and container
-//! "orders". Body bytes are copied from Python bytes, while settings and typed
-//! partition keys are read through their dedicated helpers.
+//! For example, the link "dbs/sales/colls/orders" gives database "sales" and
+//! container "orders".
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -16,7 +16,7 @@ use pyo3::types::{PyBytes, PyBytesMethods};
 
 use azure_core::http::headers::{HeaderName, HeaderValue};
 use azure_data_cosmos_driver::{
-    models::{PartitionKey, PartitionKeyValue},
+    models::{ActivityId, CosmosOperation, PartitionKey, PartitionKeyValue, SessionToken},
     options::{
         AvailabilityStrategy, BinaryEncodingOptions, ContentResponseOnWrite,
         EndToEndOperationLatencyPolicy, ExcludedRegions, OperationOptionsBuilder, PatchStrategy,
@@ -30,55 +30,72 @@ use serde::{
 };
 use serde_json::value::RawValue;
 
-#[cfg(test)]
-use super::feed_range::FeedRangePartitionKeySource;
-#[cfg(test)]
-use super::legacy_partition_key::{
-    legacy_feed_range_partition_key_header, legacy_partition_key_header, legacy_query_target_header,
-};
 use super::partition_key_input::{extract_partition_key, BindingPartitionKey};
-#[cfg(test)]
-use super::query::QueryTarget;
 
-// ---------------------------------------------------------------------------
-// Shared prepared-request input extraction
-// ---------------------------------------------------------------------------
-//
-// Operation entry points use these helpers before calling their sync/async runners.
-
-/// Binding inputs extracted from `PreparedRequest.headers` and typed `settings`
-/// by `settings::extract_settings`. Activity id, session token, no-response,
-/// excluded regions, timeout, availability strategy, UTF-8 decoding mode, and
-/// throughput control (priority and throughput bucket) become typed fields.
-/// Other settings can generate or overwrite custom headers; operation-specific
-/// code can consume those headers before passing the remainder to the driver.
+/// The request settings read by `settings::extract_settings`.
+///
+/// Some settings become the typed fields below. The rest are kept as custom
+/// headers. Code for a specific call may use a custom header before the
+/// request is sent; for example, patch turns If-Match into a patch condition.
 pub(crate) struct RequestHeadersAndOptions {
+    /// Activity ID to send with the request.
     pub(crate) activity_header: Option<String>,
+    /// Session token to send with the request.
     pub(crate) session_header: Option<String>,
-    // ``no_response=True`` -> Disabled, otherwise Enabled. The runner
-    // applies this on writes (create / upsert / replace / patch) and ignores it on
-    // reads / deletes. This option controls write responses, not read payloads.
+    /// `no_response=True` gives Disabled; otherwise Enabled. Used only for
+    /// writes (create, upsert, replace, patch). It controls whether the write
+    /// response includes the item; it does not affect reads.
     pub(crate) content_response_on_write: ContentResponseOnWrite,
+    /// Regions this request must not use.
     pub(crate) excluded_regions_value: Option<ExcludedRegions>,
-    // Effective request timeout from typed settings; elapsed Python work is not subtracted.
+    /// Time limit from the `timeout_seconds` setting. Time already spent in
+    /// the Python part of the SDK is not subtracted.
     pub(crate) configured_driver_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
-    // Remaining budget from the binding keyword; covers metadata and execution together.
+    /// Time left from the timeout passed to this call. It covers the
+    /// container lookup and the request together.
     pub(crate) remaining_binding_timeout: Option<Duration>,
-    // Per-request cross-region hedging control pulled out of the
-    // typed ``settings.hedging`` field. ``Disabled`` turns hedging off for
-    // this request (the ``availability_strategy=False`` case); ``Hedging(..)``
-    // turns it on with the caller's threshold. ``None`` means the caller did
-    // not set it and the driver keeps its default.
+    /// Hedging for this request. Not set: the client setting is used.
+    /// Disabled: hedging is off for this call. Hedging: on, with the given
+    /// threshold.
     pub(crate) availability_strategy: Option<AvailabilityStrategy>,
-    // Shared settings extraction validates read choices before driver access.
+    /// Read consistency for read calls, from a valid consistency level.
     pub(crate) read_consistency_strategy: Option<ReadConsistencyStrategy>,
+    /// How patch sends its conditions. Set only by the patch code.
     pub(crate) patch_strategy: Option<PatchStrategy>,
+    /// Priority level and throughput bucket.
     pub(crate) throughput_control: Option<ThroughputControlOptions>,
+    /// What to do with response text that is not valid UTF-8: Strict
+    /// (raise an error) or Lossy (replace the bad bytes).
     pub(crate) utf8_decoding_mode: Option<Utf8DecodingMode>,
+    /// Headers sent as they are.
     pub(crate) custom_headers: HashMap<HeaderName, HeaderValue>,
 }
 
+#[cfg(test)]
 impl RequestHeadersAndOptions {
+    /// Empty request settings for tests: no headers, no options, and response
+    /// content turned on.
+    pub(crate) fn for_tests() -> Self {
+        Self {
+            activity_header: None,
+            session_header: None,
+            content_response_on_write: ContentResponseOnWrite::Enabled,
+            excluded_regions_value: None,
+            configured_driver_timeout_policy: None,
+            remaining_binding_timeout: None,
+            availability_strategy: None,
+            read_consistency_strategy: None,
+            patch_strategy: None,
+            throughput_control: None,
+            utf8_decoding_mode: None,
+            custom_headers: HashMap::new(),
+        }
+    }
+}
+
+impl RequestHeadersAndOptions {
+    /// Read the x-ms-consistency-level header as a read consistency.
+    /// Returns `None` when the header is not set.
     pub(crate) fn parse_read_consistency(&self) -> PyResult<Option<ReadConsistencyStrategy>> {
         let Some(value) = self
             .custom_headers
@@ -99,8 +116,9 @@ impl RequestHeadersAndOptions {
     }
 }
 
-/// Read container-scoped fields and request settings from a prepared request.
-pub(crate) fn extract_common_prepared_inputs<'py>(
+/// Read the container link, partition key and request settings for an item
+/// call, a batch or an item feed.
+pub(crate) fn extract_item_operation_inputs<'py>(
     prepared: &Bound<'py, PyAny>,
 ) -> PyResult<(String, BindingPartitionKey, RequestHeadersAndOptions)> {
     let container_link: String = prepared.getattr("container_link")?.extract()?;
@@ -109,11 +127,9 @@ pub(crate) fn extract_common_prepared_inputs<'py>(
     Ok((container_link, partition_key, modifiers))
 }
 
-/// Read the fields an account-level database operation needs from a
-/// ``PreparedRequest``.
-///
-/// Database operations use an id and request settings, not a container link or
-/// partition key. Read only those account-scoped inputs.
+/// Read the database ID and request settings. Database calls have no
+/// container link or partition key. `error_message` is raised when the ID is
+/// missing.
 pub(crate) fn extract_database_prepared_inputs<'py>(
     prepared: &Bound<'py, PyAny>,
     error_message: &'static str,
@@ -123,17 +139,31 @@ pub(crate) fn extract_database_prepared_inputs<'py>(
     Ok((database_id, modifiers))
 }
 
-/// Read request headers and settings without container or partition-key inputs.
-pub(crate) fn extract_account_prepared_modifiers<'py>(
+/// Read the database ID and request settings for listing or querying
+/// containers.
+pub(crate) fn extract_container_feed_prepared_inputs<'py>(
     prepared: &Bound<'py, PyAny>,
-) -> PyResult<RequestHeadersAndOptions> {
-    super::settings::extract_settings(prepared)
+) -> PyResult<(String, RequestHeadersAndOptions)> {
+    let link: String = prepared.getattr("container_link")?.extract()?;
+    let database_id = parse_database_link(&link)?;
+    let modifiers = super::settings::extract_settings(prepared)?;
+    Ok((database_id, modifiers))
 }
 
-/// Copy the prepared request body into Rust-owned bytes.
+/// Read the database ID, container ID and request settings for reading,
+/// replacing or deleting a container.
+pub(crate) fn extract_container_point_prepared_inputs<'py>(
+    prepared: &Bound<'py, PyAny>,
+) -> PyResult<(String, String, RequestHeadersAndOptions)> {
+    let link: String = prepared.getattr("container_link")?.extract()?;
+    let (database_id, container_id) = parse_container_link(&link)?;
+    let modifiers = super::settings::extract_settings(prepared)?;
+    Ok((database_id, container_id, modifiers))
+}
+
+/// Copy the request body bytes.
 pub(crate) fn extract_body_bytes<'py>(prepared: &Bound<'py, PyAny>) -> PyResult<Vec<u8>> {
-    // Read the byte buffer directly, then copy it once; do not extract each byte
-    // as a separate Python sequence element.
+    // Copy the bytes in one step instead of reading them one by one.
     Ok(prepared
         .getattr("body_bytes")?
         .downcast::<PyBytes>()?
@@ -141,6 +171,34 @@ pub(crate) fn extract_body_bytes<'py>(prepared: &Bound<'py, PyAny>) -> PyResult<
         .to_vec())
 }
 
+/// Read `item_id`, or raise `ValueError(error_message)` when it is not set.
+pub(crate) fn extract_required_item_id<'py>(
+    prepared: &Bound<'py, PyAny>,
+    error_message: &'static str,
+) -> PyResult<String> {
+    prepared
+        .getattr("item_id")?
+        .extract::<Option<String>>()?
+        .ok_or_else(|| PyValueError::new_err(error_message))
+}
+
+/// Item ID for create and upsert. Use `item_id` when it is set and not empty;
+/// otherwise read `id` from the body. The two are not compared.
+pub(crate) fn extract_create_item_id<'py>(
+    prepared: &Bound<'py, PyAny>,
+    body: &[u8],
+) -> PyResult<String> {
+    if let Some(id) = prepared
+        .getattr("item_id")?
+        .extract::<Option<String>>()?
+        .filter(|s| !s.is_empty())
+    {
+        return Ok(id);
+    }
+    extract_item_id(body)
+}
+
+/// Body of a `read_feed_ranges` request.
 #[derive(Deserialize)]
 struct ReadFeedRangesBody {
     #[serde(rename = "forceRefresh", default)]
@@ -168,69 +226,9 @@ pub(crate) fn extract_read_feed_ranges_force_refresh<'py>(
     parse_read_feed_ranges_force_refresh(&body_bytes)
 }
 
-/// Return the required item id or raise the supplied validation error.
-pub(crate) fn extract_required_item_id<'py>(
-    prepared: &Bound<'py, PyAny>,
-    error_message: &'static str,
-) -> PyResult<String> {
-    prepared
-        .getattr("item_id")?
-        .extract::<Option<String>>()?
-        .ok_or_else(|| PyValueError::new_err(error_message))
-}
-
-/// Build OperationOptions from extracted typed settings and custom headers.
-/// Callers supply ``content_response`` for applicable writes (including PATCH);
-/// ``None`` leaves that option unset.
-pub(super) fn build_operation_options(
-    content_response: Option<ContentResponseOnWrite>,
-    excluded_regions: Option<ExcludedRegions>,
-    configured_driver_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
-    availability_strategy: Option<AvailabilityStrategy>,
-    throughput_control: Option<ThroughputControlOptions>,
-    utf8_decoding_mode: Option<Utf8DecodingMode>,
-    read_consistency_strategy: Option<ReadConsistencyStrategy>,
-    custom_headers: HashMap<HeaderName, HeaderValue>,
-) -> azure_data_cosmos_driver::options::OperationOptions {
-    // Python consumes text JSON, so disable binary response negotiation.
-    let mut builder = OperationOptionsBuilder::new()
-        .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false));
-    if let Some(strategy) = read_consistency_strategy {
-        builder = builder.with_read_consistency_strategy(strategy);
-    }
-    if let Some(mode) = utf8_decoding_mode {
-        builder = builder.with_utf8_decoding_mode(mode);
-    }
-    if let Some(cr) = content_response {
-        builder = builder.with_content_response_on_write(cr);
-    }
-    if let Some(regions) = excluded_regions {
-        builder = builder.with_excluded_regions(regions);
-    }
-    if let Some(policy) = configured_driver_timeout_policy {
-        builder = builder.with_end_to_end_latency_policy(policy);
-    }
-    if let Some(strategy) = availability_strategy {
-        builder = builder.with_availability_strategy(strategy);
-    }
-    if let Some(control) = throughput_control {
-        builder = builder.with_throughput_control(control);
-    }
-    if !custom_headers.is_empty() {
-        builder = builder.with_custom_headers(custom_headers);
-    }
-    builder.build()
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 /// Parse "dbs/sales/colls/orders" into ("sales", "orders").
 ///
-/// Reads the four segments off the split iterator instead of collecting into a
-/// `Vec`, to avoid allocating one per call. The trailing `None` arm rejects a
-/// path with extra segments.
+/// A link with more or fewer parts is rejected.
 pub(super) fn parse_container_link(link: &str) -> PyResult<(String, String)> {
     let mut parts = link.split('/');
     match (
@@ -260,33 +258,69 @@ pub(super) fn parse_database_link(link: &str) -> PyResult<String> {
     }
 }
 
-/// Read the database name and request settings for a container feed.
-pub(crate) fn extract_container_feed_prepared_inputs<'py>(
-    prepared: &Bound<'py, PyAny>,
-) -> PyResult<(String, RequestHeadersAndOptions)> {
-    let link: String = prepared.getattr("container_link")?.extract()?;
-    let database_id = parse_database_link(&link)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((database_id, modifiers))
+/// Add the activity ID and session token to the request when they are given.
+pub(super) fn with_request_ids(
+    mut op: CosmosOperation,
+    activity: Option<String>,
+    session: Option<String>,
+) -> CosmosOperation {
+    if let Some(activity) = activity {
+        op = op.with_activity_id(ActivityId::from(activity));
+    }
+    if let Some(session) = session {
+        op = op.with_session_token(SessionToken::from(session));
+    }
+    op
 }
 
-/// Read database and container names plus settings for container read, replace, or delete.
-pub(crate) fn extract_container_point_prepared_inputs<'py>(
-    prepared: &Bound<'py, PyAny>,
-) -> PyResult<(String, String, RequestHeadersAndOptions)> {
-    let link: String = prepared.getattr("container_link")?.extract()?;
-    let (database_id, container_id) = parse_container_link(&link)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((database_id, container_id, modifiers))
+/// Build the request options from the request settings.
+///
+/// Callers pass `content_response` only for writes (including patch); `None`
+/// leaves that option unset.
+pub(super) fn build_operation_options(
+    content_response: Option<ContentResponseOnWrite>,
+    excluded_regions: Option<ExcludedRegions>,
+    configured_driver_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
+    availability_strategy: Option<AvailabilityStrategy>,
+    throughput_control: Option<ThroughputControlOptions>,
+    utf8_decoding_mode: Option<Utf8DecodingMode>,
+    read_consistency_strategy: Option<ReadConsistencyStrategy>,
+    custom_headers: HashMap<HeaderName, HeaderValue>,
+) -> azure_data_cosmos_driver::options::OperationOptions {
+    // The Python part of the SDK reads JSON text, so binary responses are
+    // turned off.
+    let mut builder = OperationOptionsBuilder::new()
+        .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false));
+    if let Some(strategy) = read_consistency_strategy {
+        builder = builder.with_read_consistency_strategy(strategy);
+    }
+    if let Some(mode) = utf8_decoding_mode {
+        builder = builder.with_utf8_decoding_mode(mode);
+    }
+    if let Some(cr) = content_response {
+        builder = builder.with_content_response_on_write(cr);
+    }
+    if let Some(regions) = excluded_regions {
+        builder = builder.with_excluded_regions(regions);
+    }
+    if let Some(policy) = configured_driver_timeout_policy {
+        builder = builder.with_end_to_end_latency_policy(policy);
+    }
+    if let Some(strategy) = availability_strategy {
+        builder = builder.with_availability_strategy(strategy);
+    }
+    if let Some(control) = throughput_control {
+        builder = builder.with_throughput_control(control);
+    }
+    if !custom_headers.is_empty() {
+        builder = builder.with_custom_headers(custom_headers);
+    }
+    builder.build()
 }
 
-/// Convert a single JSON-array element into a `PartitionKeyValue`.
+/// Convert one JSON value into one partition key value.
 pub(super) fn json_value_to_pk_component(value: serde_json::Value) -> PyResult<PartitionKeyValue> {
     match value {
-        // JSON null -> typed Null. Use the `NULL` const exposed on
-        // `PartitionKeyValue` directly rather than going through the
-        // `From<Option<T>>` impl, both for clarity and to avoid coupling
-        // to that impl's continued existence across driver versions.
         serde_json::Value::Null => Ok(PartitionKeyValue::NULL),
         serde_json::Value::Bool(b) => Ok(PartitionKeyValue::from(b)),
         serde_json::Value::Number(n) => match n.as_f64() {
@@ -297,31 +331,31 @@ pub(super) fn json_value_to_pk_component(value: serde_json::Value) -> PyResult<P
             ))),
         },
         serde_json::Value::String(s) => Ok(PartitionKeyValue::from(s)),
-        // Empty JSON object `{}` is the wire shape for "PK path missing
-        // on this item" (Python's `_Undefined`). Map it to the
-        // driver's dedicated ``UNDEFINED`` constant.
+        // `{}` means the item has no value at the partition key path
+        // (`_Undefined` in Python).
         serde_json::Value::Object(obj) if obj.is_empty() => Ok(PartitionKeyValue::UNDEFINED),
-        // Anything else is not a valid partition-key component on the wire.
         other => Err(PyValueError::new_err(format!(
             "unsupported partition key value: {other}"
         ))),
     }
 }
 
+/// Build a partition key from its values (one value per level).
 pub(super) fn partition_key_from_components(
     components: Vec<PartitionKeyValue>,
 ) -> PyResult<PartitionKey> {
-    PartitionKey::try_from(components)
-        .map_err(|error| PyValueError::new_err(error.to_string()))
+    PartitionKey::try_from(components).map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
+/// Check whether a JSON property name equals the given name.
 struct PropertyNameMatches<'a>(&'a str);
 
 impl<'de> DeserializeSeed<'de> for PropertyNameMatches<'_> {
     type Value = bool;
 
     fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<bool, D::Error> {
-        // Byte decoding preserves unmatched surrogate-containing property names.
+        // Compare raw bytes, so a name with odd text (such as a lone \ud800)
+        // does not cause an error.
         deserializer.deserialize_bytes(self)
     }
 }
@@ -338,6 +372,7 @@ impl<'de> Visitor<'de> for PropertyNameMatches<'_> {
     }
 }
 
+/// Find one property in a JSON object and return its raw JSON text.
 struct RawProperty<'a> {
     name: &'a str,
     reject_duplicates: bool,
@@ -376,6 +411,10 @@ impl<'de> Visitor<'de> for RawProperty<'_> {
     }
 }
 
+/// Find one property in a JSON object without decoding the other values, so
+/// odd text in other fields (such as a lone \ud800) does not cause an error.
+/// With `reject_duplicates`, a property that appears twice is an error;
+/// otherwise the last one wins.
 fn raw_property<'de>(
     object: &'de RawValue,
     name: &str,
@@ -391,7 +430,8 @@ fn raw_property<'de>(
     Ok(selected)
 }
 
-/// Mirror Python's extraction rules against the exact bytes sent to the driver.
+/// Read the partition key value from the item body, using the container's
+/// partition key paths. The result matches the Python SDK.
 pub(super) fn extract_partition_key_from_body(
     definition: &azure_data_cosmos_driver::models::PartitionKeyDefinition,
     body: &[u8],
@@ -399,7 +439,7 @@ pub(super) fn extract_partition_key_from_body(
     use azure_data_cosmos_driver::models::PartitionKeyKind;
     use serde_json::Value;
 
-    // Validate the complete JSON without decoding unrelated string values.
+    // Check that the whole body is valid JSON without decoding unrelated text.
     let document: &RawValue = serde_json::from_slice(body)
         .map_err(|error| PyValueError::new_err(format!("Invalid item JSON: {error}")))?;
     if !document.get().starts_with('{') {
@@ -445,11 +485,11 @@ pub(super) fn extract_partition_key_from_body(
                 tokens.extend(partition_key_path_tokens(path)?);
             }
             match retrieve(tokens)? {
-                // Python treats a nonempty sequence leaf as multiple components.
+                // A non-empty list gives one value per level, as in Python.
                 Some(Value::Array(values)) if !values.is_empty() => values,
                 Some(value) => vec![value],
-                // The driver does not retain systemKey; preserve Python's
-                // existing unknown/false fallback rather than inventing it.
+                // The container's systemKey flag is not available here, so a
+                // missing value always becomes undefined.
                 None => vec![Value::Object(Default::default())],
             }
         }
@@ -467,6 +507,8 @@ pub(super) fn extract_partition_key_from_body(
         .and_then(partition_key_from_components)
 }
 
+/// Split a partition key path such as `/a/b` or `/'a/b'` into property
+/// names. Quotes allow `/` inside a name.
 fn partition_key_path_tokens(path: &str) -> PyResult<Vec<&str>> {
     let mut tokens = Vec::new();
     let bytes = path.as_bytes();
@@ -515,10 +557,9 @@ fn partition_key_path_tokens(path: &str) -> PyResult<Vec<&str>> {
     Ok(tokens)
 }
 
-/// Read the item `id` out of a JSON body.
+/// Read the item `id` from a JSON body.
 ///
-/// Validate unrelated fields without decoding their strings. Reject invalid
-/// JSON, duplicate IDs or a missing/non-string id rather than inventing one.
+/// Invalid JSON, a duplicate `id`, or a missing or non-text `id` is an error.
 pub(crate) fn extract_item_id(body: &[u8]) -> PyResult<String> {
     let document: &RawValue = serde_json::from_slice(body)
         .map_err(|e| PyValueError::new_err(format!("body is not valid JSON: {e}")))?;
@@ -536,34 +577,13 @@ pub(crate) fn extract_item_id(body: &[u8]) -> PyResult<String> {
         .ok_or_else(|| PyValueError::new_err("body has no string `id` field"))
 }
 
-/// Prefer a non-empty `PreparedRequest.item_id` for create/upsert, avoiding another
-/// body parse. Parse the body's id only when the attribute is `None` or empty;
-/// a missing or wrongly typed attribute raises instead of taking that fallback.
-/// The binding does not compare a supplied id with the body's id, so request
-/// preparation must keep them consistent.
-pub(crate) fn extract_create_item_id<'py>(
-    prepared: &Bound<'py, PyAny>,
-    body: &[u8],
-) -> PyResult<String> {
-    if let Some(id) = prepared
-        .getattr("item_id")?
-        .extract::<Option<String>>()?
-        .filter(|s| !s.is_empty())
-    {
-        return Ok(id);
-    }
-    extract_item_id(body)
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::partition_key_input::partition_key_from_json;
     use super::{
-        extract_account_prepared_modifiers, extract_database_prepared_inputs, extract_item_id,
-        json_value_to_pk_component, legacy_feed_range_partition_key_header,
-        legacy_partition_key_header, legacy_query_target_header, parse_container_link,
-        parse_read_feed_ranges_force_refresh, FeedRangePartitionKeySource, QueryTarget,
+        extract_database_prepared_inputs, extract_item_id, json_value_to_pk_component,
+        parse_container_link, parse_read_feed_ranges_force_refresh,
     };
-    use azure_core::http::headers::HeaderName;
     use pyo3::prelude::*;
     use pyo3::types::PyDict;
 
@@ -577,10 +597,18 @@ mod tests {
                 "body_snapshot_test.py",
                 "body_snapshot_test",
             ).unwrap();
-            let body = module.getattr("Body").unwrap()
-                .call1((pyo3::types::PyBytes::new_bound(py, b"\0\xff{}"),)).unwrap();
-            let request = py.import_bound("types").unwrap()
-                .getattr("SimpleNamespace").unwrap().call0().unwrap();
+            let body = module
+                .getattr("Body")
+                .unwrap()
+                .call1((pyo3::types::PyBytes::new_bound(py, b"\0\xff{}"),))
+                .unwrap();
+            let request = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
             request.setattr("body_bytes", body).unwrap();
             super::extract_body_bytes(&request).unwrap()
         });
@@ -591,30 +619,48 @@ mod tests {
     fn body_snapshot_rejects_mutable_sequences() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
-            let request = py.import_bound("types").unwrap()
-                .getattr("SimpleNamespace").unwrap().call0().unwrap();
+            let request = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
             for value in [
                 vec![1u8, 2u8].into_py(py),
-                pyo3::types::PyByteArray::new_bound(py, b"{}").into_any().unbind(),
+                pyo3::types::PyByteArray::new_bound(py, b"{}")
+                    .into_any()
+                    .unbind(),
             ] {
                 request.setattr("body_bytes", value).unwrap();
-                assert!(super::extract_body_bytes(&request).unwrap_err()
+                assert!(super::extract_body_bytes(&request)
+                    .unwrap_err()
                     .is_instance_of::<pyo3::exceptions::PyTypeError>(py));
             }
-            request.setattr("body_bytes", pyo3::types::PyBytes::new_bound(py, b"")).unwrap();
+            request
+                .setattr("body_bytes", pyo3::types::PyBytes::new_bound(py, b""))
+                .unwrap();
             assert!(super::extract_body_bytes(&request).unwrap().is_empty());
         });
     }
 
     #[test]
     fn operation_options_preserve_the_python_text_json_contract() {
-        let options = super::build_operation_options(None, None, None, None, None, None, None, Default::default());
+        let options = super::build_operation_options(
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Default::default(),
+        );
         assert!(!options.binary_encoding.unwrap().enabled);
     }
 
-    // Parser/conversion tests include pure Rust helpers and Python-backed
-    // protocol extraction. Legacy header cases exercise a test-only oracle,
-    // not the production typed-partition-key protocol.
+    // The partition key body tests compare against `partition_key_from_json`,
+    // which builds the expected key from its JSON form, such as ["a"].
 
     // ---- parse_container_link -------------------------------------------------
 
@@ -724,7 +770,7 @@ mod tests {
             .unwrap();
             assert_eq!(
                 super::extract_partition_key_from_body(&definition, body.as_bytes()).unwrap(),
-                legacy_partition_key_header(header).unwrap(),
+                partition_key_from_json(header).unwrap(),
                 "{kind}: {body}",
             );
         }
@@ -870,7 +916,7 @@ mod tests {
             let saved = bytes.clone();
             assert_eq!(
                 super::extract_partition_key_from_body(&definition, &bytes).unwrap(),
-                legacy_partition_key_header(header).unwrap(),
+                partition_key_from_json(header).unwrap(),
                 "{kind}: {body}",
             );
             assert_eq!(bytes, saved);
@@ -916,99 +962,6 @@ mod tests {
                 "{error}"
             );
         }
-    }
-
-    // ---- legacy_partition_key_header -------------------------------------------
-
-    #[test]
-    fn pk_header_accepts_every_supported_shape() {
-        // Each shape the Python helper emits must parse: scalars, typed null,
-        // boolean, the `[{}]` undefined marker, and 2- or 3-level hierarchical.
-        for header in [
-            r#"["customerA"]"#,
-            "[123]",
-            "[true]",
-            "[null]",
-            "[{}]",           // PK path missing -> undefined
-            r#"["t1","r1"]"#, // hierarchical
-            r#"["t1","r1","s1"]"#,
-            r#"["t1",null]"#, // hierarchical with missing leaf
-        ] {
-            assert!(
-                legacy_partition_key_header(header).is_ok(),
-                "should parse: {header}"
-            );
-        }
-    }
-
-    #[test]
-    fn pk_header_rejects_empty_overflow_and_garbage() {
-        // The legacy point-operation header oracle rejects an empty array.
-        assert!(legacy_partition_key_header("[]").is_err());
-        // Cosmos allows at most 3 levels.
-        assert!(legacy_partition_key_header(r#"["a","b","c","d"]"#).is_err());
-        // Not a JSON array.
-        assert!(legacy_partition_key_header("nonsense").is_err());
-    }
-
-    // ---- legacy_query_target_header ------------------------------------------
-
-    #[test]
-    fn query_target_header_accepts_partition_and_cross_partition_shapes() {
-        assert!(matches!(
-            legacy_query_target_header("[]").unwrap(),
-            QueryTarget::CrossPartition
-        ));
-        assert!(matches!(
-            legacy_query_target_header(r#"["customerA"]"#).unwrap(),
-            QueryTarget::Partition(_)
-        ));
-        assert!(matches!(
-            legacy_query_target_header(r#"[null]"#).unwrap(),
-            QueryTarget::Partition(_)
-        ));
-    }
-
-    #[test]
-    fn query_target_header_rejects_overflow_and_garbage() {
-        assert!(legacy_query_target_header(r#"["a","b","c","d"]"#).is_err());
-        assert!(legacy_query_target_header("nonsense").is_err());
-    }
-
-    // ---- legacy_feed_range_partition_key_header -------------------------------
-
-    #[test]
-    fn feed_range_partition_key_header_accepts_empty_and_partition_shapes() {
-        let empty = legacy_feed_range_partition_key_header("[]").unwrap();
-        assert_eq!(empty.partition_key.len(), 0);
-        assert_eq!(empty.source, FeedRangePartitionKeySource::EmptySentinel);
-        let explicit_empty_sequence = legacy_feed_range_partition_key_header("[[]]").unwrap();
-        assert_eq!(explicit_empty_sequence.partition_key.len(), 0);
-        assert_eq!(
-            explicit_empty_sequence.source,
-            FeedRangePartitionKeySource::ExplicitEmptySequence
-        );
-        for header in [
-            r#"["customerA"]"#,
-            "[123]",
-            "[true]",
-            "[null]",
-            "[{}]",
-            r#"["t1","r1"]"#,
-        ] {
-            let parsed = legacy_feed_range_partition_key_header(header).unwrap();
-            assert_eq!(parsed.source, FeedRangePartitionKeySource::Standard);
-            assert!(
-                parsed.partition_key.len() >= 1,
-                "standard header must produce partition-key components"
-            );
-        }
-    }
-
-    #[test]
-    fn feed_range_partition_key_header_rejects_overflow_and_garbage() {
-        assert!(legacy_feed_range_partition_key_header(r#"["a","b","c","d"]"#).is_err());
-        assert!(legacy_feed_range_partition_key_header("nonsense").is_err());
     }
 
     // ---- read_feed_ranges body parsing ----------------------------------------
@@ -1099,42 +1052,6 @@ mod tests {
 
             assert_eq!(database_id, "db1");
             assert!(modifiers.custom_headers.is_empty());
-        });
-    }
-
-    #[test]
-    fn account_input_extraction_requires_headers_and_options() {
-        crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let attributes = PyDict::new_bound(py);
-            attributes.set_item("protocol_version", 3).unwrap();
-            attributes
-                .set_item("settings", crate::wire::settings::test_settings(py))
-                .unwrap();
-            let headers = PyDict::new_bound(py);
-            headers
-                .set_item("x-ms-cosmos-throughput-bucket", "7")
-                .unwrap();
-            attributes.set_item("headers", headers).unwrap();
-            let prepared = py
-                .import_bound("types")
-                .unwrap()
-                .getattr("SimpleNamespace")
-                .unwrap()
-                .call((), Some(&attributes))
-                .unwrap();
-
-            let modifiers = extract_account_prepared_modifiers(&prepared)
-                .expect("account extraction must succeed");
-
-            assert_eq!(
-                modifiers
-                    .custom_headers
-                    .get(&HeaderName::from_static("x-ms-cosmos-throughput-bucket"))
-                    .expect("throughput bucket must be forwarded")
-                    .as_str(),
-                "7"
-            );
         });
     }
 }

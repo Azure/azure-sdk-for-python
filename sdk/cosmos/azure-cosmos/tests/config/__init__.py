@@ -1,3 +1,3 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Maintained test settings, client factories, and resource lifecycle helpers."""
+"""Shared test settings, helpers that create clients, and helpers that create and delete test resources."""

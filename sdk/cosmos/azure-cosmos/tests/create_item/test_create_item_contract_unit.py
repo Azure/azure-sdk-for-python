@@ -3,17 +3,19 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Offline create-item contracts with controlled responses and clocks.
+"""Offline checks for ``create_item``: argument checks, the body that is sent,
+the response, response hooks, time limits, and that the caller's objects are
+not changed.
 
-Tests using point_create exercise the public method in four combinations:
-sync/async and legacy/Rust. Rust binding calls and legacy connection methods
-are replaced by fakes; these tests do not send requests to the service backend.
-Other tests use item helpers directly with fake backends.
+Most tests use the ``point_create`` fixture. It runs the real public
+``create_item`` on the sync and async clients and fakes only the compiled part
+of the SDK (azure.cosmos._rust) and the clock, so no request reaches the
+service. The fixture also supports the old request path. Cases with the
+``sync-rust`` and ``async-rust`` IDs exercise only the Rust-backed sync and
+async clients, respectively.
 
-The point_create.events list records simulated metadata and write phases with
-their budgets. It checks local dispatch ordering, not network attempts or
-stored items. Coverage includes argument validation, prepared bodies,
-response conversion, callbacks, and isolation of customer-owned input.
+``point_create.events`` records each step (container lookup or write) with the
+seconds it was given.
 """
 import asyncio
 import inspect
@@ -45,18 +47,17 @@ from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosResourceExis
 
 @pytest.fixture
 def point_create(point_read, monkeypatch):
-    """Reuse the point-read harness and repoint it at ``create_item``.
+    """Reuse the ``point_read`` setup for ``create_item``.
 
-    Takes the container, proxies and fake clock already built by ``point_read``
-    and swaps the bottom-most call for a create: the Rust binding's
-    ``create_item`` when the Rust backend is under test, otherwise the legacy
-    ``ClientConnection.CreateItem``. Both fakes run the same ``response``
-    function, so the two backends are held to one script.
+    Keeps the container, client and fake clock from ``point_read`` and replaces the
+    create call at the bottom: azure.cosmos._rust ``create_item`` on the current
+    path, or ``CreateItem`` on the old request path. Both run the same ``response``
+    function, so both paths get the same reply.
 
-    ``response`` records ``("write", budget)``, fails if the remaining budget is
-    smaller than ``write_delay``, and honours ``responsePayloadOnWriteDisabled``
-    by returning an empty payload. Tests steer it through ``context.status``,
-    ``context.write_delay`` and ``context.default_no_response``.
+    ``response`` records ``("write", seconds)``, times out if ``write_delay`` is
+    longer than the time left, and returns an empty body when
+    ``responsePayloadOnWriteDisabled`` is set. Tests change ``status``,
+    ``write_delay`` and ``default_no_response`` to set up what they need.
     """
     context = point_read
     context.write_delay = 0
@@ -71,7 +72,7 @@ def point_create(point_read, monkeypatch):
         if timeout is not None and context.write_delay > timeout:
             context.clock.now += timeout
             if context.current_path:
-                raise TimeoutError("native create budget exhausted")
+                raise TimeoutError("create time limit used up")
             raise CosmosClientTimeoutError()
         context.clock.now += context.write_delay
         if context.status >= 400:
@@ -81,7 +82,7 @@ def point_create(point_read, monkeypatch):
         encoded = b"" if no_response and context.status < 400 else json.dumps(body).encode()
         return context.status, 0, dict(context.headers), encoded, None
 
-    def create_native(_driver_handle, prepared, *, timeout_seconds=None):
+    def create_rust(_driver_handle, prepared, *, timeout_seconds=None):
         context.prepared = prepared
         timeout_seconds = context.resolve_for_item(timeout_seconds)
         return response(json.loads(prepared.body_bytes), settings_options(prepared), timeout_seconds)
@@ -99,9 +100,9 @@ def point_create(point_read, monkeypatch):
         return AsyncMock(side_effect=function) if async_mode else MagicMock(side_effect=function)
 
     if context.current_path:
-        binding = (async_rust if async_mode else sync_rust)._rust_module
-        monkeypatch.setattr(binding, "create_item_async" if async_mode else "create_item",
-                            wrap(create_native), raising=False)
+        rust_module = (async_rust if async_mode else sync_rust)._rust_module
+        monkeypatch.setattr(rust_module, "create_item_async" if async_mode else "create_item",
+                            wrap(create_rust), raising=False)
     context.connection.CreateItem = wrap(create_legacy)
 
     def call(*args, **kwargs):
@@ -137,6 +138,10 @@ def test_retired_options_are_rejected_before_metadata_rust(point_create, name, v
 @pytest.mark.parametrize("value", [None, 0, 1])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 def test_retry_policy_controls_are_rejected_before_create_dispatch_rust(point_create, name, value, source):
+    """Retry settings such as ``retry_total`` raise ``TypeError`` before anything is
+    sent, whether passed as keywords, in ``request_options`` or in ``feed_options``.
+    The caller's dict is unchanged and the hook doesn't run.
+    """
     options = {name: value}
     kwargs = options if source == "keyword" else {source: options}
     hook = MagicMock()
@@ -162,6 +167,10 @@ def test_retry_policy_controls_are_rejected_before_create_dispatch_rust(point_cr
 ])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 def test_unknown_and_transport_create_options_fail_before_dispatch_rust(point_create, name, value, source):
+    """Unknown settings and transport settings (``proxy``, ``stream``,
+    ``retry_writes``, ``tracing_enable``) raise ``TypeError`` before anything is
+    sent, even when the value is ``None`` or ``False``.
+    """
     options = {name: value}
     kwargs = options if source == "keyword" else {source: options}
     hook = MagicMock()
@@ -198,6 +207,10 @@ def test_unknown_and_transport_create_options_fail_before_dispatch_rust(point_cr
 def test_inapplicable_create_options_fail_before_dispatch_rust(
     point_create, name, internal, value, empty, source
 ):
+    """Settings that don't apply to create, such as ``continuation`` or ``if_match``,
+    raise ``TypeError`` before anything is sent. This holds for the keyword name
+    and the internal option name, and for empty values.
+    """
     value = value if empty == "supplied" else empty
     key = name if source == "keyword" else internal
     options = {key: value}
@@ -222,6 +235,9 @@ def test_inapplicable_create_options_fail_before_dispatch_rust(
 ])
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
 def test_inapplicable_create_header_aliases_fail_before_dispatch_rust(point_create, header, source):
+    """Headers that don't apply to create, such as ``If-Match``, raise ``TypeError``
+    before anything is sent, wherever they are passed.
+    """
     options = {header: "1"}
     kwargs = (
         {"request_options": {"initialHeaders": options}} if source == "nested_headers" else {source: options}
@@ -239,6 +255,10 @@ def test_inapplicable_create_header_aliases_fail_before_dispatch_rust(point_crea
     "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
 )
 def test_create_validation_preserves_selected_option_mapping_rust(point_create):
+    """When ``request_options`` is passed, even as ``None``, ``feed_options`` is
+    ignored, so a setting there that doesn't apply to create causes no error. The
+    dict is unchanged.
+    """
     ignored = {"maxItemCount": 1}
     result = point_create.call({"id": "order-42"}, request_options=None, feed_options=ignored)
     assert result["id"] == "order-42"
@@ -251,6 +271,10 @@ def test_create_validation_preserves_selected_option_mapping_rust(point_create):
 )
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 def test_supported_nested_create_options_still_dispatch_rust(point_create, source):
+    """Supported settings in ``request_options`` or ``feed_options`` reach
+    azure.cosmos._rust: indexing directive, session token, throughput bucket,
+    activity id, content type, partition key, custom headers and the timeout.
+    """
     options = MappingProxyType({
         "partitionKey": "customer-17", "indexingDirective": 2,
         "sessionToken": "0:-1#1", "throughputBucket": 7,
@@ -277,6 +301,10 @@ def test_supported_nested_create_options_still_dispatch_rust(point_create, sourc
     "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
 )
 def test_supported_create_request_and_telemetry_options_still_dispatch_rust(point_create):
+    """Supported keyword settings, including tracing and logging options, are
+    accepted. ``priority`` on the call replaces the one in ``request_options``, and
+    the response hook runs once.
+    """
     hook = MagicMock()
     options = {"priorityLevel": "Low"}
     result = point_create.call(
@@ -333,6 +361,10 @@ def test_retry_policy_controls_still_reach_explicit_legacy_create_rust(point_cre
 def test_unsupported_create_settings_raise_type_error_before_dispatch_rust(
     point_create, name, internal, value, source
 ):
+    """``retry_write``, ``connection_timeout``, ``availability_strategy`` and reserved
+    headers such as ``User-Agent`` are not supported on create. Setting any of them
+    raises ``TypeError`` before anything is sent.
+    """
     kwargs = {name: value} if source == "keyword" else {source: {internal: value}}
     hook = MagicMock()
     with pytest.raises(TypeError, match=name):
@@ -351,6 +383,9 @@ def test_unsupported_create_settings_raise_type_error_before_dispatch_rust(
 @pytest.mark.parametrize("strategy", [None, False])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 def test_create_without_unsupported_overrides_still_dispatches_rust(point_create, strategy, source):
+    """The same settings are accepted when left empty (``None``, or ``False`` for
+    ``availability_strategy``), and custom headers still reach the request.
+    """
     options = {"retry_write": None}
     if source == "keyword":
         options.update(
@@ -407,17 +442,14 @@ def test_only_body_is_positional_rust(point_create):
     ({"id": "item", "value": float("inf")}, ValueError),
     ({"id": "item", "value": object()}, TypeError),
 ])
-def test_invalid_input_has_same_early_error_on_both_backends_rust(point_create, body, error):
-    """Bad bodies raise the same exception type on both backends, before any request.
+def test_invalid_body_raises_before_sending_rust(point_create, body, error):
+    """Bad bodies raise ``TypeError`` or ``ValueError`` before anything is sent.
 
-    Covers a body that is not a mapping, a missing or empty or wrongly typed
-    ``id``, an ``id`` holding a character the service forbids or a trailing
-    space, and values JSON cannot represent (``nan``, ``inf``, an arbitrary
-    object). ``TypeError`` means the wrong type was supplied, ``ValueError``
-    means the type was right but the value is not usable.
-
-    The point is that switching backends must not change which exception a
-    customer's error handling sees, and that none of these reach the network.
+    Covers a body that is not a mapping; a missing, empty or wrongly typed ``id``;
+    an ``id`` with a character the service forbids or a trailing space; and values
+    JSON can't hold (``nan``, ``inf``, an arbitrary object). ``TypeError`` means the
+    wrong type was given; ``ValueError`` means the type was right but the value
+    can't be used.
     """
     with pytest.raises(error):
         point_create.call(body)
@@ -435,7 +467,7 @@ def test_auto_id_precedes_partition_key_extraction_and_does_not_mutate_input_rus
 
     The caller's ``body`` must come back exactly as passed -- the generated id
     goes only into the copy that is sent. The returned id, the id in the sent
-    body, and the id the Rust path carries alongside the request must all agree.
+    body, and the item id passed to azure.cosmos._rust must all agree.
     """
     point_create.properties["partitionKey"] = {
         "kind": "MultiHash" if hierarchical else "Hash",
@@ -514,6 +546,7 @@ def test_falsey_hook_gets_independent_body_and_headers_rust(point_create, no_res
 
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
 def test_invalid_hook_is_rejected_before_metadata_rust(point_create, hook):
+    """A ``response_hook`` that can't be called raises ``TypeError`` before anything is sent."""
     with pytest.raises(TypeError, match="response_hook must be callable"):
         point_create.call({"id": "order-42"}, response_hook=hook)
     assert point_create.events == []
@@ -523,6 +556,9 @@ def test_invalid_hook_is_rejected_before_metadata_rust(point_create, hook):
     "function", "method", "partial", "callable", "partial-callable", "async-generator",
 ])
 def test_async_hook_is_rejected_before_create_dispatch_rust(point_create, kind):
+    """An async response hook raises ``TypeError`` before anything is sent, whatever
+    its form: function, method, ``partial``, callable object or async generator.
+    """
     async def hook(_headers, _body):
         pytest.fail("An asynchronous response hook must not run")
 
@@ -553,6 +589,7 @@ def test_async_hook_is_rejected_before_create_dispatch_rust(point_create, kind):
 
 @pytest.mark.parametrize("callable_object", [False, True])
 def test_sync_partial_hook_still_runs_once_rust(point_create, callable_object):
+    """A sync hook wrapped in ``partial`` runs once with the response headers and body."""
     calls = []
 
     def hook(headers, body):
@@ -569,6 +606,10 @@ def test_sync_partial_hook_still_runs_once_rust(point_create, callable_object):
 
 @pytest.mark.parametrize("option_name", ["feed_options", "request_options"])
 def test_nested_options_reach_create_without_mutation_rust(point_create, option_name):
+    """Settings in a read-only ``feed_options`` or ``request_options`` mapping are
+    used (the timeout, an empty response and a custom header), and the mapping is
+    not changed.
+    """
     options = MappingProxyType({
         "timeout": 2,
         "responsePayloadOnWriteDisabled": True,
@@ -591,6 +632,9 @@ def test_nested_options_reach_create_without_mutation_rust(point_create, option_
 
 @pytest.mark.parametrize("request_options,timeout", [(None, None), ({}, None), ({"timeout": 3}, 3)])
 def test_request_options_take_precedence_over_feed_options_rust(point_create, request_options, timeout):
+    """When both are passed, ``request_options`` replaces ``feed_options`` completely,
+    even when it is ``None`` or empty.
+    """
     result = point_create.call(
         {"id": "order-42"},
         feed_options={"timeout": 2, "responsePayloadOnWriteDisabled": True},
@@ -602,6 +646,7 @@ def test_request_options_take_precedence_over_feed_options_rust(point_create, re
 
 @pytest.mark.parametrize("timeout", [None, 3])
 def test_explicit_options_override_feed_options_rust(point_create, timeout):
+    """Keyword settings replace the same settings in ``feed_options``."""
     result = point_create.call(
         {"id": "order-42"},
         feed_options={"timeout": 2, "responsePayloadOnWriteDisabled": True},
@@ -613,6 +658,7 @@ def test_explicit_options_override_feed_options_rust(point_create, timeout):
 
 
 def test_invalid_feed_timeout_is_rejected_before_metadata_rust(point_create):
+    """A timeout of 0 in ``feed_options`` raises ``ValueError`` before anything is sent."""
     with pytest.raises(ValueError, match="create_item timeout"):
         point_create.call({"id": "order-42"}, feed_options={"timeout": 0})
     assert point_create.events == []
@@ -632,10 +678,16 @@ def test_explicit_body_response_overrides_client_default_rust(point_create):
 
 @pytest.mark.parametrize("with_hook", [False, True])
 @pytest.mark.parametrize("parse_delay", [0.25, 0.5])
-def test_parsing_exhausts_create_budget_without_replay_rust(
+def test_parsing_uses_up_create_time_limit_without_replay_rust(
     point_create, monkeypatch, with_hook, parse_delay,
 ):
-    """Expire during response parsing after a fake successful write, at or past the deadline."""
+    """The call times out if reading the response uses up the rest of the time limit.
+
+    The write takes 0.75 of the 1 second. Reading the response then takes 0.25
+    (exactly the time left) or 0.5 (past it). The call raises
+    ``CosmosClientTimeoutError``, the create is not sent again, and the response
+    hook doesn't run.
+    """
     point_create.write_delay = 0.75
     parse = _response_parse.parse_response_body
     parsed = []
@@ -658,11 +710,8 @@ def test_parsing_exhausts_create_budget_without_replay_rust(
 
 
 def test_hook_failure_does_not_replay_create_rust(point_create):
-    """Propagate a hook exception without repeating the simulated write.
-
-    After the fake write returns success, the hook raises the original exception
-    object. Recorded phases must contain one metadata lookup and one write;
-    no service-side creation or driver retry behavior is exercised.
+    """An error raised by the response hook reaches the caller unchanged, and the
+    create is not sent again. The events show one container lookup and one write.
     """
     error = NotImplementedError("customer hook")
     hook = MagicMock(side_effect=error)
@@ -674,11 +723,8 @@ def test_hook_failure_does_not_replay_create_rust(point_create):
 
 
 def test_service_conflict_remains_typed_and_does_not_invoke_success_hook_rust(point_create):
-    """Translate a synthetic 409 into CosmosResourceExistsError and skip the hook.
-
-    The fake response supplies the conflict status; no existing item is created
-    in a service account. Recorded phases confirm dispatch reached the simulated
-    write before the public call raised.
+    """A 409 reply raises ``CosmosResourceExistsError`` and the response hook doesn't
+    run. The 409 comes from the fake reply; no item exists in a real account.
     """
     point_create.status = 409
     hook = MagicMock()
@@ -688,13 +734,13 @@ def test_service_conflict_remains_typed_and_does_not_invoke_success_hook_rust(po
     assert [phase for phase, _ in point_create.events] == ["metadata", "write"]
 
 
-def test_remaining_subsecond_budget_reaches_create_rust(point_create):
-    """Time already spent on metadata is deducted, and the fraction left is passed on.
+def test_remaining_subsecond_time_reaches_create_rust(point_create):
+    """Time spent on the container lookup is taken off the time limit, and the
+    fraction left is passed on.
 
-    A one second budget with a 0.75 second metadata lookup leaves 0.25 seconds.
-    That remainder must be handed to the write as a fraction -- rounding it down
-    to zero would abandon a call that still had time, and rounding up would
-    overrun the budget the customer asked for.
+    A 1 second limit with a 0.75 second lookup leaves 0.25 seconds for the write.
+    Rounding down to 0 would give up on a call that still had time; rounding up
+    would run past the limit the caller asked for.
     """
     point_create.metadata_delay = 0.75
     point_create.write_delay = 0.125
@@ -706,16 +752,13 @@ def test_remaining_subsecond_budget_reaches_create_rust(point_create):
 @pytest.mark.parametrize("metadata_delay,write_delay,phases", [
     (2, 0, ["metadata"]), (1, 0, ["metadata"]), (0.75, 0.5, ["metadata", "write"]),
 ])
-def test_metadata_and_write_share_one_budget_rust(point_create, metadata_delay, write_delay, phases):
-    """Share one deadline across simulated metadata and write phases.
+def test_container_lookup_and_write_share_one_time_limit_rust(point_create, metadata_delay, write_delay, phases):
+    """The container lookup and the write share one time limit.
 
-    Three cases: metadata alone overruns the budget; metadata consumes it
-    exactly, leaving nothing for the write; metadata leaves too little for the
-    write to finish. The recorded phases show how far the call got, which is
-    what distinguishes a shared budget from a per-phase one.
-
-    Each case raises CosmosClientTimeoutError without invoking the success hook.
-    The fake clock does not test wall-clock timing or service-side cancellation.
+    Three cases with a 1 second limit: the lookup alone takes too long (2 s); the
+    lookup uses all of it (1 s), leaving nothing for the write; the lookup leaves
+    0.25 s but the write needs 0.5 s. Each raises ``CosmosClientTimeoutError`` and
+    the response hook doesn't run. The events show how far the call got.
     """
     point_create.metadata_delay = metadata_delay
     point_create.write_delay = write_delay
@@ -726,12 +769,11 @@ def test_metadata_and_write_share_one_budget_rust(point_create, metadata_delay, 
     hook.assert_not_called()
 
 
-def test_create_charges_lazy_initialization_to_budget_rust(point_create):
-    """Charge simulated driver acquisition to the Rust call's existing budget.
+def test_create_counts_client_startup_against_time_limit_rust(point_create):
+    """Client start-up time counts against the call's time limit.
 
-    The fake acquisition advances the clock beyond the one-second allowance.
-    The call must raise before simulated metadata or write dispatch. This does
-    not exercise real driver creation; legacy fixture cases return early.
+    Start-up takes 2 seconds of a 1 second limit, so the call times out before the
+    container lookup or the write. Old request path cases return early.
     """
     if not point_create.current_path:
         return
@@ -742,12 +784,7 @@ def test_create_charges_lazy_initialization_to_budget_rust(point_create):
 
 
 def test_create_serializes_once_before_metadata_rust(point_create, monkeypatch):
-    """Count one document-encoder invocation for a Rust-path create.
-
-    Wrapping the real encoder catches repeated serialization in the Python
-    wrapper. The binding is mocked, so this does not measure driver work or
-    end-to-end write cost. Legacy fixture cases return early.
-    """
+    """The body is converted to JSON once per create. Old request path cases return early."""
     if not point_create.current_path:
         return
     serialize = MagicMock(wraps=_document.serialize_body_to_bytes)
@@ -757,8 +794,13 @@ def test_create_serializes_once_before_metadata_rust(point_create, monkeypatch):
 
 
 @pytest.mark.parametrize("point_read", [(True, True)], ids=["async-rust"], indirect=True)
-def test_async_create_snapshots_body_and_starts_budget_when_awaited_rust(point_create, monkeypatch):
-    """Unscheduled time consumes no create budget and precedes the request snapshot."""
+def test_async_create_snapshots_body_and_starts_time_limit_when_awaited_rust(point_create, monkeypatch):
+    """An async create reads the body and starts its time limit when it is awaited,
+    not when it is created.
+
+    Before awaiting, the test moves the fake clock 5 seconds and changes the body.
+    The sent body has the new value, and both steps still get the full 1 second.
+    """
     serialize = MagicMock(wraps=_document.serialize_body_to_bytes)
     monkeypatch.setattr(_document, "serialize_body_to_bytes", serialize)
     body = {"id": "item", "pk": "pk", "total": 125.5}
@@ -779,13 +821,13 @@ def test_async_create_snapshots_body_and_starts_budget_when_awaited_rust(point_c
 
 
 def test_partition_key_and_wire_body_use_the_same_nested_snapshot_rust(point_create):
-    """Retain the original nested value after mutation during simulated metadata lookup.
+    """The body is copied before the container lookup, so a change the caller makes
+    during the lookup is not sent.
 
-    A test callback changes the caller's nested key to ``after``. The fake
-    response still contains ``before``; on Rust, the prepared body does too,
-    and partition-key extraction remains delegated to the binding.
-
-    This does not execute native key extraction, routing, or service storage.
+    During the lookup, a callback changes the nested partition key value from
+    ``before`` to ``after``. The reply and the sent body still contain ``before``.
+    On the current path the SDK sends no partition key value of its own;
+    azure.cosmos._rust reads it from the body.
     """
     original = {"id": "item", "tenant": {"key": "before"}}
     point_create.properties["partitionKey"]["paths"] = ["/tenant/key"]

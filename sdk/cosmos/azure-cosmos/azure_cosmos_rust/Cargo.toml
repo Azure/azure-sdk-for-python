@@ -1,7 +1,7 @@
 [package]
 name        = "azure_cosmos_rust"
 version     = "0.1.0"
-description = "PyO3 binding that exposes the azure_data_cosmos_driver crate to the azure-cosmos Python SDK"
+description = "Compiled part of the azure-cosmos Python SDK. It calls the azure_data_cosmos_driver crate."
 authors.workspace      = true
 edition.workspace      = true
 license.workspace      = true
@@ -12,28 +12,29 @@ publish = false
 [lints]
 workspace = true
 
-# `cdylib` is the load-bearing line: tells Cargo to produce a C-compatible
-# dynamic library that Python can load via the import machinery. Maturin
-# then renames the resulting .dll/.so/.dylib to _rust.{pyd,so}
-# and drops it into azure/cosmos/ next to the .py files.
+# `cdylib` makes Cargo build a library that Python can load. Maturin names it
+# `_rust` with the right file extension for the platform and puts it in
+# azure/cosmos/ next to the .py files.
 [lib]
 name       = "azure_cosmos_rust"
 crate-type = ["cdylib"]
 
 [features]
-# Wheel builds keep extension linking; native test runners disable default features.
+# `extension-module` is needed when building the package. Turn it off to run
+# `cargo test` without Python linking.
 default = [
     "extension-module",
 ]
 extension-module = ["pyo3/extension-module"]
-# Opt-in fault injection, debug counters, and cancellation probes; never customer builds.
+# Turns on fault injection, debug counters and cancellation probes for tests.
+# Never used in customer builds.
 test-probes = ["azure_data_cosmos_driver/fault_injection"]
 
 [dependencies]
-# PyO3 makes Rust functions Python-callable.
+# PyO3 lets Python call Rust functions.
 #
-# `abi3-py310`      : use the stable ABI from Python 3.10 onward.
-# `generate-import-lib`: support Windows ARM64 builds on an x64 machine.
+# `abi3-py310`         : one build works on Python 3.10 and later.
+# `generate-import-lib`: lets an x64 machine build for Windows ARM64.
 pyo3 = { workspace = true, features = [
     "abi3-py310",
     "generate-import-lib",
@@ -41,47 +42,44 @@ pyo3 = { workspace = true, features = [
 
 # The workspace pins the driver to one GitHub commit of azure-sdk-for-rust.
 #
-# Enable the driver's internal native query-planning integration. A query plan
-# describes execution across partitions and result combination. This feature
-# alone does not guarantee local planning: the native library must be available,
-# and the query's execution path and plan cache affect whether planning is needed.
-# Keep this feature aligned with the wheel's QueryPlanInterop packaging.
-# Filtered PATCH must use the service, where the condition is evaluated atomically.
+# `__internal_native_query_plan` lets the driver plan queries on the client with
+# the QueryPlanInterop library. It only takes effect when that library is in the
+# package, so keep this feature and the library packaging in step.
+# `unstable_patch` lets the SDK choose how a patch runs. A patch with a filter
+# condition is always sent to the service backend, which checks the condition.
 azure_data_cosmos_driver = { workspace = true, features = ["__internal_native_query_plan", "unstable_patch"] }
 
-# Tokio runtime. Lives here, not in the driver, because the binding is
-# what bridges Python's sync call into Rust's async world.
+# The Tokio runtime runs the driver's async work. This crate creates it, because
+# sync Python calls must wait for that work to finish.
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
-# Non-poisoning RwLock for the driver cache (endpoint, credential fingerprint,
-# config fingerprint) and token cache. Lock acquisition returns a guard rather
-# than a LockResult; this does not make arbitrary panics or interrupted mutations safe.
+# Locks for the driver cache and the token cache. A lock stays usable after a
+# panic, but data that a panic left half-changed is not fixed.
 parking_lot = { workspace = true }
 
-# Process-salted cryptographic driver identities; never expose raw credentials.
+# The driver cache key uses a hash of the account key with a random value made
+# once per process, so the key never holds the account key.
 sha2 = { workspace = true }
 getrandom = { workspace = true }
 
-# Bridges a Rust future to a Python asyncio awaitable, so the async path can hand
-# the event loop something to `await` instead of parking one worker thread per
-# in-flight call. Version tracks pyo3 (0.22). Used by the async entry points in
-# `ffi/` / `wire/`.
+# Turns a Rust future into a Python awaitable, so an async call does not hold a
+# thread while it waits. Keep its version the same as pyo3 (0.22).
 pyo3-async-runtimes = { workspace = true, features = ["tokio-runtime"] }
 
-# `async-trait` is required to implement the driver/azure_core `TokenCredential`
-# trait (an `async fn` trait method) for the Python-backed credential bridge.
+# Needed to implement azure_core's `TokenCredential` trait for the customer
+# app's Python credential.
 async-trait = { workspace = true }
 
-# Parsing the account endpoint when constructing AccountReference.
+# Parses the account endpoint.
 url = { workspace = true }
 
-# JSON request/response conversion. The body-id helper retains only `id`, but
-# still scans the JSON body rather than stopping at that field.
+# Reads and writes JSON. `raw_value` lets the SDK read an item's `id` without
+# converting the whole body, though it still reads through the whole body.
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["raw_value"] }
 
-# Surfaced at the binding boundary when forwarding driver errors. Inherit the
-# workspace's driver-aligned crates.io version so the Rust types unify.
+# Error and credential types shared with the driver. Uses the workspace version
+# so the types match the driver's.
 azure_core = { workspace = true }
 
 [dev-dependencies]

@@ -1,9 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Creation assertions copied from main e1c0306c77b2: test_crud_container_async.py."""
-
-# Preserve policy assertions; retired transport controls are omitted.
-# The old headers keyword becomes the supported initial_headers keyword.
+"""Create a container with spatial and composite indexes and check that the service stores both."""
 
 import uuid
 import pytest

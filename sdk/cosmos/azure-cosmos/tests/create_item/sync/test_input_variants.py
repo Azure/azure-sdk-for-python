@@ -1,6 +1,14 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Public Rust copies of quoted-path, suppressed-response and encoding creates."""
+"""Live ``create_item`` tests for partition key values and text encoding (sync client).
+
+Covers key paths with quotes, nested and hierarchical keys, each JSON value type as a
+key, incomplete hierarchical keys (which the service rejects), suppressed responses and
+Unicode line separators.
+
+Each test also has a ``backend="core-python"`` case for the old request path. A normal
+run leaves those cases out; add ``--include-legacy-tests`` to run them.
+"""
 
 from copy import deepcopy
 from functools import partial
@@ -15,7 +23,7 @@ from create_item._input_variants import (
     RESPONSE_MODES,
     assert_created,
     assert_fields,
-    observe_native_create,
+    observe_rust_create,
 )
 from create_item._input_variants import (  # pylint: disable=unused-import
     _make_variant_container_fixture,
@@ -45,11 +53,11 @@ def _create_partition_key_case(
         timeout=30,
     ) as client:
         container = client.get_database_client(variant_database.id).get_container_client(target.id)
-        native = observe_native_create(monkeypatch, client, backend)
+        rust_create = observe_rust_create(monkeypatch, client, backend)
         body = deepcopy(case["body"])
         created = container.create_item(body, **options)
         assert body == case["body"]
-        assert_created(created, body, suppressed, native)
+        assert_created(created, body, suppressed, rust_create)
         assert_fields(container.read_item(body["id"], partition_key=case["key"]), body)
 
 
@@ -59,11 +67,11 @@ def _reject_incomplete_partition_key(
     target = make_variant_container(definition)
     with clients.create_data_client(_backend="rust" if backend == "rust" else "core-python", timeout=30) as client:
         container = client.get_database_client(variant_database.id).get_container_client(target.id)
-        native = observe_native_create(monkeypatch, client, backend)
+        rust_create = observe_rust_create(monkeypatch, client, backend)
         original = deepcopy(body)
         with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
             container.create_item(body, no_response=no_response)
-        assert_bad_hierarchical_key(caught.value, native)
+        assert_bad_hierarchical_key(caught.value, rust_create)
         assert body == original
 
 
@@ -88,11 +96,11 @@ def _round_trip_unicode(variant_database, make_variant_container, monkeypatch, b
     target = make_variant_container(PartitionKey(path="/pk"))
     with clients.create_data_client(_backend=backend, timeout=30) as client:
         container = client.get_database_client(variant_database.id).get_container_client(target.id)
-        native = observe_native_create(monkeypatch, client, backend)
+        rust_create = observe_rust_create(monkeypatch, client, backend)
         original = deepcopy(body)
         created = container.create_item(body)
         assert body == original
-        assert_created(created, original, False, native)
+        assert_created(created, original, False, rust_create)
         read = container.read_item(created["id"], partition_key=body["pk"])
         assert_fields(read, original)
         for key in ("pk", "unicode_content"):

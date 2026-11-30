@@ -3,10 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Run sync client operations through the compiled Rust part of the SDK.
+"""Run sync client operations through the compiled part of the SDK.
 
 For example, when the customer app reads database "sales", BindingAdapter
-passes the prepared read to azure.cosmos._rust, the compiled Rust part of the
+passes the prepared read to azure.cosmos._rust, the compiled part of the
 SDK. It sends the request to the service backend and turns the result into
 Python values, or into a Python exception if the read failed::
 
@@ -70,7 +70,7 @@ try:
 except ImportError:
     _LOGGER.debug(
         "_rust module not available; BindingAdapter construction raises "
-        "ImportError if the compiled Rust extension cannot be loaded."
+        "ImportError if the compiled part of the SDK (azure.cosmos._rust) cannot be loaded."
     )
 
 # Save binding exception classes for conversion to public Python exceptions.
@@ -84,7 +84,7 @@ _REQUEST_CONTRACT_ERROR = binding_settings_contract_error(_rust_module) if _rust
 def _binding_function_for_op(op: str) -> Optional[Any]:
     """Find the binding function that runs one operation.
 
-    ``op`` is the Python wrapper's name for the operation. It usually matches
+    ``op`` is the SDK's name for the operation. It usually matches
     the public method the customer called, including ``get_throughput`` and
     ``replace_throughput``. ``OP_TO_BINDING_FUNCTION_NAME`` holds the mapping, and
     ``BindingAdapter.execute`` is the only caller.
@@ -94,10 +94,11 @@ def _binding_function_for_op(op: str) -> Optional[Any]:
     because feeds go through ``execute_pages``. ``execute`` distinguishes an
     installation problem from an operation this entry point does not support.
 
-    A match only means the binding exposes that name. It acquires no Rust
-    driver, checks no arguments, and promises nothing about service support.
+    A match only means azure.cosmos._rust has a function with that name. This
+    does not get a driver handle, check arguments, or mean the service backend
+    supports the operation.
 
-    :param op: The Python wrapper's operation name, from the prepared request.
+    :param op: The SDK's operation name, from the prepared request.
     :type op: str
     :returns: The matching binding function, or ``None``.
     :rtype: typing.Callable or None
@@ -178,7 +179,8 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         or the user presses Ctrl+C, only that request stops waiting; the
         background thread keeps going so later requests can use the handle.
 
-        :keyword deadline: Time (from time.monotonic()) when this request stops waiting, or None to wait without a limit.
+        :keyword deadline: Time (from time.monotonic()) when this request stops waiting,
+            or None to wait without a limit.
         :paramtype deadline: float or None
         :return: The client's driver handle.
         :rtype: ~azure.cosmos._rust._DriverHandle
@@ -268,8 +270,8 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
 
         The body remains bytes; Python response helpers produce the customer's
         item. If the deadline has 1.5 seconds left, pass timeout_seconds=1.5,
-        not a fresh operation budget. Convert binding errors without retrying
-        the operation through the legacy Python implementation.
+        not a fresh operation budget. Errors from azure.cosmos._rust are turned
+        into Python exceptions; the operation is not retried here.
 
         :param prepared: Operation inputs to send through the binding.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedRequest
@@ -422,7 +424,9 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
             )
         binding_function = getattr(_rust_module, "get_container_metadata", None)
         if binding_function is None:
-            raise NotImplementedError("The Rust binding does not expose get_container_metadata")
+            raise NotImplementedError(
+                "The installed azure.cosmos._rust module does not provide get_container_metadata."
+            )
         operation = get_operation(self, op) if op is not None else None
         try:
             driver_handle = self._ensure_driver_handle(deadline=deadline)
@@ -436,7 +440,7 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         if operation is not None:
             binding_kwargs["include_attempts"] = True
         try:
-            # The non-None export is a native callable; pylint cannot inspect the extension.
+            # The non-None export is a function from azure.cosmos._rust; pylint cannot inspect that module.
             # pylint: disable-next=not-callable
             raw_response = binding_function(driver_handle, container_link, **binding_kwargs)
         except TimeoutError as exc:
@@ -567,7 +571,7 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         This calls the binding's cursor constructor synchronously, but does not
         acquire a driver handle or fetch a page. One page iterator retains C.
 
-        :return: New empty native item-feed cursor.
+        :return: New empty item-feed cursor.
         :rtype: ~azure.cosmos._rust._ItemFeedCursor
         """
         if _rust_module is None:
@@ -578,5 +582,5 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
             raise RuntimeError(
                 "The compiled binding lacks _ItemFeedCursor; rebuild it from the current source."
             )
-        # This private export is the native cursor constructor used by the adapter.
+        # This private function from azure.cosmos._rust creates the item-feed cursor.
         return _rust_module._ItemFeedCursor()  # pylint: disable=protected-access

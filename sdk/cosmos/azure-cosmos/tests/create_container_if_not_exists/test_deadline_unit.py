@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Shared container workflow budgets across the real Python adapter boundary."""
+"""Check that one timeout covers every request a container operation makes.
+
+For example, the read and the create in ``create_container_if_not_exists`` share one
+timeout instead of each getting its own.
+"""
 import asyncio
 import inspect
 import json
@@ -36,11 +40,12 @@ def _invoke(case, **kwargs):
 
 
 @pytest.mark.parametrize("existing", [False, True])
-@pytest.mark.parametrize("options,budget", [
+@pytest.mark.parametrize("options,time_limit", [
     ({}, 1), ({"timeout": None}, 1), ({"timeout": 2}, 2),
     ({"timeout": 2, "request_options": {"timeout": 3}}, 2),
 ])
-def test_read_and_create_share_budget_and_next_call_starts_fresh_rust(case, clock, existing, options, budget):
+def test_read_and_create_share_time_limit_and_next_call_starts_fresh_rust(case, clock, existing, options, time_limit):
+    """The read and the create share one time limit, and the next call starts with a full time limit again."""
     calls = []
 
     def read(*_args, **kwargs):
@@ -56,7 +61,7 @@ def test_read_and_create_share_budget_and_next_call_starts_fresh_rust(case, cloc
     case.add_fake_request("create_container", side_effect=create)
     hook = MagicMock()
     assert _invoke(case, response_hook=hook, **options).id == "orders"
-    assert calls == [("read", budget)] + ([] if existing else [("create", budget - 0.75)])
+    assert calls == [("read", time_limit)] + ([] if existing else [("create", time_limit - 0.75)])
     hook.assert_called_once()
     calls.clear()
     assert _invoke(case).id == "orders"
@@ -65,6 +70,7 @@ def test_read_and_create_share_budget_and_next_call_starts_fresh_rust(case, cloc
 
 @pytest.mark.parametrize("phase", ["missing-read", "existing-read", "create"])
 def test_expiry_prevents_later_requests_and_success_hook_rust(case, clock, phase):
+    """Once the time limit runs out, no further request is sent and the response hook is not called."""
     calls = []
 
     def read(*_args, **_kwargs):
@@ -90,6 +96,7 @@ def test_expiry_prevents_later_requests_and_success_hook_rust(case, clock, phase
 
 @pytest.mark.parametrize("existing", [False, True])
 def test_customer_hook_timeout_is_not_reclassified_or_replayed_rust(case, clock, existing):
+    """A ``TimeoutError`` raised by the response hook is passed through unchanged, and no request is sent again."""
     read = case.add_fake_request("read_container", result=_response(200 if existing else 404))
     create = case.add_fake_request("create_container", result=_response(201))
     failure = TimeoutError("customer callback")
@@ -106,7 +113,8 @@ def test_customer_hook_timeout_is_not_reclassified_or_replayed_rust(case, clock,
 
 
 @pytest.mark.parametrize("expires", [False, True])
-def test_conflict_reread_uses_remaining_budget_rust(case, clock, expires):
+def test_conflict_reread_uses_remaining_time_rust(case, clock, expires):
+    """If the create finds the container already exists, the read that follows gets only the time that is left."""
     calls = []
 
     def read(*_args, **kwargs):
@@ -137,9 +145,13 @@ def test_conflict_reread_uses_remaining_budget_rust(case, clock, expires):
 
 @pytest.mark.parametrize("outcome", ["ready", "deadline", "limit"])
 def test_conflict_reread_waits_for_container_creation_rust(case, clock, monkeypatch, outcome):
+    """If the container is still being created, the read is retried with short waits.
+
+    It stops when the container is ready, the time limit runs out, or the retry limit is reached.
+    """
     calls = []
     waits = []
-    budget = 30 if outcome == "limit" else 1
+    time_limit = 30 if outcome == "limit" else 1
 
     def wait(delay):
         waits.append(delay)
@@ -166,30 +178,31 @@ def test_conflict_reread_waits_for_container_creation_rust(case, clock, monkeypa
     create = case.add_fake_request("create_container", result=_response(409))
     hook = MagicMock()
     if outcome == "ready":
-        proxy, properties = _invoke(case, response_hook=hook, return_properties=True, timeout=budget)
-        assert proxy.id == properties["id"] == "orders"
+        container, properties = _invoke(case, response_hook=hook, return_properties=True, timeout=time_limit)
+        assert container.id == properties["id"] == "orders"
         assert len(waits) == 2
         hook.assert_called_once()
     else:
         expected = CosmosClientTimeoutError if outcome == "deadline" else CosmosResourceNotFoundError
         with pytest.raises(expected) as caught:
-            _invoke(case, response_hook=hook, timeout=budget)
+            _invoke(case, response_hook=hook, timeout=time_limit)
         if outcome == "limit":
             assert caught.value.sub_status == SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS
-            assert 0 < sum(waits) < budget
+            assert 0 < sum(waits) < time_limit
         else:
-            assert sum(waits) == pytest.approx(budget)
+            assert sum(waits) == pytest.approx(time_limit)
         hook.assert_not_called()
         assert not case.client.client_connection._container_properties_cache
     create.assert_called_once()
     assert 1 < len(calls) <= 11
     assert all(0 < delay <= 1 for delay in waits)
-    assert all(0 < remaining <= budget for remaining in calls)
+    assert all(0 < remaining <= time_limit for remaining in calls)
     assert calls[-1] < calls[0]
 
 
 @pytest.mark.parametrize("case", [True], indirect=True, ids=["async"])
 def test_cancellation_stops_container_creation_wait_rust(case, monkeypatch):
+    """Cancelling the async call while it waits for the container to be ready stops it without calling the hook."""
     transient = (404, SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS, {}, b'{"message":"creating"}', None)
     read = case.add_fake_request("read_container", side_effect=[_response(404), transient])
     create = case.add_fake_request("create_container", result=_response(409))
@@ -209,7 +222,9 @@ def test_cancellation_stops_container_creation_wait_rust(case, monkeypatch):
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("operation", ["create-if-missing", "delete", "replace"])
 def test_real_binding_bounds_container_workflows_rust(asynchronous, operation):
-    # Isolate native runtimes from the mocked clocks and adapters in this suite.
+    """Two slow responses that together take longer than the one-second timeout make the call time out."""
+    # Run in a separate Python process so the fake clock and fake requests used by
+    # the other tests here do not affect it.
     result = subprocess.run(
         sdk_python_command(
             "from create_container_if_not_exists.test_deadline_unit import "
@@ -227,7 +242,7 @@ def test_real_binding_bounds_container_workflows_rust(asynchronous, operation):
 def _run_delayed_container_workflow(asynchronous, operation):
     """Two 600 ms responses must not fit into a one-second operation.
 
-    Fault injection answers every request inside the Rust driver, so nothing
+    Fault injection rules answer every request inside the SDK, so nothing
     goes over the network. The endpoint is a port nobody listens on, so any
     request a rule does not answer fails instead of passing silently.
     """
@@ -293,7 +308,7 @@ def _run_delayed_container_workflow(asynchronous, operation):
                 await _awaited(result)
             elapsed = time.monotonic() - started
             # Each step alone fits in one second; only running them one after
-            # the other on a shared budget runs out of time.
+            # the other under one shared timeout runs out of time.
             assert 0.8 <= elapsed < 1.5, elapsed
             assert await hit_count("read") == 1
             assert await hit_count("write") == 1
@@ -309,7 +324,8 @@ async def _awaited(value):
 
 
 @pytest.mark.parametrize("expire_source_read", [False, True])
-def test_gsi_source_read_shares_get_or_create_budget_rust(case, clock, expire_source_read):
+def test_gsi_source_read_shares_get_or_create_time_limit_rust(case, clock, expire_source_read):
+    """For a global secondary index container, reading the source container uses the same time limit."""
     calls = []
 
     def read(*_args, **kwargs):

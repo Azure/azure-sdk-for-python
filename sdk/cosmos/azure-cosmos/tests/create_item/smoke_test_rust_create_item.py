@@ -27,8 +27,8 @@ Prerequisites
 Exit codes
 ----------
 * 0 -- round trip succeeded with a 2xx response.
-* 1 -- the binding executed but the service returned non-2xx, or the
-       backend produced no response.
+* 1 -- ``ACCOUNT_HOST`` or ``ACCOUNT_KEY`` is not set, the request
+       raised an error, or the service returned non-2xx.
 * 2 -- the compiled ``_rust`` module is missing (run ``maturin develop``).
 """
 from __future__ import annotations
@@ -47,8 +47,8 @@ COLL = os.environ.get("COSMOS_COLL", "smoke_create")
 
 
 def _ensure_db_and_container() -> None:
-    """Create the db + container via the legacy backend if missing, so the
-    Rust path is never asked to resolve a container that does not exist."""
+    """Create the database and container if they are missing, so the create
+    below has a container to write to."""
     client = CosmosClient(ENDPOINT, KEY)
     db = client.create_database_if_not_exists(DB)
     db.create_container_if_not_exists(id=COLL, partition_key=PartitionKey(path="/pk"))
@@ -61,15 +61,14 @@ def main() -> int:
         from azure.cosmos import _rust  # noqa: F401
     except ImportError as e:
         print(f"FAIL: _rust not built: {e}", file=sys.stderr)
-        print("Run `maturin develop` from the repo root.", file=sys.stderr)
+        print("Run `maturin develop` from sdk/cosmos/azure-cosmos.", file=sys.stderr)
         return 2
 
     from azure.cosmos._backend.operations import OP_CREATE_ITEM
     from azure.cosmos._backend.contracts import PreparedRequest
     from azure.cosmos._backend.binding_adapter import BindingAdapter
 
-    # 2. Make sure the target db + container exist (created via the legacy
-    #    backend), then build a PreparedRequest by hand (one create,
+    # 2. Make sure the target db + container exist, then build a PreparedRequest by hand (one create,
     #    single-string PK). Building it inline keeps the failure mode focused
     #    on the binding + driver.
     if not ENDPOINT or not KEY:

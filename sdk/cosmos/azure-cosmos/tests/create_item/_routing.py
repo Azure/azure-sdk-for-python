@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Create routing evidence from the real binding, not Python request logs."""
+"""Routing cases for create, and a helper that records which region each create request went to."""
 
 import os
 from urllib.parse import urlsplit
@@ -13,8 +13,10 @@ THIRD_LOCATION = "East US 2"
 DEFAULT_LOCATION = "Default"
 PREFERRED_LOCATIONS = [WRITE_LOCATION, READ_LOCATION]
 
-# Original client/request exclusions and multi-write create destinations.
-# Cold metadata destinations are checked separately in the native binding test
+# Each row: (regions excluded on the client, regions excluded on the request,
+# expected write region on a multi-write account). "Default" means the account's
+# first write region. On a single-write account every row expects that one write
+# region. The region of the container lookup is checked by the Rust test
 # create_exclusion_matrix_observes_metadata_and_write_routes.
 CREATE_ITEM_TEST_DATA = [
     ([], None, WRITE_LOCATION),
@@ -38,7 +40,12 @@ def normalize_region(region):
 
 
 def expected_write_region(account_regions, expected_multi_write_region):
-    """Use Rust's account topology, never the removed client multi-write switch."""
+    """Return the region a create should go to.
+
+    ``account_regions`` is the account's (write regions, read regions). A
+    single-write account always uses its one write region. A multi-write account
+    uses ``expected_multi_write_region``, or its first write region for "Default".
+    """
     assert account_regions is not None, "Missing Rust account topology"
     writes, reads = account_regions
     preferred = {normalize_region(region) for region in PREFERRED_LOCATIONS}
@@ -55,7 +62,11 @@ def expected_write_region(account_regions, expected_multi_write_region):
 
 
 class CreateRoutingCapture:
-    """Capture one public create's native result without replaying the request."""
+    """Record what azure.cosmos._rust reports for one create.
+
+    It keeps the container, the item id and the region and endpoint of each
+    attempt. The request is sent once; nothing is replayed.
+    """
 
     def __init__(self, monkeypatch, *, asynchronous=False):
         if asynchronous:
@@ -72,13 +83,13 @@ class CreateRoutingCapture:
                 return function
 
             def capture(handle, prepared, **kwargs):
-                assert not kwargs.get("include_attempts"), "Disable attempt telemetry for routing capture"
+                assert not kwargs.get("include_attempts"), "Turn tracing off for routing tests"
                 response, payload = function(handle, prepared, **kwargs, include_fault_diagnostics=True)
                 self.calls.append((prepared.container_link, prepared.item_id, payload))
                 return response
 
             async def capture_async(handle, prepared, **kwargs):
-                assert not kwargs.get("include_attempts"), "Disable attempt telemetry for routing capture"
+                assert not kwargs.get("include_attempts"), "Turn tracing off for routing tests"
                 response, payload = await function(handle, prepared, **kwargs, include_fault_diagnostics=True)
                 self.calls.append((prepared.container_link, prepared.item_id, payload))
                 return response
@@ -88,15 +99,15 @@ class CreateRoutingCapture:
         monkeypatch.setattr(module, "_binding_function_for_op", select)
 
     def assert_destination(self, container_link, item_id, expected_region):
-        assert len(self.calls) == 1, "Expected exactly one native create result"
+        assert len(self.calls) == 1, "Expected exactly one Rust create result"
         actual_container, actual_id, payload = self.calls[0]
         assert (actual_container, actual_id) == (container_link, item_id), "Evidence belongs to another create"
         records = native_records(payload)
-        assert payload["result_status"] == 201, "Native create did not succeed"
+        assert payload["result_status"] == 201, "Rust create did not succeed"
         expected = normalize_region(expected_region)
         for record in records:
             endpoint = urlsplit(record["endpoint"])
-            assert endpoint.scheme == "https" and endpoint.hostname, "Missing native request destination"
+            assert endpoint.scheme == "https" and endpoint.hostname, "Missing request destination for the Rust create"
             assert (
                 normalize_region(record["region"]) == expected
             ), f"Create attempted {record['region']!r}; expected {expected_region!r}"

@@ -1,17 +1,19 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Binding calls for feed-range lookup and local subset comparison.
+//! Functions for feed ranges. A feed range is a part of a container's data,
+//! given by a minimum and a maximum value; for example, `""` to `"FF"` is the
+//! whole container.
 //!
-//! Lookup uses the retained CosmosDriver object. Subset comparison reads the
-//! two ranges from body bytes and does not contact the service backend.
+//! `read_feed_ranges` and `feed_range_from_partition_key` can contact the
+//! service backend. `is_feed_range_subset` runs locally and never does.
 
 use super::*;
 
-/// Read the container's partition-key ranges through the Rust driver.
+/// Return the container's partition-key ranges.
 ///
-/// The request body may carry `{"forceRefresh": true}` to force a cache
-/// refresh. An illustrative response body is
+/// A request body of `{"forceRefresh": true}` asks for fresh ranges instead of
+/// saved ones. Example response body:
 /// `{"PartitionKeyRanges":[{"id":"0","minInclusive":"","maxExclusive":"FF"}]}`.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
@@ -36,10 +38,11 @@ pub(crate) fn read_feed_ranges<'py>(
     )
 }
 
-/// Compute a feed range from the typed partition key and container metadata.
+/// Return the feed range that one partition key value belongs to.
 ///
-/// Return a response tuple whose body contains Range with min, max,
-/// isMinInclusive, and isMaxInclusive fields.
+/// This needs the container's partition key definition, so the call can
+/// contact the service backend. The response body has the form
+/// `{"Range": {"min": ..., "max": ..., "isMinInclusive": ..., "isMaxInclusive": ...}}`.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn feed_range_from_partition_key<'py>(
@@ -63,11 +66,16 @@ pub(crate) fn feed_range_from_partition_key<'py>(
     )
 }
 
-/// Check locally whether one feed range sits entirely inside another. No service request;
-/// the two feed ranges arrive in the request body as `{"parent": <feed-range
-/// dict>, "child": <feed-range dict>}` and the answer comes back as
-/// `{"IsSubset": <bool>}`. The binding normalizes both ranges to `[min, max)`
-/// bounds before calling the driver's local subset comparison.
+/// Check whether the child feed range is fully inside the parent feed range.
+/// This runs locally and never contacts the service backend.
+///
+/// The request body has the form
+/// `{"parent": {"Range": {...}}, "child": {"Range": {...}}}`. The response body
+/// is `{"IsSubset": true}` or `{"IsSubset": false}`. Each range keeps its
+/// inclusive and exclusive ends as given.
+///
+/// `driver_handle` is not used; it is accepted so this function takes the same
+/// arguments as the other operations.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn is_feed_range_subset<'py>(
@@ -79,13 +87,12 @@ pub(crate) fn is_feed_range_subset<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "is_feed_range_subset")?;
     let _ = driver_handle;
-    crate::wire::settings::validate_request_protocol(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
     let timeout = crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     run_is_feed_range_subset_operation(py, body_bytes, timeout, include_attempts)
 }
 
-/// Return an awaitable that reads a container's partition-key ranges.
+/// Async form of `read_feed_ranges`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn read_feed_ranges_async<'py>(
@@ -109,7 +116,7 @@ pub(crate) fn read_feed_ranges_async<'py>(
     )
 }
 
-/// Async twin of `feed_range_from_partition_key`.
+/// Async form of `feed_range_from_partition_key`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn feed_range_from_partition_key_async<'py>(
@@ -133,7 +140,7 @@ pub(crate) fn feed_range_from_partition_key_async<'py>(
     )
 }
 
-/// Async twin of `is_feed_range_subset`.
+/// Async form of `is_feed_range_subset`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn is_feed_range_subset_async<'py>(
@@ -145,7 +152,6 @@ pub(crate) fn is_feed_range_subset_async<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "is_feed_range_subset")?;
     let _ = driver_handle;
-    crate::wire::settings::validate_request_protocol(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
     let timeout = crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     run_is_feed_range_subset_operation_async(

@@ -1,6 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Async copy of the create exclusion matrix using Rust attempt diagnostics."""
+"""Live test (async client): ``create_item` goes to the expected region when regions are excluded.
+
+Each case excludes regions on the client, the request, or both, and checks which region
+received the create. Run on single-write and multi-write accounts. The SDK doesn't accept
+``multiple_write_locations``; the account's own setting decides whether writes can go to
+more than one region.
+"""
 
 import asyncio
 import uuid

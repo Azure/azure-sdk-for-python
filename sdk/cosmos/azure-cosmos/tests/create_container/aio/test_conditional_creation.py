@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""A bodyless successful create returns a proxy and reads properties only on request."""
+"""With match_condition=IfMissing, the service replies to create_container with an empty body.
+
+create_container still returns a container client, and reads the container's
+properties only when return_properties=True.
+"""
 
 import uuid
 

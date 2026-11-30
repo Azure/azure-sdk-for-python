@@ -634,9 +634,9 @@ class BindingAdapterShared:
         *,
         acquisition_args: Optional[tuple[Any, ...]] = None,
     ) -> _DriverHandle:
-        """Ask the Rust part of the SDK for a driver handle, using the client's saved inputs.
+        """Ask the compiled part of the SDK (azure.cosmos._rust) for a driver handle, using the client's saved inputs.
 
-        The Rust part of the SDK reuses a driver that has the same account address,
+        The compiled part of the SDK reuses a driver that has the same account address,
         credential, settings and runtime, or creates a new one. Creating one sends a
         request to the service backend to read the account's details. If runtime is
         None, the default runtime is used.

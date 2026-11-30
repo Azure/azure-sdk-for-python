@@ -1,9 +1,10 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Opt-in, per-call evidence that an async item future was dropped.
-//! Compiled only for Rust unit tests or the `test-probes` feature.
-//! This does not observe detached driver tasks, sockets, or service rollback.
+//! Test-only. Lets a test check that cancelling an async item call also stops
+//! the operation itself, not only the Python awaitable. Compiled only for unit
+//! tests and `test-probes` builds. It does not track background work, network
+//! connections, or anything on the service backend.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -14,13 +15,18 @@ use std::task::{Context, Poll};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
+// Probe states: `CREATED`, then `SCHEDULED` (attached to a call), then
+// `RUNNING` (started). It ends as `COMPLETED`, or as `DROPPED` (stopped before
+// finishing, which can happen before it starts).
 const CREATED: u8 = 0;
 const SCHEDULED: u8 = 1;
 const RUNNING: u8 = 2;
 const COMPLETED: u8 = 3;
 const DROPPED: u8 = 4;
 
-/// Single-use internal test probe; no process-global registry or retained history.
+/// Test-only Python class `_AsyncOperationProbe`. Pass one to
+/// `read_item_async(..., _debug_lifecycle=probe)`, then read `probe.status`.
+/// Each probe works for one call only.
 #[pyclass(name = "_AsyncOperationProbe", frozen)]
 pub(crate) struct AsyncOperationProbe {
     pub(crate) state: Arc<AtomicU8>,
@@ -35,6 +41,7 @@ impl AsyncOperationProbe {
         }
     }
 
+    /// One of `created`, `scheduled`, `running`, `completed`, `dropped`.
     #[getter]
     fn status(&self) -> &'static str {
         match self.state.load(Ordering::Acquire) {
@@ -48,12 +55,14 @@ impl AsyncOperationProbe {
     }
 }
 
+/// Runs an operation and, if a probe is given, records its state in the probe.
 pub(super) enum LifecycleFuture<F: Future> {
     Plain(F),
     Observed(ObservedFuture<F>),
 }
 
 impl<F: Future> LifecycleFuture<F> {
+    /// Attaches the probe. Fails if the probe was already used.
     pub(super) fn new(future: F, state: Option<Arc<AtomicU8>>) -> PyResult<Self> {
         match state {
             None => Ok(Self::Plain(future)),
@@ -72,6 +81,7 @@ impl<F: Future> LifecycleFuture<F> {
         }
     }
 
+    /// Runs the operation to the end.
     pub(super) async fn run(self) -> F::Output {
         match self {
             Self::Plain(future) => future.await,
@@ -80,6 +90,8 @@ impl<F: Future> LifecycleFuture<F> {
     }
 }
 
+/// Runs the operation and updates the probe while it runs and when it is
+/// dropped.
 pub(super) struct ObservedFuture<F: Future> {
     future: Option<Pin<Box<F>>>,
     state: Arc<AtomicU8>,
@@ -104,7 +116,8 @@ impl<F: Future> Future for ObservedFuture<F> {
 
 impl<F: Future> Drop for ObservedFuture<F> {
     fn drop(&mut self) {
-        // Publish only AFTER the real operation future and its owned state drop.
+        // Drop the operation first, so `dropped` or `completed` is set only
+        // after everything it owns is gone.
         drop(self.future.take());
         self.state.store(
             if self.completed { COMPLETED } else { DROPPED },

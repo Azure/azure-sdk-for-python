@@ -44,7 +44,11 @@ def _should_retry_control_plane(error, attempt):
 
 
 def retry_control_plane(operation, *args, **kwargs):
-    """Retry transient setup failures, never customer-operation assertions."""
+    """Retry a setup or cleanup call when the service returns a temporary error.
+
+    The temporary errors are 408, 429, 449, 500 and 503. Do not use it for the
+    operation under test.
+    """
     for attempt in range(CONTROL_PLANE_MAX_ATTEMPTS):
         try:
             return operation(*args, **kwargs)

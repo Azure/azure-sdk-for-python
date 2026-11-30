@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Legacy async response assertions and new get-or-create regressions using Rust."""
+"""Check what create_database and create_database_if_not_exists return.
+
+This includes the cases where the database already exists and where another client
+creates it at the same moment.
+"""
 from contextlib import ExitStack
 from functools import partial
 import os
@@ -25,6 +29,13 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.client.close)
 
     async def test_database_creation_header_contract_async_rust(self):
+        """Headers the SDK sets itself can be passed in ``initial_headers`` without breaking the call.
+
+        This covers headers such as ``Authorization`` or ``User-Agent``. The SDK uses its own
+        values, and the full database properties come back. Asking the service to skip the
+        response body, with ``no_response`` or a ``Prefer: return=minimal`` header, is rejected
+        with a ``TypeError`` before any request is sent.
+        """
         # Source: (new) Database creation headers preserve returned properties and reject response suppression.
         headers = {
             "Accept": "application/x-test",
@@ -58,7 +69,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
                     assert existing.id == database_id
                     assert existing_properties["_rid"] == properties["_rid"]
                     with patch.object(
-                        self.client._adapter, "execute", side_effect=AssertionError("request dispatched"),
+                        self.client._adapter, "execute", side_effect=AssertionError("request sent"),
                     ):
                         for rejected in (
                             {"no_response": True}, {"no_response": False}, {"no_response": None},
@@ -73,12 +84,16 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
                         pass
 
     async def test_create_database_if_not_exists_creation_race_returns_winner_async_rust(self):
-        """New test, not copied from legacy: recover a real conflict without changing the winner."""
+        """If another client creates the database between this call's read and its create, the call
+        returns that database and does not change its throughput.
+        """
         # Source: (new) Real creation conflict returns the winner without changing its throughput.
         await self._exercise_creation_race(delete_winner=False)
 
     async def test_create_database_if_not_exists_creation_race_missing_winner_async_rust(self):
-        """New test, not copied from legacy: propagate a failed follow-up read without creating again."""
+        """If that database is deleted again before the follow-up read, the call raises the
+        "not found" error from that read and does not try to create the database again.
+        """
         # Source: (new) A deleted race winner propagates the final read failure without another create.
         await self._exercise_creation_race(delete_winner=True)
 
@@ -92,29 +107,31 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
 
         async with CosmosClient(
             os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
-        ) as competitor:
+        ) as other_client:
             with ExitStack() as stack:
-                for connection in (self.client.client_connection, competitor.client_connection):
+                # Fail the test if either client uses the old request path.
+                for connection in (self.client.client_connection, other_client.client_connection):
                     assert "pipeline_client" not in vars(connection)
                     for method in ("_setup", "GetDatabaseAccount", "ReadDatabase", "CreateDatabase"):
                         stack.enter_context(patch.object(
-                            connection, method, side_effect=AssertionError("legacy request executed"),
+                            connection, method, side_effect=AssertionError("old request path used"),
                         ))
 
                 async def after_response(operation, status, headers):
                     responses.append((operation, status, dict(headers)))
                     if operation == "read_database" and status == 404 and not winner:
-                        _, properties = await competitor.create_database(
+                        _, properties = await other_client.create_database(
                             database_id, offer_throughput=1000, return_properties=True,
                         )
                         winner.append(properties)
                     elif operation == "create_database" and status == 409 and delete_winner:
-                        await competitor.delete_database(database_id)
+                        await other_client.delete_database(database_id)
 
                 execute = self.client._adapter.execute
 
-                async def execute_with_competitor(prepared, *, deadline=None):
-                    # Interleave real service requests; do not synthesize the 404 or 409.
+                async def execute_with_other_client(prepared, *, deadline=None):
+                    # The 404 and 409 come from the real service. This wrapper only lets the other
+                    # client act between this client's requests.
                     try:
                         response = await execute(prepared, deadline=deadline)
                     except exceptions.CosmosHttpResponseError as error:
@@ -123,7 +140,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
                     await after_response(prepared.op, response.status_code, response.headers)
                     return response
 
-                stack.enter_context(patch.object(self.client._adapter, "execute", new=execute_with_competitor))
+                stack.enter_context(patch.object(self.client._adapter, "execute", new=execute_with_other_client))
                 try:
                     options = dict(offer_throughput=2000, return_properties=True, response_hook=hook, timeout=30)
                     if delete_winner:
@@ -139,27 +156,31 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
                         assert len(hooks) == 1
                         assert hooks[0][1]["_rid"] == winner[0]["_rid"]
                         assert hooks[0][0]["x-ms-activity-id"] == responses[-1][2]["x-ms-activity-id"]
-                        offer = await competitor.get_database_client(database_id).get_throughput()
+                        offer = await other_client.get_database_client(database_id).get_throughput()
                         assert offer.offer_throughput == 1000
                     assert [(operation, status) for operation, status, _ in responses] == [
                         ("read_database", 404), ("create_database", 409),
                         ("read_database", 404 if delete_winner else 200),
                     ]
-                    for connection in (self.client.client_connection, competitor.client_connection):
+                    for connection in (self.client.client_connection, other_client.client_connection):
                         assert "pipeline_client" not in vars(connection)
                 finally:
                     try:
-                        await competitor.delete_database(database_id)
+                        await other_client.delete_database(database_id)
                     except exceptions.CosmosResourceNotFoundError:
                         pass
 
     async def test_create_database_if_not_exists_rejects_trailing_slash_before_read_async_rust(self):
-        """Invalid names fail locally for both missing and existing databases."""
+        """An id ending in ``/`` is rejected with a ``ValueError`` before any request is sent.
+
+        This holds whether or not the database exists. Reading it through
+        ``get_database_client(database_id + "/")`` still works.
+        """
         # Source: (new) Reject trailing-slash IDs before Rust dispatch; preserve getter read compatibility.
         database_id = "responses_test" + str(uuid.uuid4())
 
         async def reject_invalid_id():
-            with patch.object(self.client._adapter, "execute", side_effect=AssertionError("request dispatched")):
+            with patch.object(self.client._adapter, "execute", side_effect=AssertionError("request sent")):
                 with pytest.raises(ValueError, match="Id contains illegal chars"):
                     await self.client.create_database_if_not_exists(database_id + "/")
 
@@ -200,8 +221,8 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         handed back rather than a fresh one quietly created in its place. The
         id alone could not tell those two apart.
 
-        Headers must still be populated on this branch, since it reads rather
-        than creates and is the one more likely to return them empty.
+        This call reads the database instead of creating it, so its headers come
+        from a different response, and they must not be empty either.
         """
         # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_database_if_not_exists_headers_negative_async
         database_id = "responses_test" + str(uuid.uuid4())

@@ -7,10 +7,13 @@
 
 The SDK wraps each async token credential so the client can ask it for tokens on the
 application's event loop. Clients that use the same credential on the same event
-loop share one wrapper. These tests check that: - clients that share a credential
-share one wrapper, and clients with separate credentials get separate wrappers -
-every wrapper uses the application's event loop, and no background thread is started
-- every client can read the test item
+loop share one wrapper. These tests check that:
+
+* clients that share a credential share one wrapper, and clients with separate
+  credentials get separate wrappers;
+* every wrapper uses the application's event loop, and no background thread is
+  started;
+* every client can read the test item.
 
 Runs on the emulator, or on a real Microsoft Entra tenant when the COSMOS_AAD_*
 variables are set. Uses ``asyncio.run`` directly instead of pytest-asyncio. An
@@ -44,7 +47,7 @@ _SHARED_CLIENT_COUNT = 4
 
 
 def _credential_thread_count() -> int:
-    """Return how many threads with that name are running."""
+    """Return how many running threads are named ``_OLD_THREAD_NAME``."""
     return sum(1 for t in threading.enumerate() if t.name == _OLD_THREAD_NAME)
 
 
@@ -83,8 +86,6 @@ def test_shared_async_credential_uses_one_wrapper_on_app_loop_rust():
                 "got {} different wrappers".format(len(wrappers))
             )
 
-            # Read the item through every client. Tokens can be cached, so this does
-            # not mean the credential was asked for a token once per client.
             setup_client = await stack.enter_async_context(
                 CosmosClient(host, os.environ["ACCOUNT_KEY"], _backend="rust")
             )
@@ -95,6 +96,8 @@ def test_shared_async_credential_uses_one_wrapper_on_app_loop_rust():
                 first_container = clients[0].get_database_client("parity_db").get_container_client(container_name)
                 item_id = uuid.uuid4().hex
                 await first_container.create_item(body={"id": item_id, "pk": "a", "n": 1})
+                # Read the item through every client. Tokens can be cached, so this does
+                # not mean the credential was asked for a token once per client.
                 for client in clients:
                     container = client.get_database_client("parity_db").get_container_client(container_name)
                     read = await container.read_item(item_id, partition_key="a")

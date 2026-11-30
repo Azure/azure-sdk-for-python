@@ -28,8 +28,9 @@ def unique_database_id(label=""):
 
 
 class TestSettings:
-    """Shared values inherited by the temporary legacy configuration."""
+    """Account and resource settings shared by all tests."""
 
+    # Stop pytest from treating this class as a test.
     __test__ = False
     local_host = "https://localhost:8081/"
     # Public, well-known Cosmos DB Emulator key; never a live-account credential.

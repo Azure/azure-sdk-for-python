@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Selected async database throughput test pinned to the Rust backend."""
+"""Check that the async client can set, read and change a database's throughput."""
 import os
 import unittest
 import uuid
@@ -36,9 +36,7 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
         reports that figure, then raises it to 2000 through
         ``replace_throughput`` and confirms the new value comes back.
 
-        Three separate operations have to agree about the same number. The
-        replace is the interesting one: it must return the updated figure
-        rather than echoing the value it was created with.
+        The replace must return the new value, not the value the database was created with.
         """
         # Source: tests/test_crud_database_async.py::TestCRUDDatabaseOperationsAsync.test_database_level_offer_throughput_async
         offer_throughput = 1000

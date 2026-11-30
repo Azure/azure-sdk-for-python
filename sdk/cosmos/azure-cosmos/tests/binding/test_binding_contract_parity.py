@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Exercise real binding handles against the configured Windows Cosmos DB Emulator."""
+"""Live tests that call the compiled extension's functions directly, with a real client
+handle, against the local Cosmos DB Emulator.
+
+Some tests also compare results with the old request path (``core-python``).
+"""
 
 import asyncio
 from copy import deepcopy
@@ -57,15 +61,20 @@ POINT_OPERATIONS = (
 
 @pytest.fixture(scope="module")
 def account():
-    """Own one database; never reuse or remove another test's resources."""
+    """Create one database for this file, with one container (``orders``), one item and
+    the container's throughput offer, and delete the database afterwards.
+
+    No other test's resources are used. Provides a client on the old request path, a
+    client on the current request path, the created resources and a real client handle.
+    """
     endpoint, key = os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     assert urlsplit(endpoint).hostname in (
         "localhost",
         "127.0.0.1",
         "::1",
-    ), "These binding tests require the local Windows Cosmos DB Emulator, not a cloud account."
-    with CosmosClient(endpoint, key, _backend="core-python") as legacy:
-        database = legacy.create_database("binding_contract_" + uuid.uuid4().hex)
+    ), "These tests need the local Cosmos DB Emulator, not a cloud account."
+    with CosmosClient(endpoint, key, _backend="core-python") as old_path_client:
+        database = old_path_client.create_database("binding_contract_" + uuid.uuid4().hex)
         try:
             container = database.create_container(
                 "orders", partition_key=PartitionKey(path="/pk"), offer_throughput=400
@@ -76,25 +85,28 @@ def account():
                 "query": "SELECT * FROM root r WHERE r.resource=@link",
                 "parameters": [{"name": "@link", "value": properties["_self"]}],
             }
-            offers = list(legacy.client_connection.QueryOffers(offer_query))
+            offers = list(old_path_client.client_connection.QueryOffers(offer_query))
             assert len(offers) == 1
-            with CosmosClient(endpoint, key, _backend="rust") as rust:
+            with CosmosClient(endpoint, key, _backend="rust") as client:
                 yield SimpleNamespace(
-                    legacy=legacy,
-                    rust=rust,
+                    old_path_client=old_path_client,
+                    client=client,
                     database=database,
                     container=container,
                     item=dict(item),
                     offer=offers[0],
                     offer_query=offer_query,
-                    handle=rust._adapter._ensure_driver_handle(),
+                    handle=client._adapter._ensure_driver_handle(),
                 )
         finally:
-            legacy.delete_database(database.id)
+            old_path_client.delete_database(database.id)
 
 
 def prepared_request(account, operation, resource_id=None):
-    """Use the same request builders as the SDK, not synthetic service responses."""
+    """Build the prepared request for one operation with the SDK's own request builders,
+    using this file's database and container. ``resource_id`` names the database or
+    container to create, read or delete.
+    """
     database_link = "dbs/" + account.database.id
     container_link = database_link + "/colls/orders"
     resource_id = resource_id or account.database.id
@@ -135,12 +147,15 @@ def prepared_request(account, operation, resource_id=None):
 
 
 def invoke(account, operation, prepared, asynchronous, timeout=None, attempts=False, cursor=None):
-    """Call sync/async binding exports with an acquired handle."""
-    retained = operation == "read_all_items"
-    name = "fetch_page_with_cursor" if retained else operation
+    """Call the compiled extension's sync or async function for one operation with the
+    real client handle, and return its raw result. ``read_all_items`` goes through
+    ``fetch_page_with_cursor`` with a cursor.
+    """
+    uses_cursor = operation == "read_all_items"
+    name = "fetch_page_with_cursor" if uses_cursor else operation
     function = getattr(_rust, name + ("_async" if asynchronous else ""))
     args = (account.handle, prepared)
-    if retained:
+    if uses_cursor:
         args += (cursor if cursor is not None else _rust._ItemFeedCursor(),)
     kwargs = {"timeout_seconds": timeout}
     if "include_attempts" in inspect.signature(function).parameters:
@@ -179,14 +194,14 @@ def test_invalid_time_limit_is_rejected_with_real_client_handle_rust(account, as
 @pytest.mark.parametrize("timeout", [None, 30])
 @pytest.mark.parametrize("operation", POINT_OPERATIONS)
 def test_binding_point_operations_return_service_results(account, asynchronous, attempts, timeout, operation):
-    """Compare created/read resources with legacy reads from the same emulator."""
+    """Compare created/read resources with reads through the old request path on the same emulator."""
     resource_id = "contract_" + uuid.uuid4().hex
     cleanup = None
     if operation == "delete_database":
-        database = account.legacy.create_database(resource_id)
-        cleanup = lambda: account.legacy.delete_database(database.id)
+        database = account.old_path_client.create_database(resource_id)
+        cleanup = lambda: account.old_path_client.delete_database(database.id)
     elif operation == "create_database":
-        cleanup = lambda: account.legacy.delete_database(resource_id)
+        cleanup = lambda: account.old_path_client.delete_database(resource_id)
     elif operation == "create_container":
         cleanup = lambda: account.database.delete_container(resource_id)
     else:
@@ -210,9 +225,9 @@ def test_binding_point_operations_return_service_results(account, asynchronous, 
             cleanup = None
             assert not body
             with pytest.raises(CosmosResourceNotFoundError):
-                account.legacy.get_database_client(resource_id).read()
+                account.old_path_client.get_database_client(resource_id).read()
         elif operation == "create_database":
-            assert json.loads(body) == dict(account.legacy.get_database_client(resource_id).read())
+            assert json.loads(body) == dict(account.old_path_client.get_database_client(resource_id).read())
         elif operation == "read_database":
             assert json.loads(body) == dict(account.database.read())
         elif operation == "create_container":
@@ -220,7 +235,8 @@ def test_binding_point_operations_return_service_results(account, asynchronous, 
         elif operation == "read_container":
             assert json.loads(body) == dict(account.container.read())
         elif operation == "get_throughput":
-            assert json.loads(body)["Offers"] == list(account.legacy.client_connection.QueryOffers(account.offer_query))
+            offers = account.old_path_client.client_connection.QueryOffers(account.offer_query)
+            assert json.loads(body)["Offers"] == list(offers)
         else:
             assert json.loads(body)["content"]["offerThroughput"] == 500
             assert account.container.get_throughput().offer_throughput == 500

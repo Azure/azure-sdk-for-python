@@ -82,7 +82,7 @@ def _mint_emulator_token(master_key: str) -> AccessToken:
 
 
 class SyncTokenCredential:
-    """A token credential with a synchronous get_token."""
+    """Emulator token credential with a sync get_token."""
 
     def get_token(self, *scopes, **kwargs) -> AccessToken:  # noqa: D401
         return _mint_emulator_token(os.environ[_ACCOUNT_KEY_VARIABLE])

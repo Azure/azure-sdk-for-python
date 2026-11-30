@@ -1,14 +1,12 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Execute individual-item operations with shared preparation and result conversion.
-//!
-//! For an order read, "dbs/sales/colls/orders", "order-42", and the typed
-//! "customer-17" partition key become a Rust driver ItemReference. Reads,
-//! replacements, deletes, and patches can retain the resource address supplied
-//! in the item's _self field.
+//! Runs one item operation: read, create, replace, upsert, delete, or patch.
+//! The item is found by its id, or by its `_self` link when the customer passed
+//! the item as a dict.
 
 use super::partition_key_input::BindingPartitionKey;
+use std::future::Future;
 use std::sync::Arc;
 
 use pyo3::exceptions::{PyTimeoutError, PyValueError};
@@ -18,9 +16,7 @@ use pyo3::types::PyTuple;
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     error::CosmosError,
-    models::{
-        ActivityId, CosmosOperation, CosmosResponse, ItemReference, PartitionKey, SessionToken,
-    },
+    models::{CosmosOperation, CosmosResponse, ItemReference, PartitionKey},
 };
 
 use super::container_metadata::{metadata_error, metadata_error_with_attempts};
@@ -28,20 +24,21 @@ use super::deadline::with_operation_timeout;
 use super::driver_runner::{
     run_prepared_driver_operation_async, run_prepared_driver_operation_sync, ResponseTupleConverter,
 };
-use super::request::{build_operation_options, parse_container_link, RequestHeadersAndOptions};
-use super::response::{
-    tuple_from_resolved_result_with_attempts, tuple_from_result,
+use super::request::{
+    build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
 };
+use super::response::resolved_response_converter;
 #[cfg(feature = "test-probes")]
 use super::response::tuple_from_result_with_fault_diagnostics;
 
-/// Preserve whether the prepared target names an item or supplies its resource address.
+/// Which item to use: by id, or by its `_self` link.
 pub(crate) enum ItemTarget {
     Name(String),
     SelfLink {
         database: String,
         container: String,
         item: String,
+        /// True when the link uses resource IDs instead of names.
         by_rid: bool,
     },
 }
@@ -59,6 +56,7 @@ impl From<&str> for ItemTarget {
 }
 
 impl ItemTarget {
+    /// Reads a `_self` link such as `dbs/<db>/colls/<container>/docs/<item>`.
     pub(crate) fn from_self_link(link: &str) -> PyResult<Self> {
         let parts: Vec<_> = link.trim_matches('/').split('/').collect();
         match parts.as_slice() {
@@ -79,11 +77,61 @@ impl ItemTarget {
     }
 }
 
-/// Run one item operation and return a binding response tuple.
-/// The shared runner retains the handle-owned CosmosDriver, prepares the operation,
-/// and releases Python's global interpreter lock (GIL) while the calling thread
-/// waits on the Tokio runtime. Metadata resolution and item execution share
-/// the supplied binding timeout; neither gets a fresh timeout after waiting.
+type ItemResult = PyResult<Result<CosmosResponse, CosmosError>>;
+
+/// Picks the response builder for an item call. A test-probes build can also
+/// ask for fault diagnostics, but not together with attempt details.
+fn item_converter(
+    include_attempts: bool,
+    #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
+) -> PyResult<ResponseTupleConverter<ItemResult>> {
+    #[cfg(feature = "test-probes")]
+    if include_fault_diagnostics {
+        if include_attempts {
+            return Err(PyValueError::new_err(
+                "Select either attempt telemetry or fault diagnostics",
+            ));
+        }
+        return Ok(|py, result| tuple_from_result_with_fault_diagnostics(py, result?));
+    }
+    Ok(resolved_response_converter(include_attempts))
+}
+
+/// Reads the container link and partition key, and returns the item operation
+/// with the call's time limit applied. Shared by the sync and async versions.
+fn timed_item_future(
+    driver: Arc<CosmosDriver>,
+    container_link: &str,
+    partition_key_input: BindingPartitionKey,
+    item_target: ItemTarget,
+    body_bytes: Vec<u8>,
+    modifiers: RequestHeadersAndOptions,
+    honor_content_response: bool,
+    include_attempts: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
+) -> PyResult<impl Future<Output = PyResult<ItemResult>> + Send> {
+    let (database_name, container_name) = parse_container_link(container_link)?;
+    let partition_key = partition_key_input.into_item_key()?;
+    Ok(with_operation_timeout(
+        modifiers.remaining_binding_timeout,
+        execute_item_on_driver(
+            driver,
+            database_name,
+            container_name,
+            partition_key,
+            item_target,
+            body_bytes,
+            modifiers,
+            honor_content_response,
+            include_attempts,
+            build_op,
+        ),
+    ))
+}
+
+/// Runs one item operation and waits for the result. The container lookup and
+/// the request share one time limit. Python's global interpreter lock (GIL) is
+/// released while waiting.
 pub(crate) fn execute_item_operation_sync<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -92,65 +140,43 @@ pub(crate) fn execute_item_operation_sync<'py>(
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     honor_content_response: bool,
     include_attempts: bool,
     #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
     build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    #[cfg(feature = "test-probes")]
-    if include_attempts && include_fault_diagnostics {
-        return Err(PyValueError::new_err(
-            "Select either attempt telemetry or fault diagnostics",
-        ));
-    }
-    let convert_response: ResponseTupleConverter<_> = if include_attempts {
-        |py, result| tuple_from_resolved_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_result(py, result?)
-    };
-    #[cfg(feature = "test-probes")]
-    let convert_response: ResponseTupleConverter<_> = if include_fault_diagnostics {
-        |py, result| tuple_from_result_with_fault_diagnostics(py, result?)
-    } else {
-        convert_response
-    };
+    let convert_response = item_converter(
+        include_attempts,
+        #[cfg(feature = "test-probes")]
+        include_fault_diagnostics,
+    )?;
     run_prepared_driver_operation_sync(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
-            let (database_name, container_name) = parse_container_link(container_link)?;
-            let partition_key = partition_key_input.into_item_key()?;
-            let future = with_operation_timeout(
-                modifiers.remaining_binding_timeout,
-                execute_item_on_driver(
-                    driver,
-                    database_name,
-                    container_name,
-                    partition_key,
-                    item_target,
-                    body_bytes,
-                    modifiers,
-                    honor_content_response,
-                    include_attempts,
-                    build_op,
-                ),
-            );
+            let future = timed_item_future(
+                driver,
+                container_link,
+                partition_key_input,
+                item_target,
+                body_bytes,
+                modifiers,
+                honor_content_response,
+                include_attempts,
+                build_op,
+            )?;
             Ok(async move { future.await? })
         },
         convert_response,
     )
 }
 
-/// Async sibling of `execute_item_operation_sync`, using the same driver future.
-/// Validate inputs under the GIL, spawn driver work on the Tokio runtime,
-/// and bridge its result to a Python awaitable. Result conversion reacquires the
-/// GIL; credential callbacks can also re-enter Python during driver execution.
-///
-/// The Rust bridge future owns an `AbortOnDrop` guard so dropping that future
-/// requests cancellation instead of merely detaching the task. This is not a
-/// guarantee of immediate cleanup or cancellation of work already at the service backend.
+/// Same as `execute_item_operation_sync`, but returns an awaitable. Input
+/// errors are raised right away. If the awaitable is cancelled, the operation
+/// is cancelled too. A request already sent to the service backend may still
+/// complete there.
 pub(crate) fn execute_item_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -159,52 +185,34 @@ pub(crate) fn execute_item_operation_async<'py>(
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     honor_content_response: bool,
     include_attempts: bool,
     #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
     #[cfg(feature = "test-probes")] lifecycle_probe: Option<Arc<std::sync::atomic::AtomicU8>>,
     build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
 ) -> PyResult<Bound<'py, PyAny>> {
-    #[cfg(feature = "test-probes")]
-    if include_attempts && include_fault_diagnostics {
-        return Err(PyValueError::new_err(
-            "Select either attempt telemetry or fault diagnostics",
-        ));
-    }
-    let convert_response: ResponseTupleConverter<_> = if include_attempts {
-        |py, result| tuple_from_resolved_result_with_attempts(py, result?)
-    } else {
-        |py, result| tuple_from_result(py, result?)
-    };
-    #[cfg(feature = "test-probes")]
-    let convert_response: ResponseTupleConverter<_> = if include_fault_diagnostics {
-        |py, result| tuple_from_result_with_fault_diagnostics(py, result?)
-    } else {
-        convert_response
-    };
+    let convert_response = item_converter(
+        include_attempts,
+        #[cfg(feature = "test-probes")]
+        include_fault_diagnostics,
+    )?;
     run_prepared_driver_operation_async(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
-            let (database_name, container_name) = parse_container_link(container_link)?;
-            let partition_key = partition_key_input.into_item_key()?;
-            let future = with_operation_timeout(
-                modifiers.remaining_binding_timeout,
-                execute_item_on_driver(
-                    driver,
-                    database_name,
-                    container_name,
-                    partition_key,
-                    item_target,
-                    body_bytes,
-                    modifiers,
-                    honor_content_response,
-                    include_attempts,
-                    build_op,
-                ),
-            );
+            let future = timed_item_future(
+                driver,
+                container_link,
+                partition_key_input,
+                item_target,
+                body_bytes,
+                modifiers,
+                honor_content_response,
+                include_attempts,
+                build_op,
+            )?;
             #[cfg(feature = "test-probes")]
             let future = super::lifecycle::LifecycleFuture::new(future, lifecycle_probe)?.run();
             Ok(async move { future.await? })
@@ -213,12 +221,9 @@ pub(crate) fn execute_item_operation_async<'py>(
     )
 }
 
-/// Resolve the container, obtain the partition key, and build the item operation.
-/// Extract an omitted key from body bytes; callers enforce whether the operation
-/// permits key extraction.
-/// Then apply the request settings and execute through the Rust driver.
-/// Preparation failures are Python exceptions, separate from the item result,
-/// so metadata headers cannot be mistaken for an item response.
+/// Looks up the container, gets the partition key (from the body if none was
+/// given), builds the request, and sends it. A failed lookup is raised as a
+/// Python error, so it can't be mistaken for the item's response.
 fn execute_item_on_driver(
     driver: Arc<CosmosDriver>,
     database_name: String,
@@ -230,11 +235,11 @@ fn execute_item_on_driver(
     honor_content_response: bool,
     include_attempts: bool,
     build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
-) -> impl std::future::Future<Output = PyResult<Result<CosmosResponse, CosmosError>>> + Send {
+) -> impl Future<Output = ItemResult> + Send {
     let deadline = modifiers
         .remaining_binding_timeout
         .map(|timeout| tokio::time::Instant::now() + timeout);
-    // Keep timeout and lifecycle wrappers from carrying the full operation state.
+    // Boxed so the timeout and test-probe futures stay small.
     Box::pin(async move {
         let resolution_options = build_operation_options(
             None,
@@ -288,7 +293,7 @@ fn execute_item_on_driver(
         {
             if container.database_rid() != database {
                 return Err(PyValueError::new_err(
-                    "Item target _self has inconsistent database and container resource IDs",
+                    "The item's _self value names a container that is not in the database it names.",
                 ));
             }
         }
@@ -299,9 +304,11 @@ fn execute_item_on_driver(
                 &body_bytes,
             )?,
         };
+        // Stop if the time ran out during the lookup or while reading the key
+        // from the body, so a request is not started late.
         if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
             return Err(PyTimeoutError::new_err(
-                "Item budget exhausted during metadata or key extraction",
+                "The operation timed out before the request was sent.",
             ));
         }
         let item_ref = match item_target {
@@ -313,15 +320,11 @@ fn execute_item_on_driver(
                 ItemReference::from_name(&container, partition_key, item)
             }
         };
-        let mut op = build_op(item_ref, body_bytes);
-
-        if let Some(activity) = modifiers.activity_header.as_ref() {
-            // Pass the supplied activity id to the driver without UUID parsing.
-            op = op.with_activity_id(ActivityId::from(activity.clone()));
-        }
-        if let Some(session) = modifiers.session_header.as_ref() {
-            op = op.with_session_token(SessionToken::from(session.clone()));
-        }
+        let op = with_request_ids(
+            build_op(item_ref, body_bytes),
+            modifiers.activity_header,
+            modifiers.session_header,
+        );
 
         // no_response=True only applies to writes; delete / read pass
         // honor_content_response=false and keep the driver default.
@@ -354,6 +357,7 @@ fn execute_item_on_driver(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::response::{tuple_from_resolved_result_with_attempts, tuple_from_result};
     use azure_core::http::{headers::HeaderName, headers::HeaderValue, Method, Request, Url};
     use azure_data_cosmos_driver::{
         in_memory_emulator::{
@@ -401,25 +405,6 @@ mod tests {
                 self.0.lock().unwrap().push(request.url().path().to_owned());
             }
         }
-    }
-
-    fn modifiers() -> RequestHeadersAndOptions {
-        Python::with_gil(|py| {
-            let kwargs = PyDict::new_bound(py);
-            kwargs.set_item("headers", PyDict::new_bound(py)).unwrap();
-            kwargs.set_item("protocol_version", 3).unwrap();
-            kwargs
-                .set_item("settings", crate::wire::settings::test_settings(py))
-                .unwrap();
-            let prepared = py
-                .import_bound("types")
-                .unwrap()
-                .getattr("SimpleNamespace")
-                .unwrap()
-                .call((), Some(&kwargs))
-                .unwrap();
-            super::super::request::extract_account_prepared_modifiers(&prepared).unwrap()
-        })
     }
 
     #[tokio::test]
@@ -614,7 +599,7 @@ mod tests {
             None,
             "order-42".into(),
             br#"{"id":"order-42","region":"West US"}"#.to_vec(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             true,
             false,
             |item, body| CosmosOperation::create_item(item).with_body(body),
@@ -644,7 +629,7 @@ mod tests {
             None,
             "order-42".into(),
             br#"{"id":"order-42","region":"West US"}"#.to_vec(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             true,
             false,
             |item, body| CosmosOperation::create_item(item).with_body(body),
@@ -664,7 +649,7 @@ mod tests {
             Some(PartitionKey::from("West US")),
             "order-42".into(),
             Vec::new(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             false,
             false,
             |item, _| CosmosOperation::read_item(item),
@@ -750,7 +735,7 @@ mod tests {
 
             let mut saved_token = None;
             for (index, id) in ["first", "cached", "explicit"].into_iter().enumerate() {
-                let mut options = modifiers();
+                let mut options = RequestHeadersAndOptions::for_tests();
                 if index == 2 {
                     options.session_header = saved_token.clone();
                 }
@@ -790,7 +775,7 @@ mod tests {
                 Some(PartitionKey::from("customer-17")),
                 "first".into(),
                 Vec::new(),
-                modifiers(),
+                RequestHeadersAndOptions::for_tests(),
                 false,
                 false,
                 |item, _| CosmosOperation::read_item(item),
@@ -874,7 +859,7 @@ mod tests {
                 None,
                 id.clone().into(),
                 body,
-                modifiers(),
+                RequestHeadersAndOptions::for_tests(),
                 true,
                 false,
                 |item, body| {
@@ -894,7 +879,7 @@ mod tests {
                 Some(PartitionKey::from(key.clone())),
                 id.into(),
                 Vec::new(),
-                modifiers(),
+                RequestHeadersAndOptions::for_tests(),
                 false,
                 false,
                 |item, _| CosmosOperation::read_item(item),
@@ -920,7 +905,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_core_python_quoted_paths_preserve_partition_key_headers() {
+    async fn create_quoted_key_paths_preserve_partition_key_headers() {
         #[derive(Debug, Default)]
         struct Keys(Mutex<Vec<String>>);
         impl RequestObserver for Keys {
@@ -978,7 +963,7 @@ mod tests {
                     )
                     .await
                     .unwrap();
-                let mut options = modifiers();
+                let mut options = RequestHeadersAndOptions::for_tests();
                 options.content_response_on_write = if suppressed {
                     ContentResponseOnWrite::Disabled
                 } else {
@@ -1028,9 +1013,13 @@ mod tests {
                 if request.method() == Method::Post && request.url().path().ends_with("/docs") {
                     self.0.lock().unwrap().push((
                         azure_core::Bytes::from(request.body()).to_vec(),
-                        request.headers().get_optional_str(&HeaderName::from_static(
-                            "x-ms-documentdb-partitionkey",
-                        )).unwrap().to_owned(),
+                        request
+                            .headers()
+                            .get_optional_str(&HeaderName::from_static(
+                                "x-ms-documentdb-partitionkey",
+                            ))
+                            .unwrap()
+                            .to_owned(),
                     ));
                 }
             }
@@ -1040,23 +1029,30 @@ mod tests {
         let observed = Arc::new(Writes::default());
         let emulator = Arc::new(
             InMemoryEmulatorHttpClient::new(
-                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-            ).with_request_observer(observed.clone()),
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                    .unwrap(),
+            )
+            .with_request_observer(observed.clone()),
         );
         emulator.store().create_database("db");
-        emulator.store().create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
+        emulator
+            .store()
+            .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
         let runtime = emulator.runtime_builder().build().await.unwrap();
-        let driver = runtime.create_driver(
-            DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                .build(),
-        ).await.unwrap();
+        let driver = runtime
+            .create_driver(
+                DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+                    .build(),
+            )
+            .await
+            .unwrap();
         for (id, body) in [
             ("compact", r#"{"id":"compact","pk":"日本","content":"create café 日本 🎉"}"#.as_bytes()),
             ("escaped", br#"{"id":"escaped","pk":"\u65e5\u672c","content":"create caf\u00e9 \u65e5\u672c \ud83c\udf89"}"#.as_slice()),
         ] {
             let response = execute_item_on_driver(
                 driver.clone(), "db".into(), "orders".into(), None, id.into(), body.to_vec(),
-                modifiers(), true, false,
+                RequestHeadersAndOptions::for_tests(), true, false,
                 |item, body| CosmosOperation::create_item(item).with_body(body),
             ).await.unwrap().unwrap();
             assert_eq!(u16::from(response.status().status_code()), 201);
@@ -1124,7 +1120,7 @@ mod tests {
             .unwrap();
         observed.0.lock().unwrap().clear();
         let body = br#"{"condition":"FROM c WHERE c.n = 0","operations":[{"op":"incr","path":"/n","value":1}]}"#;
-        let mut settings = modifiers();
+        let mut settings = RequestHeadersAndOptions::for_tests();
         settings.patch_strategy =
             Some(azure_data_cosmos_driver::options::PatchStrategy::ServerSide);
         let _response = execute_item_on_driver(
@@ -1213,15 +1209,16 @@ mod tests {
                 None,
                 id.clone().into(),
                 body.to_vec(),
-                modifiers(),
+                RequestHeadersAndOptions::for_tests(),
                 true,
                 false,
                 |item, body| build(item).with_body(body),
             )
             .await
-            .expect("Unrelated surrogates must not fail binding preparation");
-            // The emulator's own JSON parser rejects the body. That simulated
-            // service error must remain distinct from a binding preparation error.
+            .expect("Unrelated surrogates must not fail request preparation");
+            // The emulator's own JSON parser rejects the body. That service
+            // error must come back as the item result, not as an error from
+            // preparing the request.
             assert_eq!(u16::from(result.unwrap_err().status().status_code()), 400);
         }
         assert_eq!(*observed.0.lock().unwrap(), vec![body.to_vec(); 3]);
@@ -1293,7 +1290,7 @@ mod tests {
             ("order-18", true, 201),
             ("order-17", false, 409),
         ] {
-            let mut options = modifiers();
+            let mut options = RequestHeadersAndOptions::for_tests();
             options.content_response_on_write = if minimal {
                 ContentResponseOnWrite::Disabled
             } else {
@@ -1394,10 +1391,10 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn create_metadata_and_write_share_native_deadline_rust() {
+    async fn create_lookup_and_write_share_one_deadline_rust() {
         use azure_data_cosmos_driver::fault_injection::{
-            FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
-            FaultInjectionRuleBuilder, FaultOperationType,
+            FaultInjectionConditionBuilder, FaultInjectionResultBuilder, FaultInjectionRuleBuilder,
+            FaultOperationType,
         };
         use std::time::Duration;
 
@@ -1413,9 +1410,9 @@ mod tests {
                     .unwrap(),
             ));
             emulator.store().create_database("db");
-            emulator.store().create_container(
-                "db", "orders", PartitionKeyDefinition::from("/pk"),
-            );
+            emulator
+                .store()
+                .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
             let rule = |name, operation, milliseconds| {
                 Arc::new(
                     FaultInjectionRuleBuilder::new(
@@ -1433,7 +1430,11 @@ mod tests {
                     .build(),
                 )
             };
-            let metadata = rule("metadata-delay", FaultOperationType::MetadataReadContainer, metadata_ms);
+            let metadata = rule(
+                "metadata-delay",
+                FaultOperationType::MetadataReadContainer,
+                metadata_ms,
+            );
             let write = rule("create-delay", FaultOperationType::CreateItem, write_ms);
             let runtime = emulator
                 .runtime_builder_with_fault_rules(vec![metadata.clone(), write.clone()])
@@ -1442,20 +1443,30 @@ mod tests {
                 .unwrap();
             let driver = runtime
                 .create_driver(
-                    DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                        .build(),
+                    DriverOptions::builder(AccountReference::with_account_key(
+                        url,
+                        "ZW11bGF0b3Ita2V5",
+                    ))
+                    .build(),
                 )
                 .await
                 .unwrap();
             let budget = Duration::from_secs(1);
-            let mut options = modifiers();
+            let mut options = RequestHeadersAndOptions::for_tests();
             options.remaining_binding_timeout = Some(budget);
             let started = tokio::time::Instant::now();
             let outcome = with_operation_timeout(
                 Some(budget),
                 execute_item_on_driver(
-                    driver, "db".into(), "orders".into(), None, "order".into(),
-                    br#"{"id":"order","pk":"A"}"#.to_vec(), options, true, false,
+                    driver,
+                    "db".into(),
+                    "orders".into(),
+                    None,
+                    "order".into(),
+                    br#"{"id":"order","pk":"A"}"#.to_vec(),
+                    options,
+                    true,
+                    false,
                     |item, body| CosmosOperation::create_item(item).with_body(body),
                 ),
             )
@@ -1579,7 +1590,7 @@ mod tests {
                     )
                     .await
                     .unwrap();
-                let mut options = modifiers();
+                let mut options = RequestHeadersAndOptions::for_tests();
                 options.content_response_on_write = if suppressed {
                     ContentResponseOnWrite::Disabled
                 } else {
@@ -1641,7 +1652,7 @@ mod tests {
                     Some(PartitionKey::from("A")),
                     "order".into(),
                     Vec::new(),
-                    modifiers(),
+                    RequestHeadersAndOptions::for_tests(),
                     false,
                     false,
                     |item, _| CosmosOperation::read_item(item),
@@ -1668,7 +1679,7 @@ mod tests {
                     None,
                     "order".into(),
                     br#"{"id":"order","pk":"A","value":"replacement"}"#.to_vec(),
-                    modifiers(),
+                    RequestHeadersAndOptions::for_tests(),
                     true,
                     false,
                     |item, body| CosmosOperation::create_item(item).with_body(body),
@@ -1688,7 +1699,7 @@ mod tests {
                     Some(PartitionKey::from("A")),
                     "order".into(),
                     Vec::new(),
-                    modifiers(),
+                    RequestHeadersAndOptions::for_tests(),
                     false,
                     false,
                     |item, _| CosmosOperation::read_item(item),
@@ -1782,7 +1793,7 @@ mod tests {
                     "id": id, "pk": "live", "value": "original",
                 }))
                 .unwrap();
-                let mut options = modifiers();
+                let mut options = RequestHeadersAndOptions::for_tests();
                 options.content_response_on_write = if suppressed {
                     ContentResponseOnWrite::Disabled
                 } else {
@@ -1813,7 +1824,7 @@ mod tests {
                                 Some(PartitionKey::from("live")),
                                 id.clone().into(),
                                 Vec::new(),
-                                modifiers(),
+                                RequestHeadersAndOptions::for_tests(),
                                 false,
                                 false,
                                 |item, _| CosmosOperation::read_item(item),
@@ -1889,7 +1900,7 @@ mod tests {
                     None,
                     id.clone().into(),
                     body,
-                    modifiers(),
+                    RequestHeadersAndOptions::for_tests(),
                     true,
                     false,
                     |item, body| CosmosOperation::create_item(item).with_body(body),
@@ -1905,7 +1916,7 @@ mod tests {
                     Some(PartitionKey::from("live")),
                     id.clone().into(),
                     Vec::new(),
-                    modifiers(),
+                    RequestHeadersAndOptions::for_tests(),
                     false,
                     false,
                     |item, _| CosmosOperation::read_item(item),
@@ -2055,7 +2066,7 @@ mod tests {
             None,
             "order-42".into(),
             br#"{"id":"order-42","customerId":"customer-17"}"#.to_vec(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             true,
             false,
             |item, body| CosmosOperation::create_item(item).with_body(body),
@@ -2074,7 +2085,7 @@ mod tests {
             (Some("ConsistentPrefix"), false),
             (Some("BoundedStaleness"), false),
         ] {
-            let mut settings = modifiers();
+            let mut settings = RequestHeadersAndOptions::for_tests();
             if let Some(level) = consistency {
                 settings.custom_headers.insert(
                     HeaderName::from_static("x-ms-consistency-level"),
@@ -2187,7 +2198,7 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            let mut write_settings = modifiers();
+            let mut write_settings = RequestHeadersAndOptions::for_tests();
             write_settings.read_consistency_strategy = Some(strategy);
             execute_item_on_driver(
                 driver.clone(),
@@ -2205,7 +2216,7 @@ mod tests {
             .unwrap()
             .unwrap();
             for override_level in [None, Some("Session"), None] {
-                let mut settings = modifiers();
+                let mut settings = RequestHeadersAndOptions::for_tests();
                 settings.read_consistency_strategy =
                     override_level.and_then(crate::runtime::read_consistency_from_str);
                 execute_item_on_driver(
@@ -2274,7 +2285,7 @@ mod tests {
             None,
             "order-42".into(),
             br#"{"id":"order-42","customerId":"customer-17"}"#.to_vec(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             true,
             false,
             |item, body| CosmosOperation::create_item(item).with_body(body),
@@ -2299,7 +2310,7 @@ mod tests {
             (ItemTarget::Name("missing".into()), None, Some(404)),
             (ItemTarget::from_self_link(self_link).unwrap(), None, None),
         ] {
-            let mut options = modifiers();
+            let mut options = RequestHeadersAndOptions::for_tests();
             for (name, value) in [
                 ("x-ms-dedicatedgateway-max-age", "500"),
                 ("x-ms-test-read", "orders"),
@@ -2411,7 +2422,7 @@ mod tests {
             .await
             .unwrap();
         for name in ["baseline", "excluded"] {
-            let mut options = modifiers();
+            let mut options = RequestHeadersAndOptions::for_tests();
             options.custom_headers.insert(
                 HeaderName::from_static("if-match"),
                 HeaderValue::from("\"old\""),
@@ -2546,7 +2557,7 @@ mod tests {
                     )
                     .await
                     .unwrap();
-                let mut options = modifiers();
+                let mut options = RequestHeadersAndOptions::for_tests();
                 // Python merges client defaults before sending the prepared request.
                 options.excluded_regions_value =
                     Some(request.as_ref().unwrap_or(client).iter().cloned().collect());
@@ -2592,7 +2603,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn all_six_items_use_binding_owned_metadata_and_preserve_error_phase() {
+    async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         crate::test_support::prepare_python();
         let url = Url::parse("https://single-call.emulator.local").unwrap();
         let replacements = Arc::new(ReplacementPaths::default());
@@ -2647,7 +2658,7 @@ mod tests {
                 None,
                 "item".into(),
                 body.to_vec(),
-                modifiers(),
+                RequestHeadersAndOptions::for_tests(),
                 true,
                 false,
                 |item, body| build(item).with_body(body),
@@ -2664,7 +2675,7 @@ mod tests {
             Some(PartitionKey::from("A")),
             "item".into(),
             br#"{"operations":[{"op":"incr","path":"/n","value":1}]}"#.to_vec(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             true,
             false,
             |item, body| CosmosOperation::patch_item(item).with_body(body),
@@ -2679,7 +2690,7 @@ mod tests {
             Some(PartitionKey::from("A")),
             "item".into(),
             Vec::new(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             false,
             false,
             |item, _| CosmosOperation::read_item(item),
@@ -2696,7 +2707,7 @@ mod tests {
         let self_link = document["_self"].as_str().unwrap();
 
         let etag = read.headers().etag.as_ref().unwrap().to_string();
-        let mut guarded = modifiers();
+        let mut guarded = RequestHeadersAndOptions::for_tests();
         guarded.custom_headers.insert(
             HeaderName::from_static("if-match"),
             HeaderValue::from(etag.clone()),
@@ -2722,7 +2733,7 @@ mod tests {
         assert!(replaced.headers().request_charge.is_some());
         assert_ne!(replaced.headers().etag.as_ref().unwrap().to_string(), etag);
 
-        let mut stale = modifiers();
+        let mut stale = RequestHeadersAndOptions::for_tests();
         stale
             .custom_headers
             .insert(HeaderName::from_static("if-match"), HeaderValue::from(etag));
@@ -2752,7 +2763,7 @@ mod tests {
             Some(PartitionKey::from("B")),
             "other".into(),
             br#"{"id":"other","pk":"A"}"#.to_vec(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             true,
             false,
             |item, body| {
@@ -2766,7 +2777,7 @@ mod tests {
         assert_eq!(u16::from(mismatched_key.status().status_code()), 400);
         assert!(mismatched_key.response().is_some());
 
-        let mut timed = modifiers();
+        let mut timed = RequestHeadersAndOptions::for_tests();
         timed.remaining_binding_timeout = Some(std::time::Duration::from_millis(1));
         let pending = execute_item_on_driver(
             driver.clone(),
@@ -2791,7 +2802,7 @@ mod tests {
             Some(PartitionKey::from("A")),
             "item".into(),
             Vec::new(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             false,
             false,
             |item, _| CosmosOperation::delete_item(item),
@@ -2806,7 +2817,7 @@ mod tests {
             Some(PartitionKey::from("A")),
             "item".into(),
             Vec::new(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             false,
             false,
             |item, _| CosmosOperation::read_item(item),
@@ -2822,7 +2833,7 @@ mod tests {
             None,
             "item".into(),
             br#"{"id":"item","pk":"A","n":7}"#.to_vec(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             true,
             false,
             |item, body| CosmosOperation::create_item(item).with_body(body),
@@ -2838,7 +2849,7 @@ mod tests {
             None,
             ItemTarget::from_self_link(self_link).unwrap(),
             br#"{"id":"item","pk":"A","n":8}"#.to_vec(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             true,
             false,
             |item, body| CosmosOperation::replace_item(item).with_body(body),
@@ -2859,7 +2870,7 @@ mod tests {
             Some(PartitionKey::from("A")),
             "item".into(),
             Vec::new(),
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             false,
             false,
             |item, _| CosmosOperation::read_item(item),
@@ -2883,7 +2894,7 @@ mod tests {
                 None,
                 "item".into(),
                 br#"{"id":"item","pk":"A"}"#.to_vec(),
-                modifiers(),
+                RequestHeadersAndOptions::for_tests(),
                 true,
                 include_attempts,
                 |_, _| panic!("Metadata failure must not construct or execute an item"),

@@ -1,11 +1,13 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Keep the supplied remaining timeout across waiting and execution.
+//! Applies the customer's time limit to an operation.
 //!
-//! If an order read has 50 ms left and spends 30 ms waiting to start, its future
-//! has a deadline 20 ms away, not another 50 ms. A timeout cannot forcibly stop
-//! synchronous work or undo work already sent to the service backend.
+//! The limit is counted from when the request reaches this module, so time spent
+//! waiting to start uses up the same limit. For example, if an order read has
+//! 50 ms left and waits 30 ms to start, it has 20 ms left to run, not another
+//! 50 ms. A time limit cannot stop work that is already running inside the SDK,
+//! and cannot undo requests already sent to the service backend.
 
 use std::{future::Future, time::Duration};
 
@@ -15,7 +17,9 @@ use pyo3::{
 };
 use tokio::time::error::Elapsed;
 
-/// Accept no timeout or a positive finite duration the platform clock can represent.
+/// Turns `timeout_seconds` into a `Duration`. `None` means no limit. Zero,
+/// negative, NaN, infinity, and values too large for the system clock are
+/// rejected with `ValueError`.
 pub(crate) fn parse_remaining_timeout(seconds: Option<f64>) -> PyResult<Option<Duration>> {
     seconds
         .map(|seconds| {
@@ -35,8 +39,8 @@ pub(crate) fn parse_remaining_timeout(seconds: Option<f64>) -> PyResult<Option<D
         .transpose()
 }
 
-/// Record the deadline now, rather than when the returned future is first polled.
-/// If waiting to start uses all remaining time, do not poll the operation at all.
+/// Records the deadline now, not when the returned future first runs. If the time
+/// runs out while waiting to start, the operation never runs.
 pub(super) fn with_timeout<T>(
     timeout: Option<Duration>,
     operation: impl Future<Output = T>,
@@ -47,14 +51,18 @@ pub(super) fn with_timeout<T>(
     )
 }
 
-/// Run `operation` until `deadline`; a deadline already passed does not poll it at all.
-/// Steps of one call share one deadline, so a later step gets only the time left.
+/// Runs `operation` until `deadline`. If the deadline has already passed, the
+/// operation never runs. Several steps of one call can share one deadline, so a
+/// later step gets only the time left.
 pub(super) async fn with_deadline<T>(
     deadline: Option<tokio::time::Instant>,
     operation: impl Future<Output = T>,
 ) -> Result<T, Elapsed> {
     match deadline {
         Some(deadline) if deadline <= tokio::time::Instant::now() => {
+            // tokio runs the work once before checking the clock. Waiting on a
+            // future that never finishes returns tokio's time-out value without
+            // running the work.
             tokio::time::timeout_at(deadline, std::future::pending()).await
         }
         Some(deadline) => tokio::time::timeout_at(deadline, operation).await,
@@ -62,22 +70,45 @@ pub(super) async fn with_deadline<T>(
     }
 }
 
+/// Same as `with_timeout`, but raises Python `TimeoutError` when the time runs out.
 pub(super) fn with_operation_timeout<T>(
     timeout: Option<Duration>,
     operation: impl Future<Output = T>,
 ) -> impl Future<Output = PyResult<T>> {
+    with_timeout_error(
+        timeout,
+        operation,
+        "Operation timed out during metadata resolution or execution",
+    )
+}
+
+/// Same as `with_operation_timeout`, with a message that names a feed page.
+pub(super) fn with_page_timeout<T>(
+    timeout: Option<Duration>,
+    operation: impl Future<Output = T>,
+) -> impl Future<Output = PyResult<T>> {
+    with_timeout_error(timeout, operation, "Page operation timed out")
+}
+
+/// Same as `with_timeout`, but raises Python `TimeoutError` with `message` when
+/// the time runs out.
+pub(super) fn with_timeout_error<T>(
+    timeout: Option<Duration>,
+    operation: impl Future<Output = T>,
+    message: &'static str,
+) -> impl Future<Output = PyResult<T>> {
     let timed = with_timeout(timeout, operation);
     async move {
-        timed.await.map_err(|error| {
-            PyTimeoutError::new_err(format!(
-                "Operation timed out during metadata resolution or execution: {error}"
-            ))
-        })
+        timed
+            .await
+            .map_err(|error| PyTimeoutError::new_err(format!("{message}: {error}")))
     }
 }
 
-/// Local CPU work cannot be preempted; reject expired work and late completion.
-/// The caller records this deadline before scheduling, just as for async I/O.
+/// For work that runs inside the SDK and cannot be stopped partway. Raises
+/// `TimeoutError` if the deadline has passed before the work starts. If the work
+/// finishes after the deadline, its result is thrown away and `TimeoutError` is
+/// raised.
 pub(super) fn with_local_deadline<T>(
     deadline: Option<std::time::Instant>,
     operation: impl FnOnce() -> T,
@@ -93,18 +124,6 @@ pub(super) fn with_local_deadline<T>(
     let result = operation();
     check()?;
     Ok(result)
-}
-
-pub(super) fn with_page_timeout<T>(
-    timeout: Option<Duration>,
-    operation: impl Future<Output = T>,
-) -> impl Future<Output = PyResult<T>> {
-    let timed = with_timeout(timeout, operation);
-    async move {
-        timed
-            .await
-            .map_err(|error| PyTimeoutError::new_err(format!("Page operation timed out: {error}")))
-    }
 }
 
 #[cfg(test)]
@@ -184,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    fn remaining_duration_is_not_rounded_to_the_driver_minimum() {
+    fn fractional_seconds_are_kept_exactly() {
         assert_eq!(
             parse_remaining_timeout(Some(0.125)).unwrap(),
             Some(Duration::from_millis(125))

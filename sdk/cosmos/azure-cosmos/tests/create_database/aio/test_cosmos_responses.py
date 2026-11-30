@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Selected async database response tests pinned to the Rust backend."""
+"""Check what the async client's create_database returns, with and without ``return_properties=True``."""
 import os
 import unittest
 import uuid
@@ -52,5 +52,5 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_database_returns_database_proxy_async
         database_id = "responses_test" + str(uuid.uuid4())
         self.addAsyncCleanup(self.client.delete_database, database_id)
-        first_response = await self.client.create_database(id=database_id)
-        assert isinstance(first_response, DatabaseProxy)
+        database = await self.client.create_database(id=database_id)
+        assert isinstance(database, DatabaseProxy)

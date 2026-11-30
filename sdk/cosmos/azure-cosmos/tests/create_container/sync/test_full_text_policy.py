@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Creation assertions copied from main e1c0306c77b2: test_full_text_policy.py."""
+"""Create containers with a full-text policy, and check that invalid policies and indexes
+are rejected with a 400 error.
+"""
 
 import uuid
 import pytest
@@ -14,6 +16,7 @@ from create_container._setup import SyncCreationCase
 class TestFullTextPolicy(SyncCreationCase):
 
     def test_create_full_text_container_rust(self):
+        """Full-text policies, with or without paths and languages, are stored as sent."""
         full_text_policy = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [{"path": "/abstract", "language": "en-US"}],
@@ -72,6 +75,7 @@ class TestFullTextPolicy(SyncCreationCase):
         self.test_db.delete_container(created_container.id)
 
     def test_fail_create_full_text_policy_rust(self):
+        """A full-text policy with a bad path or an unsupported language is rejected with a 400 error."""
         full_text_policy_wrong_path = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [{"path": "abstract", "language": "en-US"}],
@@ -122,10 +126,13 @@ class TestFullTextPolicy(SyncCreationCase):
             assert e.status_code == 400
 
     def test_fail_create_full_text_indexing_policy_rust(self):
+        """Full-text indexes with a bad path or no path are rejected with a 400 error."""
         full_text_policy = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [{"path": "/abstract", "language": "en-US"}],
         }
+        # The service does not reject this request on every account, so this case
+        # only checks that a rejection, if it happens, is a 400 error.
         indexing_policy_wrong_path = {"fullTextIndexes": [{"path": "/path"}]}
         try:
             container = self.test_db.create_container(

@@ -3,23 +3,12 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""In-process unit tests for ``_helpers/_document.py`` -- no network, no Cosmos emulator.
+"""Offline tests for ``ensure_item_id``, the helper that fills in a missing item id.
 
-When a customer calls ``container.create_item(body)`` without putting
-an ``"id"`` field on the body, the SDK has to invent one (a random
-UUID4) and write it onto the item before sending it. That tiny
-piece of logic lives in ``ensure_item_id`` and these tests cover its
-behavior, branch by branch.
-
-Why this matters: if the SDK ever generated one id but routed the
-request using a *different* id (for example on a retry), the same logical
-write could land in storage twice under two different ids. There is
-no loud error for that; it just shows up later as duplicated
-items. So every branch of ``ensure_item_id`` (id present, id
-missing, id falsy, generation disabled) gets its own test here.
-
-These tests are pure-Python and run in milliseconds; they do not
-need the emulator, credentials, or the Rust binding.
+When ``create_item`` runs with automatic id generation on and the body has
+no usable ``id``, the SDK adds a random UUID4 before sending. These tests
+check each case: id present, id missing, id empty or falsy, and generation
+off. No request is sent.
 """
 import re
 import unittest
@@ -36,12 +25,7 @@ _UUID4_PATTERN = re.compile(
 
 
 class TestEnsureItemIdWhenIdAlreadyPresent(unittest.TestCase):
-    """Caller-supplied id wins.
-
-    When the body already has a truthy ``"id"``, the helper must
-    return that id verbatim and leave the body untouched: nothing
-    generated, nothing overwritten, no surprise mutation.
-    """
+    """A truthy id from the caller is returned unchanged, and the body is not changed."""
 
     def test_existing_string_id_is_returned_rust(self):
         """A normal string id is returned as-is and the body is not mutated."""
@@ -58,12 +42,10 @@ class TestEnsureItemIdWhenIdAlreadyPresent(unittest.TestCase):
         self.assertEqual(body, {"id": "order-42"})
 
     def test_existing_non_string_truthy_id_passed_through_unchanged_rust(self):
-        """A non-string truthy id (e.g. ``int``) is passed through, matching legacy behavior.
+        """A truthy id that isn't a string (an ``int``) is returned unchanged.
 
-        Cosmos rejects non-string ids server-side with HTTP 400. The
-        legacy code path forwarded them anyway; we deliberately match
-        that so existing customer fixtures keep producing the same
-        request payload (and the same server-side error).
+        This helper doesn't check the id's type. ``create_item`` does that
+        separately and raises ``TypeError`` before anything is sent.
         """
         body = {"id": 123}
         returned = ensure_item_id(body)
@@ -72,13 +54,11 @@ class TestEnsureItemIdWhenIdAlreadyPresent(unittest.TestCase):
 
 
 class TestEnsureItemIdWhenIdMissing(unittest.TestCase):
-    """A missing or falsy id is generated, unless generation is turned off.
+    """A missing or falsy id is replaced with a new id, unless generation is off.
 
-    "Falsy" mirrors the legacy ``not document.get("id")`` check:
-    missing key, ``None``, empty string, ``0`` and ``False`` all count
-    as "no id" and cause a UUID4 to be generated when ``generate=True``.
-    With ``generate=False``, those same inputs produce ``None`` and
-    leave the body alone.
+    A missing key, ``None``, ``""``, ``0`` and ``False`` all count as "no id".
+    With ``generate=False`` the helper returns ``None`` and leaves the body
+    unchanged.
     """
 
     def test_missing_id_is_generated_and_added_to_body_rust(self):
@@ -112,14 +92,14 @@ class TestEnsureItemIdWhenIdMissing(unittest.TestCase):
         self.assertRegex(returned, _UUID4_PATTERN)
 
     def test_zero_id_is_replaced_with_generated_id_rust(self):
-        """``id=0`` is falsy in Python and is therefore replaced with a UUID4 (legacy parity)."""
+        """``id=0`` is falsy in Python and is therefore replaced with a UUID4."""
         body = {"id": 0}
         returned = ensure_item_id(body)
         self.assertIsNotNone(returned)
         self.assertEqual(body["id"], returned)
 
     def test_false_id_is_replaced_with_generated_id_rust(self):
-        """``id=False`` is falsy and is therefore replaced with a UUID4 (legacy parity)."""
+        """``id=False`` is falsy and is therefore replaced with a UUID4."""
         body = {"id": False}
         returned = ensure_item_id(body)
         self.assertIsNotNone(returned)
@@ -145,13 +125,7 @@ class TestEnsureItemIdWhenIdMissing(unittest.TestCase):
 
 
 class TestEnsureItemIdProperties(unittest.TestCase):
-    """Properties of the *generated* id that callers and other tests rely on.
-
-    The format of the id is part of the public contract: it must be a
-    standard lowercase UUID4 string and each call must produce a
-    fresh value. These tests catch regressions like an accidental
-    shared default, a global counter, or a switch to ``uuid1``/``uuid5``.
-    """
+    """A generated id is a standard lowercase UUID4 string, and every call gives a new value."""
 
     def test_two_calls_generate_different_ids_rust(self):
         """Two empty bodies must end up with two different generated ids."""

@@ -1,7 +1,10 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Call the real PyO3 exports against the driver's in-memory HTTP implementation.
+//! Tests that call the exported functions the same way the SDK's Python code
+//! does, against an in-memory emulator of the service backend. They check that
+//! each function succeeds, honors the timeout, and returns extra diagnostic data
+//! when asked.
 
 use crate::driver_runtime::RuntimeHandle;
 use crate::runtime::{acquire_driver_handle, runtime_context};
@@ -29,7 +32,7 @@ const OPERATIONS: &[&str] = &[
     "is_feed_range_subset",
 ];
 
-fn exercise(
+fn call_export_on_emulator(
     operation: &str,
     asynchronous: bool,
     timeout: Option<f64>,
@@ -183,7 +186,7 @@ def invoke(function, handle, request, asynchronous, timeout, attempts, fault_dia
 }
 
 #[test]
-fn lifecycle_probe_exports_match_build_feature() {
+fn test_only_exports_exist_only_in_test_probe_builds() {
     crate::test_support::prepare_python();
     Python::with_gil(|py| {
         let exports = PyModule::new_bound(py, "probe_contract_exports").unwrap();
@@ -251,12 +254,12 @@ fn lifecycle_probe_exports_match_build_feature() {
 }
 
 #[test]
-fn mapped_exports_preserve_success_with_deadlines_and_attempt_envelopes() {
+fn exports_succeed_with_and_without_timeout_and_attempts() {
     for operation in OPERATIONS {
         for asynchronous in [false, true] {
             for attempts in [false, true] {
                 for timeout in [None, Some(2.0)] {
-                    exercise(operation, asynchronous, timeout, attempts, false, false);
+                    call_export_on_emulator(operation, asynchronous, timeout, attempts, false, false);
                 }
             }
         }
@@ -264,14 +267,14 @@ fn mapped_exports_preserve_success_with_deadlines_and_attempt_envelopes() {
 }
 
 #[test]
-fn mapped_exports_enforce_subsecond_deadline_during_driver_metadata() {
+fn exports_time_out_when_container_lookup_is_slow() {
     for operation in OPERATIONS
         .iter()
         .filter(|op| **op != "is_feed_range_subset")
     {
         for asynchronous in [false, true] {
             for attempts in [false, true] {
-                exercise(operation, asynchronous, Some(0.125), attempts, true, false);
+                call_export_on_emulator(operation, asynchronous, Some(0.125), attempts, true, false);
             }
         }
     }
@@ -279,10 +282,10 @@ fn mapped_exports_enforce_subsecond_deadline_during_driver_metadata() {
 
 #[cfg(feature = "test-probes")]
 #[test]
-fn item_exports_preserve_fault_diagnostics_in_probe_builds() {
+fn item_exports_return_fault_diagnostics_in_test_probe_builds() {
     for operation in ["create_item", "upsert_item", "read_item"] {
         for asynchronous in [false, true] {
-            exercise(operation, asynchronous, None, false, false, true);
+            call_export_on_emulator(operation, asynchronous, None, false, false, true);
         }
     }
 }

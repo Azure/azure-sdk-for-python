@@ -4,7 +4,7 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""``create_container`` on Rust stores the settings the caller asked for.
+"""``create_container`` stores the settings the caller asked for.
 
 A partition key cannot be changed after creation, so the stored settings must
 be exactly what was requested.
@@ -24,7 +24,7 @@ from common._rust_checks import run_on_rust
 pytestmark = pytest.mark.cosmosLong
 
 
-def _rust_client():
+def _create_client():
     return CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
     )
@@ -32,9 +32,12 @@ def _rust_client():
 
 @pytest.fixture(scope="module")
 def database_id():
-    """A throwaway database, deleted after the module along with everything created in it."""
-    name = "rust_create_container_" + uuid.uuid4().hex[:8]
-    with _rust_client() as client:
+    """A new database shared by the tests in this file.
+
+    It is deleted, with everything in it, after they finish.
+    """
+    name = "create_container_" + uuid.uuid4().hex[:8]
+    with _create_client() as client:
         try:
             client.create_database(id=name)
             yield name
@@ -49,7 +52,7 @@ def test_create_container_stores_explicit_partition_key_and_indexing_policy_rust
     database_id,
 ):
     """A container created with an explicit partition key and indexing policy keeps both."""
-    with _rust_client() as client:
+    with _create_client() as client:
         database = client.get_database_client(database_id)
         container = run_on_rust(
             client,
@@ -78,8 +81,12 @@ def test_create_container_stores_explicit_partition_key_and_indexing_policy_rust
 def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook_rust(
     database_id,
 ):
-    """default_ttl and unique_key_policy are stored; the hook runs once and its header edits stay private."""
-    with _rust_client() as client:
+    """default_ttl and unique_key_policy are stored.
+
+    The response hook runs once, and changes it makes to the headers or body
+    do not affect the returned result.
+    """
+    with _create_client() as client:
         database = client.get_database_client(database_id)
         hooks = []
 

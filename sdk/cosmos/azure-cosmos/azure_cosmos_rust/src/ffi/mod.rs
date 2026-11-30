@@ -1,43 +1,42 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Binding functions called by the synchronous and asynchronous Python backends.
+//! Functions that the SDK's Python code calls to run operations. Each operation
+//! has a sync form and an async form.
 //!
-//! For an order read, the Python wrapper passes a driver handle and
-//! `PreparedRequest` to `read_item`. This module checks the operation name and
-//! extracts the inputs. Helpers in `wire/` obtain the retained `CosmosDriver`
-//! object, run the operation, and convert its result to a binding response tuple.
-//! The Python wrapper then constructs `BackendResponse`; the tuple is not that
-//! Python record yet.
+//! Each function receives a driver handle and a `PreparedRequest`. For example,
+//! to read the item "order-42", the Python code calls `read_item`. This module
+//! checks that `PreparedRequest.op` matches the function that was called, and
+//! reads the inputs the operation needs: container link, partition key, request
+//! settings, item id, and body. Helpers in `wire/` then run the operation with
+//! the `CosmosDriver` held by the handle and return the result as a tuple. The
+//! Python code builds a `BackendResponse` from that tuple.
 //!
-//! Most operations use prepared requests. Container metadata instead takes
-//! explicit arguments, and feed-range subset comparison is local. Request
-//! signing, service routing, and retries remain the Rust driver's responsibility.
+//! Most functions take a `PreparedRequest`. Two are different:
+//! `get_container_metadata` takes the container link as a direct argument, and
+//! `is_feed_range_subset` compares two feed ranges without contacting the
+//! service backend.
 //!
-//! A customer app's timeout must include time spent in Python before this call.
-//! For an order read with `timeout=5`, two seconds of preparation and driver
-//! acquisition leave three seconds for metadata resolution and execution:
+//! A customer app sets one timeout for a call. It reaches this module in two
+//! forms:
 //!
-//! - `prepared.settings.timeout_seconds` stays at 5. It supplies
-//!   `configured_driver_timeout_policy`, the driver's configured request policy.
-//! - The binding keyword `timeout_seconds` is 3. It supplies
-//!   `remaining_binding_timeout`, used to establish the binding deadline.
+//! - `prepared.settings.timeout_seconds` is the full timeout the customer app
+//!   set. It becomes the driver's timeout for the request.
+//! - The keyword argument `timeout_seconds` is the time still left after the
+//!   Python code finished its own work. It is the deadline for all the work this
+//!   function starts, which can be more than one driver call.
 //!
-//! The driver policy clamps durations below one second. The binding deadline
-//! preserves subsecond remaining time and spans work that can require several
-//! driver calls; replacing it with the configured policy would restart budgets.
-//! Neither timeout can undo service work or forcibly interrupt synchronous work.
-//! The existing keyword and typed-settings field names are retained for binding
-//! compatibility; they are not two independent customer timeout options.
+//! Example: a customer app reads an item with `timeout=5`. If preparing the
+//! request and getting the driver handle took 2 seconds, the settings field is
+//! 5 and the keyword is 3. Neither timeout can undo work the service backend
+//! has already done, and neither can stop a sync call that is already running.
 //!
-//! Async binding functions can check and extract inputs on the calling thread
-//! before returning an awaitable. Rust operation work runs with the Tokio
-//! runtime, not one Python worker thread per service request. See the shared
-//! execution helpers for cancellation and credential-callback limits.
+//! Async functions check basic inputs before returning an awaitable. Checks
+//! that need container metadata run in the background task. For example, if
+//! the partition key does not match the container's key paths, awaiting the
+//! result raises the error.
 //!
-//! `runtime.rs` explains which
-//! CosmosDriverRuntime resources and CosmosDriver objects can be shared;
-//! request inputs remain specific to each binding call.
+//! The request inputs belong to one call only.
 
 use crate::wire::partition_key_input::{extract_partition_key, BindingPartitionKey};
 use pyo3::types::PyTuple;
@@ -51,8 +50,8 @@ mod request_boundary_benchmark;
 use azure_data_cosmos_driver::models::CosmosOperation;
 
 use crate::wire::{
-    execute_item_operation_async, execute_item_operation_sync, extract_account_prepared_modifiers,
-    extract_body_bytes, extract_common_prepared_inputs, extract_create_item_id,
+    execute_item_operation_async, execute_item_operation_sync, settings::extract_settings,
+    extract_body_bytes, extract_item_operation_inputs, extract_create_item_id,
     extract_database_prepared_inputs, extract_read_feed_ranges_force_refresh,
     extract_required_item_id, run_create_database_operation, run_create_database_operation_async,
     run_delete_database_operation, run_delete_database_operation_async,
@@ -72,123 +71,171 @@ const DELETE_ITEM_ID_REQUIRED: &str =
     "delete_item: PreparedRequest.item_id is required for delete operations";
 const DELETE_DATABASE_ID_REQUIRED: &str =
     "delete_database: PreparedRequest.item_id is required (the id of the database to delete)";
+const READ_DATABASE_ID_REQUIRED: &str =
+    "read_database: PreparedRequest.item_id is required (the id of the database to read)";
 const READ_ITEM_ID_REQUIRED: &str =
     "read_item: PreparedRequest.item_id is required for read operations";
 const DELETE_ITEM_PARTITION_KEY_REQUIRED: &str = "delete_item requires an explicit partition key";
 const READ_ITEM_PARTITION_KEY_REQUIRED: &str = "read_item requires an explicit partition key";
 const PATCH_ITEM_ID_REQUIRED: &str = "patch_item: PreparedRequest.item_id is required (the id of the document to patch, resolved from the `item` argument)";
 
-type CommonInputs = (String, BindingPartitionKey, RequestHeadersAndOptions);
-type ItemInputs = (
-    String,
-    BindingPartitionKey,
-    RequestHeadersAndOptions,
-    crate::wire::ItemTarget,
-);
-type ItemBodyInputs = (
-    String,
-    BindingPartitionKey,
-    RequestHeadersAndOptions,
-    String,
-    Vec<u8>,
-);
-type BodyInputs = (String, BindingPartitionKey, RequestHeadersAndOptions, Vec<u8>);
-type OfferReplaceInputs = (RequestHeadersAndOptions, String, Vec<u8>);
 type ReadFeedRangesInputs = (String, bool);
 type FeedRangeFromPartitionKeyInputs = (String, BindingPartitionKey);
 
+/// Inputs for reading or deleting one item.
+struct ItemInputs {
+    container_link: String,
+    partition_key: BindingPartitionKey,
+    modifiers: RequestHeadersAndOptions,
+    target: crate::wire::ItemTarget,
+}
+
+/// Inputs for writing one item when the item id is already known.
+struct ItemBodyInputs {
+    container_link: String,
+    partition_key: BindingPartitionKey,
+    modifiers: RequestHeadersAndOptions,
+    item_id: String,
+    body_bytes: Vec<u8>,
+}
+
+/// Inputs for a request that sends a body to a container.
+struct BodyInputs {
+    container_link: String,
+    partition_key: BindingPartitionKey,
+    modifiers: RequestHeadersAndOptions,
+    body_bytes: Vec<u8>,
+}
+
+/// Inputs for replacing the throughput of a database or container.
+struct OfferReplaceInputs {
+    modifiers: RequestHeadersAndOptions,
+    offer_id: String,
+    body_bytes: Vec<u8>,
+}
+
+/// Check that the request uses protocol version 3 and that
+/// `PreparedRequest.op` equals `expected`. Every operation calls this first.
 pub(crate) fn validate_prepared_operation(prepared: &Bound<'_, PyAny>, expected: &str) -> PyResult<()> {
     crate::wire::settings::validate_request_protocol(prepared)?;
     if prepared.getattr("op")?.extract::<String>()? != expected {
         return Err(PyValueError::new_err(format!(
-            "PreparedRequest.op does not match binding operation {expected}"
+            "PreparedRequest.op does not match the operation {expected}"
         )));
     }
     Ok(())
 }
 
-/// Extract read/delete inputs, preserving a resource address before considering
-/// the item name. The caller supplies errors that name its operation.
+/// Read the inputs for reading or deleting one item. The partition key must be
+/// given explicitly. If the request has `item_self_link`, that link chooses the
+/// item; otherwise the item id does. The caller passes error messages that name
+/// its operation.
 fn extract_item_inputs(
     prepared: &Bound<'_, PyAny>,
     item_id_error: &'static str,
     partition_key_error: &'static str,
 ) -> PyResult<ItemInputs> {
-    let (container_link, partition_key, modifiers): CommonInputs =
-        extract_common_prepared_inputs(prepared)?;
+    let (container_link, partition_key, modifiers) = extract_item_operation_inputs(prepared)?;
     if matches!(partition_key, BindingPartitionKey::Extract) {
         return Err(PyValueError::new_err(partition_key_error));
     }
     let target = items::item_target(prepared, || extract_required_item_id(prepared, item_id_error))?;
-    Ok((container_link, partition_key, modifiers, target))
+    Ok(ItemInputs {
+        container_link,
+        partition_key,
+        modifiers,
+        target,
+    })
 }
 
-/// Extract create/upsert inputs, preferring `PreparedRequest.item_id`.
-/// If that field is None or empty, read the id from body bytes. A missing
-/// attribute or wrong type raises; it does not silently select the body.
+/// Read the inputs for creating or upserting one item. The item id comes from
+/// `PreparedRequest.item_id`. If that field is None or empty, the id is read
+/// from the body. If the field is missing or has the wrong type, this raises an
+/// error instead of using the body.
 fn extract_create_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemBodyInputs> {
-    let (container_link, partition_key, modifiers, body_bytes) = extract_body_inputs(prepared)?;
+    let BodyInputs {
+        container_link,
+        partition_key,
+        modifiers,
+        body_bytes,
+    } = extract_body_inputs(prepared)?;
     let item_id = extract_create_item_id(prepared, &body_bytes)?;
-    Ok((
+    Ok(ItemBodyInputs {
         container_link,
         partition_key,
         modifiers,
         item_id,
         body_bytes,
-    ))
+    })
 }
 
-/// Extract replace inputs without deriving the target from the body.
-/// `item_id` is required here; replace may subsequently use `item_self_link`.
-/// A different id inside the body must not redirect the operation.
-fn extract_item_body_inputs(
+/// Read the inputs for replacing one item. `PreparedRequest.item_id` is
+/// required. The id inside the body is never used to choose the item, so a body
+/// with a different id cannot make the replace change another item.
+fn extract_replace_item_inputs(
     prepared: &Bound<'_, PyAny>,
     error_message: &'static str,
 ) -> PyResult<ItemBodyInputs> {
-    let (container_link, partition_key, modifiers, body_bytes) = extract_body_inputs(prepared)?;
+    let BodyInputs {
+        container_link,
+        partition_key,
+        modifiers,
+        body_bytes,
+    } = extract_body_inputs(prepared)?;
     let item_id = extract_required_item_id(prepared, error_message)?;
-    Ok((
+    Ok(ItemBodyInputs {
         container_link,
         partition_key,
         modifiers,
         item_id,
         body_bytes,
-    ))
+    })
 }
 
-/// Common fields and body, shared by item writes and queries.
+/// Read the container link, partition key, request settings, and body. Used by
+/// item writes, patch, and queries.
 fn extract_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<BodyInputs> {
-    let (container_link, partition_key, modifiers): CommonInputs =
-        extract_common_prepared_inputs(prepared)?;
+    let (container_link, partition_key, modifiers) = extract_item_operation_inputs(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
-    Ok((container_link, partition_key, modifiers, body_bytes))
+    Ok(BodyInputs {
+        container_link,
+        partition_key,
+        modifiers,
+        body_bytes,
+    })
 }
 
-/// Extract account-scoped request settings and offer body bytes, without item routing.
-fn extract_offer_body_inputs(
+/// Read the request settings and body for an account-level request, such as
+/// creating or querying databases and reading throughput. No container link or
+/// partition key is read.
+fn extract_account_body_inputs(
     prepared: &Bound<'_, PyAny>,
 ) -> PyResult<(RequestHeadersAndOptions, Vec<u8>)> {
-    let modifiers = extract_account_prepared_modifiers(prepared)?;
+    let modifiers = extract_settings(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
     Ok((modifiers, body_bytes))
 }
 
-/// Extract settings, the offer resource id from `item_id`, and replacement body bytes.
+/// Read the inputs for replacing throughput: request settings, the offer id
+/// from `PreparedRequest.item_id`, and the new throughput body.
 fn extract_replace_throughput_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<OfferReplaceInputs> {
-    let (modifiers, body_bytes) = extract_offer_body_inputs(prepared)?;
+    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
     let offer_id = extract_required_item_id(prepared, REPLACE_THROUGHPUT_ID_REQUIRED)?;
-    Ok((modifiers, offer_id, body_bytes))
+    Ok(OfferReplaceInputs {
+        modifiers,
+        offer_id,
+        body_bytes,
+    })
 }
 
-/// Fields for `read_feed_ranges` (container link + force-refresh flag).
+/// Read the container link and the force-refresh flag for `read_feed_ranges`.
 fn extract_read_feed_ranges_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ReadFeedRangesInputs> {
-    crate::wire::settings::validate_request_protocol(prepared)?;
     let container_link: String = prepared.getattr("container_link")?.extract()?;
     let force_refresh = extract_read_feed_ranges_force_refresh(prepared)?;
     Ok((container_link, force_refresh))
 }
 
-/// Extract the container link and typed partition key for feed-range calculation.
+/// Read the container link and partition key used to compute a feed range.
 fn extract_feed_range_from_partition_key_inputs(
     prepared: &Bound<'_, PyAny>,
 ) -> PyResult<FeedRangeFromPartitionKeyInputs> {
@@ -197,16 +244,7 @@ fn extract_feed_range_from_partition_key_inputs(
     Ok((container_link, partition_key))
 }
 
-// ---------------------------------------------------------------------------
-// Async entry points
-// ---------------------------------------------------------------------------
-//
-// Async item entry points share input extraction and operation construction
-// with their synchronous counterparts, but return awaitables rather than tuples.
-//
-// Shared waiting and cancellation rules are in wire/driver_runner.rs.
-// Credential callbacks use the separate path in credential.rs; returning an
-// operation awaitable is not the job of AsyncTokenCredentialBridge.
+// Operations, grouped by resource.
 
 mod containers;
 mod databases;

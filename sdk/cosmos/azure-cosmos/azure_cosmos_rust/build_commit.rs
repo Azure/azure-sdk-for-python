@@ -1,13 +1,18 @@
-//! Choose the source-commit labels that `build.rs` embeds in the binding.
+//! Picks the two commit labels that `build.rs` builds into the module: the
+//! azure-sdk-for-python commit and the azure_data_cosmos_driver commit.
 //!
-//! Support reads them from `_rust.__python_commit__` and
-//! `_rust.__rust_driver_commit__` to tell which sources a wheel was built from.
+//! Support engineers and scripts read them as `_rust.__python_commit__` and
+//! `_rust.__rust_driver_commit__` to tell which sources a package was built from.
 
+/// The driver's package name in `Cargo.lock`.
 pub const DRIVER_PACKAGE: &str = "azure_data_cosmos_driver";
+/// Used when the commit cannot be found.
 pub const UNKNOWN: &str = "unknown";
+/// The driver was built from a local folder, not from a git commit.
 pub const LOCAL: &str = "local";
 
-/// An explicit value wins. Otherwise use the commit Azure Pipelines is building.
+/// The azure-sdk-for-python commit. A value set by the person building wins.
+/// Otherwise use the commit Azure Pipelines is building.
 pub fn python_commit(explicit: Option<&str>, build_source_version: Option<&str>) -> String {
     [explicit, build_source_version]
         .into_iter()
@@ -18,8 +23,9 @@ pub fn python_commit(explicit: Option<&str>, build_source_version: Option<&str>)
         .to_string()
 }
 
-/// An explicit value wins. Otherwise read the driver's pinned git commit from
-/// `Cargo.lock`. A driver entry with no `source` is a local path build.
+/// The azure_data_cosmos_driver commit. A value set by the person building
+/// wins. Otherwise read the driver's pinned git commit from `Cargo.lock`. A
+/// driver entry with no `source` was built from a local folder.
 pub fn driver_commit(explicit: Option<&str>, cargo_lock: Option<&str>) -> String {
     if let Some(value) = explicit.map(str::trim).filter(|value| !value.is_empty()) {
         return value.to_string();
@@ -28,10 +34,10 @@ pub fn driver_commit(explicit: Option<&str>, cargo_lock: Option<&str>) -> String
         return UNKNOWN.to_string();
     };
     for package in cargo_lock.split("[[package]]").skip(1) {
-        if field(package, "name") != Some(DRIVER_PACKAGE) {
+        if package_field(package, "name") != Some(DRIVER_PACKAGE) {
             continue;
         }
-        return match field(package, "source") {
+        return match package_field(package, "source") {
             None => LOCAL.to_string(),
             Some(source) => git_commit(source).unwrap_or(UNKNOWN).to_string(),
         };
@@ -39,13 +45,15 @@ pub fn driver_commit(explicit: Option<&str>, cargo_lock: Option<&str>) -> String
     UNKNOWN.to_string()
 }
 
-fn field<'a>(package: &'a str, key: &str) -> Option<&'a str> {
+/// Returns the value of `key` in one `[[package]]` section of `Cargo.lock`.
+fn package_field<'a>(package: &'a str, key: &str) -> Option<&'a str> {
     package.lines().find_map(|line| {
         let (name, value) = line.split_once('=')?;
         (name.trim() == key).then(|| value.trim().trim_matches('"'))
     })
 }
 
+/// Returns the 40-character commit from a `git+...#<commit>` source.
 fn git_commit(source: &str) -> Option<&str> {
     let commit = source.strip_prefix("git+")?.rsplit_once('#')?.1;
     (commit.len() == 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(commit)
@@ -57,7 +65,8 @@ mod tests {
 
     const SHA: &str = "b485409baf6e24ce198b028fb6d1c5a54a0e6d4c";
 
-    fn lock(driver_source: Option<&str>) -> String {
+    /// A small `Cargo.lock` with the driver entry using `driver_source`.
+    fn cargo_lock_with_driver(driver_source: Option<&str>) -> String {
         let source = driver_source
             .map(|value| format!("source = \"{value}\"\n"))
             .unwrap_or_default();
@@ -73,22 +82,37 @@ mod tests {
     #[test]
     fn driver_commit_comes_from_the_pinned_git_source() {
         let source = format!("git+https://github.com/Azure/azure-sdk-for-rust?rev={SHA}#{SHA}");
-        assert_eq!(driver_commit(None, Some(&lock(Some(&source)))), SHA);
+        assert_eq!(
+            driver_commit(None, Some(&cargo_lock_with_driver(Some(&source)))),
+            SHA
+        );
     }
 
     #[test]
     fn driver_commit_reports_local_and_unknown_sources() {
-        assert_eq!(driver_commit(None, Some(&lock(None))), LOCAL);
+        assert_eq!(
+            driver_commit(None, Some(&cargo_lock_with_driver(None))),
+            LOCAL
+        );
         let registry = "registry+https://github.com/rust-lang/crates.io-index";
-        assert_eq!(driver_commit(None, Some(&lock(Some(registry)))), UNKNOWN);
+        assert_eq!(
+            driver_commit(None, Some(&cargo_lock_with_driver(Some(registry)))),
+            UNKNOWN
+        );
         assert_eq!(driver_commit(None, Some("version = 4\n")), UNKNOWN);
         assert_eq!(driver_commit(None, None), UNKNOWN);
     }
 
     #[test]
     fn explicit_values_win_and_blank_values_are_ignored() {
-        assert_eq!(driver_commit(Some("abc"), Some(&lock(None))), "abc");
-        assert_eq!(driver_commit(Some(" "), Some(&lock(None))), LOCAL);
+        assert_eq!(
+            driver_commit(Some("abc"), Some(&cargo_lock_with_driver(None))),
+            "abc"
+        );
+        assert_eq!(
+            driver_commit(Some(" "), Some(&cargo_lock_with_driver(None))),
+            LOCAL
+        );
         assert_eq!(python_commit(Some("abc"), Some("def")), "abc");
         assert_eq!(python_commit(Some(""), Some("def")), "def");
         assert_eq!(python_commit(None, None), UNKNOWN);

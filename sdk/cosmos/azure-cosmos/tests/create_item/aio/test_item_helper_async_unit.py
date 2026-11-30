@@ -3,13 +3,9 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Fast, in-process tests for the async create helper (no network, no emulator).
+"""Offline tests for the async create helper on the old request path (``AsyncLegacyItemHelper``).
 
-The async helper does the same work as the sync one, which is covered in
-``tests/create_item/sync/test_item_helper_unit.py``. These two tests check
-only the parts that are awaited on the async side: the call to the
-existing client, and the cache refresh when the container is not cached
-yet. The explicit ``AsyncLegacyBackend`` routes through the existing client.
+No request is sent.
 """
 from common.request_preparation import call_create_item_helper
 import asyncio
@@ -17,22 +13,18 @@ import unittest
 from unittest.mock import MagicMock, AsyncMock
 
 from azure.cosmos._constants import _Constants as Constants
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
-from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
 from azure.cosmos.aio._helpers._legacy_item_operations import AsyncLegacyItemHelper
 
 
 class TestAsyncItemHelper(unittest.TestCase):
     """Checks the two steps the async create helper awaits.
 
-    When no backend handles the call, the helper awaits the existing
-    client; and when the container is not cached yet, it awaits the cache
-    refresh first.
+    The helper awaits ``CreateItem`` on the connection, and when the container
+    is not cached yet, it awaits the cache refresh first.
     """
 
     def test_async_dispatch_falls_through_to_create_item_rust(self):
-        """When the backend does nothing, the helper calls the existing
-        client and returns its result."""
+        """The helper awaits ``CreateItem`` on the connection and returns its result."""
         cc = MagicMock()
         cc._container_properties_cache = {"dbs/db/colls/c": {"_rid": "rid"}}
         cc._AddPartitionKey = AsyncMock(

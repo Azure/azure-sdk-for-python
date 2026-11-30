@@ -1,29 +1,35 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Resolve metadata needed before an item operation, such as orders' partition key.
+//! Looks up the container details that an item operation needs, such as the
+//! partition key paths of the "orders" container.
 //!
-//! Success returns (container resource id, partition-key paths, kind, systemKey).
-//! This is a metadata tuple, not the five-field binding response tuple. Metadata
-//! errors can carry a response tuple inside _DriverResponseError instead.
+//! Success returns `(resource_id, partition_key_paths, kind, system_key)`.
+//! If the binding converts a driver error to a response tuple, `_DriverResponseError`
+//! carries it in `args[0]`. Other failures need not have a response tuple.
+//! For example, an expired operation timeout raises `TimeoutError`, and an
+//! exception from the Python credential is passed back unchanged.
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
 use super::deadline::{parse_remaining_timeout, with_operation_timeout};
-use super::driver_runner::block_on_with_signals;
-use super::errors::{catch_operation_panic, operation_join_error, _DriverResponseError};
+use super::driver_runner::{async_task_error, block_on_with_signals};
+use super::errors::{_DriverResponseError, catch_operation_panic};
 use super::request::{build_operation_options, parse_container_link};
 use super::response::tuple_from_result;
 use super::AbortOnDrop;
 use crate::runtime::require_runtime_context;
-use azure_data_cosmos_driver::options::EndToEndOperationLatencyPolicy;
+use azure_data_cosmos_driver::options::{EndToEndOperationLatencyPolicy, OperationOptions};
 use azure_data_cosmos_driver::{
+    driver::CosmosDriver,
     error::CosmosError,
     models::{ContainerReference, PartitionKeyKind},
 };
+use std::{sync::Arc, time::Duration};
 
+/// Turns the lookup result into the 4-field tuple, or into a Python error.
 fn metadata_result<'py>(
     py: Python<'py>,
     result: Result<ContainerReference, CosmosError>,
@@ -39,7 +45,7 @@ fn metadata_result<'py>(
                 _ => return Err(PyRuntimeError::new_err("Unsupported partition-key kind")),
             };
             let paths = PyTuple::new_bound(py, definition.paths().iter().map(|path| path.as_ref()));
-            // The Rust driver does not retain systemKey. None means unknown, not false.
+            // The driver does not keep systemKey. None means unknown, not false.
             Ok(PyTuple::new_bound(
                 py,
                 [
@@ -55,6 +61,8 @@ fn metadata_result<'py>(
     }
 }
 
+/// Turns a failed container lookup into `_DriverResponseError`. If the error has
+/// no response, returns the same Python error that other operations raise.
 pub(crate) fn metadata_error(py: Python<'_>, error: CosmosError) -> PyErr {
     match tuple_from_result(py, Err(error)) {
         Ok(response) => _DriverResponseError::new_err((response.unbind(),)),
@@ -62,6 +70,8 @@ pub(crate) fn metadata_error(py: Python<'_>, error: CosmosError) -> PyErr {
     }
 }
 
+/// Same as `metadata_error`, and also attaches attempt diagnostics. They are
+/// marked incomplete because the lookup's diagnostics may not cover every request.
 pub(super) fn metadata_error_with_attempts(py: Python<'_>, error: CosmosError) -> PyErr {
     let diagnostics = error.diagnostics();
     super::response::with_error_attempt_diagnostics(
@@ -72,12 +82,10 @@ pub(super) fn metadata_error_with_attempts(py: Python<'_>, error: CosmosError) -
     )
 }
 
-/// Convert a failed driver setup and attach the diagnostics the driver kept.
-///
-/// The driver keeps diagnostics for one account read only. For example, after
-/// the primary endpoint and its backup endpoints all fail, only the primary
-/// endpoint's requests are described. So the attempt payload is always marked
-/// incomplete.
+/// Turns a failed driver setup into a Python error and attaches the diagnostics
+/// the driver kept. These cover only one account read. For example, if the main
+/// endpoint and its backup endpoints all fail, only the main endpoint's requests
+/// are described. So the diagnostics are always marked incomplete.
 pub(crate) fn driver_setup_error(py: Python<'_>, error: CosmosError) -> PyErr {
     let diagnostics = error.diagnostics();
     super::response::with_error_attempt_diagnostics(
@@ -88,14 +96,18 @@ pub(crate) fn driver_setup_error(py: Python<'_>, error: CosmosError) -> PyErr {
     )
 }
 
-/// Resolve a container and return its resource id and partition key definition.
-pub(crate) fn get_container_metadata<'py>(
-    py: Python<'py>,
+/// Reads the inputs shared by the sync and async lookups.
+fn prepare_lookup(
     driver_handle: &crate::runtime::DriverHandle,
     container_link: &str,
     timeout_seconds: Option<f64>,
-    include_attempts: bool,
-) -> PyResult<Bound<'py, PyTuple>> {
+) -> PyResult<(
+    Option<Duration>,
+    Arc<CosmosDriver>,
+    String,
+    String,
+    OperationOptions,
+)> {
     let timeout = parse_remaining_timeout(timeout_seconds)?;
     let options = build_operation_options(
         None,
@@ -109,6 +121,19 @@ pub(crate) fn get_container_metadata<'py>(
     );
     let driver = driver_handle.driver();
     let (database_name, container_name) = parse_container_link(container_link)?;
+    Ok((timeout, driver, database_name, container_name, options))
+}
+
+/// Looks up a container and returns its 4-field details tuple.
+pub(crate) fn run_get_container_metadata_operation<'py>(
+    py: Python<'py>,
+    driver_handle: &crate::runtime::DriverHandle,
+    container_link: &str,
+    timeout_seconds: Option<f64>,
+    include_attempts: bool,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let (timeout, driver, database_name, container_name, options) =
+        prepare_lookup(driver_handle, container_link, timeout_seconds)?;
     let runtime_ctx = require_runtime_context("get_container_metadata")?;
     let result = catch_operation_panic(|| {
         block_on_with_signals(
@@ -123,27 +148,17 @@ pub(crate) fn get_container_metadata<'py>(
     catch_operation_panic(|| metadata_result(py, result, include_attempts))
 }
 
-/// Return an awaitable that resolves a container's metadata.
-pub(crate) fn get_container_metadata_async<'py>(
+/// Async form of `run_get_container_metadata_operation`. Returns an awaitable
+/// that gives the same result.
+pub(crate) fn run_get_container_metadata_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     container_link: &str,
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let timeout = parse_remaining_timeout(timeout_seconds)?;
-    let options = build_operation_options(
-        None,
-        None,
-        timeout.map(EndToEndOperationLatencyPolicy::new),
-        None,
-        None,
-        None,
-        None,
-        Default::default(),
-    );
-    let driver = driver_handle.driver();
-    let (database_name, container_name) = parse_container_link(container_link)?;
+    let (timeout, driver, database_name, container_name, options) =
+        prepare_lookup(driver_handle, container_link, timeout_seconds)?;
     let runtime_ctx = require_runtime_context("get_container_metadata_async")?;
     let operation = async move {
         driver
@@ -157,19 +172,7 @@ pub(crate) fn get_container_metadata_async<'py>(
 
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let _abort_guard = abort_guard;
-        let result = join.await.map_err(|join_error| {
-            operation_join_error(join_error, |join_error| {
-                if join_error.is_cancelled() {
-                    PyRuntimeError::new_err(
-                        "container metadata resolution was cancelled before it completed",
-                    )
-                } else {
-                    PyRuntimeError::new_err(format!(
-                        "container metadata resolution task failed: {join_error}"
-                    ))
-                }
-            })
-        })??;
+        let result = join.await.map_err(async_task_error)??;
         Python::with_gil(|py| {
             catch_operation_panic(|| metadata_result(py, result, include_attempts))
                 .map(|tuple| tuple.into_any().unbind())

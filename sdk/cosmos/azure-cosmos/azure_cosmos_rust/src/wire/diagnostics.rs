@@ -1,15 +1,24 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
+//! Turns a request's diagnostics into:
+//! - the text the SDK adds to the `x-ms-cosmos-sdk-diagnostics` response header,
+//! - the attempt data the SDK's tracing reads,
+//! - test-only data and counters.
+
 #[cfg(any(test, feature = "test-probes"))]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use azure_data_cosmos_driver::diagnostics::DiagnosticsContext;
+#[cfg(any(test, feature = "test-probes"))]
+use azure_data_cosmos_driver::diagnostics::ExecutionContext;
+use azure_data_cosmos_driver::diagnostics::{DiagnosticsContext, RequestDiagnostics};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
+/// Converts an attempt time into nanoseconds since 1 Jan 1970. Uses two clock
+/// readings taken together. Returns an error text instead of panicking.
 fn epoch_nanos(
     instant: Instant,
     reference_instant: Instant,
@@ -28,8 +37,9 @@ fn epoch_nanos(
     u64::try_from(nanos).map_err(|_| "attempt timestamp exceeds u64 nanoseconds")
 }
 
-/// Internal fault-test evidence. Unlike the telemetry payload, it includes
-/// full endpoint URLs; only the fault-injection tests read it.
+/// Test-only. Lists each attempt for the fault-injection tests: endpoint,
+/// region, status, and which fault rules ran. It has full endpoint URLs, so
+/// tracing never uses it.
 #[cfg(any(test, feature = "test-probes"))]
 pub(super) fn fault_payload<'py>(
     py: Python<'py>,
@@ -71,17 +81,18 @@ pub(super) fn fault_payload<'py>(
     Ok(payload)
 }
 
-/// Host of an endpoint URL, mirroring the Rust SDK's `server.address`.
+/// Returns only the host name of an endpoint URL. Tracing uses it as the
+/// `server.address` attribute.
 fn server_address(endpoint: &str) -> Option<String> {
     url::Url::parse(endpoint)
         .ok()
         .and_then(|url| url.host_str().map(str::to_string))
 }
 
-/// Private telemetry contract. Never export bodies, keys, or full endpoints;
-/// only the endpoint host is exported, as the Rust SDK does.
-/// Timing failures are reported as data so telemetry cannot change the
-/// database operation's outcome.
+/// Builds the data the SDK's tracing reads (version 2). It never includes
+/// request bodies, keys, or full URLs. If an attempt time can't be converted,
+/// it sets `error` and sends no attempts, so tracing skips attempt details and
+/// the operation result is not affected.
 pub(super) fn attempt_payload<'py>(
     py: Python<'py>,
     diagnostics: &DiagnosticsContext,
@@ -154,18 +165,7 @@ pub(super) fn attempt_payload<'py>(
     )?;
     let attempts = PyList::empty_bound(py);
     for request in diagnostics.requests().iter() {
-        let times = (|| {
-            let start = epoch_nanos(request.started_at(), reference_instant, reference_system)?;
-            let end = request
-                .completed_at()
-                .map(|instant| epoch_nanos(instant, reference_instant, reference_system))
-                .transpose()?;
-            if end.is_some_and(|end| end < start) {
-                return Err("attempt completion precedes its start");
-            }
-            Ok((start, end))
-        })();
-        let (start, end) = match times {
+        let (start, end) = match attempt_times(request, reference_instant, reference_system) {
             Ok(times) => times,
             Err(message) => {
                 payload.set_item("error", message)?;
@@ -176,7 +176,8 @@ pub(super) fn attempt_payload<'py>(
         let row = PyDict::new_bound(py);
         row.set_item("start_ns", start)?;
         row.set_item("end_ns", end)?;
-        // This is a driver status, not proof of a received HTTP response.
+        // The status the driver recorded. The SDK can set it itself (for
+        // example on a timeout), so it does not prove a response arrived.
         row.set_item(
             "driver_status_code",
             u16::from(request.status().status_code()),
@@ -204,87 +205,87 @@ pub(super) fn attempt_payload<'py>(
     Ok(payload)
 }
 
-// ---------------------------------------------------------------------------
-// Binding-invocation counter (a check for the perf drill, not part of serving
-// requests)
-// ---------------------------------------------------------------------------
-//
-// Process-wide count at explicit increment sites, including driver runners,
-// retained feed-page calls, and local feed-range subset checks. Several sites
-// precede retaining a driver reference, so an increment does not prove driver execution, a network
-// request, or success. Earlier extraction failures and uninstrumented paths
-// (such as metadata lookup) are not counted. Workload deltas include concurrent
-// callers in this process. Relaxed ordering does not synchronize other state.
-#[cfg(any(test, feature = "test-probes"))]
-pub(crate) static BINDING_OP_COUNT: AtomicU64 = AtomicU64::new(0);
+/// Returns an attempt's start and end times in nanoseconds since 1 Jan 1970.
+/// The end is `None` if the attempt has not finished.
+fn attempt_times(
+    request: &RequestDiagnostics,
+    reference_instant: Instant,
+    reference_system: SystemTime,
+) -> Result<(u64, Option<u64>), &'static str> {
+    let start = epoch_nanos(request.started_at(), reference_instant, reference_system)?;
+    let end = request
+        .completed_at()
+        .map(|instant| epoch_nanos(instant, reference_instant, reference_system))
+        .transpose()?;
+    if end.is_some_and(|end| end < start) {
+        return Err("attempt completion precedes its start");
+    }
+    Ok((start, end))
+}
 
-/// Sum of `request_count()` from diagnostics passed to `record_diagnostics`.
-///
-/// The driver's count includes compacted attempts for each supplied context.
-/// Coverage depends on callers reaching the recording path with diagnostics;
-/// cancellations and early errors can bypass it. There is no fixed attempts-per-
-/// operation ratio, and neither counter is used to control requests.
+/// Test-only. An input error counts only if it happens after the operation
+/// increments this counter. The count does not mean a request was sent.
+/// Container metadata lookups are not counted.
 #[cfg(any(test, feature = "test-probes"))]
-pub(crate) static BINDING_ATTEMPT_COUNT: AtomicU64 = AtomicU64::new(0);
-/// Number of retained request records whose execution context is not `initial`.
-/// Compacted-away records are not inspected, so this is not a complete retry total.
-#[cfg(any(test, feature = "test-probes"))]
-pub(crate) static BINDING_RETRY_COUNT: AtomicU64 = AtomicU64::new(0);
+pub(crate) static OPERATION_COUNT: AtomicU64 = AtomicU64::new(0);
 
-/// Return this process's instrumented runner-entry count.
+/// Test-only. Adds up the attempts reported by the driver, including those
+/// reported with an error when no response was received. An attempt does
+/// not prove that the request reached the service backend.
+#[cfg(any(test, feature = "test-probes"))]
+pub(crate) static ATTEMPT_COUNT: AtomicU64 = AtomicU64::new(0);
+
+/// Test-only. Counts kept attempt records that were not the first try (retries,
+/// hedged requests, failovers). The driver may keep only some records, so this
+/// can be lower than the real number.
+#[cfg(any(test, feature = "test-probes"))]
+pub(crate) static RETRY_COUNT: AtomicU64 = AtomicU64::new(0);
+
+/// Returns `OPERATION_COUNT`.
 #[pyfunction(name = "_debug_operation_count")]
 #[cfg(feature = "test-probes")]
 pub(crate) fn operation_count() -> u64 {
-    BINDING_OP_COUNT.load(Ordering::Relaxed)
+    OPERATION_COUNT.load(Ordering::Relaxed)
 }
 
-/// Return summed attempt counts from the diagnostics recorded by this binding.
+/// Returns `ATTEMPT_COUNT`.
 #[pyfunction(name = "_debug_attempt_count")]
 #[cfg(feature = "test-probes")]
 pub(crate) fn attempt_count() -> u64 {
-    BINDING_ATTEMPT_COUNT.load(Ordering::Relaxed)
+    ATTEMPT_COUNT.load(Ordering::Relaxed)
 }
 
-/// Return the count of retained non-`initial` records from recorded diagnostics.
+/// Returns `RETRY_COUNT`.
 #[pyfunction(name = "_debug_retry_count")]
 #[cfg(feature = "test-probes")]
 pub(crate) fn retry_count() -> u64 {
-    BINDING_RETRY_COUNT.load(Ordering::Relaxed)
+    RETRY_COUNT.load(Ordering::Relaxed)
 }
 
+// Test hook: `record_diagnostics` calls it, so tests can check that other
+// Python threads keep running while the text is built.
 #[cfg(test)]
 std::thread_local! {
     pub(super) static RECORD_DIAGNOSTICS_OBSERVER: std::cell::Cell<Option<fn()>> =
         const { std::cell::Cell::new(None) };
 }
 
-/// Add one diagnostics context to the process-wide counters and format it.
-/// Call once per result path carrying diagnostics, including response-less errors
-/// when their diagnostics are available; this function does not deduplicate calls.
-///
-/// Appends one `pipeline_type/transport_kind` pair per retained request record.
-/// Compaction can make this list shorter than `request_count()`, so it does not
-/// describe every attempt. Iteration and string formatting add measurement work;
-/// their latency impact is not established by these counters.
-pub(super) fn record_diagnostics(diag: Arc<DiagnosticsContext>) -> String {
+/// Builds the header text: the driver's summary plus
+/// `transports=[pipeline/transport,...]`, one entry per kept attempt record.
+/// The driver may keep only some records, so the list can be shorter than the
+/// attempt count. Test builds also add to the counters. Repeat calls are not
+/// detected, so call it once per result.
+pub(super) fn record_diagnostics(diagnostics: Arc<DiagnosticsContext>) -> String {
     #[cfg(test)]
     RECORD_DIAGNOSTICS_OBSERVER.with(|observer| {
         if let Some(observe) = observer.take() {
             observe();
         }
     });
-    let requests = diag.requests();
     #[cfg(any(test, feature = "test-probes"))]
-    {
-        BINDING_ATTEMPT_COUNT.fetch_add(diag.request_count() as u64, Ordering::Relaxed);
-        let retries = requests
-            .iter()
-            .filter(|req| req.execution_context().as_str() != "initial")
-            .count() as u64;
-        BINDING_RETRY_COUNT.fetch_add(retries, Ordering::Relaxed);
-    }
-
-    let mut summary = diag.to_string();
+    count_attempts(&diagnostics);
+    let requests = diagnostics.requests();
+    let mut summary = diagnostics.to_string();
     append_transport_summary(
         &mut summary,
         requests.iter().map(|request| {
@@ -297,6 +298,20 @@ pub(super) fn record_diagnostics(diag: Arc<DiagnosticsContext>) -> String {
     summary
 }
 
+/// Test builds only: adds the operation's attempts and retries to the
+/// counters. Repeat calls are not detected, so call it once per result.
+#[cfg(any(test, feature = "test-probes"))]
+pub(super) fn count_attempts(diagnostics: &DiagnosticsContext) {
+    ATTEMPT_COUNT.fetch_add(diagnostics.request_count() as u64, Ordering::Relaxed);
+    let retries = diagnostics
+        .requests()
+        .iter()
+        .filter(|request| request.execution_context() != ExecutionContext::Initial)
+        .count() as u64;
+    RETRY_COUNT.fetch_add(retries, Ordering::Relaxed);
+}
+
+/// Appends ` transports=[pipeline/transport,...]` to `summary`.
 fn append_transport_summary<'a>(
     summary: &mut String,
     attempts: impl IntoIterator<Item = (&'a str, &'a str)>,
@@ -361,183 +376,5 @@ mod tests {
         append_transport_summary(&mut summary, std::iter::empty());
 
         assert_eq!(summary, "activity=test requests=0 transports=[]");
-    }
-
-    // Test-only prototype: preserve production behavior and the Python header contract.
-    struct DeferredDiagnostics {
-        context: std::sync::Arc<azure_data_cosmos_driver::diagnostics::DiagnosticsContext>,
-        text: std::sync::OnceLock<String>,
-    }
-
-    impl DeferredDiagnostics {
-        fn new(
-            context: std::sync::Arc<azure_data_cosmos_driver::diagnostics::DiagnosticsContext>,
-        ) -> Self {
-            use super::{BINDING_ATTEMPT_COUNT, BINDING_RETRY_COUNT};
-            use std::sync::atomic::Ordering;
-
-            // Mirror the eager counter work; parity is checked against record_diagnostics.
-            BINDING_ATTEMPT_COUNT.fetch_add(context.request_count() as u64, Ordering::Relaxed);
-            let retries = context
-                .requests()
-                .iter()
-                .filter(|request| request.execution_context().as_str() != "initial")
-                .count() as u64;
-            BINDING_RETRY_COUNT.fetch_add(retries, Ordering::Relaxed);
-            Self {
-                context,
-                text: std::sync::OnceLock::new(),
-            }
-        }
-
-        fn text(&self) -> &str {
-            self.text.get_or_init(|| {
-                let mut summary = self.context.to_string();
-                append_transport_summary(
-                    &mut summary,
-                    self.context.requests().iter().map(|request| {
-                        (
-                            request.pipeline_type().as_str(),
-                            request.transport_kind().as_str(),
-                        )
-                    }),
-                );
-                summary
-            })
-        }
-    }
-
-    #[test]
-    #[ignore = "offline microbenchmark; use --release --ignored --nocapture --test-threads=1"]
-    fn measure_deferred_diagnostics() {
-        use super::{record_diagnostics, BINDING_ATTEMPT_COUNT, BINDING_RETRY_COUNT};
-        use std::hint::black_box;
-        use std::sync::atomic::Ordering;
-        use std::sync::Arc;
-
-        assert!(!cfg!(debug_assertions), "Use --release for this benchmark");
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let (created, read, conflict) =
-            runtime.block_on(crate::wire::response::tests::create_read_and_conflict());
-        let counts = || {
-            (
-                BINDING_ATTEMPT_COUNT.load(Ordering::Relaxed),
-                BINDING_RETRY_COUNT.load(Ordering::Relaxed),
-            )
-        };
-        for context in [
-            created.diagnostics(),
-            read.diagnostics(),
-            conflict.response().unwrap().diagnostics(),
-        ] {
-            let before = counts();
-            let expected = record_diagnostics(context.clone());
-            let after_eager = counts();
-            let deferred = DeferredDiagnostics::new(context);
-            let after_deferred = counts();
-            assert_eq!(
-                (after_eager.0 - before.0, after_eager.1 - before.1),
-                (
-                    after_deferred.0 - after_eager.0,
-                    after_deferred.1 - after_eager.1
-                )
-            );
-            assert!(deferred.text.get().is_none());
-            assert_eq!(deferred.text(), expected);
-            assert!(std::ptr::eq(
-                deferred.text().as_ptr(),
-                deferred.text().as_ptr()
-            ));
-            assert_eq!(counts(), after_deferred, "inspection must not recount");
-        }
-
-        let context = read.diagnostics();
-        let expected = record_diagnostics(context.clone());
-        let weak = Arc::downgrade(&context);
-        let deferred = DeferredDiagnostics::new(context.clone());
-        drop(read);
-        drop(context);
-        assert!(weak.upgrade().is_some());
-        std::thread::spawn(move || {
-            assert_eq!(deferred.text(), expected);
-            assert_eq!(deferred.text(), expected);
-        })
-        .join()
-        .unwrap();
-        assert!(
-            weak.upgrade().is_none(),
-            "drop must release retained context"
-        );
-
-        let (_, read, _) =
-            runtime.block_on(crate::wire::response::tests::create_read_and_conflict());
-        let context = read.diagnostics();
-        let iterations = 50_000;
-        let samples = 12;
-        let labels = [
-            "eager_unused",
-            "deferred_unused",
-            "eager_once",
-            "deferred_once",
-            "eager_three_reads",
-            "deferred_three_reads",
-        ];
-        let mut measurements: [Vec<f64>; 6] = std::array::from_fn(|_| Vec::new());
-        let run = |mode: usize| {
-            let reads = [0, 1, 3][mode / 2];
-            let context = black_box(context.clone());
-            if mode % 2 == 0 {
-                let text = record_diagnostics(context);
-                for _ in 0..reads {
-                    black_box(text.as_str());
-                }
-                drop(black_box(text));
-            } else {
-                let deferred = DeferredDiagnostics::new(context);
-                for _ in 0..reads {
-                    black_box(deferred.text());
-                }
-                drop(black_box(deferred));
-            }
-        };
-        for _ in 0..2_000 {
-            for mode in 0..labels.len() {
-                run(mode);
-            }
-        }
-        for sample in 0..samples {
-            for offset in 0..labels.len() {
-                let position = if sample % 2 == 0 {
-                    offset
-                } else {
-                    labels.len() - 1 - offset
-                };
-                let mode = (sample / 2 + position) % labels.len();
-                let start = Instant::now();
-                for _ in 0..iterations {
-                    run(mode);
-                }
-                measurements[mode].push(start.elapsed().as_nanos() as f64 / f64::from(iterations));
-            }
-        }
-        let timings: std::collections::BTreeMap<_, _> =
-            labels.into_iter().zip(measurements).collect();
-        println!(
-            "DEFERRED_DIAGNOSTICS_BENCHMARK={}",
-            serde_json::json!({
-                "scope": "Windows local release microbenchmark; one completed in-memory read; native diagnostics only; no Python conversion or network",
-                "iterations_per_sample": iterations,
-                "samples": samples,
-                "request_count": context.request_count(),
-                "retained_request_count": context.requests().len(),
-                "nanoseconds_per_operation": timings,
-                "content_and_counter_parity": true,
-                "cached_reads_do_not_recount": true,
-                "context_survives_response_drop_and_thread_transfer": true,
-                "context_released_on_holder_drop": true,
-                "retention": "Arc retains full diagnostics until holder drop, including after formatting",
-                "production_header_contract_changed": false
-            })
-        );
     }
 }

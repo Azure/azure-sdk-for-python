@@ -534,7 +534,7 @@ def disposition(path, symbol, kind, node):
             test = "test_document_crud_response_payload_on_write_disabled_rust"
         contexts.add((replacement, test))
         contexts.add((replacement, "_contract_client_fixture"))
-        contexts.add(("tests\\create_item\\_input_variants.py", "observe_native_create"))
+        contexts.add(("tests\\create_item\\_input_variants.py", "observe_rust_create"))
     if row["replacements"] and "test_fault_injection_transport" in path:
         if "throws_injected" in name:
             target = "tests\\fault_injection\\sync\\test_delayed_create_fault.py"
@@ -554,7 +554,7 @@ def annotation_audit(scope, rows):
     """Keep annotation preservation distinct from assertion correspondence."""
     infrastructure = {
         "tests\\create_item\\_input_variants.py": [
-            "_variant_database_fixture", "_make_variant_container_fixture", "observe_native_create",
+            "_variant_database_fixture", "_make_variant_container_fixture", "observe_rust_create",
         ],
         "tests\\read_item\\test_read_item_contract_unit.py": ["point_read"],
         "tests\\create_item\\test_create_item_contract_unit.py": ["point_create"],
@@ -718,7 +718,7 @@ def annotation_audit(scope, rows):
                 "finding": "New create legacy-contract modules declare backend=[rust,core-python], but ordinary "
                            "conftest collection excludes core-python via ADAPTER_PARAMETER_MODULES/exclude_parameters. "
                            "--include-legacy-tests or --noconftest changes that selection; it must not be described as "
-                           "unconditionally Rust-only. observe_native_create guards Rust against legacy fallback.",
+                           "unconditionally Rust-only. observe_rust_create checks that the Rust create did not fall back to the old request path.",
             },
             {
                 "id": "AN-05",
@@ -857,7 +857,7 @@ def create_copy_annotation_audit(rows):
                 )
             elif "_skip" in snippet and "test_aad" in source["path"]:
                 status, reason = "driver-gap40-method-skip", (
-                    "Dedicated token cases are skipped before fixture setup with a numbered Gap 40 reason. "
+                    "Dedicated token cases are skipped before fixture setup with a driver-gap reason. "
                     "They do not establish live AAD parity until credential isolation is fixed."
                 )
             elif "parametrize" in snippet and "test_excluded_locations" in source["path"]:
@@ -927,7 +927,7 @@ def create_copy_annotation_audit(rows):
             "make_async_token_credential", "have_real_aad", "_is_emulator_host",
         ],
         "tests\\create_item\\_input_variants.py": [
-            "_variant_database_fixture", "_make_variant_container_fixture", "observe_native_create",
+            "_variant_database_fixture", "_make_variant_container_fixture", "observe_rust_create",
         ],
         "tests\\config\\clients.py": [
             "_credential", "_aad_credential", "create_data_client", "create_data_client_async",
@@ -1004,7 +1004,7 @@ def create_copy_annotation_audit(rows):
             "surfaces. Added suppression/compact/backend cross-products are extensions, not lost vectors.",
             "Fault copies replace retired injection implementation with inject False/True and regional guard "
             "controls. Async regional wrapper is synchronous asyncio.run and must not receive pytest.asyncio.",
-            "AAD compact/token copies retain their cases but skip before fixture setup for Gap 40. "
+            "AAD compact/token copies retain their cases but skip before fixture setup because of a known driver gap. "
             "This is blocked coverage, not a passing token-authenticated run.",
         ],
         "summary": {

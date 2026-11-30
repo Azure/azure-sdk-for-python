@@ -13,12 +13,13 @@
 9. [What goes inside the wheel](#9-what-goes-inside-the-wheel)
 10. [Why one release needs several wheels](#10-why-one-release-needs-several-wheels)
 11. [How QueryPlanInterop reaches the wheel and the running SDK](#11-how-queryplaninterop-reaches-the-wheel-and-the-running-sdk)
-12. [How the pipeline builds and releases the complete wheel set](#12-how-the-pipeline-builds-and-releases-the-complete-wheel-set)
-13. [How the pipeline chooses dependent-service regression tests](#13-how-the-pipeline-chooses-dependent-service-regression-tests)
-14. [How Sphinx generates the SDK documentation](#14-how-sphinx-generates-the-sdk-documentation)
-15. [What Alpha Bank installs](#15-what-alpha-bank-installs)
-16. [What changes if we also publish a source distribution](#16-what-changes-if-we-also-publish-a-source-distribution)
-17. [What still needs to be decided or proved before release](#17-what-still-needs-to-be-decided-or-proved-before-release)
+12. [How the pipeline builds the complete wheel set](#12-how-the-pipeline-builds-the-complete-wheel-set)
+13. [How the pipeline tests and releases the wheels](#13-how-the-pipeline-tests-and-releases-the-wheels)
+14. [How the pipeline chooses dependent-service regression tests](#14-how-the-pipeline-chooses-dependent-service-regression-tests)
+15. [How Sphinx generates the SDK documentation](#15-how-sphinx-generates-the-sdk-documentation)
+16. [What Alpha Bank installs](#16-what-alpha-bank-installs)
+17. [What changes if we also publish a source distribution](#17-what-changes-if-we-also-publish-a-source-distribution)
+18. [What still needs to be decided or proved before release](#18-what-still-needs-to-be-decided-or-proved-before-release)
 
 ## 1. Start with the complete build-to-install flow
 
@@ -197,7 +198,7 @@ The SDK team needed to collect the Python SDK files and prepare the wheel and
 source archive that customers could install. These are different outputs:
 a wheel supplies installation-ready files; a **source distribution**, or
 **sdist**, supplies source files and instructions for building a wheel.
-Section 16 covers the extra requirements for building from Rust-backed source.
+Section 17 covers the extra requirements for building from Rust-backed source.
 
 The legacy Cosmos build used **setuptools**, an open-source Python packaging
 tool. Setuptools is not Cosmos-specific. "Legacy"
@@ -354,7 +355,7 @@ The build check compares only versions. The rest of the package information
 written in both `setup.py` and `pyproject.toml` is compared by a unit test,
 `test_python_metadata_stays_aligned_rust` in
 `tests\common\test_build_configuration_unit.py`, which the pipeline's
-offline Python tests run (section 17). This covers the name, required Python version,
+offline Python tests run (section 13). This covers the name, required Python version,
 dependencies, the `aio` extra, classifiers, description, license, authors,
 maintainers, keywords, project links and readme. A difference fails the test,
 not the build.
@@ -1018,7 +1019,7 @@ Public Rust is present, but the selected Microsoft toolchain is not.
 
 The pipeline installs the toolchain with an Azure DevOps step named
 `RustInstaller@1`, described in
-[section 12](#12-how-the-pipeline-builds-and-releases-the-complete-wheel-set).
+[section 12](#12-how-the-pipeline-builds-the-complete-wheel-set).
 That step runs only inside a pipeline. A developer machine needs a different
 route, and the header of `scripts\install-msrustup.sh` names it:
 
@@ -1325,7 +1326,7 @@ native-future destruction after cancellation, a no-injection control, and
 recovery using the same client. A normal build fails with rebuild instructions
 instead of silently skipping this evidence. Its `cosmosRustProbes` marker
 keeps the regular emulator selection from including it. CI runs it in its own
-step using the same isolated probe wheel (section 17).
+step using the same isolated probe wheel (section 13).
 
 After testing, restore the normal build and restart Python processes that loaded
 the instrumented extension:
@@ -2138,7 +2139,9 @@ package checks establish which libraries actually ship. Packaging work is
 complete only when the installed SDK proves QueryPlanInterop works on the
 promised targets. Pure-Rust planning work needs its own successful evidence.
 
-## 12. How the pipeline builds and releases the complete wheel set
+<a id="12-how-the-pipeline-builds-and-releases-the-complete-wheel-set"></a>
+
+## 12. How the pipeline builds the complete wheel set
 
 The local workflow answers:
 
@@ -2149,10 +2152,12 @@ The pipeline must answer a larger question:
 > "Can we build the whole required set from the intended source and
 > publish only the approved results?"
 
-This section covers build preparation, packaging, SDK tests, and release processing.
-[Section 13](#13-how-the-pipeline-chooses-dependent-service-regression-tests)
+This section covers build preparation and packaging.
+[Section 13](#13-how-the-pipeline-tests-and-releases-the-wheels) continues
+with SDK tests and release processing.
+[Section 14](#14-how-the-pipeline-chooses-dependent-service-regression-tests)
 explains dependent-service test selection;
-[section 14](#14-how-sphinx-generates-the-sdk-documentation) follows the
+[section 15](#15-how-sphinx-generates-the-sdk-documentation) follows the
 separate documentation-generation step.
 
 ### The SDK entry point calls shared Central instructions
@@ -2378,7 +2383,7 @@ For example, if a compromised crate's `build.rs` read
 installer access. Our scripts only send the token in a `curl` header and
 never print it.
 
-This is the same on `main`, and Central owns the fix (section 17, "Central
+This is the same on `main`, and Central owns the fix (section 18, "Central
 changes still required").
 
 ### Where does the build download its Rust tools and dependencies?
@@ -2467,6 +2472,12 @@ Package-generation step limit
 Increasing one does not remove the other. The limits must allow time for setup,
 compilation, and the remaining job work.
 
+## 13. How the pipeline tests and releases the wheels
+
+Building the wheels is only the first part of the pipeline. Next, the team
+needs to check the SDK's behavior and distinguish saved build outputs from
+files approved for publication.
+
 ### How the pipeline organizes and runs the SDK tests
 
 Alpha Bank might run its customer app on Python 3.10 today and Python 3.14
@@ -2507,6 +2518,11 @@ After starting the emulator, the job runs the following steps in order.
 The other four Standard jobs use the same steps with their own Python
 versions.
 
+A **test group** is the set of tests that one pipeline step runs together and
+reports as one result. Each step chooses its own tests. For example, the
+functional group runs the emulator tests but leaves out the fault-injection,
+Toxiproxy and cancellation tests, because those have their own groups.
+
 | Step name shown in the pipeline | What it does |
 |---|---|
 | **Run Tests** | Check that the customer package loads, performs basic operations, and does not expose the test-only controls. Central owns this step's name. |
@@ -2542,7 +2558,7 @@ the Rust steps compile and run their selected Rust tests.
 
 So there are two reasons for repetition: checking five Python versions,
 and checking two installation methods. Testing source installation here
-does not mean source archives are published for customers; section 16
+does not mean source archives are published for customers; section 17
 explains that separate release decision.
 
 The Special and Dependency Checks jobs keep the customer-package,
@@ -2589,6 +2605,25 @@ The selected jobs publish the results and logs for the checks they run.
 every test has passed.** Existing skips still apply. The expanded Windows
 coverage and the selected Linux/macOS checks still need confirmation from
 completed pipeline runs.
+
+#### Which file runs each step
+
+| File (from the repository root) | What it does |
+|---|---|
+| `sdk/cosmos/ci.yml` | Selects the customer-package checks and adds the Cosmos test steps. |
+| `sdk/cosmos/tests.yml` | Runs the live-account tests. Two jobs also run Rust, offline Python and telemetry checks. |
+| `sdk/cosmos/templates/prepare-test-probes.yml` | Builds and checks the separate test package. When it starts from the customer wheel, it reuses that wheel's QueryPlanInterop files. |
+| `sdk/cosmos/templates/emulator-probe-tests.yml` | Saves the customer-package results and runs functional and fault-injection tests separately for each installation method. |
+| `sdk/cosmos/templates/rust-tests.yml` | Checks the test package in Windows Standard jobs, then runs the Rust, offline Python and native cancellation tests. |
+| `sdk/cosmos/templates/rust-native-tests.yml` | Runs Clippy, then runs the Rust tests twice: once without test probes and once with them. Saves the logs. |
+| `sdk/cosmos/templates/rust-offline-tests.yml` | Runs Python tests that do not need a database and publishes the results. |
+| `sdk/cosmos/templates/telemetry-tests.yml` | Runs the telemetry tests with the separate test package and publishes the results. |
+| `sdk/cosmos/templates/toxiproxy-tests.yml` | Runs the network-fault tests in each Standard job and fails if their results are missing. |
+
+The package keeps technical terms in `sdk/cosmos/azure-cosmos/cspell.json`,
+without changing the root dictionary. The SDK templates use file-local
+spelling annotations where needed, since the package dictionary does not
+cover files outside the package.
 
 ### A saved pipeline output is not a published release
 
@@ -2638,7 +2673,9 @@ Only after the required outputs, release checks, and approvals are complete
 should publication proceed. These are requirements for the finished release
 route, not a claim that the prototype has completed them.
 
-## 13. How the pipeline chooses dependent-service regression tests
+<a id="13-how-the-pipeline-chooses-dependent-service-regression-tests"></a>
+
+## 14. How the pipeline chooses dependent-service regression tests
 
 The Cosmos SDK team's tests check that Cosmos operations still work after a
 change. But another package might use Cosmos and rely on behavior that changed.
@@ -2746,8 +2783,9 @@ no dependents." A completed discovery result is needed before naming the
 packages and services that require regression testing.
 
 <a id="13-how-sphinx-generates-the-sdk-documentation"></a>
+<a id="14-how-sphinx-generates-the-sdk-documentation"></a>
 
-## 14. How Sphinx generates the SDK documentation
+## 15. How Sphinx generates the SDK documentation
 
 ### What Sphinx does and why the pipeline runs it
 
@@ -2872,8 +2910,9 @@ warnings must remain errors.
 <a id="13-what-customer-installs"></a>
 <a id="13-what-alpha-bank-installs"></a>
 <a id="14-what-alpha-bank-installs"></a>
+<a id="15-what-alpha-bank-installs"></a>
 
-## 15. What Alpha Bank installs
+## 16. What Alpha Bank installs
 
 The purpose of all that SDK-team work is to avoid making every customer repeat
 the compilation process.
@@ -2943,8 +2982,7 @@ not be used for this Rust-backed release before that work is integrated.
 ### Which customers have no compatible wheel
 
 [Section 10](#the-prototypes-five-targets) lists the five configured targets.
-Customers on other platforms have no wheel for this version, even though
-the default `core-python` backend does not need the Rust extension:
+Customers on other platforms have no wheel for this version:
 
 | Platform | Why no wheel matches |
 |---|---|
@@ -2971,7 +3009,7 @@ version 1.0 and a Linux-only version 2.0.
 The quiet case is the harder one to support: Alpha Bank's Intel Mac
 developer gets an older SDK than its Linux servers, with no warning.
 
-We accept this for the preview. Section 17 records the decision needed
+We accept this for the preview. Section 18 records the decision needed
 before general availability.
 
 Could we publish the source files so the customer can build a compatible wheel?
@@ -2980,8 +3018,9 @@ The next section explains why we do not yet support it.
 
 <a id="14-what-changes-if-we-also-publish-a-source-distribution"></a>
 <a id="15-what-changes-if-we-also-publish-a-source-distribution"></a>
+<a id="16-what-changes-if-we-also-publish-a-source-distribution"></a>
 
-## 16. What changes if we also publish a source distribution
+## 17. What changes if we also publish a source distribution
 
 If no compatible wheel is available, a source archive could let Alpha Bank
 build one on its own machine. That moves compilation from the SDK team to
@@ -3211,258 +3250,219 @@ above. Until then, every supported target needs a compatible prebuilt wheel.
 
 <a id="15-what-still-needs-to-be-decided-or-proved-before-release"></a>
 <a id="16-what-still-needs-to-be-decided-or-proved-before-release"></a>
+<a id="17-what-still-needs-to-be-decided-or-proved-before-release"></a>
 
-## 17. What still needs to be decided or proved before release
-
-### SDK pipeline wiring and Central ownership
-
-These paths start at the repository root. Cosmos owns the files under
-`sdk/cosmos/templates/`; `sdk/cosmos/ci.yml` has Central reviewers. A folder
-named `templates` is not automatically Central-owned.
-
-The [test-job explanation](#how-the-pipeline-organizes-and-runs-the-sdk-tests)
-describes which jobs run these checks and how often.
-The Rust, offline Python and telemetry templates are shared by the Windows
-Standard jobs and the selected Linux/macOS jobs described there.
-
-| File | Current responsibility | Owner or reviewer |
-|---|---|---|
-| `sdk/cosmos/ci.yml` | Select the customer-package checks and add the SDK-owned test steps to the shared pipeline. | Cosmos-specific configuration with Central review |
-| `sdk/cosmos/tests.yml` | Build a separate test package for live-account tests; add Rust, offline Python and telemetry checks to the two selected Linux/macOS jobs. | Cosmos SDK team |
-| `sdk/cosmos/templates/prepare-test-probes.yml` | Build and verify the probe wheel under the agent temporary directory, outside publish artifacts; retain packaged native sidecars from the downloaded customer wheel. | Cosmos SDK team |
-| `sdk/cosmos/templates/emulator-probe-tests.yml` | Keep customer-package results and run separate functional and SDK fault-injection groups for each configured installation check. | Cosmos SDK team |
-| `sdk/cosmos/templates/rust-tests.yml` | Reuse the shared Rust and offline Python steps in Windows Standard jobs, then run native cancellation tests. | Cosmos SDK team |
-| `sdk/cosmos/templates/rust-native-tests.yml` | Run Clippy, then Rust unit tests with default features and with test probes enabled; save the logs. | Cosmos SDK team |
-| `sdk/cosmos/templates/rust-offline-tests.yml` | Run Python tests that do not need a database, using the separate test package; publish their results. | Cosmos SDK team |
-| `sdk/cosmos/templates/telemetry-tests.yml` | Run telemetry checks against the separate test package; publish their results. | Cosmos SDK team |
-| `sdk/cosmos/templates/toxiproxy-tests.yml` | Install the network-fault tool, run its tests once in each Standard job, and require their results. | Cosmos SDK team |
+## 18. What still needs to be decided or proved before release
 
 <a id="only-microsoft-employees-can-build-the-package-today"></a>
 
 ### A supported build procedure for external contributors
 
-Suppose an Alpha Bank developer wants to fix the SDK and test the changed
-Rust-backed code. Installing a ready-made wheel does not build their changes:
-they need to compile the Rust extension from the checkout.
+Suppose an Alpha Bank developer finds a bug in the SDK and wants to fix it.
+To test the fix, they must compile the Rust extension from their own copy of
+the code. Installing a published wheel does not help, because the wheel holds
+our code, not theirs.
 
-The current setup selects Microsoft's Rust toolchain, the compiler and
-associated build tools:
+Today they cannot follow our build steps without Microsoft access. Section 7
+sets up Microsoft's own build of the Rust compiler, and downloading it needs
+a Microsoft sign-in. Everything else the build needs is public: the Rust
+driver comes from GitHub, and every other Rust library comes from crates.io,
+the public site for Rust libraries.
 
-| File in the package directory | What the code establishes |
-|---|---|
-| `rust-toolchain.toml` | Selects `ms-prod-1.97` |
-| `scripts\install-msrustup.sh` | Requires authentication and defaults to an internal DevDiv package feed |
-| `Cargo.toml` | Declares Rust `1.97` as the minimum compiler version |
+The compiler is not a blocker. During this review the extension compiled
+with the public Rust compiler, version 1.99.1. That only shows it compiles.
+Nobody has yet built a wheel with it and run the tests.
 
-These settings establish an internal-toolchain default. They do **not** prove
-that building with a public Rust compiler is impossible. A public-toolchain
-build has not been demonstrated by this review.
+The Rust SDK repository already handles this. Its code selects the public
+compiler, so contributors use public tools. Only its internal pipeline
+switches to Microsoft's compiler, just before it builds. We can do the same:
+contributors use the public compiler, and our pipeline keeps using
+Microsoft's.
 
-**There is an existing pattern we can follow, but applying it needs work.**
-The inspected `azure-sdk-for-rust` checkout selects public Rust `1.95` in
-its root `rust-toolchain.toml`. Its internal native-artifact build instead
-uses `eng\templates\ms-rust-toolchain.toml`, selecting `ms-prod-1.95`.
-The pipeline step `eng\pipelines\templates\steps\use-ms-rust.yml` replaces
-the checkout's toolchain configuration for that build.
+**Decision needed:** the SDK team and Central agree whether contributors can
+build with the public Rust compiler, and which version they use. It must be
+1.97 or newer, because `Cargo.toml` requires that.
 
-That separates the compiler contributors use from the compiler used for
-internal release builds. We can adopt the same separation for the Python
-package; contributors need not use the release compiler merely because our
-pipeline uses it. However, copying the Rust SDK's `1.95` selection is not
-enough: this Python package currently declares a minimum Rust version of
-`1.97`. Its binding and dependencies still need a compatible, tested public
-compiler.
+**Proof needed:** on a machine with no Microsoft access, build the wheel with
+that compiler and run the tests. Write the steps in
+`docs\local_development.md`, and add a pipeline check so the steps keep
+working.
 
-**Decision needed:** the SDK team and Central must decide whether to provide
-a supported build procedure using publicly available Rust tools. If so, they
-must choose the compiler version and explain how contributors select it
-without changing the pipeline's compiler.
-
-**Proof needed:** build the extension and run the relevant tests on a clean
-machine without internal feed access. Record the working commands in
-`docs\local_development.md` and decide how CI will check that the procedure
-continues to work.
-
-This concerns contributing to the SDK, not installing a compatible prebuilt
-wheel. Supporting installation from a published source archive is a separate
-question in
-[section 16](#the-internal-compiler-choice-is-a-release-decision-not-a-customer-prerequisite).
+This is about people who change the SDK. Whether customers can install from
+a source archive is a separate question, covered in
+[section 17](#the-internal-compiler-choice-is-a-release-decision-not-a-customer-prerequisite).
 
 ### Platforms without a wheel
 
-The configured targets and compatibility limits are defined in
-[section 10](#10-why-one-release-needs-several-wheels).
-[Section 15](#which-customers-have-no-compatible-wheel) explains the
-customer impact when no wheel matches.
-
-`_validate_native_wheel` in `azure_cosmos_package_builder.py` requires every
-wheel to contain the compiled Rust extension and rejects an `any` platform
-wheel. The current path therefore does not produce a Python-only fallback.
-
-Before general availability, the SDK team and Central must decide how to
-handle platforms outside the configured targets:
+[Section 16](#which-customers-have-no-compatible-wheel) lists the customers
+who get no wheel from this release, such as an Alpha Bank developer on an
+Intel Mac. Before the first full (non-preview) release, the SDK team and
+Central must choose what to do for each of those platforms:
 
 | Option | What it means | Cost |
 |---|---|---|
-| Publish a pure-Python fallback wheel | Also publish a `py3-none-any` wheel of the same version. pip prefers a platform wheel where one matches, and uses the fallback elsewhere. The default `core-python` backend works there, while the Rust backend is unavailable | Reverses the "every wheel contains Rust" rule (section 4) and `_validate_native_wheel` in the package builder. Central must build and publish the extra wheel |
-| Build more targets | Add Intel Mac, musllinux, and an older glibc baseline such as `manylinux2014` | Each needs the Microsoft Rust installer in that build environment, plus Central build machines and time |
-| Explicitly exclude a platform | State that this release does not support installation on that platform | Review the customer impact and publish the support boundary |
+| Publish a Python-only wheel as a fallback | Also publish a `py3-none-any` wheel of the same version, without the compiled extension. pip picks a wheel built for the customer's platform when one exists, and the Python-only wheel everywhere else. But a client created with the default settings fails on it, because the compiled extension is missing. To work there, the SDK would have to switch to the old Python request path by itself, and that path only stays until the migration is finished | Our build refuses any wheel without the compiled extension (section 4), so that check would have to change. Central must build and publish the extra wheel |
+| Build wheels for more platforms | Add Intel Mac, Alpine and other musl-based Linux, and Linux with an older glibc such as Amazon Linux 2 | Each new build machine needs Microsoft's Rust compiler installed. Central must also provide the build machines and time |
+| Do not support a platform | State that this release cannot be installed on that platform | Review which customers are affected and publish the list of supported platforms |
 
-Until that decision and the required validation are complete, these five
-targets remain the configured prototype scope, not a proven release matrix.
+Until this is decided and tested, the five platforms in
+[section 10](#the-prototypes-five-targets) are only the ones this preview
+builds for. Nobody has yet confirmed that they are the right list for the
+release.
 
-### The pinned pyo3 version has a security advisory
+<a id="the-pinned-pyo3-version-has-a-security-advisory"></a>
 
-Alpha Bank needs to assess the dependencies included in our SDK, not just
-our own code. **PyO3** is the library our binding uses to exchange values
-between Rust and Python. It becomes part of the compiled extension.
-The package's `Cargo.lock` selects PyO3 **0.22.6**.
+### The PyO3 version we use has known security defects
 
-A **security advisory** is a published report of a known security defect.
-[RUSTSEC-2025-0020](https://rustsec.org/advisories/RUSTSEC-2025-0020.html)
-identifies a defect in PyO3's `PyString::from_object` and
-`PyString::from_object_bound` string-conversion functions. They pass text
-to Python without ensuring that it has the end marker Python expects.
-Python can then read beyond that text and potentially include unrelated
-memory contents in an exception message. PyO3 **0.24.1** fixes this defect.
+Alpha Bank's security team checks every library inside our SDK, not just our
+own code. One of those libraries is **PyO3**, which our Rust code uses to pass
+values to and from Python. It is compiled into the extension. `Cargo.lock`,
+the file that records the exact library versions used in a build, selects
+PyO3 **0.22.6**.
 
-**What we know about our use:** a search of our binding source found no
-direct calls to either affected function. That is not a complete check of
-calls through dependencies, and it does not prove that the defect is
-unreachable. We have confirmed an affected dependency version, not
-demonstrated an exploit through a customer operation.
+A **security advisory** is a public report of a known security defect in a
+library. Two advisories apply to PyO3 0.22.6:
 
-For example, Alpha Bank's security team may flag the affected version during
-its dependency review. We should not dismiss that concern merely because
-the SDK builds or its ordinary operation tests pass.
+| Advisory | The defect | Fixed in |
+|---|---|---|
+| [RUSTSEC-2025-0020](https://rustsec.org/advisories/RUSTSEC-2025-0020.html) | `PyString::from_object` can make Python read past the end of a piece of text and copy unrelated memory into an error message | 0.24.1 |
+| [RUSTSEC-2026-0177](https://rustsec.org/advisories/RUSTSEC-2026-0177.html) | `PyCFunction::new_closure` turns Rust code into a Python function without checking that the code is safe to run on several threads at once | 0.29.0 |
 
-**Planned work, deferred to a separate change:** upgrade to **PyO3 0.30.1**
-with **`pyo3-async-runtimes` 0.30.0**. The second library connects Rust
-asynchronous work to Python's asynchronous waits. Its declared PyO3
-dependency accepts the 0.30 series; the two libraries do not need identical
-patch-version numbers.
+**Does this affect customers today?** The SDK uses an affected version of
+PyO3. We found no direct calls to either function in the Rust binding code
+we checked. That does not rule out indirect calls through dependencies.
 
-These targets were checked on November 19, 2026 against the
-[PyO3 release](https://github.com/PyO3/pyo3/releases/tag/v0.30.1) and
-[async-runtime dependency declaration](https://docs.rs/crate/pyo3-async-runtimes/0.30.0).
-They are the planned upgrade versions, not versions already installed by
-this documentation change. Recheck advisories and compatibility when doing
-the upgrade.
+**Planned upgrade:** PyO3 **0.30.1** together with
+**`pyo3-async-runtimes` 0.30.0**, the library that lets Python wait for work
+that runs in Rust. 0.30.1 fixes both advisories, and RustSec lists no
+advisories for either version (checked November 29, 2026).
+`pyo3-async-runtimes` 0.30.0 works with any PyO3 0.30 release, so the two
+version numbers do not need to match.
 
-This is not just changing two version numbers. PyO3 has changed APIs since
-0.22; our binding must be adapted using its
-[migration guide](https://pyo3.rs/v0.30.1/migration).
-The SDK team owns this work before general availability. Completion requires:
+The upgrade also requires changes to the Rust binding because PyO3 changed
+its API between 0.22 and 0.30. Before the first full (non-preview) release:
 
-- Update the dependency declarations and lockfile, adapt the binding, and
-  confirm the affected PyO3 version is no longer selected.
-- Rebuild the extension and run the native and Python tests, including
-  synchronous/asynchronous operations, credential callbacks, cancellation,
-  and preservation of Python exceptions.
-- Build and validate the five configured wheel targets, including their
-  Python compatibility and Windows ARM64 build configuration.
+- `Cargo.toml` and `Cargo.lock` select the new versions, and our Rust code
+  is updated to match.
+- The Rust and Python tests pass, including sync and async calls, sign-in
+  with a token credential, cancelling a request, and Python errors reaching
+  the customer app unchanged.
+- Wheels build and pass their tests on all five platforms.
 
-The upgrade remains open until those checks pass. Selecting a fixed version
-addresses this advisory; it is not proof that every dependency is free of
-security defects.
+Upgrading fixes these two advisories. It does not prove that every other
+library is free of defects, so check for new advisories again when doing the
+upgrade.
 
 <a id="the-wheel-has-no-third-party-license-notices"></a>
 
 ### Confirm that required third-party license notices ship with the wheel
 
-Alpha Bank receives our compiled extension, which includes code from other
-projects. Those dependencies have their own licenses. Alpha Bank's compliance
-team may ask where to find the copyright notices and license terms for that
-code, not just the SDK's own MIT license.
+Alpha Bank receives our compiled extension, and it contains code from about
+270 other open-source libraries. Each library has its own license. Alpha
+Bank's compliance team may ask two questions:
 
-Two different kinds of information matter here:
-
-| Material | What it tells Alpha Bank |
+| Question | What answers it |
 |---|---|
-| Software bill of materials, or SBOM | Which software components and versions are included |
-| License notices | The applicable copyright notices and license terms |
+| Which libraries, and which versions, are inside? | A **software bill of materials**, or **SBOM**: a list of every library and version in the package |
+| What do their licenses require us to pass on? | **License notices**: each library's copyright line and license text |
 
-A dependency list or license name alone does not establish that the required
-notices accompany the package.
+Many licenses say that anyone who passes the library on must include its
+copyright line and license text. For example, the MIT license, which most of
+these libraries offer, says: "The above copyright notice and this permission
+notice shall be included in all copies or substantial portions of the
+Software."
 
-**Current evidence:** the Python package configuration declares our MIT
-license. The inspected package builder and configuration have no explicit
-third-party-notice handling. The local wheel available during this review
-was an empty archive, not usable release evidence. We therefore still need
-to inspect a freshly built release wheel; this review does not establish
-its final license-file contents.
+**What the wheel contains today.** We opened a Windows wheel built with the
+pinned Maturin version, 1.15.0:
 
-**What we can learn from the Rust SDK:** its inspected packaging code has
-related tooling, but we have not confirmed a complete license-notice solution:
+| File in the wheel | What it gives Alpha Bank |
+|---|---|
+| `azure_cosmos-<version>.dist-info/licenses/LICENSE` | Our own MIT license |
+| `azure_cosmos-<version>.dist-info/sboms/azure_cosmos_rust.cyclonedx.json` | An SBOM of 271 Rust libraries, each with its license name. Maturin adds it automatically |
 
-- `eng\scripts\Pack-Crates.ps1` produces Rust source packages, a different
-  output from our compiled Python wheels.
-- Its internal packaging pipeline invokes
-  `eng\scripts\Generate-CargoSbom.ps1` to generate dependency information.
-- The native driver's `pipeline\Invoke-LocalSupplyChain.ps1`, under
-  `sdk\cosmos\azure_data_cosmos_driver_native`, generates and validates an
-  SBOM for compiled artifacts.
+So the wheel already tells Alpha Bank which libraries and versions are
+inside. It does not include their copyright lines or license texts. Every
+library comes with its license file, but only in its source code. For
+example, the `tokio` library's source includes a `LICENSE` file with its
+copyright line and MIT license text. When Cargo compiles `tokio` into our
+extension, only the compiled code goes in, and the `LICENSE` file stays
+behind. The SBOM records only the license name, `MIT`.
 
-These steps establish dependency-inventory tooling, not proof that full
-required notices reach customers. No explicit consolidated notice-generation
-step was found in the inspected paths. Confirm the Rust team's release
-process and actual artifacts before deciding which tooling we can reuse.
+**What the Rust SDK does.** Its main libraries are published as source code.
+When a customer's Cargo downloads them, it also downloads each library they
+use, with that library's `LICENSE` file, so no separate notices are needed.
+The Rust SDK also runs a tool called `cargo-deny` on every change. It fails
+the build if any library uses a license that is not on Microsoft's approved
+list. Our build has no such check. A one-time comparison of our SBOM against
+the same list found that all 271 libraries offer an approved license.
 
-**Follow-up, deferred for now:** the SDK team should work with the Rust
-release owners and Microsoft's legal/compliance team to identify the notices
-needed for the dependencies actually shipped. Then arrange their inclusion
-in the Python wheels and check the final artifacts for every configured
-target. Keep this release-readiness item open until that review and the
-packaging checks are complete.
+The Cosmos native driver is published compiled, like our wheel. Its release
+contains the libraries, a C header, checksums and an SBOM, but no license
+notices. So it has the same open question.
 
-### Central changes still required
+**Follow-up, deferred for now:**
 
-Central owns the shared implementation under `eng/`, including compiler
-installation, wheel provisioning, signing, and publication. Reusing an
-existing hook does not require changing those shared templates.
-The wheels-only publication fix belongs in Central's shared publishers;
-our Cosmos configuration already requests it. See
-[the file ownership and required publication check](#use-and-validate-the-actual-source-archive-creation-path)
-in section 16. Central also needs to agree on the
-contributor toolchain question in
-[A supported build procedure for external contributors](#a-supported-build-procedure-for-external-contributors).
+- The SDK team works with Microsoft's legal and compliance team to decide
+  which notices the wheel must include. Then we add them to the build and
+  check the wheels for all five platforms.
+- Add the same `cargo-deny` license check to our build, so a library with an
+  unapproved license fails the build.
 
-**Central must pass the source commit into the Linux build container.**
-For the forwarding behavior and its effect on commit labels, see
-[section 12](#which-settings-reach-the-linux-build-container).
-Central must add `BUILD_SOURCEVERSION` to the forwarding list in
-`eng\pipelines\templates\steps\build-package-artifacts.yml`.
-No Python wrapper or Rust driver change is needed.
+This item stays open until both are done.
 
-Our Cosmos team must then install each final Linux wheel and compare
-`_rust.__python_commit__` with the source commit recorded by the build that
-produced it. An absent value, `unknown`, or a different commit must fail the
-release check. Keep this item open until the final-wheel results exist.
+<a id="central-changes-still-required"></a>
+### Changes Central must make
 
-**Open follow-up with Central: limit access to the Rust installer token.**
-The current exposure is explained in
-[section 12](#the-pipelines-login-stays-visible-for-the-whole-build).
+The Cosmos pipeline passes package settings to the shared build and release
+steps. Those steps still need the following changes:
 
-Central owns the shared pipeline change. The goal is to supply the credential
-only to the installation work that needs it, not to subsequent compilation.
-Central should also check whether its permissions can be restricted to reading
-the required feed. Reducing permissions limits what the token can do;
-limiting its availability reduces which programs can use it. These are
-separate protections, not interchangeable fixes.
+| Item | Who changes what | Done when |
+|---|---|---|
+| Stop publishing the source archive | Central changes the shared publishing files; see [section 17](#use-and-validate-the-actual-source-archive-creation-path) | Our team's release-folder check in section 17 passes |
+| Record the Python commit in Linux wheels | Central adds one setting to the list of settings passed into the Linux container | Each final Linux wheel reports the right commit |
+| Limit who can read the Rust installer token | Central changes when the token is set | Only the installer can read the token |
 
-To close this item, Central must demonstrate that installation still succeeds
-and subsequent compilation and dependency build scripts cannot read
-`MSRUSTUP_ACCESS_TOKEN`. Check for its presence without printing its value.
-Record the approved permissions separately. The inspected files establish
-where the credential is supplied, not its actual permissions or evidence of
-theft. No customer app, Python wrapper, or Rust driver change is needed.
+**Record the Python commit in Linux wheels.**
+Each wheel records which commit of this repository it was built from. Support
+reads it from `_rust.__python_commit__`. The build reads the commit from
+`BUILD_SOURCEVERSION`, a setting Azure Pipelines provides.
 
-**Release-wheel validation remains open until the required results exist.**
-The release record must identify the final wheel files and show results for
-each required platform/Python combination. Source-level tests and pipeline
-configuration alone do not establish that those wheels install and run.
+Linux wheels are built inside a container, which sees only the settings on a
+list (see [section 12](#which-settings-reach-the-linux-build-container)).
+`BUILD_SOURCEVERSION` is not on that list, so Linux wheels record `unknown`.
+Windows and macOS wheels are not affected.
 
-The package keeps technical terms in `sdk/cosmos/azure-cosmos/cspell.json`,
-without changing the root dictionary. The SDK templates use file-local
-spelling annotations where needed, since the package dictionary does not
-cover files outside the package.
+Central must add `BUILD_SOURCEVERSION` to the list in
+`eng\pipelines\templates\steps\build-package-artifacts.yml`. Our code
+already reads it.
+
+To close this item, our team installs each final Linux wheel and checks that
+`_rust.__python_commit__` matches the commit the pipeline built. A missing
+value, `unknown`, or a different commit fails the check.
+
+**Limit who can read the Rust installer token.**
+The token is the pipeline's own login, and every program in the build can
+read it (see [section 12](#the-pipelines-login-stays-visible-for-the-whole-build)).
+Only the step that installs the Rust compiler needs it.
+
+Central should make two separate changes:
+
+- Set the token only for the install step, so later programs, such as
+  Cargo and each crate's `build.rs`, cannot read it.
+- Check whether the token can be limited to reading the Rust feed.
+
+The first change controls which programs can read the token. The second
+controls what the token can do if a program reads it. Each protects
+against a different risk, so we need both.
+
+To close this item, Central shows that the install still works and that
+later programs cannot see `MSRUSTUP_ACCESS_TOKEN`. The check must test only
+whether the token is there and must not print its value. Record the
+approved permissions separately.
+
+### Prove that the final wheels install and run
+
+Our team owns this item. Passing tests from source and a correct pipeline
+setup do not prove that the published wheel files work. Before release, the
+release record must list each final wheel file and show that it installs and
+passes tests on each supported platform and Python version.

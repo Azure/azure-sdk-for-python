@@ -4,6 +4,12 @@
 
 Set ACCOUNT_HOST and ACCOUNT_KEY to run. These tests check acceptance and read
 results, not cross-region freshness or the account's replication guarantees.
+
+Account discovery verifies TLS certificates by default. Prefer trusting the
+emulator certificate; SSL_CERT_FILE can point to a trusted certificate file.
+For a trusted local emulator only, explicitly set
+COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS=1 to bypass discovery certificate checks.
+This exception applies only to HTTPS on localhost or 127.0.0.1.
 """
 
 import base64
@@ -12,9 +18,11 @@ import hashlib
 import hmac
 import json
 import os
-from urllib.parse import quote
-from urllib.request import Request, urlopen
+import ssl
+from urllib.parse import quote, urlparse
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 import uuid
+import warnings
 
 import pytest
 
@@ -31,8 +39,31 @@ LEVELS = ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong
 SOURCES = ["client", "request_options", "feed_options", "initial_headers"]
 
 
+class _NoAccountRedirect(HTTPRedirectHandler):
+    """Keep the signed discovery request at the configured account endpoint."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _account_supports_strong_reads(endpoint, key):
     """Read account configuration independently of the SDK under test."""
+    context = ssl.create_default_context()
+    address = urlparse(endpoint)
+    if (
+        os.environ.get("COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS") == "1"
+        and address.scheme == "https"
+        and address.hostname in ("localhost", "127.0.0.1")
+    ):
+        warnings.warn(
+            "Account discovery TLS certificate verification is disabled by "
+            "COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS=1; use only with a trusted local emulator.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    opener = build_opener(HTTPSHandler(context=context), _NoAccountRedirect())
     date = formatdate(usegmt=True)
     payload = f"get\n\n\n{date.lower()}\n\n".encode("utf-8")
     signature = base64.b64encode(hmac.new(base64.b64decode(key), payload, hashlib.sha256).digest()).decode()
@@ -40,7 +71,7 @@ def _account_supports_strong_reads(endpoint, key):
         "authorization": quote(f"type=master&ver=1.0&sig={signature}", safe=""),
         "x-ms-date": date, "x-ms-version": "2018-12-31",
     })
-    with urlopen(request, timeout=30) as response:
+    with opener.open(request, timeout=30) as response:
         account = json.load(response)
     return (
         account["userConsistencyPolicy"]["defaultConsistencyLevel"] == "Strong"

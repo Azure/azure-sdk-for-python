@@ -1,31 +1,18 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy create-container return-shape checks, re-run on the Rust engine.
+"""Check what create_container returns.
 
-Why this file exists: ``create_container`` returns two different things
-depending on one argument. By default it returns a ``ContainerProxy`` -- the
-object you go on to read and write items through. With ``return_properties``
-set, it returns a pair, and the second half of that pair carries the response
-headers, which is where a customer reads how many request units the create
-cost. Code written against either shape breaks if the other one comes back, so
-both shapes have to survive the move to Rust.
+By default it returns a ``ContainerProxy``, the object you use to read and
+write items. With ``return_properties=True`` it returns a pair: the
+``ContainerProxy`` and the container's properties, whose response headers show
+how many request units the create used. Code written for one shape breaks if
+it gets the other, so both are tested.
 
-What it does: two real legacy tests copied from ``tests/test_cosmos_responses.py``,
-changed in one place -- the client is built with ``_backend="rust"``.
-``test_create_container_headers`` asks for properties and checks the headers
-are not empty. ``test_create_container_returns_container_proxy`` does not ask,
-and checks a ``ContainerProxy`` came back.
-
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: it creates and deletes its own database, so it shares no state
-with any other test. The class name and method names match the source (apart from the
-method's ``_rust`` suffix), so the
-two test IDs differ by path and method suffix.
+Each test creates and deletes its own database.
 
 Run with::
 
-    pytest --noconftest tests/create_container/sync/test_cosmos_responses.py -v
+    pytest tests/create_container/sync/test_cosmos_responses.py -v
 """
 
 import unittest
@@ -35,12 +22,16 @@ import pytest
 
 from azure.cosmos import ContainerProxy
 from azure.cosmos.partition_key import PartitionKey
+from config.clients import create_setup_client
 from create_container._setup import SyncCreationCase
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestCosmosResponses(SyncCreationCase):
+
+    def _create_client(self):
+        return create_setup_client(_backend="rust")
 
     def test_create_container_headers_rust(self):
         """With ``return_properties=True``, the response headers come back populated.

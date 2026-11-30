@@ -1,7 +1,8 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Execute one atomic batch through the selected driver and its runtime.
+//! Runs a transactional batch: a list of item operations on one partition key
+//! that all succeed or all fail.
 
 use std::sync::Arc;
 
@@ -10,8 +11,7 @@ use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     error::{status_codes, CosmosError, CosmosStatus},
     models::{
-        ActivityId, CosmosOperation, CosmosResponse, PartitionKey, PartitionKeyDefinition,
-        PartitionKeyKind, SessionToken,
+        CosmosOperation, CosmosResponse, PartitionKey, PartitionKeyDefinition, PartitionKeyKind,
     },
     options::ContentResponseOnWrite,
 };
@@ -20,21 +20,32 @@ use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
 use super::{
     container_metadata::metadata_error,
     deadline::{parse_remaining_timeout, with_operation_timeout},
-    driver_runner::{run_driver_operation_async, run_driver_operation_sync},
+    driver_runner::{
+        run_driver_operation_async, run_driver_operation_sync, ResponseTupleConverter,
+    },
     request::{
-        build_operation_options, extract_body_bytes, extract_common_prepared_inputs,
-        parse_container_link, RequestHeadersAndOptions,
+        build_operation_options, extract_body_bytes, extract_item_operation_inputs,
+        parse_container_link, with_request_ids, RequestHeadersAndOptions,
     },
     response::{tuple_from_result, with_attempt_diagnostics},
 };
 
+/// How a batch call ended.
 #[derive(Clone)]
 enum BatchResult {
-    ResolutionFailed(CosmosError),
-    Rejected(CosmosError),
+    /// The container lookup failed, so the batch was not sent.
+    ContainerLookupFailed(CosmosError),
+    /// The partition key does not match the container, so the batch was not sent.
+    PartitionKeyMismatch(CosmosError),
+    /// The driver ran the batch request. Holds its result. If the result is an
+    /// error, the batch may or may not have reached the service backend.
     Executed(Result<CosmosResponse, CosmosError>),
 }
 
+/// Turns a batch result into the Python response or error. With
+/// `include_attempts`, also attaches attempt diagnostics. They are always
+/// marked incomplete because the container lookup's diagnostics are not
+/// included.
 fn finish_batch<'py>(
     py: Python<'py>,
     result: BatchResult,
@@ -42,8 +53,8 @@ fn finish_batch<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     let diagnostics = if include_attempts {
         match &result {
-            BatchResult::ResolutionFailed(error)
-            | BatchResult::Rejected(error)
+            BatchResult::ContainerLookupFailed(error)
+            | BatchResult::PartitionKeyMismatch(error)
             | BatchResult::Executed(Err(error)) => error.diagnostics(),
             BatchResult::Executed(Ok(response)) => Some(response.diagnostics()),
         }
@@ -51,12 +62,11 @@ fn finish_batch<'py>(
         None
     };
     let response = match result {
-        BatchResult::ResolutionFailed(error) => Err(metadata_error(py, error)),
-        BatchResult::Rejected(error) => tuple_from_result(py, Err(error)),
+        BatchResult::ContainerLookupFailed(error) => Err(metadata_error(py, error)),
+        BatchResult::PartitionKeyMismatch(error) => tuple_from_result(py, Err(error)),
         BatchResult::Executed(result) => tuple_from_result(py, result),
     };
     if include_attempts {
-        // Successful metadata resolution omits diagnostics, even on a warm client.
         with_attempt_diagnostics(
             py,
             response,
@@ -68,6 +78,18 @@ fn finish_batch<'py>(
     }
 }
 
+/// Picks the response builder for a batch call, with or without attempt details.
+fn batch_converter(include_attempts: bool) -> ResponseTupleConverter<PyResult<BatchResult>> {
+    if include_attempts {
+        |py, result| finish_batch(py, result?, true)
+    } else {
+        |py, result| finish_batch(py, result?, false)
+    }
+}
+
+/// For a hierarchical partition key, checks that the key has one value for
+/// each path. If not, returns a 400 error (sub-status 1001), so the batch is
+/// never sent.
 fn validate_batch_partition_key(
     definition: &PartitionKeyDefinition,
     key: &PartitionKey,
@@ -87,18 +109,21 @@ fn validate_batch_partition_key(
     Ok(())
 }
 
+/// Inputs for one batch call.
 struct BatchRequest {
     database: String,
     container: String,
     key: PartitionKey,
+    /// The batch operations, already serialized to JSON.
     body: Vec<u8>,
     modifiers: RequestHeadersAndOptions,
 }
 
 impl BatchRequest {
+    /// Reads and checks the inputs from the prepared request.
     fn extract(prepared: &Bound<'_, PyAny>, timeout_seconds: Option<f64>) -> PyResult<Self> {
         crate::ffi::validate_prepared_operation(prepared, "execute_item_batch")?;
-        let (link, key, mut modifiers) = extract_common_prepared_inputs(prepared)?;
+        let (link, key, mut modifiers) = extract_item_operation_inputs(prepared)?;
         let (database, container) = parse_container_link(&link)?;
         let key = key.into_item_key()?.ok_or_else(|| {
             PyValueError::new_err("execute_item_batch requires an explicit partition key")
@@ -113,12 +138,15 @@ impl BatchRequest {
         })
     }
 
+    /// Looks up the container, checks the partition key, and sends the batch.
+    /// If the key does not match, looks the container up once more, in case it
+    /// was deleted and created again with a different key definition.
     fn execute(
         self,
         driver: Arc<CosmosDriver>,
     ) -> impl std::future::Future<Output = PyResult<BatchResult>> + Send {
         let timeout = self.modifiers.remaining_binding_timeout;
-        let timed = with_operation_timeout(timeout, async move {
+        with_operation_timeout(timeout, async move {
             let resolution = build_operation_options(
                 None,
                 self.modifiers.excluded_regions_value.clone(),
@@ -134,7 +162,7 @@ impl BatchRequest {
                 .await
             {
                 Ok(container) => container,
-                Err(error) => return BatchResult::ResolutionFailed(error),
+                Err(error) => return BatchResult::ContainerLookupFailed(error),
             };
             if let Err(error) =
                 validate_batch_partition_key(container.partition_key_definition(), &self.key)
@@ -145,22 +173,20 @@ impl BatchRequest {
                     .await
                 {
                     Ok(Some(replacement)) => container = replacement,
-                    Ok(None) => return BatchResult::Rejected(error),
-                    Err(error) => return BatchResult::ResolutionFailed(error),
+                    Ok(None) => return BatchResult::PartitionKeyMismatch(error),
+                    Err(error) => return BatchResult::ContainerLookupFailed(error),
                 }
                 if let Err(error) =
                     validate_batch_partition_key(container.partition_key_definition(), &self.key)
                 {
-                    return BatchResult::Rejected(error);
+                    return BatchResult::PartitionKeyMismatch(error);
                 }
             }
-            let mut operation = CosmosOperation::batch(container, self.key).with_body(self.body);
-            if let Some(activity) = self.modifiers.activity_header {
-                operation = operation.with_activity_id(ActivityId::from(activity));
-            }
-            if let Some(session) = self.modifiers.session_header {
-                operation = operation.with_session_token(SessionToken::from(session));
-            }
+            let operation = with_request_ids(
+                CosmosOperation::batch(container, self.key).with_body(self.body),
+                self.modifiers.activity_header,
+                self.modifiers.session_header,
+            );
             let options = build_operation_options(
                 Some(ContentResponseOnWrite::Enabled),
                 self.modifiers.excluded_regions_value,
@@ -172,11 +198,13 @@ impl BatchRequest {
                 self.modifiers.custom_headers,
             );
             BatchResult::Executed(driver.execute_singleton_operation(operation, options).await)
-        });
-        timed
+        })
     }
 }
 
+/// Runs a batch and waits for the result. `timeout_seconds` is the time left
+/// for the whole call. With `include_attempts`, returns a pair (response,
+/// attempt diagnostics).
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn execute_item_batch<'py>(
@@ -192,14 +220,12 @@ pub(crate) fn execute_item_batch<'py>(
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         "execute_item_batch",
         move |driver| request.execute(driver),
-        if include_attempts {
-            |py, result| finish_batch(py, result?, true)
-        } else {
-            |py, result| finish_batch(py, result?, false)
-        },
+        batch_converter(include_attempts),
     )
 }
 
+/// Same as `execute_item_batch`, but returns an awaitable. Input errors are
+/// raised right away.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn execute_item_batch_async<'py>(
@@ -215,11 +241,7 @@ pub(crate) fn execute_item_batch_async<'py>(
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         "execute_item_batch",
         move |driver| request.execute(driver),
-        if include_attempts {
-            |py, result| finish_batch(py, result?, true)
-        } else {
-            |py, result| finish_batch(py, result?, false)
-        },
+        batch_converter(include_attempts),
     )
 }
 
@@ -291,7 +313,7 @@ mod tests {
         let error =
             validate_batch_partition_key(&definition, &PartitionKey::from("WA")).unwrap_err();
         Python::with_gil(|py| {
-            let result = BatchResult::Rejected(error);
+            let result = BatchResult::PartitionKeyMismatch(error);
             let ordinary = finish_batch(py, result.clone(), false).unwrap();
             assert_eq!(ordinary.get_item(0).unwrap().extract::<u16>().unwrap(), 400);
             assert_eq!(
@@ -410,7 +432,7 @@ mod tests {
         let timeout = CosmosStatus::new(StatusCode::RequestTimeout)
             .with_sub_status(status_codes::substatus::CLIENT_OPERATION_TIMEOUT.value());
         let errors = [
-            BatchResult::ResolutionFailed(metadata),
+            BatchResult::ContainerLookupFailed(metadata),
             BatchResult::Executed(Err(CosmosError::builder()
                 .with_status(CosmosStatus::new(StatusCode::ServiceUnavailable))
                 .with_diagnostics(diagnostics.clone())

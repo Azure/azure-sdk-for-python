@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Legacy database-ID validation with response payload suppression enabled."""
+"""Check the rules for database ids on a client created with ``no_response_on_write=True``."""
 
 import unittest
 
@@ -21,6 +21,10 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.addCleanup(self.key_client.close)
 
     def test_id_validation_rust(self):
+        """Database ids that end with a space or contain ``/``, ``\\``, ``?`` or ``#`` are rejected
+        with a ``ValueError``. An id that starts with a space is accepted.
+        ``no_response_on_write`` only affects item writes, so these checks must behave the same.
+        """
         # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_id_validation
         try:
             self.key_client.create_database(id="id_with_space ")
@@ -52,6 +56,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         except ValueError as e:
             self.assertEqual("Id contains illegal chars.", e.args[0])
 
+        # Id can begin with space
         db = self.key_client.create_database(id=" " + unique_database_id("id-begin-space"))
         self.addCleanup(self.key_client.delete_database, db.id)
         self.assertTrue(True)

@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Preserve account-default Session behavior without an explicit client override."""
+"""Live test: without a consistency setting on the client, the account's default (Session) is used."""
 
 import unittest
 import uuid
@@ -35,6 +35,12 @@ class TestUserConfigs(unittest.TestCase):
         cls.addClassCleanup(cls.data_client.close)
 
     def test_default_account_consistency_rust(self):
+        """Check that the account's default consistency (Session) is used.
+
+        Each create returns a new session token, and a read returns the latest one. A client
+        that asks for ``Eventual`` still reads the item. A client that asks for ``Strong``,
+        which is stronger than the account's level, gets a 400 error.
+        """
         # Source: tests/test_user_configs.py::TestUserConfigs.test_default_account_consistency
         database_id = unique_database_id("user-config")
         container_id = "PythonSDKTestContainer-" + str(uuid.uuid4())

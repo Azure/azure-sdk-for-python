@@ -1,19 +1,20 @@
-//! Reads the CPU recorded inside a compiled library file.
+//! Reads which CPU a compiled library file was built for, and checks it against
+//! the CPU of the current build.
 //!
-//! Read architecture metadata from the supported PE (Windows), ELF (Linux), and
-//! Mach-O (macOS) formats and compare it with Cargo's target. A universal Mach-O
-//! file can contain multiple architectures; slices with an unknown CPU type are
-//! skipped. ELF pointer width is checked too.
+//! Supports Windows (PE), Linux (ELF) and macOS (Mach-O) files. A macOS universal
+//! file can hold copies for several CPUs; copies for unknown CPUs are skipped. On
+//! Linux, the file must also match the build's pointer width (32 or 64 bits).
 //!
-//! It is used by `build.rs` at build time and compiled again into the crate's
-//! test build so the readers themselves can be tested.
+//! `build.rs` uses this file. The crate's tests also compile it, so the header
+//! readers can be tested.
 //!
-//! These header checks catch incompatible staged binaries without loading them.
-//! Passing them does not verify dependencies or successful local query planning.
+//! The file is never loaded, so this does not check its dependencies or whether
+//! it works.
 
 use std::fs;
 use std::path::Path;
 
+/// The CPUs this file can recognize.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum BinaryArchitecture {
     X86,
@@ -22,6 +23,8 @@ enum BinaryArchitecture {
     Aarch64,
 }
 
+/// Returns an error when the file at `path` was not built for the Cargo target
+/// CPU (and, on Linux, pointer width).
 pub fn validate_binary_architecture(
     path: &Path,
     target_os: &str,
@@ -32,9 +35,8 @@ pub fn validate_binary_architecture(
         .ok_or_else(|| format!("unsupported QueryPlanInterop target architecture {target_arch}"))?;
     let bytes =
         fs::read(path).map_err(|error| format!("failed to read {}: {error}", path.display()))?;
-    let architectures = detect_architectures(&bytes, target_os)?;
-    if target_os == "linux" {
-        let (_, binary_pointer_width) = detect_elf_architecture(&bytes)?;
+    let architectures = if target_os == "linux" {
+        let (architecture, binary_pointer_width) = detect_elf_architecture(&bytes)?;
         let expected_pointer_width = target_pointer_width.parse::<u8>().map_err(|error| {
             format!("invalid Cargo target pointer width {target_pointer_width}: {error}")
         })?;
@@ -45,7 +47,10 @@ pub fn validate_binary_architecture(
                 path.display()
             ));
         }
-    }
+        vec![architecture]
+    } else {
+        detect_architectures(&bytes, target_os)?
+    };
     if architectures.contains(&expected) {
         Ok(())
     } else {
@@ -56,6 +61,7 @@ pub fn validate_binary_architecture(
     }
 }
 
+/// Maps Cargo's target CPU name to a `BinaryArchitecture`.
 fn target_architecture(target_arch: &str) -> Option<BinaryArchitecture> {
     match target_arch {
         "x86" => Some(BinaryArchitecture::X86),
@@ -66,6 +72,7 @@ fn target_architecture(target_arch: &str) -> Option<BinaryArchitecture> {
     }
 }
 
+/// Reads the CPUs recorded in a library file for `target_os`.
 fn detect_architectures(bytes: &[u8], target_os: &str) -> Result<Vec<BinaryArchitecture>, String> {
     match target_os {
         "windows" => detect_pe_architecture(bytes).map(|architecture| vec![architecture]),
@@ -77,6 +84,7 @@ fn detect_architectures(bytes: &[u8], target_os: &str) -> Result<Vec<BinaryArchi
     }
 }
 
+/// Reads the CPU from a Windows PE file.
 fn detect_pe_architecture(bytes: &[u8]) -> Result<BinaryArchitecture, String> {
     if bytes.get(..2) != Some(b"MZ") || bytes.len() < 0x40 {
         return Err("QueryPlanInterop DLL does not have a valid DOS header".to_string());
@@ -97,6 +105,7 @@ fn detect_pe_architecture(bytes: &[u8]) -> Result<BinaryArchitecture, String> {
     }
 }
 
+/// Reads the CPU and pointer width (32 or 64) from a Linux ELF file.
 fn detect_elf_architecture(bytes: &[u8]) -> Result<(BinaryArchitecture, u8), String> {
     if bytes.get(..4) != Some(b"\x7fELF") || bytes.len() < 20 {
         return Err("QueryPlanInterop library does not have a valid ELF header".to_string());
@@ -123,31 +132,48 @@ fn detect_elf_architecture(bytes: &[u8]) -> Result<(BinaryArchitecture, u8), Str
     }
 }
 
+/// Reads the CPUs from a macOS Mach-O file, either a single-CPU file or a
+/// universal file.
 fn detect_mach_o_architectures(bytes: &[u8]) -> Result<Vec<BinaryArchitecture>, String> {
     let magic = bytes
         .get(..4)
         .ok_or_else(|| "QueryPlanInterop library has a truncated Mach-O header".to_string())?;
     match magic {
         [0xfe, 0xed, 0xfa, 0xce] | [0xfe, 0xed, 0xfa, 0xcf] => {
-            mach_o_cpu(bytes, Endianness::Big).map(|architecture| vec![architecture])
+            thin_mach_o_architecture(bytes, Endianness::Big).map(|architecture| vec![architecture])
         }
         [0xce, 0xfa, 0xed, 0xfe] | [0xcf, 0xfa, 0xed, 0xfe] => {
-            mach_o_cpu(bytes, Endianness::Little).map(|architecture| vec![architecture])
+            thin_mach_o_architecture(bytes, Endianness::Little)
+                .map(|architecture| vec![architecture])
         }
-        [0xca, 0xfe, 0xba, 0xbe] => detect_fat_mach_o(bytes, Endianness::Big, 20),
-        [0xbe, 0xba, 0xfe, 0xca] => detect_fat_mach_o(bytes, Endianness::Little, 20),
-        [0xca, 0xfe, 0xba, 0xbf] => detect_fat_mach_o(bytes, Endianness::Big, 32),
-        [0xbf, 0xba, 0xfe, 0xca] => detect_fat_mach_o(bytes, Endianness::Little, 32),
+        [0xca, 0xfe, 0xba, 0xbe] => {
+            detect_universal_mach_o_architectures(bytes, Endianness::Big, 20)
+        }
+        [0xbe, 0xba, 0xfe, 0xca] => {
+            detect_universal_mach_o_architectures(bytes, Endianness::Little, 20)
+        }
+        [0xca, 0xfe, 0xba, 0xbf] => {
+            detect_universal_mach_o_architectures(bytes, Endianness::Big, 32)
+        }
+        [0xbf, 0xba, 0xfe, 0xca] => {
+            detect_universal_mach_o_architectures(bytes, Endianness::Little, 32)
+        }
         _ => Err("QueryPlanInterop library does not have a valid Mach-O header".to_string()),
     }
 }
 
-fn mach_o_cpu(bytes: &[u8], endianness: Endianness) -> Result<BinaryArchitecture, String> {
+/// Reads the CPU from a single-CPU Mach-O file.
+fn thin_mach_o_architecture(
+    bytes: &[u8],
+    endianness: Endianness,
+) -> Result<BinaryArchitecture, String> {
     let cpu_type = read_u32(bytes, 4, endianness)?;
     mach_o_architecture(cpu_type)
 }
 
-fn detect_fat_mach_o(
+/// Reads the CPUs from a universal Mach-O file. Each record is `entry_size`
+/// bytes: 20, or 32 in the 64-bit form.
+fn detect_universal_mach_o_architectures(
     bytes: &[u8],
     endianness: Endianness,
     entry_size: usize,
@@ -183,6 +209,7 @@ fn detect_fat_mach_o(
     Ok(architectures)
 }
 
+/// Maps a Mach-O CPU type number to a `BinaryArchitecture`.
 fn mach_o_architecture(cpu_type: u32) -> Result<BinaryArchitecture, String> {
     match cpu_type {
         7 => Ok(BinaryArchitecture::X86),
@@ -195,12 +222,14 @@ fn mach_o_architecture(cpu_type: u32) -> Result<BinaryArchitecture, String> {
     }
 }
 
+/// The byte order of numbers in a file header.
 #[derive(Clone, Copy)]
 enum Endianness {
     Little,
     Big,
 }
 
+/// Reads a 2-byte number at `offset`.
 fn read_u16(bytes: &[u8], offset: usize, endianness: Endianness) -> Result<u16, String> {
     let value: [u8; 2] = bytes
         .get(offset..offset + 2)
@@ -213,6 +242,7 @@ fn read_u16(bytes: &[u8], offset: usize, endianness: Endianness) -> Result<u16, 
     })
 }
 
+/// Reads a 4-byte number at `offset`.
 fn read_u32(bytes: &[u8], offset: usize, endianness: Endianness) -> Result<u32, String> {
     let value: [u8; 4] = bytes
         .get(offset..offset + 4)
@@ -227,22 +257,40 @@ fn read_u32(bytes: &[u8], offset: usize, endianness: Endianness) -> Result<u32, 
 
 #[cfg(test)]
 mod tests {
-    //! Checks the header readers against hand-built byte sequences.
-    //!
-    //! Synthetic headers exercise architecture detection without requiring
-    //! runnable libraries for each target. These tests do not load a library,
-    //! check its dependencies, or establish that a packaged wheel can use it.
+    //! Checks the header readers with hand-made bytes, so no real library is
+    //! needed for each CPU.
 
     use super::*;
 
-    #[test]
-    fn detects_pe_x86_64() {
+    /// The smallest Windows PE header for `machine`.
+    fn pe_file(machine: u16) -> Vec<u8> {
         let mut bytes = vec![0; 0x86];
         bytes[..2].copy_from_slice(b"MZ");
         bytes[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
         bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
-        bytes[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+        bytes[0x84..0x86].copy_from_slice(&machine.to_le_bytes());
+        bytes
+    }
 
+    /// The smallest Linux ELF header. `class` is 1 for 32-bit or 2 for 64-bit;
+    /// `byte_order` is 1 for little-endian or 2 for big-endian.
+    fn elf_file(class: u8, byte_order: u8, machine: u16) -> Vec<u8> {
+        let mut bytes = vec![0; 20];
+        bytes[..4].copy_from_slice(b"\x7fELF");
+        bytes[4] = class;
+        bytes[5] = byte_order;
+        let machine = if byte_order == 2 {
+            machine.to_be_bytes()
+        } else {
+            machine.to_le_bytes()
+        };
+        bytes[18..20].copy_from_slice(&machine);
+        bytes
+    }
+
+    #[test]
+    fn detects_pe_x86_64() {
+        let bytes = pe_file(0x8664);
         assert_eq!(
             detect_architectures(&bytes, "windows").unwrap(),
             vec![BinaryArchitecture::X86_64]
@@ -251,12 +299,7 @@ mod tests {
 
     #[test]
     fn detects_big_endian_elf_aarch64() {
-        let mut bytes = vec![0; 20];
-        bytes[..4].copy_from_slice(b"\x7fELF");
-        bytes[4] = 2;
-        bytes[5] = 2;
-        bytes[18..20].copy_from_slice(&183u16.to_be_bytes());
-
+        let bytes = elf_file(2, 2, 183);
         assert_eq!(
             detect_architectures(&bytes, "linux").unwrap(),
             vec![BinaryArchitecture::Aarch64]
@@ -307,24 +350,17 @@ mod tests {
     }
 
     #[test]
-    fn rejects_architecture_mismatch() {
-        let mut bytes = vec![0; 20];
-        bytes[..4].copy_from_slice(b"\x7fELF");
-        bytes[4] = 2;
-        bytes[5] = 1;
-        bytes[18..20].copy_from_slice(&62u16.to_le_bytes());
-
-        let architectures = detect_architectures(&bytes, "linux").unwrap();
-        assert!(!architectures.contains(&BinaryArchitecture::Aarch64));
+    fn detects_little_endian_elf_x86_64() {
+        let bytes = elf_file(2, 1, 62);
+        assert_eq!(
+            detect_architectures(&bytes, "linux").unwrap(),
+            vec![BinaryArchitecture::X86_64]
+        );
     }
 
     #[test]
     fn validates_binary_against_cargo_target_architecture() {
-        let mut bytes = vec![0; 0x86];
-        bytes[..2].copy_from_slice(b"MZ");
-        bytes[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
-        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
-        bytes[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+        let bytes = pe_file(0x8664);
         let path =
             std::env::temp_dir().join(format!("query-plan-binary-test-{}", std::process::id()));
         fs::write(&path, bytes).unwrap();
@@ -338,11 +374,7 @@ mod tests {
 
     #[test]
     fn rejects_elf_pointer_width_mismatch() {
-        let mut bytes = vec![0; 20];
-        bytes[..4].copy_from_slice(b"\x7fELF");
-        bytes[4] = 1;
-        bytes[5] = 1;
-        bytes[18..20].copy_from_slice(&62u16.to_le_bytes());
+        let bytes = elf_file(1, 1, 62);
         let path =
             std::env::temp_dir().join(format!("query-plan-elf-class-test-{}", std::process::id()));
         fs::write(&path, bytes).unwrap();

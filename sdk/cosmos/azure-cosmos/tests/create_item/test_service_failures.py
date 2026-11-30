@@ -1,10 +1,14 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Real Rust create failures with independent persisted-state and recovery checks.
+"""Live create failures and recovery.
 
-ResponseTimeout is a synthetic, pre-service transport failure, NOT evidence of a
-committed write with a lost response. Post-commit coverage must use a separate
-transport fault that actually forwards the request.
+Most tests make a create fail with an injected fault, read the item back to check
+that nothing was stored, then turn the fault off and check that the same create
+works. One test injects no fault: it checks that the ``indexing_directive`` setting
+has the same effect on query results as on the old request path.
+
+A ``ResponseTimeout`` fault fails the request before it is sent. It shows nothing
+about a write the service stored but whose reply was lost.
 """
 
 import asyncio
@@ -20,7 +24,7 @@ from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import CosmosClient, PartitionKey, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from config.diagnostics import fault_rule_hit_count, fault_rule_hit_count_async
-from create_item._input_variants import assert_fields, observe_native_create
+from create_item._input_variants import assert_fields, observe_rust_create
 from create_item._input_variants import (  # pylint: disable=unused-import
     _make_variant_container_fixture,
     _variant_database_fixture,
@@ -95,12 +99,12 @@ async def assert_absent(observer, body):
     assert caught.value.status_code == 404
 
 
-async def assert_recovery(client, container, observer, body, fault, native):
+async def assert_recovery(client, container, observer, body, fault, rust_create):
     handle = await invoke(client._adapter._ensure_driver_handle)
     set_rule(handle, fault["id"], False)
-    native.reset_mock()
+    rust_create.reset_mock()
     created = await invoke(container.create_item, body)
-    native.assert_called_once()
+    rust_create.assert_called_once()
     assert_fields(created, body)
     assert_fields(await invoke(observer.read_item, body["id"], partition_key=body["pk"]), body)
     with pytest.raises(exceptions.CosmosResourceExistsError) as duplicate:
@@ -117,19 +121,19 @@ async def test_unsent_transport_failure_and_recovery_rust(
     client = await fault_client([fault])
     container = target(client, variant_database, observer)
     await invoke(container.read)
-    native = observe_native_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "failure", "value": "original"}
-    # The binding deliberately does not infer a public "not sent" guarantee
-    # from a response-less driver error. Absence is established independently.
+    # The error does not say whether the request was sent, so the test reads the
+    # item back to check that nothing was stored.
     with pytest.raises(ServiceResponseError) as caught:
         await invoke(container.create_item, body)
     assert caught.value.__cause__ is not None
     assert caught.value.__cause__.__class__.__name__ == "_DriverTransportError"
-    native.assert_called_once()
+    rust_create.assert_called_once()
     counter = fault_rule_hit_count_async if asynchronous else fault_rule_hit_count
     assert await invoke(counter, client._adapter, fault["id"]) > 0
     await assert_absent(observer, body)
-    await assert_recovery(client, container, observer, body, fault, native)
+    await assert_recovery(client, container, observer, body, fault, rust_create)
 
 
 async def test_operation_deadline_before_service_and_recovery_rust(
@@ -139,71 +143,76 @@ async def test_operation_deadline_before_service_and_recovery_rust(
     client = await fault_client([fault])
     container = target(client, variant_database, observer)
     await invoke(container.read)
-    native = observe_native_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "timeout"}
     with pytest.raises(exceptions.CosmosClientTimeoutError):
         await invoke(container.create_item, body, timeout=1)
-    native.assert_called_once()
+    rust_create.assert_called_once()
     counter = fault_rule_hit_count_async if asynchronous else fault_rule_hit_count
     assert await invoke(counter, client._adapter, fault["id"]) == 1
     await assert_absent(observer, body)
-    await assert_recovery(client, container, observer, body, fault, native)
+    await assert_recovery(client, container, observer, body, fault, rust_create)
 
 
 @pytest.mark.parametrize("asynchronous", [True], ids=["async"])
-async def test_cancel_pending_native_create_and_recovery_rust(
+async def test_cancel_pending_create_and_recovery_rust(
     asynchronous, fault_client, variant_database, observer, monkeypatch
 ):
     fault = rule(observer.id, status_code=502, delay_ms=2000)
     client = await fault_client([fault])
     container = target(client, variant_database, observer)
     await container.read()
-    native = observe_native_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "cancel"}
     pending = asyncio.create_task(container.create_item(body))
     try:
 
-        async def wait_for_native_fault():
+        async def wait_for_fault_hit():
             while not await fault_rule_hit_count_async(client._adapter, fault["id"]):
                 await asyncio.sleep(0.01)
 
-        await asyncio.wait_for(wait_for_native_fault(), timeout=5)
+        await asyncio.wait_for(wait_for_fault_hit(), timeout=5)
         assert not pending.done(), "Create completed before cancellation could be exercised"
     finally:
         pending.cancel()
         with pytest.raises(asyncio.CancelledError):
             await pending
-    native.assert_called_once()
+    rust_create.assert_called_once()
     await assert_absent(observer, body)
-    await assert_recovery(client, container, observer, body, fault, native)
+    await assert_recovery(client, container, observer, body, fault, rust_create)
 
 
 async def test_cold_metadata_failure_blocks_create_and_recovers_rust(
     asynchronous, fault_client, variant_database, observer, monkeypatch
 ):
-    metadata = rule(observer.id, "MetadataReadContainer", status_code=403, sub_status=32002)
-    guard = rule(observer.id, status_code=400, sub_status=32003)
-    client = await fault_client([metadata, guard])
+    """If the first container lookup fails, the create is not sent.
+
+    After the lookup fault is turned off, the create is sent and hits its own
+    fault. After that fault is turned off too, the create succeeds.
+    """
+    lookup_fault = rule(observer.id, "MetadataReadContainer", status_code=403, sub_status=32002)
+    create_fault = rule(observer.id, status_code=400, sub_status=32003)
+    client = await fault_client([lookup_fault, create_fault])
     container = target(client, variant_database, observer)
-    native = observe_native_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "metadata"}
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
         await invoke(container.create_item, body)
     assert (caught.value.status_code, caught.value.sub_status) == (403, 32002)
-    native.assert_called_once()
+    rust_create.assert_called_once()
     counter = fault_rule_hit_count_async if asynchronous else fault_rule_hit_count
-    assert await invoke(counter, client._adapter, metadata["id"]) == 1
-    assert await invoke(counter, client._adapter, guard["id"]) == 0
+    assert await invoke(counter, client._adapter, lookup_fault["id"]) == 1
+    assert await invoke(counter, client._adapter, create_fault["id"]) == 0
     await assert_absent(observer, body)
 
     handle = await invoke(client._adapter._ensure_driver_handle)
-    set_rule(handle, metadata["id"], False)
+    set_rule(handle, lookup_fault["id"], False)
     with pytest.raises(exceptions.CosmosHttpResponseError) as guarded:
         await invoke(container.create_item, body)
     assert (guarded.value.status_code, guarded.value.sub_status) == (400, 32003)
-    assert await invoke(counter, client._adapter, guard["id"]) == 1
+    assert await invoke(counter, client._adapter, create_fault["id"]) == 1
     await assert_absent(observer, body)
-    await assert_recovery(client, container, observer, body, guard, native)
+    await assert_recovery(client, container, observer, body, create_fault, rust_create)
 
 
 async def test_create_indexing_directive_matches_legacy_rust(
@@ -228,11 +237,11 @@ async def test_create_indexing_directive_matches_legacy_rust(
 
     client = await fault_client([])
     container = target(client, variant_database, observer)
-    native = observe_native_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
     marker = uuid.uuid4().hex
     create_diagnostics = await create_items(container, marker)
-    assert native.call_count == 3
-    assert [call.args[1].settings.item.indexing_directive for call in native.call_args_list] == [
+    assert rust_create.call_count == 3
+    assert [call.args[1].settings.item.indexing_directive for call in rust_create.call_args_list] == [
         None,
         "Include",
         "Exclude",

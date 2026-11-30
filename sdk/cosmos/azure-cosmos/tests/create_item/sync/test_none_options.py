@@ -1,14 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Sync ``test_container_create_item_none_options`` test against the
-``_backend="rust"`` path.
+"""Live test: ``create_item`` accepts ``None`` for its optional settings.
 
-Self-contained: a key client builds its own database + container in
-``setUp`` and registers cleanup after acquisition, including on setup
-failure. The data client (AAD in AAD lanes) does the item work, as in the
-source. The class name and method name match the
-source (apart from the method's ``_rust`` suffix) at ``tests/test_none_options.py`` so
-test IDs differ by path and method suffix.
+The test creates its own database and container with the account key. Once the
+database has been created, it is deleted at the end, even if a later setup step
+fails. Item calls use the configured key or Azure AD sign-in.
 
 Run with::
 
@@ -31,7 +27,7 @@ class TestNoneOptions(unittest.TestCase):
         self.addCleanup(self.key_client.close)
         self.client = create_data_client(_backend="rust")
         self.addCleanup(self.client.close)
-        self._db_id = "legacy_none_options_" + uuid.uuid4().hex
+        self._db_id = "create_none_options_" + uuid.uuid4().hex
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         key_database = self.key_client.create_database(self._db_id)
         self.addCleanup(self.key_client.delete_database, self._db_id)
@@ -44,10 +40,8 @@ class TestNoneOptions(unittest.TestCase):
 
     def test_container_create_item_none_options_rust(self):
         # Source: tests/test_none_options.py::TestNoneOptions.test_container_create_item_none_options
-        # The source also passes pre_trigger_include=None and
-        # post_trigger_include=None. The Rust path rejects trigger arguments
-        # even when they are None (triggers are out of scope),
-        # so they are left out here.
+        # Trigger settings are left out: create_item refuses them, even when
+        # they are None.
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 1}
         created = self.container.create_item(
             item,

@@ -4,7 +4,7 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""``create_container`` on Rust reports a taken container id as a typed 409 conflict."""
+"""create_container raises CosmosResourceExistsError (status 409) when the container ID is already taken."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from common._rust_checks import run_on_rust
 pytestmark = pytest.mark.cosmosLong
 
 
-def _rust_client():
+def _create_client():
     return CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
     )
@@ -28,9 +28,12 @@ def _rust_client():
 
 @pytest.fixture(scope="module")
 def database_id():
-    """A throwaway database, deleted after the module along with everything created in it."""
-    name = "rust_create_container_conflict_" + uuid.uuid4().hex[:8]
-    with _rust_client() as client:
+    """A new database shared by the tests in this file.
+
+    It is deleted, with everything in it, after they finish.
+    """
+    name = "create_container_conflict_" + uuid.uuid4().hex[:8]
+    with _create_client() as client:
         try:
             client.create_database(id=name)
             yield name
@@ -44,7 +47,7 @@ def database_id():
 def test_create_existing_container_raises_conflict_rust(database_id):
     """Creating a container whose id is already taken raises CosmosResourceExistsError with status 409."""
     taken_id = "already_taken_" + uuid.uuid4().hex[:8]
-    with _rust_client() as client:
+    with _create_client() as client:
         database = client.get_database_client(database_id)
         database.create_container(
             id=taken_id, partition_key=PartitionKey(path="/pk", kind="Hash")

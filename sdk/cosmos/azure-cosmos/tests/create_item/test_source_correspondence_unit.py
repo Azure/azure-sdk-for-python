@@ -73,7 +73,7 @@ def test_aad_gap_skips_precede_fixture_setup_rust(surface):
         function = getattr(module, name)
         skips = [mark for mark in function.pytestmark if mark.name == "skip"]
         assert len(skips) == 1
-        assert skips[0].kwargs["reason"].startswith("driver-gap: Gap 40 -")
+        assert skips[0].kwargs["reason"].startswith("driver-gap:")
         assert not any(mark.name == "skipif" for mark in function.pytestmark)
 
 
@@ -210,7 +210,7 @@ def test_async_suppression_observer_uses_last_write_session_rust(monkeypatch):
     context.__aenter__ = AsyncMock(return_value=observer)
     context.__aexit__ = AsyncMock(return_value=False)
     monkeypatch.setattr(contracts.clients, "create_data_client_async", MagicMock(return_value=context))
-    monkeypatch.setattr(contracts, "observe_native_create", MagicMock(return_value=None))
+    monkeypatch.setattr(contracts, "observe_rust_create", MagicMock(return_value=None))
     asyncio.run(contracts.test_document_crud_response_payload_on_write_disabled_rust(
         SimpleNamespace(id="database"), lambda _partition_key: writer, client, monkeypatch, "rust",
     ))

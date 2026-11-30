@@ -1,6 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Public create calls reach a local HTTP server through the real Rust transport."""
+"""Create calls send the priority and throughput bucket headers to the service.
+
+Each case runs a real client against a small local HTTP server and checks the
+headers the server receives. A value set on the call replaces the client's value.
+"""
 
 import asyncio
 import json
@@ -30,7 +34,7 @@ from common.sdk_subprocess import sdk_python_command
     ],
 )
 def test_create_headers_reach_wire_rust(surface, client_options, request_options, expected):
-    # Native runtime configuration must not inherit another test's caches or mocks.
+    # Run each case in a new Python process so settings from other tests can't affect it.
     result = subprocess.run(
         sdk_python_command(
             "import json\n"
@@ -44,6 +48,10 @@ def test_create_headers_reach_wire_rust(surface, client_options, request_options
 
 
 def _create_response(request):
+    """Reply as the service would: container details, partition key ranges and the created item.
+
+    Any other request gets a 500 error.
+    """
     # cspell:ignore AQAAAAEAAAA
     path = request.path.rstrip("/")
     if request.method == "GET" and path == "/dbs/db/colls/coll":
@@ -69,6 +77,7 @@ def _check_create_headers(surface, client_options, request_options, expected):
 
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
     body = {"id": "header-check", "pk": "mypk"}
+    # "ZmFrZQ==" is "fake" in base64. The local server doesn't check the key.
     with local_cosmos_server(_create_response) as server:
         options = {"_backend": "rust", "runtime": runtime, "timeout": 5, **client_options}
         if surface == "async":

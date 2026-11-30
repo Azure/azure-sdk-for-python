@@ -1,6 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Create clients without provisioning resources; callers own client cleanup."""
+"""Helpers that create test clients.
+
+They do not create databases or containers. The caller must close each client.
+"""
 
 from functools import lru_cache
 from types import SimpleNamespace
@@ -29,19 +32,28 @@ def _credential(settings, async_mode):
 
 
 def create_setup_client(*, settings=TestSettings, **kwargs):
-    """Create the key-authenticated Rust client used for provisioning."""
+    """Create a client that signs in with the account key.
+
+    Tests use it to create and delete their databases and containers.
+    """
     kwargs.setdefault("_backend", "rust")
     return CosmosClient(settings.host, settings.masterKey, **kwargs)
 
 
 def create_setup_client_async(*, settings=TestSettings, **kwargs):
-    """Create an unentered key-authenticated async Rust client used for provisioning."""
+    """Async version of create_setup_client.
+
+    The caller must open it with ``async with`` and close it.
+    """
     kwargs.setdefault("_backend", "rust")
     return AsyncCosmosClient(settings.host, settings.masterKey, **kwargs)
 
 
 def create_fault_setup_client(endpoint, key):
-    """Create an independent, direct Rust client without fault rules."""
+    """Create a separate client for setup and cleanup in fault tests.
+
+    It has no fault rules and never uses a proxy, so injected faults cannot affect it.
+    """
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
     return create_setup_client(
         settings=SimpleNamespace(host=endpoint, masterKey=key),
@@ -51,7 +63,10 @@ def create_fault_setup_client(endpoint, key):
 
 
 def create_data_client(*, settings=TestSettings, **kwargs):
-    """Create a synchronous Rust client using the configured data authentication."""
+    """Create a client that signs in with the configured method: the account key or Microsoft Entra ID.
+
+    The emulator always uses the account key.
+    """
     return create_data_client_for_endpoint(settings.host, settings=settings, **kwargs)
 
 
@@ -62,11 +77,17 @@ def create_data_client_for_endpoint(endpoint, *, settings=TestSettings, **kwargs
 
 
 def create_data_client_async(*, settings=TestSettings, **kwargs):
-    """Create an unentered async client; the caller must enter and close it."""
+    """Async version of create_data_client.
+
+    The caller must open it with ``async with`` and close it.
+    """
     return create_data_client_async_for_endpoint(settings.host, settings=settings, **kwargs)
 
 
 def create_data_client_async_for_endpoint(endpoint, *, settings=TestSettings, **kwargs):
-    """Create an unentered async client for a particular endpoint."""
+    """Async version of create_data_client_for_endpoint.
+
+    The caller must open it with ``async with`` and close it.
+    """
     kwargs.setdefault("_backend", "rust")
     return AsyncCosmosClient(endpoint or settings.host, _credential(settings, True), **kwargs)

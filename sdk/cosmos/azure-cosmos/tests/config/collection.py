@@ -1,14 +1,17 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Explicit local-only test inventory; sources remain available for migration."""
+"""Lists of test files and tests that are skipped by default.
+
+Run pytest with ``--include-legacy-tests`` to include them.
+"""
 
 from pathlib import Path
 
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 
-# Do not replace this inventory with a root-level test_*.py wildcard: shared
-# wrapper, packaging, paging, and Rust change-feed checks also live at the root.
+# Keep this as a list of file names. Do not replace it with a test_*.py pattern,
+# because some current tests also live in the top-level tests folder.
 LEGACY_MODULES = frozenset({
     "test_aad.py",
     "test_aad_async.py",
@@ -180,8 +183,8 @@ LOCAL_COMPARISON_MODULES = frozenset({
     "read_item/test_consistency_parity.py",
 })
 
-# These existing files mix local comparisons with independently useful Rust
-# checks. Keep the latter without moving or editing their assertion bodies.
+# These files mix comparison tests with tests that are useful on their own.
+# Only the tests listed here run by default.
 RETAINED_COMPARISON_TESTS = {
     "binding/test_binding_contract_parity.py": frozenset({
         "test_invalid_time_limit_is_rejected_with_real_client_handle_rust",
@@ -192,8 +195,9 @@ RETAINED_COMPARISON_TESTS = {
     }),
 }
 
-# Only these service tests parameterize real client selection. Unit tests using
-# fake Adapters must not lose their compatibility-contract cases.
+# In these files only, the backend parameter chooses which real client runs, and
+# the old request path ("core-python") cases are skipped by default. Other files
+# use the same parameter name with fake adapters, so all their cases still run.
 ADAPTER_PARAMETER_MODULES = frozenset({
     "common/test_write_session_token_emulator.py",
     "create_item/aio/test_contracts.py",
@@ -227,6 +231,7 @@ def exclude_test(path, name):
 
 def exclude_parameters(path, parameters):
     relative = relative_test_path(path)
+    # For these two files, True means the old request path case.
     if relative == "common/test_replace_container_backend_unit.py":
         return parameters.get("replace_case") is True
     if relative == "common/test_read_container_backend_unit.py":

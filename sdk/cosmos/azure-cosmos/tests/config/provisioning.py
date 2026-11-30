@@ -3,16 +3,18 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Provision test-owned resources without replaying an ambiguous write blindly.
+"""Create test databases and containers safely when the network fails.
 
-A fixture may lose the response after the service creates its database. Before
-trying that create again, read the same resource and verify the requested
-settings. Only a missing resource permits another create. Three attempts bound
-recovery; transport failures and successful reconciliation are logged.
+If a create request fails with a network error, the service may still have
+created the resource. Before trying the create again, read the resource and
+check that it has the requested settings. Create it again only if it does not
+exist. Stop after three attempts. Network failures and recovered resources are
+logged.
 
-These helpers are for setup only, never the operation under test. Callers
-must supply a unique, test-owned ID and register its cleanup before calling.
-An initial conflict is not permission to adopt an existing resource.
+Use these helpers only for test setup, never for the operation under test.
+Pass an ID that only this test uses, and set up its cleanup first. If the first
+create says the resource already exists, it belongs to someone else, so the
+error is raised.
 """
 from __future__ import annotations
 
@@ -33,10 +35,10 @@ def _create_or_reconcile(
     resource_name: str, create: Callable[[], _T], read_and_verify: Callable[[], _T],
 ) -> _T:
     remaining = 3
-    reconcile = False
+    read_before_create = False
     while True:
         try:
-            if reconcile:
+            if read_before_create:
                 try:
                     resource = read_and_verify()
                 except exceptions.CosmosResourceNotFoundError as error:
@@ -59,7 +61,7 @@ def _create_or_reconcile(
                 "will read and verify before another create (%s attempts remaining)",
                 resource_name, type(error).__name__, remaining,
             )
-            reconcile = True
+            read_before_create = True
             time.sleep(3 - remaining)
 
 
@@ -92,7 +94,10 @@ def create_owned_database(
     client: CosmosClient, *, id: str,
     offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
 ) -> DatabaseProxy:
-    """Create a unique fixture database, verifying any ambiguously completed create."""
+    """Create a test database.
+
+    If a network error hides whether the create worked, read the database and check its settings.
+    """
     def recover() -> DatabaseProxy:
         database = client.get_database_client(id)
         properties = database.read()
@@ -111,7 +116,11 @@ def create_owned_container(
     database: DatabaseProxy, *, id: str, partition_key: PartitionKey,
     default_ttl: Optional[int] = None,
 ) -> ContainerProxy:
-    """Create a unique fixture container, checking its key and requested TTL on recovery."""
+    """Create a test container.
+
+    If a network error hides whether the create worked, read the container and check
+    its partition key and default TTL.
+    """
     options = {} if default_ttl is None else {"default_ttl": default_ttl}
 
     def recover() -> ContainerProxy:

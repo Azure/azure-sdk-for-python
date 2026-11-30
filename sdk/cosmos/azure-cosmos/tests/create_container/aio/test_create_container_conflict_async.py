@@ -4,7 +4,9 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""Async ``create_container`` on Rust reports a taken container id as a typed 409 conflict."""
+"""Async create_container raises CosmosResourceExistsError (status 409) when the container ID is
+already taken.
+"""
 
 from __future__ import annotations
 
@@ -23,8 +25,11 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.cosmosLong]
 
 @pytest.fixture(scope="module")
 def database_id():
-    """A throwaway database, deleted after the module along with everything created in it."""
-    name = "rust_create_container_conflict_a_" + uuid.uuid4().hex[:8]
+    """A new database shared by the tests in this file.
+
+    It is deleted, with everything in it, after they finish.
+    """
+    name = "create_container_conflict_a_" + uuid.uuid4().hex[:8]
     with CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
     ) as client:

@@ -1,11 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Shared original create vectors and owned live fixtures.
+"""Shared create cases and live fixtures.
 
-Partition-key vectors come from test_crud_container, test_crud_subpartition,
-test_crud_response_payload_on_write_disabled, and their async counterparts.
-The native binding test uses the same JSON to retain their wire-header checks.
-Unicode strings are copied unchanged from test_encoding and test_encoding_async.
+The partition-key cases are read from partition_key_reference_cases.json. The
+compiled part of the SDK (azure.cosmos._rust) has its own tests that read the
+same file. The Unicode strings check that text is stored unchanged.
 """
 
 import json
@@ -26,6 +25,7 @@ from azure.cosmos import CosmosClient, exceptions
 _LOGGER = logging.getLogger(__name__)
 
 CASES = json.loads(Path(__file__).with_name("partition_key_reference_cases.json").read_text(encoding="utf-8"))
+# (client no_response setting, call options, expect an empty result)
 RESPONSE_MODES = [
     pytest.param(False, {}, False, id="body-default"),
     pytest.param(True, {}, True, id="suppressed-client-default"),
@@ -71,7 +71,7 @@ def _make_variant_container_fixture(variant_database, request):
             except exceptions.CosmosResourceNotFoundError:
                 pass
             except exceptions.CosmosHttpResponseError as error:
-                # Keep the service explanation outside the long SDK traceback.
+                # Log the service's error details on one line before the traceback.
                 _LOGGER.error(
                     "Variant container cleanup failed: test=%s database=%s container=%s "
                     "configured_auth=ACCOUNT_KEY backend=rust status=%s substatus=%s "
@@ -87,24 +87,28 @@ def _make_variant_container_fixture(variant_database, request):
                 raise
 
 
-def observe_native_create(monkeypatch, client, backend, *, asynchronous=False):
+def observe_rust_create(monkeypatch, client, backend, *, asynchronous=False):
+    """Wrap the azure.cosmos._rust create function so a test can count its calls and read its arguments.
+
+    Returns ``None`` when the client doesn't use azure.cosmos._rust.
+    """
     assert backend_name(client) == backend
     if backend != "rust":
         return None
     from azure.cosmos import _rust
 
     name = "create_item_async" if asynchronous else "create_item"
-    native = Mock(wraps=getattr(_rust, name))
-    monkeypatch.setattr(_rust, name, native)
+    rust_create = Mock(wraps=getattr(_rust, name))
+    monkeypatch.setattr(_rust, name, rust_create)
     monkeypatch.setattr(
-        client.client_connection, "CreateItem", Mock(side_effect=AssertionError("Rust create fell back to legacy"))
+        client.client_connection, "CreateItem", Mock(side_effect=AssertionError("Rust create fell back to the old request path"))
     )
-    return native
+    return rust_create
 
 
-def assert_created(created, body, suppressed, native):
-    if native is not None:
-        native.assert_called_once()
+def assert_created(created, body, suppressed, rust_create):
+    if rust_create is not None:
+        rust_create.assert_called_once()
     if suppressed:
         assert created == {}
     else:

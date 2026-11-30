@@ -1,6 +1,15 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Create assertions retained from original composite tests; other APIs are setup/verification."""
+"""Live ``create_item`` tests on the sync client.
+
+Covers ids the service rejects, item time-to-live values, emoji and other multi-byte
+text, compact UTF-8 bodies, response headers, generated ids, suppressed responses and
+Azure AD sign-in. Read, query and upsert calls are used only to set up or check results.
+The two Azure AD tests are skipped for now because of a known driver gap.
+
+Each test also has a ``backend="core-python"`` case for the old request path. A normal
+run leaves those cases out; add ``--include-legacy-tests`` to run them.
+"""
 
 from copy import deepcopy
 import json
@@ -14,9 +23,9 @@ from auth._token_credentials import make_sync_token_credential
 from config import clients
 from create_item._contract_cases import (
     AAD_CONTENT, COMPACT_CONTENT, EMOJI_CASES, INVALID_IDS, MEBIBYTE,
-    assert_native_body, assert_stored_sequence, large_cjk_body,
+    assert_rust_create_body, assert_stored_sequence, large_cjk_body,
 )
-from create_item._input_variants import assert_created, assert_fields, observe_native_create
+from create_item._input_variants import assert_created, assert_fields, observe_rust_create
 from create_item._input_variants import (  # pylint: disable=unused-import
     _make_variant_container_fixture, _variant_database_fixture,
 )
@@ -47,18 +56,18 @@ def test_create_illegal_characters_rust(
 ):
     # Source: tests/test_resource_id.py::TestResourceIds.test_create_illegal_characters
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/id")))
-    native = observe_native_create(monkeypatch, contract_client, backend)
+    rust_create = observe_rust_create(monkeypatch, contract_client, backend)
     if len(item_id) > 1024:
         with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
             container.create_item({"id": item_id})
         assert caught.value.status_code == 400
-        if native is not None:
-            native.assert_called_once()
+        if rust_create is not None:
+            rust_create.assert_called_once()
     else:
         with pytest.raises(ValueError):
             container.create_item({"id": item_id})
-        if native is not None:
-            native.assert_not_called()
+        if rust_create is not None:
+            rust_create.assert_not_called()
 
 
 @pytest.mark.cosmosEmulator
@@ -70,22 +79,22 @@ def test_invalid_document_ttl_rust(
     container = target(
         contract_client, variant_database, make_variant_container(PartitionKey(path="/id"), default_ttl=10)
     )
-    native = observe_native_create(monkeypatch, contract_client, backend)
+    rust_create = observe_rust_create(monkeypatch, contract_client, backend)
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
         container.create_item({"id": uuid.uuid4().hex, "name": "sample document", "key": "value", "ttl": ttl})
     assert caught.value.status_code == 400
-    if native is not None:
-        native.assert_called_once()
+    if rust_create is not None:
+        rust_create.assert_called_once()
 
 
 def _round_trip_emoji_document(
     variant_database, make_variant_container, contract_client, monkeypatch, backend, via_query, content
 ):
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
-    native = observe_native_create(monkeypatch, contract_client, backend)
+    rust_create = observe_rust_create(monkeypatch, contract_client, backend)
     body = {"id": uuid.uuid4().hex, "pk": "pk", "multibyte_content": content}
     created = container.create_item(body)
-    assert_created(created, body, False, native)
+    assert_created(created, body, False, rust_create)
     if via_query:
         rows = list(container.query_items(
             "SELECT * FROM c WHERE c.id = @id", parameters=[{"name": "@id", "value": body["id"]}], partition_key="pk"
@@ -131,11 +140,11 @@ def test_round_trip_emoji_document_via_query_rust(
 def test_compact_utf8_create_rust(variant_database, make_variant_container, contract_client, monkeypatch, backend):
     # Source: tests/test_encoding.py::TestEncoding.test_compact_utf8_item_writes_through_full_sdk_stack
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
-    native = observe_native_create(monkeypatch, contract_client, backend)
+    rust_create = observe_rust_create(monkeypatch, contract_client, backend)
     body = {"id": uuid.uuid4().hex, "pk": "\u65e5\u672c", "content": COMPACT_CONTENT}
     created = container.create_item(body)
-    assert_created(created, body, False, native)
-    assert_native_body(native, body, compact=True)
+    assert_created(created, body, False, rust_create)
+    assert_rust_create_body(rust_create, body, compact=True)
     assert_fields(container.read_item(body["id"], partition_key=body["pk"]), body)
 
 
@@ -149,16 +158,16 @@ def _large_cjk_create(variant_database, make_variant_container, monkeypatch, bac
         enable_compact_utf8_item_writes=compact, timeout=60,
     ) as client:
         container = target(client, variant_database, owned)
-        native = observe_native_create(monkeypatch, client, backend)
+        rust_create = observe_rust_create(monkeypatch, client, backend)
         if compact:
             created = container.create_item(body)
-            assert_created(created, body, False, native)
+            assert_created(created, body, False, rust_create)
             assert_fields(container.read_item(body["id"], partition_key="pk"), body)
         else:
             with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
                 container.create_item(body)
             assert caught.value.status_code == 413
-        assert_native_body(native, body, compact=compact)
+        assert_rust_create_body(rust_create, body, compact=compact)
 
 
 @pytest.mark.cosmosEmulator
@@ -191,10 +200,10 @@ def test_create_response_headers_advance_lsn_rust(
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/company")))
     first = container.upsert_item({"id": uuid.uuid4().hex, "company": "Microsoft"})
     lsn = int(first.get_response_headers()["lsn"])
-    native = observe_native_create(monkeypatch, contract_client, backend)
+    rust_create = observe_rust_create(monkeypatch, contract_client, backend)
     body = {"id": uuid.uuid4().hex, "company": "Microsoft"}
     created = container.create_item(body, no_response=no_response)
-    assert_created(created, body, no_response, native)
+    assert_created(created, body, no_response, rust_create)
     assert created.get_response_headers()
     assert int(created.get_response_headers()["lsn"]) == lsn + 1
 
@@ -203,7 +212,7 @@ def _document_crud_create_persistence(
     variant_database, make_variant_container, contract_client, monkeypatch, backend
 ):
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
-    native = observe_native_create(monkeypatch, contract_client, backend)
+    rust_create = observe_rust_create(monkeypatch, contract_client, backend)
     original = {"name": "sample document", "spam": "eggs", "key": "value", "pk": "pk"}
     body = deepcopy(original)
     assert container.create_item(body, enable_automatic_id_generation=True, no_response=True) == {}
@@ -213,13 +222,13 @@ def _document_crud_create_persistence(
     assert body == original
     assert_fields(generated, original)
     assert_fields(explicit, explicit_body)
-    # All three writes use this partition in a new, empty container. Query keeps
-    # the original persistence/count assertion independent of read-feed paging.
+    # All three writes use this partition in a new, empty container. Use a query,
+    # not a read of all items, so the count doesn't depend on paging.
     stored = list(container.query_items("SELECT * FROM c", partition_key="pk"))
     assert_stored_sequence(stored, original, generated, explicit)
-    if native is not None:
-        assert native.call_count == 3
-        assert {call.args[1].item_id for call in native.call_args_list} == {item["id"] for item in stored}
+    if rust_create is not None:
+        assert rust_create.call_count == 3
+        assert {call.args[1].item_id for call in rust_create.call_args_list} == {item["id"] for item in stored}
     with pytest.raises(exceptions.CosmosResourceExistsError) as caught:
         container.create_item(explicit_body)
     assert caught.value.status_code == 409
@@ -250,11 +259,11 @@ def test_document_crud_response_payload_on_write_disabled_rust(
         variant_database, make_variant_container, contract_client, monkeypatch, backend
     )
     container = target(contract_client, variant_database, make_variant_container(PartitionKey(path="/pk")))
-    native = observe_native_create(monkeypatch, contract_client, backend)
+    rust_create = observe_rust_create(monkeypatch, contract_client, backend)
     body = {"id": uuid.uuid4().hex, "pk": "pk", "name": "sample document"}
     captured = []
     created = container.create_item(body, response_hook=lambda headers, _: captured.append(dict(headers)))
-    assert_created(created, body, True, native)
+    assert_created(created, body, True, rust_create)
     assert len(captured) == 1
     stored = container.read_item(body["id"], partition_key=body["pk"])
     assert_fields(stored, body)
@@ -270,11 +279,11 @@ def _token_credential_create(variant_database, make_variant_container, monkeypat
             enable_compact_utf8_item_writes=compact, timeout=60,
         ) as client:
             container = target(client, variant_database, owned)
-            native = observe_native_create(monkeypatch, client, backend)
+            rust_create = observe_rust_create(monkeypatch, client, backend)
             body = {"id": uuid.uuid4().hex, "pk": "pk", "content": AAD_CONTENT}
             created = container.create_item(body)
-            assert_created(created, body, False, native)
-            assert_native_body(native, body, compact=compact)
+            assert_created(created, body, False, rust_create)
+            assert_rust_create_body(rust_create, body, compact=compact)
             assert_fields(container.read_item(body["id"], partition_key="pk"), body)
             if query:
                 query_results = list(container.query_items(query='select * from c', partition_key='pk'))
@@ -287,16 +296,16 @@ def _token_credential_create(variant_database, make_variant_container, monkeypat
 
 
 @pytest.mark.cosmosEmulator
-@pytest.mark.skip(reason="driver-gap: Gap 40 - shared container credentials can cause key-authenticated cleanup "
-                  "to use AAD and fail with 403/5300. Re-enable after credential isolation is fixed.")
+@pytest.mark.skip(reason="driver-gap: when tests share a container, cleanup that should use the account key "
+                  "can use Azure AD and fail with 403. Re-enable once the credentials are kept separate.")
 def test_compact_utf8_item_write_with_aad_rust(variant_database, make_variant_container, monkeypatch, backend):
     # Source: tests/test_aad.py::TestAAD.test_compact_utf8_item_write_with_aad
     _token_credential_create(variant_database, make_variant_container, monkeypatch, backend, compact=True)
 
 
 @pytest.mark.cosmosEmulator
-@pytest.mark.skip(reason="driver-gap: Gap 40 - shared container credentials can cause key-authenticated cleanup "
-                  "to use AAD and fail with 403/5300. Re-enable after credential isolation is fixed.")
+@pytest.mark.skip(reason="driver-gap: when tests share a container, cleanup that should use the account key "
+                  "can use Azure AD and fail with 403. Re-enable once the credentials are kept separate.")
 def test_aad_credentials_rust(variant_database, make_variant_container, monkeypatch, backend):
     # Source: tests/test_aad.py::TestAAD.test_aad_credentials
     _token_credential_create(variant_database, make_variant_container, monkeypatch, backend, compact=False, query=True)

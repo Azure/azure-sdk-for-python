@@ -1,25 +1,18 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Expose Rust driver database operations to the Python wrapper.
+//! Functions that create, read, delete, list and query databases.
 //!
-//! A customer app reading database "sales" needs its properties from the
-//! service backend. The Python wrapper passes the binding a prepared request
-//! identifying the read_database operation, database "sales", and applicable
-//! operation settings. These binding functions extract the database name and
-//! operation settings, then pass them to execution helpers that call the
-//! Rust driver.
-//!
-//! The Rust driver performs the service operation. The binding returns a
-//! response tuple containing the body bytes; the Python wrapper parses that
-//! body into the database properties returned to the customer app.
-//!
-//! The synchronous and asynchronous entry points serve the same operation;
-//! the asynchronous entry points return Python awaitables.
+//! Databases belong to the account, so these functions need no container link
+//! or partition key. The database name comes from `PreparedRequest.item_id`.
+//! Each operation has a sync form and an async form. The async form returns an
+//! awaitable.
 
 use super::*;
 
-/// Create an account-level database and return a binding response tuple.
+/// Create a database from the JSON in `PreparedRequest.body_bytes`, for example
+/// `{"id": "sales"}`. The response body is the new database record. It is always
+/// requested, even if the request settings ask for no response content.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn create_database<'py>(
@@ -30,8 +23,7 @@ pub(crate) fn create_database<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "create_database")?;
-    let modifiers = extract_account_prepared_modifiers(prepared)?;
-    let body_bytes = extract_body_bytes(prepared)?;
+    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
     run_create_database_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -43,7 +35,7 @@ pub(crate) fn create_database<'py>(
     )
 }
 
-/// Async counterpart of [`create_database`].
+/// Async form of `create_database`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn create_database_async<'py>(
@@ -54,8 +46,7 @@ pub(crate) fn create_database_async<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "create_database")?;
-    let modifiers = extract_account_prepared_modifiers(prepared)?;
-    let body_bytes = extract_body_bytes(prepared)?;
+    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
     run_create_database_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -67,11 +58,10 @@ pub(crate) fn create_database_async<'py>(
     )
 }
 
-/// Read a database and return its properties as body bytes in a response tuple.
-/// DatabaseProxy.read reaches this entry through DatabaseHelper and BindingAdapter.
-/// The Python wrapper also uses it as the read step of
-/// create_database_if_not_exists; this binding call does not make the read/create
-/// decision or perform both operations.
+/// Read the database named in `PreparedRequest.item_id`. The response body is
+/// the database record. The SDK also calls this inside
+/// `create_database_if_not_exists` to check whether the database exists; this
+/// function only reads.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn read_database<'py>(
@@ -83,7 +73,7 @@ pub(crate) fn read_database<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "read_database")?;
     let (database_id, modifiers) =
-        extract_database_prepared_inputs(prepared, "read_database requires a database id")?;
+        extract_database_prepared_inputs(prepared, READ_DATABASE_ID_REQUIRED)?;
     run_read_database_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -95,7 +85,7 @@ pub(crate) fn read_database<'py>(
     )
 }
 
-/// Async counterpart of [`read_database`].
+/// Async form of `read_database`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn read_database_async<'py>(
@@ -107,7 +97,7 @@ pub(crate) fn read_database_async<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "read_database")?;
     let (database_id, modifiers) =
-        extract_database_prepared_inputs(prepared, "read_database requires a database id")?;
+        extract_database_prepared_inputs(prepared, READ_DATABASE_ID_REQUIRED)?;
     run_read_database_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -119,8 +109,7 @@ pub(crate) fn read_database_async<'py>(
     )
 }
 
-/// Delete a database and return the service response.
-/// A successful delete has status 204 and an empty body.
+/// Delete the database named in `PreparedRequest.item_id`.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn delete_database<'py>(
@@ -144,7 +133,7 @@ pub(crate) fn delete_database<'py>(
     )
 }
 
-/// Return an awaitable that deletes a database.
+/// Async form of `delete_database`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn delete_database_async<'py>(
@@ -168,12 +157,9 @@ pub(crate) fn delete_database_async<'py>(
     )
 }
 
-/// Read one page of the account's databases, for `client.list_databases()`.
-///
-/// Read settings from PreparedRequest and pass them to the execution helpers.
-/// It uses `extract_account_prepared_modifiers` rather than the extractor the
-/// container operations use, because at account scope there is no
-/// container link or partition key to read.
+/// Read one page of all databases in the account. The response body is
+/// `{"Databases": [...]}`. To get the next page, the SDK passes the
+/// `continuation` value from the previous response in the request settings.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn list_databases<'py>(
@@ -184,7 +170,7 @@ pub(crate) fn list_databases<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "list_databases")?;
-    let modifiers = extract_account_prepared_modifiers(prepared)?;
+    let modifiers = extract_settings(prepared)?;
     run_list_databases_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -195,7 +181,7 @@ pub(crate) fn list_databases<'py>(
     )
 }
 
-/// Async counterpart of [`list_databases`].
+/// Async form of `list_databases`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn list_databases_async<'py>(
@@ -206,7 +192,7 @@ pub(crate) fn list_databases_async<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "list_databases")?;
-    let modifiers = extract_account_prepared_modifiers(prepared)?;
+    let modifiers = extract_settings(prepared)?;
     run_list_databases_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -217,7 +203,9 @@ pub(crate) fn list_databases_async<'py>(
     )
 }
 
-/// Run a database query and return one page of matching databases.
+/// Run the database query in `PreparedRequest.body_bytes` and return one page of
+/// results as `{"Databases": [...]}`. Later pages work the same way as
+/// `list_databases`.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn query_databases<'py>(
@@ -228,8 +216,7 @@ pub(crate) fn query_databases<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "query_databases")?;
-    let modifiers = extract_account_prepared_modifiers(prepared)?;
-    let body_bytes = extract_body_bytes(prepared)?;
+    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
     run_query_databases_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -241,7 +228,7 @@ pub(crate) fn query_databases<'py>(
     )
 }
 
-/// Return an awaitable that runs one page of a database query.
+/// Async form of `query_databases`. Returns an awaitable that gives the same result.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
 pub(crate) fn query_databases_async<'py>(
@@ -252,8 +239,7 @@ pub(crate) fn query_databases_async<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "query_databases")?;
-    let modifiers = extract_account_prepared_modifiers(prepared)?;
-    let body_bytes = extract_body_bytes(prepared)?;
+    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
     run_query_databases_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,

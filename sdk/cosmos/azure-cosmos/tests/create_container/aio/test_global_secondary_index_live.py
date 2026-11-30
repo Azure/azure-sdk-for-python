@@ -1,6 +1,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Creation assertions copied from main e1c0306c77b2: test_global_secondary_index_live.py."""
+"""Create global secondary index containers.
+
+A global secondary index container is a container that the service fills from
+a source container using a query. These tests need a separate account set in
+GSI_ACCOUNT_HOST and GSI_ACCOUNT_KEY.
+"""
 
 import os
 import uuid
@@ -22,7 +27,9 @@ class TestGlobalSecondaryIndexLiveAsync(AsyncCreationCase):
         )
 
     async def test_create_gsi_container_async_rust(self):
-        """Test creating a GSI container derived from a source container."""
+        """Create a global secondary index container from a GlobalSecondaryIndexDefinition
+        and check the stored definition.
+        """
         source_container = await self.test_db.create_container(
             id="source-container-" + str(uuid.uuid4())[:8],
             partition_key=PartitionKey(path="/id"),
@@ -51,7 +58,7 @@ class TestGlobalSecondaryIndexLiveAsync(AsyncCreationCase):
         await self.test_db.delete_container(source_container.id)
 
     async def test_create_gsi_container_with_dict_async_rust(self):
-        """Test creating a GSI container using a raw dict instead of the class."""
+        """Same check, but pass the definition as a plain dict."""
         source_container = await self.test_db.create_container(
             id="source-dict-" + str(uuid.uuid4())[:8],
             partition_key=PartitionKey(path="/id"),

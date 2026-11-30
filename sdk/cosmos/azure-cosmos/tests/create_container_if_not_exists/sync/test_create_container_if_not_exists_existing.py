@@ -4,10 +4,11 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""``create_container_if_not_exists`` on Rust returns an existing container unchanged.
+"""``create_container_if_not_exists`` returns an existing container unchanged.
 
-Application startup calls this on every process start, so the existing-container
-leg must read the container rather than reconcile it with the requested settings.
+Applications often call this every time they start, so when the container already
+exists the call must just read it and must not change its settings to match the
+ones passed in.
 """
 from __future__ import annotations
 
@@ -24,15 +25,15 @@ from common._rust_checks import run_on_rust
 pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosLong]
 
 
-def _rust_client():
+def _create_client():
     return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
 
 
 @pytest.fixture(scope="module")
 def database_id():
-    """A throwaway database, deleted after the module along with everything created in it."""
-    name = "rust_ccine_" + uuid.uuid4().hex[:8]
-    with _rust_client() as client:
+    """A new database for this module, deleted at the end along with everything in it."""
+    name = "create_if_not_exists_" + uuid.uuid4().hex[:8]
+    with _create_client() as client:
         try:
             client.create_database(id=name)
             yield name
@@ -47,7 +48,7 @@ def database_id():
 def existing_container_id(database_id):
     """A container that is already there, with settings the call must not change."""
     name = "existing_" + uuid.uuid4().hex[:8]
-    with _rust_client() as client:
+    with _create_client() as client:
         client.get_database_client(database_id).create_container(
             id=name,
             partition_key=PartitionKey(path="/original", kind="Hash"),
@@ -62,7 +63,7 @@ def existing_container_id(database_id):
 
 def test_existing_container_keeps_original_settings_rust(database_id, existing_container_id):
     """Asking for different settings on an existing container returns its original partition key and policy."""
-    with _rust_client() as client:
+    with _create_client() as client:
         database = client.get_database_client(database_id)
         container = run_on_rust(client, lambda: database.create_container_if_not_exists(
             id=existing_container_id,

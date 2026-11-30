@@ -1,16 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Async create-item header tests from ``tests/test_headers_async.py``
-against the ``_backend="rust"`` path: the request throughput bucket, plus
-client-level values and request-level precedence for priority and
-throughput bucket.
+"""Live ``create_item`` tests for throughput bucket and priority: a request-level
+throughput bucket, client-level priority and throughput bucket, and a request-level
+value replacing the client-level one. Async version.
 
-The other methods in the source ``TestHeadersAsync`` class cover other
-operations; they belong to their own operations' ``legacy/`` folders.
-
-Self-contained: key-owned setup registers cleanup in ``asyncSetUp``;
-data operations follow the configured key/AAD lane. The class name matches
-``tests/test_headers_async.py``; copied method names add ``_rust``.
+The class creates its own database and container with the account key and deletes
+them afterwards. Item calls use the configured key or Azure AD sign-in.
 
 Run with::
 
@@ -36,8 +31,7 @@ KEY = os.environ.get(
 )
 
 
-# Preserve the original values at the typed native boundary.
-# Wire-header conversion is checked by the binding settings tests.
+# The tests check the values passed to azure.cosmos._rust create_item.
 client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
 client_priority = "Low"
@@ -47,8 +41,8 @@ request_priority = "High"
 async def _create_settings(client_kwargs, db_id, container_id, **kwargs):
     async with clients.create_data_client_async(**client_kwargs) as client:
         container = client.get_database_client(db_id).get_container_client(container_id)
-        binding = importlib.import_module(type(client._adapter).__module__)._rust_module
-        with patch.object(binding, "create_item_async", wraps=binding.create_item_async) as operation:
+        rust_module = importlib.import_module(type(client._adapter).__module__)._rust_module
+        with patch.object(rust_module, "create_item_async", wraps=rust_module.create_item_async) as operation:
             created = await container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, **kwargs)
     operation.assert_called_once()
     prepared = operation.call_args.args[1]
@@ -64,7 +58,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         self.key_client = CosmosClient(HOST, KEY, _backend="rust")
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self._db_id = "legacy_headers_async_" + uuid.uuid4().hex[:8]
+        self._db_id = "create_headers_async_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         key_database = await self.key_client.create_database(self._db_id)
         self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
@@ -79,8 +73,8 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_container_create_item_throughput_bucket_async_rust(self):
         # Source: tests/test_headers_async.py::TestHeadersAsync.test_container_create_item_throughput_bucket_async
-        binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
-        with patch.object(binding, "create_item_async", wraps=binding.create_item_async) as operation:
+        rust_module = importlib.import_module(type(self.client._adapter).__module__)._rust_module
+        with patch.object(rust_module, "create_item_async", wraps=rust_module.create_item_async) as operation:
             created = await self.container.create_item(
                 body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
                 throughput_bucket=request_throughput_bucket_number)

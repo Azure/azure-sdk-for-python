@@ -1,15 +1,14 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Execute account-level throughput offer operations using the Rust driver.
+//! Throughput operations for databases and containers.
 //!
-//! Reading throughput queries offers and returns an Offers list in body bytes.
-//! Replacing throughput targets an offer resource id and returns one offer
-//! record. Neither helper resolves an item container or partition key.
+//! Reading throughput runs an offer query and collects every page into one
+//! response. Replacing throughput sends the new offer and returns the updated
+//! offer.
 
 use std::sync::Arc;
 
-use pyo3::exceptions::PyTimeoutError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
@@ -18,26 +17,25 @@ use azure_data_cosmos_driver::{
     diagnostics::DiagnosticsContext,
     driver::CosmosDriver,
     error::CosmosError,
-    models::{ActivityId, CosmosOperation, CosmosResponse, SessionToken},
+    models::{CosmosOperation, CosmosResponse},
     options::{ContentResponseOnWrite, PlanOptions},
 };
 
-use super::deadline::{parse_remaining_timeout, with_timeout};
-use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
-use super::request::{build_operation_options, RequestHeadersAndOptions};
-use super::response::{
-    tuple_from_offer_feed_result, tuple_from_result, tuple_from_result_with_attempts,
-    with_attempt_diagnostics,
+use super::deadline::{parse_remaining_timeout, with_timeout_error};
+use super::driver_runner::{
+    run_driver_operation_async, run_driver_operation_sync, ResponseTupleConverter,
 };
+use super::request::{build_operation_options, with_request_ids, RequestHeadersAndOptions};
+use super::response::{response_converter, tuple_from_offer_feed_result, with_attempt_diagnostics};
 
-/// Complete the offer query and return its binding response tuple.
-/// Wait on the calling thread with Python's global interpreter lock (GIL) released.
+/// Read throughput. Used by `get_throughput` on `DatabaseProxy` and
+/// `ContainerProxy`.
 pub(crate) fn run_get_throughput_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     modifiers: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -45,33 +43,26 @@ pub(crate) fn run_get_throughput_operation<'py>(
     run_driver_operation_sync(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
-            let timed = with_timeout(
+            with_timeout_error(
                 timeout,
-                run_get_throughput_future(driver, modifiers, body_bytes),
-            );
-            async move {
-                timed.await.map_err(|error| {
-                    PyTimeoutError::new_err(format!("Offer read timed out: {error}"))
-                })
-            }
+                read_all_offer_pages(driver, modifiers, body_bytes),
+                "Offer read timed out",
+            )
         },
-        if include_attempts {
-            |py, result| offer_read_tuple(py, result?, true)
-        } else {
-            |py, result| offer_read_tuple(py, result?, false)
-        },
+        offer_read_converter(include_attempts),
     )
 }
 
-/// Async sibling of `run_get_throughput_operation`.
+/// Async form of `run_get_throughput_operation`. Returns an awaitable that gives
+/// the same result.
 pub(crate) fn run_get_throughput_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     modifiers: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -79,35 +70,27 @@ pub(crate) fn run_get_throughput_operation_async<'py>(
     run_driver_operation_async(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
-            let timed = with_timeout(
+            with_timeout_error(
                 timeout,
-                run_get_throughput_future(driver, modifiers, body_bytes),
-            );
-            async move {
-                timed.await.map_err(|error| {
-                    PyTimeoutError::new_err(format!("Offer read timed out: {error}"))
-                })
-            }
+                read_all_offer_pages(driver, modifiers, body_bytes),
+                "Offer read timed out",
+            )
         },
-        if include_attempts {
-            |py, result| offer_read_tuple(py, result?, true)
-        } else {
-            |py, result| offer_read_tuple(py, result?, false)
-        },
+        offer_read_converter(include_attempts),
     )
 }
 
-/// Replace the offer identified by its resource id and return its binding response tuple.
-/// Wait on the calling thread with the GIL released; the body contains one record.
+/// Replace throughput. Used by `replace_throughput` on `DatabaseProxy` and
+/// `ContainerProxy`.
 pub(crate) fn run_replace_throughput_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     modifiers: RequestHeadersAndOptions,
     offer_id: String,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -115,34 +98,27 @@ pub(crate) fn run_replace_throughput_operation<'py>(
     run_driver_operation_sync(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
-            let timed = with_timeout(
+            with_timeout_error(
                 timeout,
-                run_replace_throughput_future(driver, modifiers, offer_id, body_bytes),
-            );
-            async move {
-                timed.await.map_err(|error| {
-                    PyTimeoutError::new_err(format!("Throughput replacement timed out: {error}"))
-                })
-            }
+                send_replace_offer(driver, modifiers, offer_id, body_bytes),
+                "Throughput replacement timed out",
+            )
         },
-        if include_attempts {
-            |py, result| tuple_from_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        response_converter(include_attempts),
     )
 }
 
-/// Async sibling of `run_replace_throughput_operation`.
+/// Async form of `run_replace_throughput_operation`. Returns an awaitable that
+/// gives the same result.
 pub(crate) fn run_replace_throughput_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
     modifiers: RequestHeadersAndOptions,
     offer_id: String,
     body_bytes: Vec<u8>,
-    op_name: &str,
+    operation_name: &str,
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -150,32 +126,27 @@ pub(crate) fn run_replace_throughput_operation_async<'py>(
     run_driver_operation_async(
         py,
         driver_handle,
-        op_name,
+        operation_name,
         move |driver| {
-            let timed = with_timeout(
+            with_timeout_error(
                 timeout,
-                run_replace_throughput_future(driver, modifiers, offer_id, body_bytes),
-            );
-            async move {
-                timed.await.map_err(|error| {
-                    PyTimeoutError::new_err(format!("Throughput replacement timed out: {error}"))
-                })
-            }
+                send_replace_offer(driver, modifiers, offer_id, body_bytes),
+                "Throughput replacement timed out",
+            )
         },
-        if include_attempts {
-            |py, result| tuple_from_result_with_attempts(py, result?)
-        } else {
-            |py, result| tuple_from_result(py, result?)
-        },
+        response_converter(include_attempts),
     )
 }
 
+/// The pages received so far, and the error that stopped the read, if any.
+/// Keeping both lets attempt details include every page.
 struct OfferReadResult {
     responses: Vec<CosmosResponse>,
     error: Option<CosmosError>,
 }
 
 impl OfferReadResult {
+    /// The error if there is one, otherwise all pages.
     fn into_result(self) -> Result<Vec<CosmosResponse>, CosmosError> {
         match self.error {
             Some(error) => Err(error),
@@ -184,6 +155,21 @@ impl OfferReadResult {
     }
 }
 
+/// Pick the response builder for a throughput read, with or without attempt
+/// details.
+fn offer_read_converter(
+    include_attempts: bool,
+) -> ResponseTupleConverter<PyResult<OfferReadResult>> {
+    if include_attempts {
+        |py, result| offer_read_tuple(py, result?, true)
+    } else {
+        |py, result| offer_read_tuple(py, result?, false)
+    }
+}
+
+/// Build the response tuple for a throughput read. With attempt details, the
+/// attempts from all pages are combined. If the error has no attempt details,
+/// the result is marked incomplete.
 fn offer_read_tuple<'py>(
     py: Python<'py>,
     result: OfferReadResult,
@@ -217,24 +203,20 @@ fn offer_read_tuple<'py>(
     )
 }
 
-/// Build query_offers against the account using the prepared query body.
-/// Add default query `Content-Type` and `x-ms-documentdb-isquery` markers only if
-/// absent from custom headers. The prepared container-recreate guard header is
-/// also supplied through those custom headers; this helper does not enforce it.
-async fn run_get_throughput_future(
+/// Send the offer query and read every page. The query `Content-Type` and
+/// `x-ms-documentdb-isquery` headers are added only if the request does not
+/// already set them.
+async fn read_all_offer_pages(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
 ) -> OfferReadResult {
     let account = driver.account().clone();
-    let mut op = CosmosOperation::query_offers(account).with_body(body_bytes);
-
-    if let Some(activity) = modifiers.activity_header.as_ref() {
-        op = op.with_activity_id(ActivityId::from(activity.clone()));
-    }
-    if let Some(session) = modifiers.session_header.as_ref() {
-        op = op.with_session_token(SessionToken::from(session.clone()));
-    }
+    let op = with_request_ids(
+        CosmosOperation::query_offers(account).with_body(body_bytes),
+        modifiers.activity_header,
+        modifiers.session_header,
+    );
 
     let mut custom_headers = modifiers.custom_headers;
     custom_headers
@@ -274,28 +256,23 @@ async fn run_get_throughput_future(
     }
 }
 
-/// Build replace_throughput using the offer resource id and prepared replacement body.
-/// Pass through custom headers, including any container-recreate guard. The
-/// Rust driver handles signing and execution; this helper does not enforce the guard.
-async fn run_replace_throughput_future(
+/// Send the new offer to the service backend. Custom headers are passed through
+/// unchanged.
+async fn send_replace_offer(
     driver: Arc<CosmosDriver>,
     modifiers: RequestHeadersAndOptions,
     offer_id: String,
     body_bytes: Vec<u8>,
 ) -> Result<CosmosResponse, CosmosError> {
     let account = driver.account().clone();
-    let mut op = CosmosOperation::replace_offer(account, offer_id).with_body(body_bytes);
+    let op = with_request_ids(
+        CosmosOperation::replace_offer(account, offer_id).with_body(body_bytes),
+        modifiers.activity_header,
+        modifiers.session_header,
+    );
 
-    if let Some(activity) = modifiers.activity_header.as_ref() {
-        op = op.with_activity_id(ActivityId::from(activity.clone()));
-    }
-    if let Some(session) = modifiers.session_header.as_ref() {
-        op = op.with_session_token(SessionToken::from(session.clone()));
-    }
-
-    // Request response content because replace_throughput reads the returned
-    // offer. Override the extracted no-response setting here; this option alone
-    // does not guarantee that a service response contains a body.
+    // Always ask for the updated offer in the response, because
+    // `replace_throughput` returns it.
     let content_response = Some(ContentResponseOnWrite::Enabled);
     let options = build_operation_options(
         content_response,
@@ -312,8 +289,8 @@ async fn run_replace_throughput_future(
 
 #[cfg(test)]
 mod tests {
+    use super::super::response::tuple_from_result_with_attempts;
     use super::*;
-    use std::collections::HashMap;
 
     use azure_core::http::{StatusCode, Url};
     use azure_data_cosmos_driver::{
@@ -387,23 +364,6 @@ mod tests {
         (driver, rules)
     }
 
-    fn modifiers() -> RequestHeadersAndOptions {
-        RequestHeadersAndOptions {
-            activity_header: None,
-            session_header: None,
-            content_response_on_write: ContentResponseOnWrite::Enabled,
-            excluded_regions_value: None,
-            configured_driver_timeout_policy: None,
-            remaining_binding_timeout: None,
-            availability_strategy: None,
-            read_consistency_strategy: None,
-            patch_strategy: None,
-            throughput_control: None,
-            utf8_decoding_mode: None,
-            custom_headers: HashMap::new(),
-        }
-    }
-
     #[tokio::test]
     async fn drains_empty_and_nonempty_offer_pages_and_keeps_final_headers() {
         let (driver, rules) = setup(vec![
@@ -411,9 +371,9 @@ mod tests {
             page(StatusCode::Ok, r#"{"Offers":[{"id":"a","content":{"offerThroughput":4000}}]}"#, Some("third"), "2"),
             page(StatusCode::Ok, r#"{"Offers":[{"id":"b","content":{"offerAutopilotSettings":{"maxThroughput":10000}}}]}"#, None, "3"),
         ]).await;
-        let result = run_get_throughput_future(
+        let result = read_all_offer_pages(
             driver,
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             br#"{"query":"SELECT * FROM c"}"#.to_vec(),
         )
         .await;
@@ -456,9 +416,9 @@ mod tests {
             r#"{"id":"AAAAAA==","content":{"offerAutopilotSettings":{"maxThroughput":10000}}}"#,
         ] {
             let (driver, rules) = setup(vec![page(StatusCode::Ok, body, None, "2")]).await;
-            let result = run_replace_throughput_future(
+            let result = send_replace_offer(
                 driver,
-                modifiers(),
+                RequestHeadersAndOptions::for_tests(),
                 "AAAAAA==".to_owned(),
                 body.as_bytes().to_vec(),
             )
@@ -490,9 +450,9 @@ mod tests {
             "2",
         )])
         .await;
-        let result = run_replace_throughput_future(
+        let result = send_replace_offer(
             driver,
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             "AAAAAA==".to_owned(),
             br#"{"id":"AAAAAA==","content":{"offerThroughput":500}}"#.to_vec(),
         )
@@ -533,9 +493,9 @@ mod tests {
             ),
         ])
         .await;
-        let result = run_get_throughput_future(
+        let result = read_all_offer_pages(
             driver,
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             br#"{"query":"SELECT * FROM c"}"#.to_vec(),
         )
         .await;
@@ -561,9 +521,9 @@ mod tests {
     async fn empty_final_offer_page_is_a_complete_empty_result() {
         let (driver, rules) =
             setup(vec![page(StatusCode::Ok, r#"{"Offers":[]}"#, None, "1")]).await;
-        let result = run_get_throughput_future(
+        let result = read_all_offer_pages(
             driver,
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             br#"{"query":"SELECT * FROM c"}"#.to_vec(),
         )
         .await;
@@ -589,9 +549,9 @@ mod tests {
             page(StatusCode::Ok, r#"{"Offers":"invalid"}"#, None, "2"),
         ])
         .await;
-        let result = run_get_throughput_future(
+        let result = read_all_offer_pages(
             driver,
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             br#"{"query":"SELECT * FROM c"}"#.to_vec(),
         )
         .await;
@@ -618,9 +578,9 @@ mod tests {
                 ),
             ])
             .await;
-            let result = run_get_throughput_future(
+            let result = read_all_offer_pages(
                 driver,
-                modifiers(),
+                RequestHeadersAndOptions::for_tests(),
                 br#"{"query":"SELECT * FROM c"}"#.to_vec(),
             )
             .await;
@@ -688,9 +648,9 @@ mod tests {
     #[tokio::test]
     async fn offer_error_without_final_diagnostics_retains_partial_attempts() {
         let (driver, _) = setup(vec![page(StatusCode::Ok, r#"{"Offers":[]}"#, None, "1")]).await;
-        let mut result = run_get_throughput_future(
+        let mut result = read_all_offer_pages(
             driver,
-            modifiers(),
+            RequestHeadersAndOptions::for_tests(),
             br#"{"query":"SELECT * FROM c"}"#.to_vec(),
         )
         .await;

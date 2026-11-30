@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Selected sync database response tests pinned to the Rust backend."""
+"""Check what create_database returns, with and without ``return_properties=True``."""
 import os
 import unittest
 import uuid
@@ -52,5 +52,5 @@ class TestCosmosResponses(unittest.TestCase):
         # Source: tests/test_cosmos_responses.py::TestCosmosResponses.test_create_database_returns_database_proxy
         database_id = "responses_test" + str(uuid.uuid4())
         self.addCleanup(self.client.delete_database, database_id)
-        first_response = self.client.create_database(id=database_id)
-        assert isinstance(first_response, DatabaseProxy)
+        database = self.client.create_database(id=database_id)
+        assert isinstance(database, DatabaseProxy)
