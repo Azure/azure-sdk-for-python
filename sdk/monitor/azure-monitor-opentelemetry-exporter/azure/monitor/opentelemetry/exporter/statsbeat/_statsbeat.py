@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 import logging
-from typing import Dict, TYPE_CHECKING
+from typing import Dict, Optional, TYPE_CHECKING
 
 from azure.monitor.opentelemetry.exporter.statsbeat._manager import (
     StatsbeatConfig,
@@ -20,20 +20,20 @@ logger = logging.getLogger(__name__)
 
 # pyright: ignore
 def collect_statsbeat_metrics(exporter: "BaseExporter") -> None:  # pyright: ignore
-    config = StatsbeatConfig.from_exporter(exporter)
-    if config:
-        manager = get_statsbeat_manager()
-        initialized = manager.initialize(config)
-        if initialized:
-            # Register the callback that will be invoked on configuration changes to statsbeat
-            # Is a NoOp if _ConfigurationManager not initialized
-            config_manager = get_configuration_manager()
-            # config_manager would be `None` if control plane is disabled
-            if config_manager:
-                config_manager.register_callback(get_statsbeat_configuration_callback)
+    manager = get_statsbeat_manager()
+    config_manager = get_configuration_manager()
+    if config_manager is None:
+        config = StatsbeatConfig.from_exporter(exporter)
+        if config:
+            manager.initialize(config)
+        return
+
+    config_manager.register_callback(
+        exporter._statsbeat_configuration_callback, wait_for_initial_fetch=True  # pylint: disable=protected-access
+    )
 
 
-def get_statsbeat_configuration_callback(settings: Dict[str, str]):
+def get_statsbeat_configuration_callback(settings: Dict[str, str], initial_config: Optional[StatsbeatConfig] = None):
     """Callback function invoked when configuration changes.
 
     This function handles dynamic enabling/disabling of statbeat based on configuration.
@@ -41,13 +41,15 @@ def get_statsbeat_configuration_callback(settings: Dict[str, str]):
 
     :param settings: Configuration settings from onesettings
     :type settings: Dict[str, str]
+    :param initial_config: Configuration to use before the first SDKStats initialization.
+    :type initial_config: Optional[StatsbeatConfig]
     """
     manager = get_statsbeat_manager()
 
     # Check if SDK stats should be enabled based on configuration
     sdk_stats_enabled = evaluate_feature(_ONE_SETTINGS_FEATURE_SDK_STATS, settings)
-    if sdk_stats_enabled:
-        current_config = manager.get_current_config()
+    if sdk_stats_enabled is not False:
+        current_config = manager.get_current_config() or initial_config
         # Since config is preserved between shutdowns,
         # It will only be None if never initialized
         if not current_config:

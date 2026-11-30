@@ -1066,6 +1066,14 @@ class BaseExporter:
                 logger.error(message)
             return ExportResult.FAILED_NOT_RETRYABLE
 
+    def _statsbeat_configuration_callback(self, settings: Dict[str, str]) -> None:
+        from azure.monitor.opentelemetry.exporter.statsbeat._manager import StatsbeatConfig
+        from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat import get_statsbeat_configuration_callback
+
+        # Read the effective endpoint after any redirects accepted while fetching config.
+        with self._redirect_lock:
+            get_statsbeat_configuration_callback(settings, StatsbeatConfig.from_exporter(self))
+
     # OneSettings configuration-change callback: toggles local (offline) storage.
     def _local_storage_configuration_callback(self, settings: Dict[str, str]) -> None:
         # pylint: disable=protected-access

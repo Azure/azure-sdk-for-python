@@ -51,6 +51,8 @@ class _ConfigurationManager(metaclass=Singleton):
         # Consecutive transient-error count for exponential backoff on change-detection (e2) calls
         self._backoff_attempts = 0
         self._callbacks = []
+        self._initial_fetch_callbacks = []
+        self._initial_fetch_complete = False
         self._initialized = False
 
     def initialize(self, **kwargs):
@@ -75,7 +77,7 @@ class _ConfigurationManager(metaclass=Singleton):
             self._configuration_worker = _ConfigurationWorker(self, initial_refresh_interval)
             self._initialized = True
 
-    def register_callback(self, callback):
+    def register_callback(self, callback, *, wait_for_initial_fetch=False):
         # Register a callback to be invoked when configuration changes. Registration is independent of
         # initialize(): the callback simply sits in the list until the worker fires a config change, so
         # there is no need to guard on initialization state.
@@ -89,16 +91,33 @@ class _ConfigurationManager(metaclass=Singleton):
             stored = weakref.WeakMethod(callback)
         else:
             stored = callback
-        self._callbacks.append(stored)
+        with self._state_lock:
+            if wait_for_initial_fetch and not self._initial_fetch_complete:
+                self._initial_fetch_callbacks.append(stored)
+                return
+            self._callbacks.append(stored)
+            cached_settings = self._current_state.settings_cache.copy()
 
         # Replay the currently cached configuration to the just-registered callback. Notifications
         # fire only on a config *change*, so a callback registered after a non-default value was
         # already cached would otherwise stay stale until the next change (which may never come).
         # Centralizing the replay here keeps callbacks free of any feature-specific "apply cached
-        # state" logic and makes registration order-independent. An empty cache is a no-op.
-        cached_settings = self.get_settings()
-        if cached_settings:
+        # state" logic and makes registration order-independent. Startup callbacks also need an
+        # empty-cache replay after a failed initial fetch so SDKStats can use its fallback.
+        if cached_settings or wait_for_initial_fetch:
             self._invoke_callback(stored, cached_settings)
+
+    def _complete_initial_fetch(self):
+        with self._state_lock:
+            if self._initial_fetch_complete:
+                return
+            self._initial_fetch_complete = True
+            callbacks = self._initial_fetch_callbacks
+            self._initial_fetch_callbacks = []
+            self._callbacks.extend(callbacks)
+            settings = self._current_state.settings_cache.copy()
+        for callback in callbacks:
+            self._invoke_callback(callback, settings)
 
     def _invoke_callback(self, callback, settings: Dict[str, str]) -> bool:
         # Resolve a stored callback (a plain function or a weakref.WeakMethod) and invoke it with the
@@ -148,8 +167,22 @@ class _ConfigurationManager(metaclass=Singleton):
         # Check for exception indicator or retryable HTTP status codes
         return response.has_exception or response.status_code in _RETRYABLE_STATUS_CODES
 
-    # pylint: disable=too-many-statements, too-many-branches
     def get_configuration_and_refresh_interval(self, query_dict: Optional[Dict[str, str]] = None) -> int:
+        """Fetch configuration, releasing startup callbacks even when the first attempt fails.
+
+        :param query_dict: Optional OneSettings query parameters.
+        :type query_dict: Optional[Dict[str, str]]
+        :return: Refresh interval in seconds.
+        :rtype: int
+        """
+        try:
+            return self._get_configuration_and_refresh_interval(query_dict)
+        finally:
+            # Empty, invalid and failed responses must release SDKStats startup too.
+            self._complete_initial_fetch()
+
+    # pylint: disable=too-many-statements, too-many-branches
+    def _get_configuration_and_refresh_interval(self, query_dict: Optional[Dict[str, str]] = None) -> int:
         """Fetch configuration from OneSettings and update local cache atomically.
 
         This method implements the change detection mechanism per the OneSettings spec:
@@ -230,7 +263,11 @@ class _ConfigurationManager(metaclass=Singleton):
         elif response.status_code == 200:
             # New ETag (or first call with no cached ETag) - fetch config from e1
             config_response = make_onesettings_request(_ONE_SETTINGS_CONFIG_URL, query_dict)
-            if config_response.status_code == 200 and config_response.settings:
+            if (
+                config_response.status_code == 200
+                and isinstance(config_response.settings, dict)
+                and config_response.settings
+            ):
                 new_state_updates["settings_cache"] = config_response.settings
             else:
                 logger.debug("Unexpected response status from CONFIG endpoint: %d", config_response.status_code)
@@ -286,3 +323,5 @@ class _ConfigurationManager(metaclass=Singleton):
         # subsequent initialize()/re-registration does not accumulate duplicates.
         self._initialized = False
         self._callbacks.clear()
+        self._initial_fetch_callbacks.clear()
+        self._initial_fetch_complete = False

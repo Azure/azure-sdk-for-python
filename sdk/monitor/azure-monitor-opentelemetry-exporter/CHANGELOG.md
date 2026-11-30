@@ -24,6 +24,7 @@
 
 ### Bugs Fixed
 
+- Wait for the initial OneSettings response before setting up SDKStats and exporting metrics. Honor remote disablement and destinations, falling back to the built-in destination when the request fails or provides no valid destination.
 - Fixed undercounting of trace-sampled logs by exporting their sampling percentage without consuming a log attribute slot.
   ([#50089](https://github.com/Azure/azure-sdk-for-python/pull/50089))
 - Avoid eager multi-endpoint routed-client creation and limit temporary clients to one per

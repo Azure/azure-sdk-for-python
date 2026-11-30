@@ -3,7 +3,9 @@
 import logging
 import os
 import threading
+import time
 from typing import Callable, Iterable, List, Optional, Any, Dict, TYPE_CHECKING
+from urllib.parse import urlparse
 
 from opentelemetry.metrics import CallbackOptions, Observation
 from opentelemetry.sdk.metrics import MeterProvider, MetricsTimeoutError
@@ -147,8 +149,15 @@ class StatsbeatConfig:
         # Use provided connection_string or generate from endpoint
         if connection_string:
             try:
-                # Validate connection string
-                ConnectionStringParser(connection_string)
+                parser = ConnectionStringParser(connection_string)
+                values = parser._parse_connection_string(connection_string)  # pylint: disable=protected-access
+                stats_endpoint = urlparse(values.get("ingestionendpoint") or "")
+                if (
+                    not values.get("instrumentationkey")
+                    or stats_endpoint.scheme not in ("http", "https")
+                    or not stats_endpoint.hostname
+                ):
+                    raise ValueError("SDKStats configuration must provide an instrumentation key and endpoint.")
                 self.connection_string = connection_string
             except Exception:  # pylint: disable=broad-except
                 logger.error("Invalid connection string obtained from config. Reverting to default.")
@@ -245,6 +254,7 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
         self._metrics: Optional[_StatsbeatMetrics] = None  # type: ignore
         self._meter_provider: Optional[MeterProvider] = None  # type: ignore
         self._warmup_timer: Optional[threading.Timer] = None
+        self._start_time = time.monotonic()
         self._exporter: Optional[_StatsbeatExporter] = None
         self._redirected = False
 
@@ -382,12 +392,12 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
                 config.distro_version,
             )
 
-            # Schedule initial statsbeat flush after warmup delay to allow feature bits to settle.
-            self._schedule_initial_export_flush()
             self._metrics.init_non_initial_metrics()
 
             self._config = config
             self._initialized = True
+            # A completed warmup can schedule an immediate flush on another thread.
+            self._schedule_initial_export_flush()
             return True
 
         except Exception as e:  # pylint: disable=broad-except
@@ -451,7 +461,8 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
                     "Failed to force flush statsbeat after warmup: %s", e
                 )
 
-        timer = threading.Timer(_STATSBEAT_INITIAL_EXPORT_WARMUP_SECONDS, _flush)
+        delay = max(0, _STATSBEAT_INITIAL_EXPORT_WARMUP_SECONDS - (time.monotonic() - self._start_time))
+        timer = threading.Timer(delay, _flush)
         timer.daemon = True
         self._warmup_timer = timer
         timer.start()

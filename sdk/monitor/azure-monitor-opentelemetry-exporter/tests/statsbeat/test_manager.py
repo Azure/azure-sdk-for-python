@@ -211,6 +211,33 @@ class TestStatsbeatConfig(unittest.TestCase):
         result = StatsbeatConfig.from_config(base_config, {})
         self.assertIsNone(result)
 
+    def test_from_config_requires_its_own_key_and_endpoint(self):
+        key = "4321abcd-5678-4efa-8abc-1234567890ab"
+        invalid_destinations = (
+            "invalid-connection-string",
+            f"InstrumentationKey={key}",
+            f"InstrumentationKey={key};IngestionEndpoint=",
+            f"InstrumentationKey={key};IngestionEndpoint=not-a-url",
+            f"InstrumentationKey={key};IngestionEndpoint=https://",
+            "IngestionEndpoint=https://custom.example",
+        )
+        base_config = StatsbeatConfig(
+            endpoint="https://westeurope-5.in.applicationinsights.azure.com",
+            region="westeurope",
+            instrumentation_key=key,
+        )
+        with patch.dict(
+            os.environ,
+            {
+                "APPLICATIONINSIGHTS_CONNECTION_STRING": f"InstrumentationKey={key};IngestionEndpoint=https://customer.example",
+                _APPLICATIONINSIGHTS_STATS_CONNECTION_STRING_ENV_NAME: "",
+            },
+        ):
+            for destination in invalid_destinations:
+                with self.subTest(destination=destination):
+                    config = StatsbeatConfig.from_config(base_config, {"DEFAULT_STATS_CONNECTION_STRING": destination})
+                    self.assertEqual(config.connection_string, _DEFAULT_EU_STATS_CONNECTION_STRING)
+
     def test_from_config_unknown_region_uses_default_or_preserves_destination(self):
         custom = "InstrumentationKey=4321abcd-5678-4efa-8abc-1234567890ab;IngestionEndpoint=https://custom.example"
         with patch.dict(os.environ, {_APPLICATIONINSIGHTS_STATS_CONNECTION_STRING_ENV_NAME: ""}):
@@ -405,6 +432,20 @@ class TestStatsbeatManager(unittest.TestCase):
         self.assertFalse(result)
         self.assertFalse(self.manager._initialized)
 
+    @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.time.monotonic")
+    @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.threading.Timer")
+    def test_initial_export_delay_includes_onesettings_wait(self, timer, monotonic):
+        self.manager._start_time = 100
+        self.manager._initialized = True
+        self.manager._meter_provider = Mock()
+        for elapsed, expected_delay in ((5, 10), (20, 0)):
+            with self.subTest(elapsed=elapsed):
+                monotonic.return_value = 100 + elapsed
+                self.manager._schedule_initial_export_flush()
+                self.assertEqual(timer.call_args.args[0], expected_delay)
+                timer.call_args.args[1]()
+        self.assertEqual(self.manager._meter_provider.force_flush.call_count, 2)
+
     @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.MeterProvider")
     @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager._StatsbeatMetricReader")
     @patch("azure.monitor.opentelemetry.exporter.export.metrics._exporter.AzureMonitorMetricExporter")
@@ -492,7 +533,8 @@ class TestStatsbeatManager(unittest.TestCase):
 
         self.assertTrue(result)
         mock_timer_class.assert_called_once()
-        self.assertEqual(mock_timer_class.call_args[0][0], 15)
+        self.assertGreater(mock_timer_class.call_args[0][0], 14)
+        self.assertLessEqual(mock_timer_class.call_args[0][0], 15)
         mock_timer.start.assert_called_once()
         mock_meter_provider.force_flush.assert_not_called()
 

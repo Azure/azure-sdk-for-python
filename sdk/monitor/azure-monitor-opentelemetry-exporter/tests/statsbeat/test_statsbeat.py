@@ -1,9 +1,14 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 import os
+import json
 import unittest
 from unittest import mock
 
+from azure.monitor.opentelemetry.exporter._configuration import _ConfigurationManager
+from azure.monitor.opentelemetry.exporter._configuration._utils import OneSettingsResponse
+from azure.monitor.opentelemetry.exporter._generated.exporter.models import TrackResponse
+from azure.monitor.opentelemetry.exporter.export._base import BaseExporter
 from azure.monitor.opentelemetry.exporter._constants import (
     _DEFAULT_NON_EU_STATS_CONNECTION_STRING,
     _DEFAULT_EU_STATS_CONNECTION_STRING,
@@ -31,12 +36,23 @@ _StatsbeatMetrics_FEATURE_ATTRIBUTES = dict(_StatsbeatMetrics._FEATURE_ATTRIBUTE
 # pylint: disable=protected-access, unused-argument
 class TestStatsbeat(unittest.TestCase):
     def setUp(self):
+        control_plane = mock.patch(
+            "azure.monitor.opentelemetry.exporter.statsbeat._statsbeat.get_configuration_manager", return_value=None
+        )
+        control_plane.start()
+        self.addCleanup(control_plane.stop)
         os.environ[_APPLICATIONINSIGHTS_STATSBEAT_DISABLED_ALL] = "false"
         os.environ[_APPLICATIONINSIGHTS_STATS_LONG_EXPORT_INTERVAL_ENV_NAME] = "30"
         os.environ[_APPLICATIONINSIGHTS_STATS_SHORT_EXPORT_INTERVAL_ENV_NAME] = "15"
         # Reset singleton state - only clear StatsbeatManager instances
         if StatsbeatManager in StatsbeatManager._instances:
             del StatsbeatManager._instances[StatsbeatManager]
+        manager = mock.patch(
+            "azure.monitor.opentelemetry.exporter.statsbeat._statsbeat.get_statsbeat_manager",
+            side_effect=StatsbeatManager,
+        )
+        manager.start()
+        self.addCleanup(manager.stop)
         with _STATSBEAT_STATE_LOCK:
             _STATSBEAT_STATE["INITIAL_FAILURE_COUNT"] = 0
             _STATSBEAT_STATE["INITIAL_SUCCESS"] = False
@@ -72,6 +88,122 @@ class TestStatsbeat(unittest.TestCase):
             for endpoint, expected in cases:
                 with self.subTest(endpoint=endpoint):
                     self.assertEqual(_get_stats_connection_string(endpoint), expected)
+
+    def _create_pending_exporter(self):
+        patches = (
+            mock.patch("azure.monitor.opentelemetry.exporter._configuration._worker._ConfigurationWorker"),
+            mock.patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.threading.Timer"),
+            mock.patch(
+                "azure.monitor.opentelemetry.exporter.statsbeat._statsbeat_metrics."
+                "_StatsbeatMetrics._get_azure_compute_metadata",
+                return_value=False,
+            ),
+            mock.patch(
+                "azure.monitor.opentelemetry.exporter._generated.exporter.AzureMonitorClient.track",
+                return_value=TrackResponse(items_received=1, items_accepted=1, errors=[]),
+            ),
+            mock.patch.dict(os.environ, {_APPLICATIONINSIGHTS_STATS_CONNECTION_STRING_ENV_NAME: ""}),
+        )
+        mocks = []
+        for patcher in patches:
+            mocks.append(patcher.start())
+            self.addCleanup(patcher.stop)
+        config_manager = _ConfigurationManager()
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter.statsbeat._statsbeat.get_configuration_manager",
+            return_value=config_manager,
+        ):
+            exporter = BaseExporter(
+                connection_string="InstrumentationKey=1aa11111-bbbb-1ccc-8ddd-eeeeffff3334;"
+                "IngestionEndpoint=https://westus-1.in.applicationinsights.azure.com/",
+                disable_offline_storage=True,
+            )
+        self.addCleanup(exporter.client.close)
+        return exporter, StatsbeatManager(), config_manager, mocks[1], mocks[3]
+
+    def test_startup_waits_for_config_and_first_export_uses_configured_route(self):
+        exporter, manager, config_manager, timer, track = self._create_pending_exporter()
+        self.assertFalse(manager.is_initialized())
+        self.assertIsNone(manager._meter_provider)
+        timer.assert_not_called()
+        track.assert_not_called()
+        connection_string = (
+            "InstrumentationKey=4321abcd-5678-4efa-8abc-1234567890ab;IngestionEndpoint=https://custom.example"
+        )
+        settings = {"DEFAULT_STATS_CONNECTION_STRING": connection_string}
+        _STATSBEAT_STATE["CUSTOM_EVENTS_FEATURE_SET"] = True
+
+        def respond(*args):
+            self.assertFalse(manager.is_initialized())
+            track.assert_not_called()
+            return OneSettingsResponse(settings=settings)
+
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request", side_effect=respond
+        ):
+            config_manager.get_configuration_and_refresh_interval()
+        self.assertTrue(manager.is_initialized())
+        self.assertEqual(manager.get_current_config().connection_string, connection_string)
+        timer.call_args.args[1]()
+        track.assert_called_once()
+        envelopes = track.call_args.args[0]
+        self.assertTrue(envelopes)
+        names = {envelope.data.base_data.metrics[0].name for envelope in envelopes}
+        self.assertTrue({"Attach", "Feature"}.issubset(names))
+        self.assertTrue(
+            all(envelope.instrumentation_key == "4321abcd-5678-4efa-8abc-1234567890ab" for envelope in envelopes)
+        )
+        self.assertEqual(manager._exporter._exporter._endpoint, "https://custom.example")
+        self.assertEqual(manager.get_current_config().endpoint, exporter._endpoint)
+
+    def test_startup_failure_falls_back_to_effective_endpoint_boundary(self):
+        exporter, manager, config_manager, timer, track = self._create_pending_exporter()
+        exporter._endpoint = "https://westeurope-5.in.applicationinsights.azure.com"
+        exporter._region = "westeurope"
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
+            return_value=OneSettingsResponse(has_exception=True),
+        ):
+            config_manager.get_configuration_and_refresh_interval()
+        self.assertTrue(manager.is_initialized())
+        self.assertEqual(manager.get_current_config().connection_string, _DEFAULT_EU_STATS_CONNECTION_STRING)
+        timer.call_args.args[1]()
+        track.assert_called_once()
+
+    def test_startup_disable_prevents_setup_and_can_be_reenabled(self):
+        exporter, manager, config_manager, timer, track = self._create_pending_exporter()
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
+            return_value=OneSettingsResponse(settings={"FEATURE_SDK_STATS": json.dumps({"default": "disabled"})}),
+        ):
+            config_manager.get_configuration_and_refresh_interval()
+        self.assertFalse(manager.is_initialized())
+        timer.assert_not_called()
+        track.assert_not_called()
+        self.assertIsNotNone(exporter)
+        config_manager._notify_callbacks({"FEATURE_SDK_STATS": json.dumps({"default": "enabled"})})
+        self.assertTrue(manager.is_initialized())
+
+    def test_late_exporter_reuses_completed_config_without_default_setup(self):
+        exporter, manager, config_manager, timer, track = self._create_pending_exporter()
+        config_manager.get_configuration_and_refresh_interval = mock.Mock()
+        connection_string = (
+            "InstrumentationKey=4321abcd-5678-4efa-8abc-1234567890ab;IngestionEndpoint=https://custom.example"
+        )
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
+            return_value=OneSettingsResponse(settings={"DEFAULT_STATS_CONNECTION_STRING": connection_string}),
+        ):
+            _ConfigurationManager.get_configuration_and_refresh_interval(config_manager)
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter.statsbeat._statsbeat.get_configuration_manager",
+            return_value=config_manager,
+        ):
+            _statsbeat.collect_statsbeat_metrics(exporter)
+        self.assertEqual(manager.get_current_config().connection_string, connection_string)
+        timer.assert_called_once()
+        track.assert_not_called()
+        config_manager.get_configuration_and_refresh_interval.assert_not_called()
 
     @mock.patch("azure.monitor.opentelemetry.exporter.statsbeat._manager._StatsbeatMetrics")
     @mock.patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.MeterProvider")
@@ -156,7 +288,7 @@ class TestStatsbeat(unittest.TestCase):
     def test_collect_statsbeat_metrics_registers_configuration_callback(
         self, mock_exporter, mock_reader, mock_meter_provider, mock_get_manager, mock_get_configuration_manager
     ):
-        """Test that collect_statsbeat_metrics registers a configuration callback when initialized successfully."""
+        """Register a deferred callback without creating a Statsbeat exporter."""
         # Arrange
         exporter = mock.Mock()
         exporter._endpoint = "https://westus-1.in.applicationinsights.azure.com/"
@@ -179,6 +311,7 @@ class TestStatsbeat(unittest.TestCase):
 
         manager = mock.Mock()
         manager.initialize.return_value = True
+        manager.get_current_config.return_value = None
         mock_get_manager.return_value = manager
 
         mock_config_manager_instance = mock.Mock()
@@ -187,15 +320,14 @@ class TestStatsbeat(unittest.TestCase):
         # Act
         _statsbeat.collect_statsbeat_metrics(exporter)
 
-        # Assert - verify manager is initialized
-        self.assertTrue(manager._initialized)
+        manager.initialize.assert_not_called()
 
         # Verify that the configuration manager callback was registered
         mock_config_manager_instance.register_callback.assert_called_once()
 
-        # Verify the callback function passed is the expected one
+        self.assertTrue(mock_config_manager_instance.register_callback.call_args.kwargs["wait_for_initial_fetch"])
         registered_callback = mock_config_manager_instance.register_callback.call_args[0][0]
-        self.assertEqual(registered_callback, _statsbeat.get_statsbeat_configuration_callback)
+        self.assertEqual(registered_callback, exporter._statsbeat_configuration_callback)
 
     @mock.patch("azure.monitor.opentelemetry.exporter.statsbeat._statsbeat.evaluate_feature")
     @mock.patch("azure.monitor.opentelemetry.exporter.statsbeat._statsbeat.get_statsbeat_manager")
