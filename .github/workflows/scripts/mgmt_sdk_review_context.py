@@ -527,6 +527,22 @@ def authorize_current_run():
         os.environ.get("GITHUB_TRIGGERING_ACTOR", ""),
         os.environ.get("GITHUB_REF", ""),
     )
+    if os.environ.get("GITHUB_ACTOR") == "github-actions[bot]":
+        with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as source:
+            event = json.load(source)
+        target = resolve_review_target(
+            GitHubClient(os.environ["GH_REPOSITORY"], os.environ["GH_TOKEN"]),
+            event,
+            os.environ["GITHUB_EVENT_NAME"],
+            os.environ["GITHUB_ACTOR"],
+            os.environ["GITHUB_TRIGGERING_ACTOR"],
+            os.environ["GITHUB_REF"],
+        )
+        if (
+            target["pr_number"] != os.environ["PR_NUMBER"]
+            or target["head_sha"] != os.environ["REVIEW_HEAD_SHA"]
+        ):
+            raise GitHubApiError("wrong_review_target: The current request does not match the reused PR or head.")
 
 
 def resolve_review_target(client, event, event_name, actor, triggering_actor, ref):

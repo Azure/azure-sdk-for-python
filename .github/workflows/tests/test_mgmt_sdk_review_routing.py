@@ -1,12 +1,19 @@
 """The untrusted intake cannot authorize or select privileged review execution."""
 
 import copy
+import json
+import os
 from pathlib import Path
+import sys
+import tempfile
 import unittest
 from unittest import mock
 
 from test_mgmt_sdk_review_context import MODULE as collector
 import mgmt_sdk_review_routing as routing
+import mgmt_sdk_review_context as context
+import mgmt_sdk_review_contract as contract
+import mgmt_sdk_review_service as service
 
 HEAD = "b" * 40
 ROOT = f"/repos/{routing.REPOSITORY}"
@@ -186,6 +193,77 @@ class RoutingTests(unittest.TestCase):
             with self.subTest(inputs=inputs):
                 with self.assertRaises(collector.GitHubApiError):
                     self.resolve(**inputs)
+
+    def check_backstops(self, error=None, **overrides):
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory, "event.json")
+            event_path.write_text(
+                json.dumps({
+                    "inputs": {
+                        "pr_number": "49107",
+                        "head_sha": HEAD,
+                        "request_run_id": "123",
+                        "request_event_id": "321",
+                    }
+                }),
+                encoding="utf-8",
+            )
+            env = {
+                "GH_REPOSITORY": routing.REPOSITORY,
+                "GH_TOKEN": "test",
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "GITHUB_ACTOR": "github-actions[bot]",
+                "GITHUB_TRIGGERING_ACTOR": "msyyc",
+                "GITHUB_REF": routing.DEFAULT_REF,
+                "PR_NUMBER": "49107",
+                "REVIEW_HEAD_SHA": HEAD,
+                "REVIEW_CONTEXT": "must-not-be-read.json",
+                **overrides,
+            }
+            for module, arguments in (
+                (service, ["--context", "must-not-be-read.json"]),
+                (contract, ["publish"]),
+            ):
+                with self.subTest(backstop=module.__name__), mock.patch.dict(
+                    os.environ, env
+                ), mock.patch.object(context, "GitHubClient", return_value=self.client), mock.patch.object(
+                    sys, "argv", [module.__file__, *arguments]
+                ), mock.patch.object(
+                    contract, "load_json", side_effect=context.GitHubApiError("authorized_target_reached")
+                ) as read:
+                    with self.assertRaisesRegex(
+                        (context.GitHubApiError, SystemExit), error or "authorized_target_reached"
+                    ):
+                        module.main()
+                    if error:
+                        read.assert_not_called()
+                    else:
+                        read.assert_called_once()
+
+    def test_partial_rerun_backstops_revalidate_live_label_and_permission(self):
+        self.check_backstops()
+        self.pull["labels"] = []
+        self.check_backstops("invalid_review_request")
+        self.pull["labels"] = [{"name": routing.REVIEW_LABEL}]
+        self.events[0]["id"] = 322
+        self.check_backstops("invalid_review_request")
+        self.events[0]["id"] = 321
+        self.permission["permission"] = "read"
+        self.check_backstops("write access")
+
+    def test_partial_rerun_backstops_reject_stale_or_substituted_targets(self):
+        self.check_backstops("wrong_review_target", PR_NUMBER="49108")
+        self.check_backstops("wrong_review_target", REVIEW_HEAD_SHA="a" * 40)
+        self.pull["head"]["sha"] = "a" * 40
+        self.check_backstops("invalid_review_request")
+        self.pull["head"]["sha"] = HEAD
+        self.pull["state"] = "closed"
+        self.check_backstops("invalid_review_request")
+
+    def test_partial_rerun_backstops_fail_closed_on_api_errors(self):
+        self.client.get.side_effect = context.GitHubApiError("Forbidden", status=403)
+        self.check_backstops("Forbidden")
 
     def test_untrusted_ref_or_repository_rejects_before_api_or_dispatch(self):
         with mock.patch.object(routing.subprocess, "run") as dispatch:

@@ -50,6 +50,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      issues: read
       pull-requests: read
     runs-on: ubuntu-latest
     steps:
@@ -95,6 +96,11 @@ jobs:
           retention-days: 7
   safe_outputs:
     if: *review_access
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: write
 mcp-scripts:
   review:
     description: Read pinned evidence or preflight a complete draft; no repository writes or code execution.
@@ -124,8 +130,10 @@ mcp-scripts:
         description: GitHub label event ID (automated requests only)
         type: string
 permissions:
+  actions: read
   contents: read
   copilot-requests: write
+  issues: read
   pull-requests: read
 post-steps:
   - if: always()
@@ -493,6 +501,7 @@ safe-outputs:
     - env:
         GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
         GH_REPOSITORY: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ needs.review_context.outputs.pr_number }}
         REVIEW_CONTEXT: ${{ runner.temp }}/mgmt-review-trusted/review-context.json
         REVIEW_HEAD_SHA: ${{ needs.review_context.outputs.head_sha }}
@@ -509,6 +518,7 @@ steps:
       path: ${{ runner.temp }}/mgmt-review-service
   - env:
       GH_REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ needs.review_context.outputs.pr_number }}
       REVIEW_HEAD_SHA: ${{ needs.review_context.outputs.head_sha }}
       REVIEW_TOOLING_SHA: ${{ github.workflow_sha }}
