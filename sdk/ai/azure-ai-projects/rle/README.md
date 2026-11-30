@@ -465,7 +465,7 @@ claim source-hosted checks passed. Merging this change into `rle-releases` selec
 `2.7.16b1` as `latest`; existing environments must install the new wheel to use it.
 This is an RLE preview distribution, not a PyPI publication.
 
-## Version 2.7.17b1 (opt-in)
+## Version 2.7.17b1
 
 This preview raises V4 rollout admission from 128 to 256 outstanding calls
 per client. To use the full limit, the target deployment must support
@@ -479,9 +479,6 @@ operations are unchanged.
 
 The wheel is built from merged source commit
 `97391af6945451976241303019b5b1601f4fbbc0`, with only the staged SDK package
-version overridden. The default remains `2.7.16b1`; opt in after verifying
-backend support in your region:
-
-```powershell
-python install_rle_sdk.py --version 2.7.17b1
-```
+version overridden. This release becomes `latest` when merged to
+`rle-releases`. Verify backend support in your region before upgrading;
+`2.7.16b1` remains available as an explicit pin.
