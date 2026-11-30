@@ -3,9 +3,9 @@
   "apiVersions": {
     "Microsoft.DBforPostgreSQL": "2026-10-01"
   },
-  "commit": "2496454aee2afcc65f24368c9fb668b49d59e3be",
+  "commit": "8f97d913a85533c619238d7c026423080d8df428",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
-  "typespec_src": "specification/postgresql/DBforPostgreSQL.Management",
-  "emitterVersion": "0.63.9",
-  "httpClientPythonVersion": "0.38.1"
+  "typespec_src": "specification/postgresql/resource-manager/Microsoft.DBforPostgreSQL/PostgreSql",
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

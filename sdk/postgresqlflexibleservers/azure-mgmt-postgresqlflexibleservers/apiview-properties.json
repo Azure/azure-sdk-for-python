@@ -347,5 +347,5 @@
         "azure.mgmt.postgresqlflexibleservers.operations.VirtualNetworkSubnetUsageOperations.list": "Microsoft.DBforPostgreSQL.VirtualNetworkSubnetUsageOperationGroup.list",
         "azure.mgmt.postgresqlflexibleservers.aio.operations.VirtualNetworkSubnetUsageOperations.list": "Microsoft.DBforPostgreSQL.VirtualNetworkSubnetUsageOperationGroup.list"
     },
-    "CrossLanguageVersion": "ed9da1dd95bd"
+    "CrossLanguageVersion": "df3e97fb9587"
 }
