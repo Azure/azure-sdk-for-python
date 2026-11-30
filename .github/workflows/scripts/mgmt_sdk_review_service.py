@@ -7,7 +7,6 @@ memory for this job; a restart loses corrections rather than authorizing output.
 
 import argparse
 import copy
-import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
@@ -23,7 +22,9 @@ from mgmt_sdk_review_context import (
     MAX_TEXT_FILE_BYTES,
     REPOSITORY_PATTERN,
     SHA_PATTERN,
+    NoSpecificationRedirects,
     authorize_current_run,
+    read_public_specification_file,
 )
 from mgmt_sdk_review_evidence import (
     MAX_REGISTERED_BYTES,
@@ -31,68 +32,26 @@ from mgmt_sdk_review_evidence import (
     SEMANTIC_CHECKS,
     entry_id,
     source_record,
+    approved_breaking_changes,
+    reviewable_breaking_changes,
 )
 
 
-class NoSpecificationRedirects(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def read_public_specification_file(repository, revision, path):
-    """Read pinned public content without credentials or REST API rate-limit usage."""
-    url = f"https://raw.githubusercontent.com/{repository}/{revision}/" + urllib.parse.quote(path, safe="/")
-    request = urllib.request.Request(url, headers={"User-Agent": "azure-sdk-python-mgmt-review"})
-    record = {"path": path, "revision": revision, "status": "unverified"}
-    try:
-        # A fresh opener cannot inherit a global authenticated opener. Redirects
-        # are rejected rather than following a new host or mutable destination.
-        opener = urllib.request.build_opener(NoSpecificationRedirects())
-        with opener.open(request, timeout=API_TIMEOUT_SECONDS) as response:
-            declared_size = response.headers.get("Content-Length")
-            declared_size = int(declared_size) if declared_size is not None else None
-            if declared_size is not None and declared_size < 0:
-                raise ValueError("negative Content-Length")
-            if declared_size is not None and declared_size > MAX_TEXT_FILE_BYTES:
-                return {
-                    **record,
-                    "status": "truncated",
-                    "error": f"Public specification exceeded the {MAX_TEXT_FILE_BYTES}-byte evidence limit.",
-                }
-            content = response.read(MAX_TEXT_FILE_BYTES + 1)
-            if len(content) > MAX_TEXT_FILE_BYTES:
-                return {
-                    **record,
-                    "status": "truncated",
-                    "error": f"Public specification exceeded the {MAX_TEXT_FILE_BYTES}-byte evidence limit.",
-                }
-            if declared_size is not None and len(content) != declared_size:
-                raise ValueError("Content-Length does not match received content")
-            return {**record, "status": "available", "content": content.decode("utf-8"), "error": ""}
-    except urllib.error.HTTPError as error:
-        error.close()
-        return {
-            **record,
-            "status": "missing" if error.code == 404 else "unverified",
-            "httpStatus": error.code,
-            "error": (
-                f"Public specification read returned HTTP {error.code} for {path} at {revision}. "
-                "Only public, immutable GitHub content is supported; no authenticated fallback is attempted."
-            ),
-        }
-    except (OSError, ValueError, http.client.HTTPException) as error:
-        return {
-            **record,
-            "error": f"Could not read public specification {path} at {revision}: {error}",
-        }
-
-
 class EvidenceRegistry:
-    def __init__(self, context):
+    def __init__(self, context, preload=False):
         self.context = context
         self.records = {}
         self.requests = {}
         self.bytes = {}
+        if preload:
+            for record in context["sources"]:
+                if "suppression" not in record["roles"]:
+                    continue
+                key = tuple(record[name] for name in ("package", "repository", "revision", "path"))
+                self.records[key] = record
+                package = record["package"]
+                self.requests[package] = self.requests.get(package, 0) + 1
+                self.bytes[package] = self.bytes.get(package, 0) + len(record["content"].encode())
 
     def register(self, package, repository, revision, path):
         field = "registration"
@@ -187,13 +146,20 @@ class EvidenceRegistry:
             "Independent retrieval differs from preflight; retain diagnostics and rerun.",
             "evidence_changed",
         )
-        context["sources"].append(record)
+        if any(
+            item["id"] == record["id"] and item["package"] == record["package"] and "suppression" in item["roles"]
+            for item in context["sources"]
+        ):
+            record["roles"].append("suppression")
+        context["sources"] = [
+            item for item in context["sources"] if (item["id"], item["package"]) != (record["id"], record["package"])
+        ] + [record]
 
 
 class ReviewService:
     def __init__(self, context):
         self.context = copy.deepcopy(context)
-        self.registry = EvidenceRegistry(self.context)
+        self.registry = EvidenceRegistry(self.context, preload=True)
         self.attempts = 0
         self.format_checks = 0
         self.accepted = False
@@ -216,8 +182,11 @@ class ReviewService:
                         "requiredChecks": list(SEMANTIC_CHECKS),
                         "entries": [
                             {"entry_id": entry_id(entry), **entry}
-                            for entry in item["introducedEntries"][:len(package["attribution"])]
+                            for _, entry in reviewable_breaking_changes(self.context, item)[
+                                : len(package["attribution"])
+                            ]
                         ],
+                        "approvedEntries": len(approved_breaking_changes(self.context, item)),
                         "omittedEntries": package["attribution_omitted"],
                         "totalEntries": len(item["introducedEntries"]),
                     }

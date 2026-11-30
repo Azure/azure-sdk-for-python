@@ -119,109 +119,214 @@ def submit(data, trusted):
 
 
 class ApprovedSuppressionTests(unittest.TestCase):
-    def fixture(self, *, path="specification/example/sdk-suppressions.yaml", revision=NEW_SPEC, status="available"):
-        draft, trusted = fixture()
-        old = review()
-        add_entry(old, trusted)
-        draft["packages"][0]["attribution"] = [
+    def fixture(self, count=12, approved=(0, 2, 4)):
+        base, trusted = fixture()
+        breaking = trusted["breakingChangeContext"][0]
+        breaking["introducedEntries"] = [
             {
-                "entry_id": evidence.entry_id(trusted["breakingChangeContext"][0]["introducedEntries"][0]),
-                "cause": "human_review",
-                "explanation": "",
-                "sources": [],
-                "sdk_context": [],
+                "text": f"Deleted or renamed model `Widget{index}`.",
+                "release": "2.0.0 (2026-09-22)",
+                "startLine": 5 + index,
+                "endLine": 5 + index,
+                "changeKind": "added",
             }
+            for index in range(count)
         ]
-        trusted["breakingChangeContext"][0]["provenance"] = {
-            "latest": {"tspLocation": {"directory": "specification/example"}}
-        }
+        breaking["provenance"] = {"latest": {"tspLocation": {"directory": "specification/example"}}}
         source = evidence.source_record(
             "Azure/azure-rest-api-specs",
             {
-                "path": path,
-                "revision": revision,
-                "status": status,
-                "content": (
-                    (
-                        "suppressions:\n  azure-sdk-for-python:\n    - package: azure-mgmt-example\n"
-                        "      breaking-changes:\n        - Removed `Widget`. Use `NewWidget` | instead.\n"
-                    )
-                    if status == "available"
-                    else ""
-                ),
+                "path": "specification/example/sdk-suppressions.yaml",
+                "revision": NEW_SPEC,
+                "status": "available",
+                "content": "suppressions:\n  azure-sdk-for-python:\n    - package: azure-mgmt-example\n"
+                "      breaking-changes:\n"
+                + "".join(f"        - Deleted or renamed model `Widget{index}`\n" for index in approved),
             },
             PACKAGE,
             "specification",
         )
+        source["roles"].append("suppression")
         trusted["sources"].append(source)
-        entry = draft["packages"][0]["attribution"][0]
-        entry.update(
-            cause="approved_suppression",
-            explanation="The Python package suppression covers the complete Widget removal; cause investigation was skipped.",
-            sources=(
-                [reference(source, 2, 5)]
-                if status == "available"
-                else [reference(source, 0, 0, "The suppression file could not be read.")]
-            ),
-        )
+        draft = contract.draft_template(trusted)
+        draft["packages"][0]["checks"] = base["packages"][0]["checks"]
+        for entry in draft["packages"][0]["attribution"]:
+            entry["explanation"] = "The pinned specification does not establish the cause of this unsuppressed change."
         return draft, trusted
 
-    def test_approved_entry_is_accounted_for_without_human_review(self):
-        draft, trusted = self.fixture()
-        result = contract.preflight(draft, trusted)
-        self.assertTrue(result["ok"], result)
-        self.assertEqual("complete", result["reviewCompleteness"])
-        body = contract.prepare_output(submit(draft, trusted), trusted)["items"][0]["body"]
-        self.assertIn("Approved suppression (skipped)", body)
-        self.assertIn("sdk-suppressions.yaml", body)
-        self.assertNotIn("**Needs human review:**", body)
-        self.assertEqual(0, draft["packages"][0]["attribution_omitted"])
+    def publish(self, draft, trusted):
+        source = trusted["sources"][-1]
+        registry = service.EvidenceRegistry(trusted)
+        with mock.patch.object(service, "read_public_specification_file", return_value=source) as reader:
+            body = contract.prepare_output(submit(draft, trusted), trusted, registry.resolve)["items"][0]["body"]
+        reader.assert_called_once_with(source["repository"], source["revision"], source["path"])
+        return body
 
-    def test_suppression_needs_current_scoped_verified_evidence(self):
-        for kwargs, code in (
-            ({"revision": "e" * 40}, "wrong_revision"),
-            ({"path": "specification/another/sdk-suppressions.yaml"}, "wrong_suppression_file"),
-            ({"path": "specification/example/main.tsp"}, "wrong_suppression_file"),
-            ({"status": "unverified"}, "missing_verified_evidence"),
-        ):
-            with self.subTest(kwargs=kwargs):
-                draft, trusted = self.fixture(**kwargs)
-                errors = contract.preflight(draft, trusted)["errors"]
-                self.assertIn(code, {item["code"] for item in errors})
-
-    def test_suppression_requires_sources_and_known_directory(self):
-        draft, trusted = self.fixture()
-        draft["packages"][0]["attribution"][0]["sources"] = []
-        errors = contract.preflight(draft, trusted)["errors"]
-        self.assertIn("missing_verified_evidence", {item["code"] for item in errors})
-        draft, trusted = self.fixture()
-        trusted["breakingChangeContext"][0].pop("provenance")
-        errors = contract.preflight(draft, trusted)["errors"]
-        self.assertIn("missing_suppression_scope", {item["code"] for item in errors})
-
-    def test_suppression_does_not_hide_unsuppressed_entries_or_collection_issues(self):
-        draft, trusted = self.fixture()
-        second = copy.deepcopy(trusted["breakingChangeContext"][0]["introducedEntries"][0])
-        second.update(text="Removed OtherWidget.", startLine=8, endLine=9)
-        trusted["breakingChangeContext"][0]["introducedEntries"].append(second)
-        draft["packages"][0]["attribution"].append(
-            {
-                "entry_id": evidence.entry_id(second),
-                "cause": "human_review",
-                "explanation": "OtherWidget has no matching Python package suppression.",
-                "sources": [],
-                "sdk_context": [],
-            }
+    def test_filtering_happens_before_eight_entry_selection(self):
+        draft, trusted = self.fixture(count=20, approved=range(12))
+        described = service.ReviewService(trusted).call({"operation": "describe"})["packages"][0]
+        self.assertEqual(12, described["approvedEntries"])
+        self.assertEqual(20, described["totalEntries"])
+        self.assertEqual(0, described["omittedEntries"])
+        self.assertEqual(
+            [evidence.entry_id(item) for item in trusted["breakingChangeContext"][0]["introducedEntries"][12:]],
+            [item["entry_id"] for item in draft["packages"][0]["attribution"]],
         )
+        self.assertTrue(contract.preflight(draft, trusted)["ok"])
+
+    def test_filtering_preserves_round_robin_across_packages(self):
+        _, original = self.fixture(count=20, approved=range(12))
+        _, trusted = multipackage_fixture(count=2)
+        for package in trusted["affectedPackages"]:
+            breaking = json.loads(json.dumps(original["breakingChangeContext"][0]).replace(PACKAGE, package))
+            trusted["breakingChangeContext"] = [
+                breaking if item["packagePath"] == package else item for item in trusted["breakingChangeContext"]
+            ]
+            source = json.loads(json.dumps(original["sources"][-1]).replace(PACKAGE, package))
+            source["content"] = source["content"].replace("azure-mgmt-example", package.rsplit("/", 1)[-1])
+            source["sha256"] = hashlib.sha256(source["content"].encode()).hexdigest()
+            trusted["sources"].append(source)
+        draft = contract.draft_template(trusted)
+        self.assertEqual([4, 4], [len(item["attribution"]) for item in draft["packages"]])
+        self.assertEqual([4, 4], [item["attribution_omitted"] for item in draft["packages"]])
+
+    def test_transport_truncation_counts_only_unsuppressed_entries(self):
+        draft, trusted = self.fixture(count=20, approved=range(12))
+        for entry in draft["packages"][0]["attribution"]:
+            entry["explanation"] *= 60
+        bounded = subprocess.run(
+            [
+                os.environ.get("JQ", "jq"),
+                "--arg",
+                "operation",
+                "preflight",
+                "-f",
+                str(WORKFLOW.parent / "scripts" / "mgmt_sdk_review_request.jq"),
+            ],
+            input=json.dumps(draft),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        result = json.loads(json.loads(bounded.stdout)["request"])["draft"]
+        retained = len(result["packages"][0]["attribution"])
+        self.assertLess(retained, 8)
+        self.assertEqual(8 - retained, result["packages"][0]["attribution_omitted"])
+        self.assertTrue(contract.preflight(result, trusted)["ok"])
+        body = self.publish(result, trusted)
+        self.assertIn("12 approved entries", body)
+        self.assertIn(f"{8 - retained} of 8 unsuppressed breaking-change entries", body)
+
+    def test_interleaved_approvals_group_once_after_rows_and_omissions(self):
+        draft, trusted = self.fixture()
+        self.assertEqual(1, draft["packages"][0]["attribution_omitted"])
         trusted["breakingChangeContext"][0]["collectionIssues"] = ["Release provenance is incomplete."]
         result = contract.preflight(draft, trusted)
         self.assertTrue(result["ok"], result)
         self.assertEqual("partial", result["reviewCompleteness"])
-        body = contract.prepare_output(submit(draft, trusted), trusted)["items"][0]["body"]
-        self.assertIn("Approved suppression (skipped)", body)
-        self.assertIn("**Needs human review:**", body)
-        self.assertIn("OtherWidget", body)
+        body = self.publish(draft, trusted)
+        self.assertEqual(1, body.count("Approved suppression (skipped)"))
+        self.assertGreater(body.index("Approved suppression (skipped)"), body.index("Unreviewed breaking changes"))
+        self.assertIn("3 approved entries", body)
+        self.assertIn("1 of 9 unsuppressed breaking-change entries", body)
         self.assertIn("Release provenance is incomplete.", body)
+
+    def test_all_approved_entries_use_no_agent_or_omission_budget(self):
+        draft, trusted = self.fixture(count=300, approved=range(300))
+        self.assertEqual([], draft["packages"][0]["attribution"])
+        self.assertEqual(0, draft["packages"][0]["attribution_omitted"])
+        self.assertEqual("complete", contract.preflight(draft, trusted)["reviewCompleteness"])
+        body = self.publish(draft, trusted)
+        self.assertEqual(1, body.count("Approved suppression (skipped)"))
+        self.assertIn("300 approved entries", body)
+        self.assertIn("more approved entries", body)
+        self.assertNotIn("**Needs human review:**", body)
+        self.assertLess(len(body.encode()), 12000)
+
+    def test_scope_or_unavailable_evidence_never_filters(self):
+        for field, value in (
+            ("revision", "e" * 40),
+            ("path", "specification/another/sdk-suppressions.yaml"),
+            ("status", "unverified"),
+            (
+                "content",
+                "suppressions:\n  azure-sdk-for-js:\n    - package: azure-mgmt-example\n"
+                "      breaking-changes:\n        - Deleted or renamed model `Widget0`\n",
+            ),
+            (
+                "content",
+                "suppressions:\n  azure-sdk-for-python:\n    - package: azure-mgmt-other\n"
+                "      breaking-changes:\n        - Deleted or renamed model `Widget0`\n",
+            ),
+            (
+                "content",
+                "suppressions:\n  azure-sdk-for-python:\n    - package: azure-mgmt-example\n"
+                "      breaking-changes:\n        - [Deleted or renamed model `Widget0`]\n",
+            ),
+        ):
+            with self.subTest(field=field, value=value):
+                _, trusted = self.fixture()
+                trusted["sources"][-1][field] = value
+                self.assertEqual({}, evidence.approved_breaking_changes(trusted, trusted["breakingChangeContext"][0]))
+                draft = contract.draft_template(trusted)
+                self.assertEqual(4, draft["packages"][0]["attribution_omitted"])
+                self.assertEqual(8, len(draft["packages"][0]["attribution"]))
+
+    def test_complete_text_matches_but_changed_details_and_wildcards_do_not(self):
+        content = (
+            "suppressions:\n  azure-sdk-for-python:\n    - package: 'azure-mgmt-example'\n"
+            "      breaking-changes:\n"
+            "        - 'Method `Widgets.get` parameter `limit` changed default from 1 to 2'\n"
+            '        - "Deleted or renamed model `OldWidget`"\n'
+            "        - Deleted or renamed model `Widget*`\n"
+        )
+        parsed = evidence.parse_suppressions(content, "azure-mgmt-example")
+        self.assertIn("Deleted or renamed model OldWidget", parsed)
+        self.assertNotIn("Deleted or renamed model OtherWidget", parsed)
+        self.assertNotIn("Method Widgets.get parameter limit changed default from 1 to 3", parsed)
+        self.assertNotIn("Deleted or renamed model Widget0", parsed)
+        self.assertEqual(
+            "Deleted or renamed model OldWidget",
+            evidence.normalize_breaking_change("Deleted or renamed\nmodel `OldWidget`."),
+        )
+        self.assertEqual({}, evidence.parse_suppressions(content + "  azure-sdk-for-python:\n", "azure-mgmt-example"))
+
+    def test_publisher_requires_original_suppression_and_detects_changed_content(self):
+        draft, trusted = self.fixture(count=2, approved=(0,))
+        payload = submit(draft, trusted)
+        data = payload["items"][0]["data"]
+        data["registrations"] = []
+        data["preflight"]["digest"] = contract.digest({key: value for key, value in data.items() if key != "preflight"})
+        with self.assertRaisesRegex(contract.ReviewError, "missing_suppression_evidence"):
+            contract.prepare_output(envelope(data), trusted)
+        payload = submit(draft, trusted)
+        changed = {**trusted["sources"][-1], "content": "suppressions:\n"}
+        with mock.patch.object(service, "read_public_specification_file", return_value=changed):
+            with self.assertRaisesRegex(contract.ReviewError, "evidence_changed"):
+                contract.prepare_output(payload, trusted, service.EvidenceRegistry(trusted).resolve)
+
+    def test_collector_reads_one_pinned_file_and_accounts_for_registration_budget(self):
+        _, trusted = self.fixture()
+        original = trusted["sources"].pop()
+        with mock.patch.object(collector, "read_public_specification_file", return_value=original) as reader:
+            collector.collect_suppression_sources(trusted)
+        reader.assert_called_once_with(original["repository"], original["revision"], original["path"])
+        host = service.ReviewService(trusted)
+        self.assertEqual(1, host.registry.requests[PACKAGE])
+        self.assertEqual(len(original["content"].encode()), host.registry.bytes[PACKAGE])
+        trusted["sources"] = []
+        trusted["breakingChangeContext"][0]["introducedEntries"] = []
+        with mock.patch.object(collector, "read_public_specification_file") as reader:
+            collector.collect_suppression_sources(trusted)
+        reader.assert_not_called()
+
+    def test_collector_does_not_fetch_past_snapshot_limit(self):
+        _, trusted = self.fixture()
+        trusted["sources"][-1]["content"] = "x" * evidence.MAX_SNAPSHOT_BYTES
+        with mock.patch.object(collector, "read_public_specification_file") as reader:
+            collector.collect_suppression_sources(trusted)
+        reader.assert_not_called()
+        self.assertEqual("truncated", trusted["sources"][-1]["status"])
 
 
 class EvidenceAndChecksTests(unittest.TestCase):
@@ -1048,7 +1153,7 @@ class BoundedAttributionTests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual("partial", result["reviewCompleteness"])
         body = contract.prepare_output(envelope(result["submission"]["data"]), trusted)["items"][0]["body"]
-        self.assertIn("34 of 42 breaking-change entries were not reviewed", body)
+        self.assertIn("34 of 42 unsuppressed breaking-change entries were not reviewed", body)
         self.assertIn("Breaking-change attribution truncated", body)
         self.assertIn("Unreviewed breaking changes", body)
         self.assertIn("Omitted changelog entries", body)
@@ -1218,7 +1323,7 @@ class PublicSpecificationReadsTests(unittest.TestCase):
             ("30", b"model Widget {}", None),
             (None, b"", TimeoutError("Read timed out")),
             (None, b"", urllib.error.URLError("Connection unavailable")),
-            (None, b"", service.http.client.IncompleteRead(b"partial", 20)),
+            (None, b"", collector.http.client.IncompleteRead(b"partial", 20)),
         ):
             with self.subTest(header=header, error=error), mock.patch.object(
                 service.urllib.request, "build_opener"
@@ -1250,17 +1355,21 @@ class PublicSpecificationReadsTests(unittest.TestCase):
                     )
                 read.assert_not_called()
 
-    def test_only_sdk_collection_receives_repository_credentials(self):
+    def test_authorization_backstops_receive_step_scoped_repository_credentials(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         collector_job = source.split("  review_context:\n", 1)[1].split("\n  safe_outputs:", 1)[0]
         self.assertIn("GH_TOKEN: ${{ github.token }}", collector_job)
         for label in ("Validate and render management SDK review", "Start read-only evidence and preflight service"):
             env = source.split("name: " + label, 1)[0].rsplit("- env:", 1)[1]
-            self.assertNotIn("GH_TOKEN", env)
+            self.assertIn("GH_TOKEN: ${{ github.token }}", env)
         lock = WORKFLOW.with_suffix(".lock.yml").read_text(encoding="utf-8")
         publisher = lock.split("\n  safe_outputs:\n", 1)[1].split("\n    timeout-minutes:", 1)[0]
-        self.assertIn("permissions:\n      pull-requests: write", publisher)
-        self.assertNotIn("contents: read", publisher)
+        self.assertIn("pull-requests: write", publisher)
+        for permission in ("actions", "contents", "issues"):
+            self.assertIn(f"{permission}: read", publisher)
+        agent = lock.split("\n  agent:\n", 1)[1].split("\n    steps:", 1)[0]
+        for permission in ("actions", "contents", "issues", "pull-requests"):
+            self.assertIn(f"{permission}: read", agent)
 
 
 class ServiceAndPublicationTests(unittest.TestCase):
@@ -1696,7 +1805,7 @@ class PinnedPreflightRuntimeTests(unittest.TestCase):
         published = json.loads(response.stdout)
         self.assertEqual(1, published["writes"])
         self.assertIn("Review completeness: partial", published["comment"]["body"])
-        self.assertIn("34 of 42 breaking-change entries were not reviewed", published["comment"]["body"])
+        self.assertIn("34 of 42 unsuppressed breaking-change entries were not reviewed", published["comment"]["body"])
         self.assertIn("Omitted changelog entries", published["comment"]["body"])
 
     def test_live_manual_targets_survive_tool_ingestion_and_publication(self):

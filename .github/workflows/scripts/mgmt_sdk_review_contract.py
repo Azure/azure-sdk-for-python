@@ -24,6 +24,8 @@ from mgmt_sdk_review_evidence import (
     citation,
     deterministic_checks,
     entry_id,
+    approved_breaking_changes,
+    reviewable_breaking_changes,
 )
 
 MARKER = "<!-- gh-aw-workflow-id: mgmt-sdk-pr-review -->"
@@ -101,7 +103,7 @@ RENDER_SCHEMA = obj(
                                     {
                                         "entry_index": {"type": "integer", "minimum": 0},
                                         "release": TEXT,
-                                        "cause": enum("typespec_api", "human_review", "approved_suppression"),
+                                        "cause": enum("typespec_api", "human_review"),
                                         "confidence": enum("high", "not_applicable"),
                                         "explanation": TEXT,
                                         "sources": array(SOURCE),
@@ -144,7 +146,7 @@ DRAFT_SCHEMA = obj(
                         obj(
                             {
                                 "entry_id": {"type": "string", "pattern": r"^[0-9a-f]{24}$"},
-                                "cause": enum("typespec_api", "human_review", "approved_suppression"),
+                                "cause": enum("typespec_api", "human_review"),
                                 "explanation": TEXT,
                                 "sources": array(REFERENCE),
                                 "sdk_context": array(REFERENCE),
@@ -376,46 +378,6 @@ def validate_sources(sources, path, context, breaking, package, required=False, 
             )
 
 
-def validate_suppression_sources(sources, path, breaking):
-    latest = breaking["specificationSources"]["latest"]
-    provenance = breaking.get("provenance", {}).get("latest", {})
-    directory = ((provenance.get("metadata") or {}).get("typespec_src") or {}).get("value")
-    directory = directory or provenance.get("tspLocation", {}).get("directory")
-    require(
-        latest["status"] == "available"
-        and isinstance(directory, str)
-        and directory.startswith("specification/")
-        and not any(part in {"", ".", ".."} for part in directory.split("/")),
-        path,
-        "Approved suppression requires the latest pinned specification directory.",
-        "missing_suppression_scope",
-    )
-    require(
-        sources, path, "Approved suppression requires verified suppression-file evidence.", "missing_verified_evidence"
-    )
-    for index, source in enumerate(sources):
-        field = f"{path}[{index}]"
-        repository, revision, filename = source_identity(source, field)
-        require(
-            (repository, revision) == (latest["repository"], latest["revision"]),
-            field,
-            "Approved suppression must use the latest pinned specification revision.",
-            "wrong_revision",
-        )
-        require(
-            filename == directory + "/sdk-suppressions.yaml",
-            field,
-            "Approved suppression must use sdk-suppressions.yaml in the package's specification directory.",
-            "wrong_suppression_file",
-        )
-        require(
-            source["line_status"] == "verified",
-            field,
-            "Approved suppression requires verified suppression-file lines.",
-            "missing_verified_evidence",
-        )
-
-
 def validate_context(context, repository, pr_number, head, tooling_revision):
     require(isinstance(context, dict), "context", "expected trusted collector snapshot")
     for key, expected in (
@@ -512,10 +474,11 @@ def validate_review(data, context):
         entries = attribution["entries"]
         indexes = unique_index(entries, "entry_index", field + ".entries")
         trusted_entries = breaking["introducedEntries"]
+        reviewable = reviewable_breaking_changes(context, breaking)
         omitted = attribution["omitted_count"]
-        require(omitted <= len(trusted_entries), field + ".omitted_count", "omitted count exceeds trusted entries")
+        require(omitted <= len(reviewable), field + ".omitted_count", "omitted count exceeds unsuppressed entries")
         require(
-            set(indexes) == set(range(len(trusted_entries) - omitted)),
+            set(indexes) == {index for index, _ in reviewable[:len(reviewable) - omitted]},
             field + ".entries",
             "must account for the retained trusted prefix exactly once; omissions must be explicit",
         )
@@ -547,11 +510,10 @@ def validate_review(data, context):
             )
             reason(entry["explanation"], row + ".explanation")
             direct = entry["cause"] == "typespec_api"
-            suppressed = entry["cause"] == "approved_suppression"
             require(
                 entry["confidence"] == ("high" if direct else "not_applicable"),
                 row + ".confidence",
-                "TypeSpec/API requires high; human review and approved suppression require not_applicable",
+                "TypeSpec/API requires high; human review requires not_applicable",
             )
             if direct:
                 require(
@@ -565,11 +527,9 @@ def validate_review(data, context):
                 context,
                 breaking,
                 package,
-                required=direct or suppressed,
-                specification=direct or suppressed,
+                required=direct,
+                specification=direct,
             )
-            if suppressed:
-                validate_suppression_sources(entry["sources"], row + ".sources", breaking)
             validate_sources(entry["sdk_context"], row + ".sdk_context", context, breaking, package)
     require(completed, "data.packages[].checks", "diagnostic-only review: no rule checks completed")
 
@@ -729,11 +689,7 @@ def render(data, context):
             groups.setdefault(release, []).append(
                 [
                     evidence_link(url, trusted["text"]) + "<br>Change: " + text(trusted["changeKind"]),
-                    {
-                        "typespec_api": "TypeSpec/API",
-                        "human_review": "Human review",
-                        "approved_suppression": "Approved suppression (skipped)",
-                    }[entry["cause"]],
+                    "TypeSpec/API" if entry["cause"] == "typespec_api" else "Human review",
                     explanation,
                     "High" if entry["confidence"] == "high" else "N/A",
                 ]
@@ -777,9 +733,10 @@ def render(data, context):
             )
         if analysis["omitted_count"]:
             omitted = analysis["omitted_count"]
-            total = len(breaking["introducedEntries"])
-            first = breaking["introducedEntries"][total - omitted]
-            last = breaking["introducedEntries"][-1]
+            reviewable = reviewable_breaking_changes(context, breaking)
+            total = len(reviewable)
+            first = reviewable[total - omitted][1]
+            last = reviewable[-1][1]
             omission = attribution_omission_reason(omitted, total)
             unverified.append([text(name), "Breaking-change attribution truncated", text(omission)])
             attribution_sections.append(
@@ -794,6 +751,51 @@ def render(data, context):
                         last["endLine"],
                     ),
                     "Omitted changelog entries",
+                )
+            )
+        approved = approved_breaking_changes(context, breaking)
+        if approved:
+            labels, size = [], 0
+            for index in approved:
+                label = text(breaking["introducedEntries"][index]["text"])
+                if size + len(label.encode()) > 4000:
+                    break
+                labels.append(label)
+                size += len(label.encode())
+            if len(labels) < len(approved):
+                labels.append(text(f"{len(approved) - len(labels)} more approved entries; see the pinned evidence."))
+            first = breaking["introducedEntries"][min(approved)]
+            last = breaking["introducedEntries"][max(approved)]
+            source = next(iter(approved.values()))["source"]
+            reference = citation(
+                source,
+                min(item["start_line"] for item in approved.values()),
+                max(item["end_line"] for item in approved.values()),
+            )
+            attribution_sections.append(
+                f"**Package: {text(name)} | Approved breaking changes**\n\n"
+                + table(
+                    ["Changelog entry", "Cause", "Evidence and explanation", "Confidence"],
+                    [
+                        [
+                            text(f"{len(approved)} approved entries") + "<br>" + "<br>".join(labels),
+                            "Approved suppression (skipped)",
+                            "Already approved; excluded before the attribution limit. No repeated approval required.<br>"
+                            + sources([reference], evidence_link)
+                            + "<br>"
+                            + evidence_link(
+                                file_url(
+                                    context,
+                                    breaking["changelogPath"],
+                                    context["latestRevision"],
+                                    first["startLine"],
+                                    last["endLine"],
+                                ),
+                                "Approved changelog entries",
+                            ),
+                            "N/A",
+                        ]
+                    ],
                 )
             )
     findings.sort(key=lambda row: (SEVERITIES.index(row[0]), row[2], row[1]))
@@ -946,13 +948,12 @@ def schema_errors(data, schema=DRAFT_SCHEMA, path="data"):
 
 def draft_template(context):
     """Supply structure and trusted identities, never prepopulate review conclusions."""
-    counts = [0] * len(context["breakingChangeContext"])
+    reviewable = [reviewable_breaking_changes(context, item) for item in context["breakingChangeContext"]]
+    counts = [0] * len(reviewable)
     remaining = MAX_INITIAL_ATTRIBUTION_ENTRIES
-    while remaining and any(
-        count < len(item["introducedEntries"]) for count, item in zip(counts, context["breakingChangeContext"])
-    ):
-        for index, item in enumerate(context["breakingChangeContext"]):
-            if remaining and counts[index] < len(item["introducedEntries"]):
+    while remaining and any(count < len(entries) for count, entries in zip(counts, reviewable)):
+        for index, entries in enumerate(reviewable):
+            if remaining and counts[index] < len(entries):
                 counts[index] += 1
                 remaining -= 1
     return {
@@ -963,7 +964,7 @@ def draft_template(context):
                 "package": item["packagePath"],
                 "checks": {name: {"outcome": "unverified", "reason": "", "sources": []} for name in SEMANTIC_CHECKS},
                 "findings": [],
-                "attribution_omitted": len(item["introducedEntries"]) - count,
+                "attribution_omitted": len(entries) - count,
                 "attribution": [
                     {
                         "entry_id": entry_id(entry),
@@ -972,17 +973,17 @@ def draft_template(context):
                         "sources": [],
                         "sdk_context": [],
                     }
-                    for entry in item["introducedEntries"][:count]
+                    for _, entry in entries[:count]
                 ],
             }
-            for count, item in zip(counts, context["breakingChangeContext"])
+            for count, item, entries in zip(counts, context["breakingChangeContext"], reviewable)
         ],
     }
 
 
 def attribution_omission_reason(omitted, total):
     return (
-        f"{omitted} of {total} breaking-change entries were not reviewed. "
+        f"{omitted} of {total} unsuppressed breaking-change entries were not reviewed. "
         f"Attribution is bounded to {MAX_INITIAL_ATTRIBUTION_ENTRIES} entries initially and "
         f"a {MAX_REVIEW_REQUEST_BYTES}-byte MCP request budget; human review is required for the omitted suffix."
     )
@@ -1139,8 +1140,6 @@ def expand_draft(data, context):
                         "Direct attribution requires verified specification evidence.",
                         "missing_verified_evidence",
                     )
-                elif entry["cause"] == "approved_suppression":
-                    validate_suppression_sources(spec_sources, field + ".sources", record)
             except ReviewError as error:
                 errors.append(error.diagnostic)
             entries.append(
@@ -1156,9 +1155,10 @@ def expand_draft(data, context):
             # SDK context is separately validated, then rendered as literal supporting prose links.
             entries[-1]["sdk_context"] = sdk_sources
         omitted = package["attribution_omitted"]
-        retained = len(record["introducedEntries"]) - omitted
-        expected_ids = {entry_id(entry) for entry in record["introducedEntries"][:max(0, retained)]}
-        if omitted > len(trusted_entries) or seen != expected_ids:
+        reviewable = reviewable_breaking_changes(context, record)
+        retained = len(reviewable) - omitted
+        expected_ids = {entry_id(entry) for _, entry in reviewable[: max(0, retained)]}
+        if omitted > len(reviewable) or seen != expected_ids:
             errors.append(
                 {
                     "code": "entry_coverage",
@@ -1168,7 +1168,7 @@ def expand_draft(data, context):
             )
         issues = list(record["collectionIssues"])
         if omitted:
-            issues.append(attribution_omission_reason(omitted, len(trusted_entries)))
+            issues.append(attribution_omission_reason(omitted, len(reviewable)))
         if record["status"] != "complete" and not issues:
             issues.append("Breaking-change collection is incomplete.")
         if record["emptyBreakingChangeSections"]:
@@ -1283,6 +1283,20 @@ def prepare_output(payload, context, resolver=None):
     )
     registrations = data.pop("registrations")
     context = copy.deepcopy(context)
+    registered = {
+        tuple(item[key] for key in ("package", "repository", "revision", "path", "sha256")) for item in registrations
+    }
+    required_suppressions = {
+        tuple(item[key] for key in ("package", "repository", "revision", "path")) + (item["sha256"] or "",)
+        for item in context["sources"]
+        if "suppression" in item["roles"]
+    }
+    require(
+        required_suppressions <= registered,
+        "data.registrations",
+        "Collector suppression evidence must be independently reread before publication.",
+        "missing_suppression_evidence",
+    )
     if registrations:
         require(resolver is not None, "data.registrations", "Independent specification retrieval is required.")
         for registration in registrations:
