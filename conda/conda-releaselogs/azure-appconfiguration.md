@@ -4,7 +4,7 @@
 
 ### Packages included
 
-- azure-appconfiguration-1.10.1
+- azure-appconfiguration-1.10.0
 
 ## 2026.09.01
 
