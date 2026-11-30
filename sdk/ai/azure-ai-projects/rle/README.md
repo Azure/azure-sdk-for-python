@@ -464,3 +464,24 @@ or qualify live rollouts/training. Static analysis was not rerun and this does n
 claim source-hosted checks passed. Merging this change into `rle-releases` selects
 `2.7.16b1` as `latest`; existing environments must install the new wheel to use it.
 This is an RLE preview distribution, not a PyPI publication.
+
+## Version 2.7.17b1 (opt-in)
+
+This preview raises V4 rollout admission from 128 to 256 outstanding calls
+per client. To use the full limit, the target deployment must support
+header-less V4 and have matching WebSocket attachment and execution capacity.
+The low-level recipe does not need a run ID for this change.
+
+The asynchronous rollout client now uses V4 only and retrieves completed
+results over HTTP. Remove the `protocol_version` and
+`server_managed_token_renewal` arguments when upgrading. Direct HTTP rollout
+operations are unchanged.
+
+The wheel is built from merged source commit
+`97391af6945451976241303019b5b1601f4fbbc0`, with only the staged SDK package
+version overridden. The default remains `2.7.16b1`; opt in after verifying
+backend support in your region:
+
+```powershell
+python install_rle_sdk.py --version 2.7.17b1
+```
