@@ -109,26 +109,45 @@ def test_check_client_name_accepts_management_suffixes(tmp_path, client_name):
     assert check_client_name(package_path, "Contoso.Management") == ""
 
 
-@pytest.mark.parametrize("client_name", ["ContosoClient", "MgmtClient", "ManagementClient", ""])
+@pytest.mark.parametrize("client_name", ["ComputeClient", "MgmtClient", "ManagementClient", ""])
 def test_check_client_name_explains_failure_and_customization(tmp_path, client_name):
     from packaging_tools.sdk_generator import check_client_name
 
-    package_path = tmp_path / "azure-mgmt-contoso"
-    init_path = package_path / "azure" / "mgmt" / "contoso" / "__init__.py"
+    package_path = tmp_path / "azure-mgmt-compute"
+    init_path = package_path / "azure" / "mgmt" / "compute" / "__init__.py"
     init_path.parent.mkdir(parents=True)
     init_path.write_text(f"__all__ = ['{client_name}']\n")
 
-    message = check_client_name(package_path, "Contoso.Management")
+    message = check_client_name(package_path, "Microsoft.Compute/Compute.Management")
 
-    assert "[CLIENT-NAME] Validation failed for azure-mgmt-contoso 1.0.0b1" in message
+    assert "[CLIENT-NAME] Validation failed for azure-mgmt-compute 1.0.0b1" in message
     if client_name:
         assert f"Client name '{client_name}'" in message
     else:
         assert "Cannot extract the client name" in message
-    assert "beside main.tsp in 'Contoso.Management'" in message
-    assert "consistent with the SDK package name 'azure-mgmt-contoso'" in message
-    assert '@@clientName(Contoso, "ContosoMgmtClient", "python");' in message
+    assert "beside main.tsp in 'Microsoft.Compute/Compute.Management'" in message
+    assert "For SDK 'azure-mgmt-compute', use 'ComputeMgmtClient' or 'ComputeManagementClient'." in message
+    assert '@@clientName(YourServiceNamespace, "ComputeMgmtClient", "python");' in message
+    assert "Replace YourServiceNamespace with the service namespace declared in main.tsp." in message
+    assert 'Ensure main.tsp contains: import "./client.tsp";' in message
+    assert "Contoso" not in message
     assert "regenerate the Python SDK" in message
+
+
+@pytest.mark.parametrize("service", ["storage", "resource-graph"])
+def test_client_name_advice_uses_actual_package(tmp_path, service):
+    from packaging_tools.sdk_generator import check_client_name
+
+    package_path = tmp_path / f"azure-mgmt-{service}"
+    init_path = package_path / package_path.name.replace("-", "/") / "__init__.py"
+    init_path.parent.mkdir(parents=True)
+    init_path.write_text("__all__ = ['InvalidClient']\n")
+
+    message = check_client_name(package_path, "Service.Management")
+
+    suggested_prefix = "Storage" if service == "storage" else "ResourceGraph"
+    assert f"For SDK 'azure-mgmt-{service}', use '{suggested_prefix}MgmtClient'" in message
+    assert f'@@clientName(YourServiceNamespace, "{suggested_prefix}MgmtClient", "python");' in message
 
 
 @pytest.mark.parametrize("init_content", [None, "invalid python !"])
@@ -335,8 +354,7 @@ def test_client_name_failure_reports_all_packages_after_post_emitter(tmp_path, i
         mocks["sdk_update_version"].side_effect = update_version
         stack.enter_context(patch(f"{MODULE}.run_post_emitter_script", side_effect=post_emitter))
 
-        with pytest.raises(ValueError, match="azure-mgmt-first, azure-mgmt-last"):
-            main(input_path, output_path)
+        main(input_path, output_path)
 
     packages = _read_output(output_path)["packages"]
     assert {p["packageName"]: p["result"] for p in packages} == {
@@ -347,6 +365,7 @@ def test_client_name_failure_reports_all_packages_after_post_emitter(tmp_path, i
     assert all(p["packageFolder"] == str(tmp_path) for p in packages)
     mocks["create_package"].assert_called_once_with(str(tmp_path), "azure-mgmt-valid")
     assert caplog.text.count("[CLIENT-NAME] Validation failed") == 2
+    assert len([record for record in caplog.records if record.levelname == "ERROR"]) == 2
     assert "Congratulations!" not in caplog.text
 
 

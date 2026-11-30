@@ -177,10 +177,14 @@ def is_public_spec_repo(repo_url: str) -> bool:
 
 
 def check_client_name(package_path: Path, typespec_project: str) -> str:
-    client_name = CheckFile(package_path).extract_client_title_from_init
+    checker = CheckFile(package_path)
+    client_name = checker.extract_client_title_from_init
     if re.fullmatch(r".+(?:Mgmt|Management)Client", client_name):
         return ""
 
+    service_name = checker.pprint_name.replace(" ", "")
+    suggested_name = f"{service_name}MgmtClient"
+    alternative_name = f"{service_name}ManagementClient"
     expected = "'<Service>MgmtClient' or '<Service>ManagementClient'"
     reason = (
         f"Client name '{client_name}' does not match {expected}."
@@ -189,17 +193,15 @@ def check_client_name(package_path: Path, typespec_project: str) -> str:
     )
     return (
         f"[CLIENT-NAME] Validation failed for {package_path.name} 1.0.0b1: {reason}\n"
-        f"Use a service prefix consistent with the SDK package name '{package_path.name}'.\n"
-        f"1. Create or update client.tsp beside main.tsp in '{typespec_project}'.\n"
-        "2. Import main.tsp and the client generator library, then apply "
-        '@@clientName(<TypeSpecNamespace>, "<Service>MgmtClient", "python"); '
-        "to your service namespace. Replace both placeholders.\n"
-        "3. Commit the customization to the spec PR and regenerate the Python SDK. Do not edit generated Python files.\n"
-        "Example for azure-mgmt-contoso with TypeSpec namespace Contoso:\n"
+        f"For SDK '{package_path.name}', use '{suggested_name}' or '{alternative_name}'.\n"
+        f"1. Create or update client.tsp beside main.tsp in '{typespec_project}' with:\n"
         'import "./main.tsp";\n'
         'import "@azure-tools/typespec-client-generator-core";\n'
         "using Azure.ClientGenerator.Core;\n"
-        '@@clientName(Contoso, "ContosoMgmtClient", "python");'
+        f'@@clientName(YourServiceNamespace, "{suggested_name}", "python");\n'
+        "2. Replace YourServiceNamespace with the service namespace declared in main.tsp.\n"
+        '3. Ensure main.tsp contains: import "./client.tsp";\n'
+        "4. Commit the customization to the spec PR and regenerate the Python SDK. Do not edit generated Python files."
     )
 
 
@@ -210,7 +212,7 @@ def main(generate_input, generate_output):
     spec_folder = data.get("specFolder", "")
     sdk_folder = "."
     result = {}
-    client_name_failures = []
+    client_name_check_failed = False
     python_tag = data.get("python_tag")
     package_total = set()
     readme_and_tsp = [("relatedReadmeMdFiles", item) for item in data.get("relatedReadmeMdFiles", [])] + [
@@ -364,7 +366,7 @@ def main(generate_input, generate_output):
                 error_message = check_client_name(Path(sdk_code_path).absolute(), readme_or_tsp)
                 if error_message:
                     _LOGGER.error(error_message)
-                    client_name_failures.append(package_name)
+                    client_name_check_failed = True
                     result[package_name]["result"] = "failed"
                     result[package_name]["packageFolder"] = folder_name
                     continue
@@ -468,10 +470,8 @@ def main(generate_input, generate_output):
     with open(generate_output, "w") as writer:
         json.dump(final_result, writer, indent=2)
 
-    if client_name_failures:
-        raise ValueError(
-            f"Client name validation failed for: {', '.join(client_name_failures)}. See [CLIENT-NAME] errors."
-        )
+    if client_name_check_failed:
+        return
 
     _LOGGER.info(
         f"Congratulations! Succeed to build package for {[p['packageName'] for p in final_result['packages']]}. And you shall be able to see the generated code when running 'git status'."
