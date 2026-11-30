@@ -97,6 +97,259 @@ def _run_main(
     return _read_output(output_path)
 
 
+@pytest.mark.parametrize("client_name", ["ContosoMgmtClient", "ContosoManagementClient"])
+def test_check_client_name_accepts_management_suffixes(tmp_path, client_name):
+    from packaging_tools.sdk_generator import check_client_name
+
+    package_path = tmp_path / "azure-mgmt-contoso"
+    init_path = package_path / "azure" / "mgmt" / "contoso" / "__init__.py"
+    init_path.parent.mkdir(parents=True)
+    init_path.write_text(f"__all__ = ['{client_name}']\n")
+
+    assert check_client_name(package_path, "Contoso.Management") == ""
+
+
+@pytest.mark.parametrize("client_name", ["ContosoClient", "MgmtClient", "ManagementClient", ""])
+def test_check_client_name_explains_failure_and_customization(tmp_path, client_name):
+    from packaging_tools.sdk_generator import check_client_name
+
+    package_path = tmp_path / "azure-mgmt-contoso"
+    init_path = package_path / "azure" / "mgmt" / "contoso" / "__init__.py"
+    init_path.parent.mkdir(parents=True)
+    init_path.write_text(f"__all__ = ['{client_name}']\n")
+
+    message = check_client_name(package_path, "Contoso.Management")
+
+    assert "[CLIENT-NAME] Validation failed for azure-mgmt-contoso 1.0.0b1" in message
+    if client_name:
+        assert f"Client name '{client_name}'" in message
+    else:
+        assert "Cannot extract the client name" in message
+    assert "beside main.tsp in 'Contoso.Management'" in message
+    assert "consistent with the SDK package name 'azure-mgmt-contoso'" in message
+    assert '@@clientName(Contoso, "ContosoMgmtClient", "python");' in message
+    assert "regenerate the Python SDK" in message
+
+
+@pytest.mark.parametrize("init_content", [None, "invalid python !"])
+def test_check_client_name_reports_unreadable_exports(tmp_path, init_content):
+    from packaging_tools.sdk_generator import check_client_name
+
+    package_path = tmp_path / "azure-mgmt-contoso"
+    if init_content is not None:
+        init_path = package_path / "azure" / "mgmt" / "contoso" / "__init__.py"
+        init_path.parent.mkdir(parents=True)
+        init_path.write_text(init_content)
+
+    assert "Cannot extract the client name" in check_client_name(package_path, "Contoso.Management")
+
+
+@pytest.mark.parametrize(
+    "input_type, run_mode, repo_url, package_name, version, should_check",
+    [
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://github.com/Azure/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            True,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://GITHUB.COM/azure/AZURE-REST-API-SPECS.git/",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            True,
+        ),
+        (
+            "relatedReadmeMdFiles",
+            "spec-pull-request",
+            "https://github.com/Azure/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "release",
+            "https://github.com/Azure/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            None,
+            "https://github.com/Azure/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "other",
+            "https://github.com/Azure/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://github.com/Azure/azure-rest-api-specs-pr",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://github.com/Azure/azure-rest-api-specs-internal",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://github.com/msyyc/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://example.com/Azure/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        ("relatedTypeSpecProjectFolder", "spec-pull-request", "", "azure-mgmt-test", "1.0.0b1", False),
+        ("relatedTypeSpecProjectFolder", "spec-pull-request", "https://[invalid", "azure-mgmt-test", "1.0.0b1", False),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://github.com/Azure/azure-rest-api-specs-extra",
+            "azure-mgmt-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://github.com/Azure/azure-rest-api-specs",
+            "azure-test",
+            "1.0.0b1",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://github.com/Azure/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0b2",
+            False,
+        ),
+        (
+            "relatedTypeSpecProjectFolder",
+            "spec-pull-request",
+            "https://github.com/Azure/azure-rest-api-specs",
+            "azure-mgmt-test",
+            "1.0.0",
+            False,
+        ),
+    ],
+)
+def test_client_name_check_gating(
+    io_paths, tmp_path, input_type, run_mode, repo_url, package_name, version, should_check
+):
+    from packaging_tools.sdk_generator import main
+
+    input_path, output_path = io_paths
+    package_path = tmp_path / package_name
+    package_path.mkdir()
+    project = (
+        "specification/test/resource-manager/readme.md" if input_type == "relatedReadmeMdFiles" else "Test.Management"
+    )
+    _write_input(
+        input_path,
+        {input_type: [project], "headSha": "abc123", "repoHttpsUrl": repo_url, "runMode": run_mode},
+    )
+
+    def update_version(path, *, package_result):
+        package_result["version"] = version
+
+    with ExitStack() as stack:
+        mocks = {name: stack.enter_context(patch_context) for name, patch_context in _common_patches().items()}
+        mocks["get_package_names"].return_value = [(str(tmp_path), package_name)]
+        mocks["sdk_update_version"].side_effect = update_version
+        check = stack.enter_context(patch(f"{MODULE}.check_client_name", return_value=""))
+        stack.enter_context(patch(f"{MODULE}.run_post_emitter_script"))
+
+        main(input_path, output_path)
+
+    assert check.call_count == int(should_check)
+    if should_check:
+        check.assert_called_once_with(package_path, project)
+    assert _read_output(output_path)["packages"][0]["result"] == "succeeded"
+
+
+def test_client_name_failure_reports_all_packages_after_post_emitter(tmp_path, io_paths, caplog):
+    from packaging_tools.sdk_generator import main
+
+    caplog.set_level("INFO")
+    input_path, output_path = io_paths
+    names = ["azure-mgmt-first", "azure-mgmt-valid", "azure-mgmt-last"]
+    for name in names:
+        (tmp_path / name).mkdir()
+    _write_input(
+        input_path,
+        {
+            "relatedTypeSpecProjectFolder": ["Test.Management"],
+            "headSha": "abc123",
+            "repoHttpsUrl": "https://github.com/Azure/azure-rest-api-specs",
+            "runMode": "spec-pull-request",
+        },
+    )
+
+    def generate_changelog(path, *, package_result, **kwargs):
+        package_result["version"] = ""
+
+    def update_version(path, *, package_result):
+        package_result["version"] = "1.0.0b1"
+
+    def post_emitter(path):
+        package_path = Path(path)
+        init_path = package_path / "azure" / "mgmt" / package_path.name.removeprefix("azure-mgmt-") / "__init__.py"
+        init_path.parent.mkdir(parents=True)
+        client = "ValidMgmtClient" if package_path.name == "azure-mgmt-valid" else "InvalidClient"
+        init_path.write_text(f"__all__ = ['{client}']\n")
+
+    with ExitStack() as stack:
+        mocks = {name: stack.enter_context(patch_context) for name, patch_context in _common_patches().items()}
+        mocks["get_package_names"].return_value = [(str(tmp_path), name) for name in names]
+        mocks["sdk_changelog_generate"].side_effect = generate_changelog
+        mocks["sdk_update_version"].side_effect = update_version
+        stack.enter_context(patch(f"{MODULE}.run_post_emitter_script", side_effect=post_emitter))
+
+        with pytest.raises(ValueError, match="azure-mgmt-first, azure-mgmt-last"):
+            main(input_path, output_path)
+
+    packages = _read_output(output_path)["packages"]
+    assert {p["packageName"]: p["result"] for p in packages} == {
+        "azure-mgmt-first": "failed",
+        "azure-mgmt-valid": "succeeded",
+        "azure-mgmt-last": "failed",
+    }
+    assert all(p["packageFolder"] == str(tmp_path) for p in packages)
+    mocks["create_package"].assert_called_once_with(str(tmp_path), "azure-mgmt-valid")
+    assert caplog.text.count("[CLIENT-NAME] Validation failed") == 2
+    assert "Congratulations!" not in caplog.text
+
+
 @pytest.mark.parametrize("enable_changelog", [True, False])
 def test_api_version_disclosure_uses_final_metadata_before_build(tmp_path, io_paths, enable_changelog):
     from packaging_tools.sdk_changelog import update_api_versions_in_changelog

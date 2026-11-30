@@ -11,6 +11,7 @@ import shutil
 import re
 import os
 import multiprocessing
+from urllib.parse import urlsplit
 
 try:
     # py 311 adds this library natively
@@ -34,7 +35,7 @@ from .generate_utils import (
     del_outdated_generated_files,
     sanitize_generated_docstrings,
 )
-from .package_utils import create_package, check_file
+from .package_utils import CheckFile, create_package, check_file
 from .sdk_changelog import main as sdk_changelog_generate, update_api_versions_in_changelog
 from .sdk_update_version import main as sdk_update_version
 from .sdk_update_metadata import main as sdk_update_metadata
@@ -162,6 +163,46 @@ def del_outdated_files(readme: str):
         _LOGGER.info(f"do not find valid sdk_folder in readme.python.md")
 
 
+def is_public_spec_repo(repo_url: str) -> bool:
+    try:
+        parsed = urlsplit(repo_url)
+        repo_path = parsed.path.lower().rstrip("/").removesuffix(".git")
+        return (
+            parsed.scheme == "https"
+            and parsed.netloc.lower() == "github.com"
+            and repo_path == "/azure/azure-rest-api-specs"
+        )
+    except ValueError:
+        return False
+
+
+def check_client_name(package_path: Path, typespec_project: str) -> str:
+    client_name = CheckFile(package_path).extract_client_title_from_init
+    if re.fullmatch(r".+(?:Mgmt|Management)Client", client_name):
+        return ""
+
+    expected = "'<Service>MgmtClient' or '<Service>ManagementClient'"
+    reason = (
+        f"Client name '{client_name}' does not match {expected}."
+        if client_name
+        else f"Cannot extract the client name from the generated package's __init__.py. Expected {expected}."
+    )
+    return (
+        f"[CLIENT-NAME] Validation failed for {package_path.name} 1.0.0b1: {reason}\n"
+        f"Use a service prefix consistent with the SDK package name '{package_path.name}'.\n"
+        f"1. Create or update client.tsp beside main.tsp in '{typespec_project}'.\n"
+        "2. Import main.tsp and the client generator library, then apply "
+        '@@clientName(<TypeSpecNamespace>, "<Service>MgmtClient", "python"); '
+        "to your service namespace. Replace both placeholders.\n"
+        "3. Commit the customization to the spec PR and regenerate the Python SDK. Do not edit generated Python files.\n"
+        "Example for azure-mgmt-contoso with TypeSpec namespace Contoso:\n"
+        'import "./main.tsp";\n'
+        'import "@azure-tools/typespec-client-generator-core";\n'
+        "using Azure.ClientGenerator.Core;\n"
+        '@@clientName(Contoso, "ContosoMgmtClient", "python");'
+    )
+
+
 def main(generate_input, generate_output):
     with open(generate_input, "r") as reader:
         data = json.load(reader)
@@ -169,6 +210,7 @@ def main(generate_input, generate_output):
     spec_folder = data.get("specFolder", "")
     sdk_folder = "."
     result = {}
+    client_name_failures = []
     python_tag = data.get("python_tag")
     package_total = set()
     readme_and_tsp = [("relatedReadmeMdFiles", item) for item in data.get("relatedReadmeMdFiles", [])] + [
@@ -312,6 +354,21 @@ def main(generate_input, generate_output):
             # Run optional post-emitter script provided by the service team
             run_post_emitter_script(sdk_code_path)
 
+            if (
+                input_type == "relatedTypeSpecProjectFolder"
+                and data.get("runMode") == "spec-pull-request"
+                and is_public_spec_repo(data.get("repoHttpsUrl", ""))
+                and package_name.startswith("azure-mgmt-")
+                and result[package_name].get("version") == "1.0.0b1"
+            ):
+                error_message = check_client_name(Path(sdk_code_path).absolute(), readme_or_tsp)
+                if error_message:
+                    _LOGGER.error(error_message)
+                    client_name_failures.append(package_name)
+                    result[package_name]["result"] = "failed"
+                    result[package_name]["packageFolder"] = folder_name
+                    continue
+
             update_api_versions_in_changelog(Path(sdk_code_path).absolute(), result[package_name].get("version", ""))
 
             # Generate ApiView
@@ -410,6 +467,11 @@ def main(generate_input, generate_output):
     final_result = {"packages": list(result.values())}
     with open(generate_output, "w") as writer:
         json.dump(final_result, writer, indent=2)
+
+    if client_name_failures:
+        raise ValueError(
+            f"Client name validation failed for: {', '.join(client_name_failures)}. See [CLIENT-NAME] errors."
+        )
 
     _LOGGER.info(
         f"Congratulations! Succeed to build package for {[p['packageName'] for p in final_result['packages']]}. And you shall be able to see the generated code when running 'git status'."
