@@ -4,7 +4,7 @@
 from typing import Any, Awaitable, Callable, Mapping, Optional, Union
 from urllib.parse import urlsplit
 
-from azure.core.exceptions import AzureError, HttpResponseError
+from azure.core.exceptions import AzureError
 from azure.core.pipeline import AsyncPipeline, PipelineRequest, PipelineResponse
 from azure.core.pipeline.policies import AsyncHTTPPolicy
 from azure.core.pipeline.transport import AsyncHttpResponse as LegacyAsyncHttpResponse
@@ -121,7 +121,7 @@ class AsyncExternalEvaluationPolicy(AsyncHTTPPolicy[HTTPRequestType, AsyncHTTPRe
                 else await self._acquire(request, context, options, response.http_response)
             )
         except AzureError as error:
-            if isinstance(error, HttpResponseError) and error.response is response.http_response:
+            if getattr(error, "response", None) is response.http_response:
                 raise
             raise _denied(
                 response.http_response,

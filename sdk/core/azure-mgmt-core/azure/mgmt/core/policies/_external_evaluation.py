@@ -352,7 +352,7 @@ class ExternalEvaluationPolicy(HTTPPolicy[HTTPRequestType, HTTPResponseType]):
                 else self._acquire(request, context, options, response.http_response)
             )
         except AzureError as error:
-            if isinstance(error, HttpResponseError) and error.response is response.http_response:
+            if getattr(error, "response", None) is response.http_response:
                 raise
             raise _denied(
                 response.http_response,

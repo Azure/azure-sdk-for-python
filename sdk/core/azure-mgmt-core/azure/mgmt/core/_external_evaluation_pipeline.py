@@ -23,7 +23,7 @@ def configure_external_evaluation(kwargs: dict[str, Any], *, asynchronous: bool 
     if not isinstance(enabled, bool):
         raise TypeError("external_evaluation must be a bool.")
     if not enabled:
-        return
+        return None
     if kwargs.get("pipeline") is not None:
         raise ValueError("external_evaluation cannot modify a caller-supplied opaque pipeline.")
     per_call = kwargs.get("per_call_policies") or []
@@ -53,7 +53,9 @@ def bind_acquisition_pipeline(pipeline: Any, policy: Any, *, asynchronous: bool 
     )
     for runner in pipeline._impl_policies:  # pylint: disable=protected-access
         source = (
-            runner._policy if isinstance(runner, (_SansIOHTTPPolicyRunner, _SansIOAsyncHTTPPolicyRunner)) else runner
+            runner._policy  # pylint: disable=protected-access
+            if isinstance(runner, (_SansIOHTTPPolicyRunner, _SansIOAsyncHTTPPolicyRunner))
+            else runner
         )
         if isinstance(source, excluded):
             continue
@@ -67,6 +69,10 @@ def bind_acquisition_pipeline(pipeline: Any, policy: Any, *, asynchronous: bool 
     # Do not reuse HTTPPolicy instances: constructing another pipeline rewires next.
     # Only the management pipeline owns and closes the shared transport.
     if asynchronous:
-        policy._acquisition_pipeline = AsyncPipeline(pipeline._transport, acquisition_policies)
+        policy._acquisition_pipeline = AsyncPipeline(  # pylint: disable=protected-access
+            pipeline._transport, acquisition_policies  # pylint: disable=protected-access
+        )
     else:
-        policy._acquisition_pipeline = Pipeline(pipeline._transport, acquisition_policies)
+        policy._acquisition_pipeline = Pipeline(  # pylint: disable=protected-access
+            pipeline._transport, acquisition_policies  # pylint: disable=protected-access
+        )
