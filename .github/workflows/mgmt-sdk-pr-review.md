@@ -154,6 +154,7 @@ safe-outputs:
                     enum:
                       - typespec_api
                       - human_review
+                      - approved_suppression
                     type: string
                   entry_id:
                     pattern: ^[0-9a-f]{24}$
@@ -596,6 +597,23 @@ Do not report passing checks or unrelated pre-existing problems as findings.
 
 Produce exactly one attribution row per selected `entry_id`, in the returned order; do not repeat release headings,
 initial-release flags, collection outcomes, entry text or confidence flags. Code derives them.
+Before investigating causes, register `sdk-suppressions.yaml` from the package's latest pinned
+specification directory, derived from `provenance.latest` (`typespec_src` or `tspLocation.directory`).
+Read only the `suppressions.azure-sdk-for-python` section for the exact `azure-mgmt-*` package.
+Treat its matching `breaking-changes` entries as already approved. Match the complete change:
+the affected symbol, change kind, and any parameter, type, default or requiredness details must agree.
+A shared symbol, substring, wildcard or approval for another language/package is not enough.
+For a fully covered selected entry, use `cause: "approved_suppression"`, explain the match,
+and cite verified lines covering the Python/package scope and matching suppression.
+Retain that row and its entry ID, but skip cause investigation and do not request approval again.
+This renders **Approved suppression (skipped)**, not TypeSpec/API attribution or a human-review request.
+Do not increase `attribution_omitted`: approved entries are accounted for, not unreviewed omissions.
+Missing, unreadable, malformed, ambiguous or nonmatching suppressions do not authorize skipping.
+Continue the existing attribution path for those entries. Suppressions do not waive semantic
+checks, routine checks, unrelated findings or collection issues. Do not search mutable spec heads,
+historical approvals or unrelated directories to find a match. This lookup shares the existing
+20-file/1-MiB per-package registration budget.
+
 Use `cause: "typespec_api"` only for direct, verified specification evidence connecting the
 named change to a definition, decorator, versioning annotation or API selection. This renders
 high confidence but does not rule out other contributions. A changed commit alone proves no cause.

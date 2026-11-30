@@ -101,7 +101,7 @@ RENDER_SCHEMA = obj(
                                     {
                                         "entry_index": {"type": "integer", "minimum": 0},
                                         "release": TEXT,
-                                        "cause": enum("typespec_api", "human_review"),
+                                        "cause": enum("typespec_api", "human_review", "approved_suppression"),
                                         "confidence": enum("high", "not_applicable"),
                                         "explanation": TEXT,
                                         "sources": array(SOURCE),
@@ -144,7 +144,7 @@ DRAFT_SCHEMA = obj(
                         obj(
                             {
                                 "entry_id": {"type": "string", "pattern": r"^[0-9a-f]{24}$"},
-                                "cause": enum("typespec_api", "human_review"),
+                                "cause": enum("typespec_api", "human_review", "approved_suppression"),
                                 "explanation": TEXT,
                                 "sources": array(REFERENCE),
                                 "sdk_context": array(REFERENCE),
@@ -376,6 +376,46 @@ def validate_sources(sources, path, context, breaking, package, required=False, 
             )
 
 
+def validate_suppression_sources(sources, path, breaking):
+    latest = breaking["specificationSources"]["latest"]
+    provenance = breaking.get("provenance", {}).get("latest", {})
+    directory = ((provenance.get("metadata") or {}).get("typespec_src") or {}).get("value")
+    directory = directory or provenance.get("tspLocation", {}).get("directory")
+    require(
+        latest["status"] == "available"
+        and isinstance(directory, str)
+        and directory.startswith("specification/")
+        and not any(part in {"", ".", ".."} for part in directory.split("/")),
+        path,
+        "Approved suppression requires the latest pinned specification directory.",
+        "missing_suppression_scope",
+    )
+    require(
+        sources, path, "Approved suppression requires verified suppression-file evidence.", "missing_verified_evidence"
+    )
+    for index, source in enumerate(sources):
+        field = f"{path}[{index}]"
+        repository, revision, filename = source_identity(source, field)
+        require(
+            (repository, revision) == (latest["repository"], latest["revision"]),
+            field,
+            "Approved suppression must use the latest pinned specification revision.",
+            "wrong_revision",
+        )
+        require(
+            filename == directory + "/sdk-suppressions.yaml",
+            field,
+            "Approved suppression must use sdk-suppressions.yaml in the package's specification directory.",
+            "wrong_suppression_file",
+        )
+        require(
+            source["line_status"] == "verified",
+            field,
+            "Approved suppression requires verified suppression-file lines.",
+            "missing_verified_evidence",
+        )
+
+
 def validate_context(context, repository, pr_number, head, tooling_revision):
     require(isinstance(context, dict), "context", "expected trusted collector snapshot")
     for key, expected in (
@@ -507,10 +547,11 @@ def validate_review(data, context):
             )
             reason(entry["explanation"], row + ".explanation")
             direct = entry["cause"] == "typespec_api"
+            suppressed = entry["cause"] == "approved_suppression"
             require(
                 entry["confidence"] == ("high" if direct else "not_applicable"),
                 row + ".confidence",
-                "TypeSpec/API requires high; human review requires not_applicable",
+                "TypeSpec/API requires high; human review and approved suppression require not_applicable",
             )
             if direct:
                 require(
@@ -519,8 +560,16 @@ def validate_review(data, context):
                     "TypeSpec/API attribution requires an available release baseline",
                 )
             validate_sources(
-                entry["sources"], row + ".sources", context, breaking, package, required=direct, specification=direct
+                entry["sources"],
+                row + ".sources",
+                context,
+                breaking,
+                package,
+                required=direct or suppressed,
+                specification=direct or suppressed,
             )
+            if suppressed:
+                validate_suppression_sources(entry["sources"], row + ".sources", breaking)
             validate_sources(entry["sdk_context"], row + ".sdk_context", context, breaking, package)
     require(completed, "data.packages[].checks", "diagnostic-only review: no rule checks completed")
 
@@ -680,7 +729,11 @@ def render(data, context):
             groups.setdefault(release, []).append(
                 [
                     evidence_link(url, trusted["text"]) + "<br>Change: " + text(trusted["changeKind"]),
-                    "TypeSpec/API" if entry["cause"] == "typespec_api" else "Human review",
+                    {
+                        "typespec_api": "TypeSpec/API",
+                        "human_review": "Human review",
+                        "approved_suppression": "Approved suppression (skipped)",
+                    }[entry["cause"]],
                     explanation,
                     "High" if entry["confidence"] == "high" else "N/A",
                 ]
@@ -1086,6 +1139,8 @@ def expand_draft(data, context):
                         "Direct attribution requires verified specification evidence.",
                         "missing_verified_evidence",
                     )
+                elif entry["cause"] == "approved_suppression":
+                    validate_suppression_sources(spec_sources, field + ".sources", record)
             except ReviewError as error:
                 errors.append(error.diagnostic)
             entries.append(

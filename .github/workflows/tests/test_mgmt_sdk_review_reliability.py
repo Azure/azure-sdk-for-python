@@ -118,6 +118,112 @@ def submit(data, trusted):
     return payload
 
 
+class ApprovedSuppressionTests(unittest.TestCase):
+    def fixture(self, *, path="specification/example/sdk-suppressions.yaml", revision=NEW_SPEC, status="available"):
+        draft, trusted = fixture()
+        old = review()
+        add_entry(old, trusted)
+        draft["packages"][0]["attribution"] = [
+            {
+                "entry_id": evidence.entry_id(trusted["breakingChangeContext"][0]["introducedEntries"][0]),
+                "cause": "human_review",
+                "explanation": "",
+                "sources": [],
+                "sdk_context": [],
+            }
+        ]
+        trusted["breakingChangeContext"][0]["provenance"] = {
+            "latest": {"tspLocation": {"directory": "specification/example"}}
+        }
+        source = evidence.source_record(
+            "Azure/azure-rest-api-specs",
+            {
+                "path": path,
+                "revision": revision,
+                "status": status,
+                "content": (
+                    (
+                        "suppressions:\n  azure-sdk-for-python:\n    - package: azure-mgmt-example\n"
+                        "      breaking-changes:\n        - Removed `Widget`. Use `NewWidget` | instead.\n"
+                    )
+                    if status == "available"
+                    else ""
+                ),
+            },
+            PACKAGE,
+            "specification",
+        )
+        trusted["sources"].append(source)
+        entry = draft["packages"][0]["attribution"][0]
+        entry.update(
+            cause="approved_suppression",
+            explanation="The Python package suppression covers the complete Widget removal; cause investigation was skipped.",
+            sources=(
+                [reference(source, 2, 5)]
+                if status == "available"
+                else [reference(source, 0, 0, "The suppression file could not be read.")]
+            ),
+        )
+        return draft, trusted
+
+    def test_approved_entry_is_accounted_for_without_human_review(self):
+        draft, trusted = self.fixture()
+        result = contract.preflight(draft, trusted)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual("complete", result["reviewCompleteness"])
+        body = contract.prepare_output(submit(draft, trusted), trusted)["items"][0]["body"]
+        self.assertIn("Approved suppression (skipped)", body)
+        self.assertIn("sdk-suppressions.yaml", body)
+        self.assertNotIn("**Needs human review:**", body)
+        self.assertEqual(0, draft["packages"][0]["attribution_omitted"])
+
+    def test_suppression_needs_current_scoped_verified_evidence(self):
+        for kwargs, code in (
+            ({"revision": "e" * 40}, "wrong_revision"),
+            ({"path": "specification/another/sdk-suppressions.yaml"}, "wrong_suppression_file"),
+            ({"path": "specification/example/main.tsp"}, "wrong_suppression_file"),
+            ({"status": "unverified"}, "missing_verified_evidence"),
+        ):
+            with self.subTest(kwargs=kwargs):
+                draft, trusted = self.fixture(**kwargs)
+                errors = contract.preflight(draft, trusted)["errors"]
+                self.assertIn(code, {item["code"] for item in errors})
+
+    def test_suppression_requires_sources_and_known_directory(self):
+        draft, trusted = self.fixture()
+        draft["packages"][0]["attribution"][0]["sources"] = []
+        errors = contract.preflight(draft, trusted)["errors"]
+        self.assertIn("missing_verified_evidence", {item["code"] for item in errors})
+        draft, trusted = self.fixture()
+        trusted["breakingChangeContext"][0].pop("provenance")
+        errors = contract.preflight(draft, trusted)["errors"]
+        self.assertIn("missing_suppression_scope", {item["code"] for item in errors})
+
+    def test_suppression_does_not_hide_unsuppressed_entries_or_collection_issues(self):
+        draft, trusted = self.fixture()
+        second = copy.deepcopy(trusted["breakingChangeContext"][0]["introducedEntries"][0])
+        second.update(text="Removed OtherWidget.", startLine=8, endLine=9)
+        trusted["breakingChangeContext"][0]["introducedEntries"].append(second)
+        draft["packages"][0]["attribution"].append(
+            {
+                "entry_id": evidence.entry_id(second),
+                "cause": "human_review",
+                "explanation": "OtherWidget has no matching Python package suppression.",
+                "sources": [],
+                "sdk_context": [],
+            }
+        )
+        trusted["breakingChangeContext"][0]["collectionIssues"] = ["Release provenance is incomplete."]
+        result = contract.preflight(draft, trusted)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual("partial", result["reviewCompleteness"])
+        body = contract.prepare_output(submit(draft, trusted), trusted)["items"][0]["body"]
+        self.assertIn("Approved suppression (skipped)", body)
+        self.assertIn("**Needs human review:**", body)
+        self.assertIn("OtherWidget", body)
+        self.assertIn("Release provenance is incomplete.", body)
+
+
 class EvidenceAndChecksTests(unittest.TestCase):
     def test_source_collection_issues_preserve_checks_and_force_partial(self):
         draft, trusted = fixture()
