@@ -1,5 +1,5 @@
-apiHash: a2b3ef903d99bf28daa0ac1f8e0822a2eb20e0b5a9927d324109cb22bffa1f86
+apiHash: a6af59db172734116ab1785a5800b67e75d571a68a15180961c3d29ffe3c8948
 packageRelativePath: sdk/batch/azure-batch
-packageVersion: 15.1.0
+packageVersion: 16.0.0
 parserVersion: 0.3.31
 pythonVersion: 3.12.16
