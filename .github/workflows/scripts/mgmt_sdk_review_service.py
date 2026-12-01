@@ -210,7 +210,7 @@ class ReviewService:
                 "schemaVersion": "2",
                 "toolingRevision": self.context["toolingRevision"],
             }
-            print(json.dumps(result), file=sys.stderr, flush=True)
+            self.log_status()
             return {**result, "incompleteSubmission": submission}
         if operation == "read":
             contract.require(set(request) == {"operation", "source_id"}, "request", "read requires only source_id.")
@@ -264,7 +264,7 @@ class ReviewService:
                 "schemaVersion": "2",
                 "toolingRevision": self.context["toolingRevision"],
             }
-            print(json.dumps(result), file=sys.stderr, flush=True)
+            self.log_status()
             return result
         self.attempts += 1
         context = copy.deepcopy(self.context)
@@ -290,12 +290,23 @@ class ReviewService:
                 }
             except contract.ReviewError as error:
                 result.update(ok=False, errors=[error.diagnostic])
+        self.log_status()
+        return result
+
+    def log_status(self):
         print(
-            json.dumps({key: value for key, value in result.items() if key != "submission"}),
+            json.dumps(
+                {
+                    "event": "review_status",
+                    "attempt": self.attempts,
+                    "formatChecks": self.format_checks,
+                    "accepted": self.accepted,
+                    "incomplete": self.incomplete,
+                }
+            ),
             file=sys.stderr,
             flush=True,
         )
-        return result
 
     @staticmethod
     def display(record):
@@ -345,7 +356,7 @@ def main():
                         )
                     ],
                 }
-                print(json.dumps(result), file=sys.stderr, flush=True)
+                service.log_status()
             payload = json.dumps(result).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

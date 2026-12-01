@@ -3,6 +3,7 @@
 # cspell:ignore mcpscripts
 
 import copy
+import contextlib
 import datetime
 import hashlib
 import io
@@ -1531,6 +1532,37 @@ class ServiceAndPublicationTests(unittest.TestCase):
         self.assertTrue(accepted.call({"operation": "preflight", "draft": draft})["ok"])
         with self.assertRaisesRegex(contract.ReviewError, "correction_limit"):
             accepted.call({"operation": "incomplete", "reason": "Discard the accepted review."})
+
+    def test_service_logs_only_counters_and_states_not_response_content(self):
+        draft, trusted = fixture()
+        marker = "sensitive-diagnostic-marker"
+        trusted["toolingRevision"] = marker
+        malformed = {**draft, marker: marker * 10000}
+        for request in (
+            {"operation": "incomplete", "reason": marker + " unavailable"},
+            {"operation": "check", "draft": malformed},
+            {"operation": "preflight", "draft": malformed},
+            {"operation": "preflight", "draft": draft},
+        ):
+            with self.subTest(operation=request["operation"]):
+                host = service.ReviewService(trusted)
+                output, diagnostics = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(output), contextlib.redirect_stderr(diagnostics):
+                    result = host.call(request)
+                self.assertIn(marker, json.dumps(result))
+                self.assertEqual("", output.getvalue())
+                self.assertNotIn(marker, diagnostics.getvalue())
+                self.assertLess(len(diagnostics.getvalue()), 200)
+                self.assertEqual(
+                    {
+                        "event": "review_status",
+                        "attempt": host.attempts,
+                        "formatChecks": host.format_checks,
+                        "accepted": host.accepted,
+                        "incomplete": host.incomplete,
+                    },
+                    json.loads(diagnostics.getvalue()),
+                )
 
     def test_incomplete_does_not_bypass_transport_validation(self):
         draft, trusted = fixture()
