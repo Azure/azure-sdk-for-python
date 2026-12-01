@@ -24,6 +24,7 @@ CHECKS = AUTOMATIC_CHECKS + SEMANTIC_CHECKS
 MAX_REGISTERED_FILES = 20
 MAX_REGISTERED_BYTES = 1024 * 1024
 MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
+SUPPRESSION_REPOSITORY = "Azure/azure-rest-api-specs"
 RULES_SHA256 = "7fc8c130317dc8b856d247cdd7f880a23ad784b5a2e75612b50c59c42b577b88"
 
 
@@ -94,6 +95,16 @@ def suppression_location(breaking):
 
 def normalize_breaking_change(value):
     return " ".join(value.replace("`", "").split()).removesuffix(".")
+
+
+def trusted_suppression_source(record):
+    approval = record.get("suppressionApproval") or {}
+    return (
+        record["repository"].lower() == SUPPRESSION_REPOSITORY.lower()
+        and approval.get("repository") == SUPPRESSION_REPOSITORY
+        and approval.get("revision") == record["revision"]
+        and re.fullmatch(r"[0-9a-f]{40}", approval.get("mainRevision", "")) is not None
+    )
 
 
 def parse_suppressions(content, package):
@@ -178,6 +189,7 @@ def approved_breaking_changes(context, breaking):
             and "suppression" in record["roles"]
             and (record["repository"], record["revision"], record["path"]) == location
             and record["status"] == "available"
+            and trusted_suppression_source(record)
         ),
         None,
     )

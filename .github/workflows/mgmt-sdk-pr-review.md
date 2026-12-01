@@ -626,7 +626,11 @@ changed parameter/type/default/requiredness details and other languages/packages
 The generated YAML subset supports plain and quoted single-line entries; missing, unreadable,
 malformed or unsupported syntax authorizes no skips. Continue attribution for every selected
 entry; do not invent approvals, delete rows or investigate already-filtered entries.
-The publisher independently rereads the collector's pinned suppression file and renders all
+Only commits verified as ancestors of a pinned `main` commit in
+`Azure/azure-rest-api-specs` can authorize suppression skips. Other repositories and unmerged
+commits remain attribution-only evidence. Failed authority checks leave entries reviewable.
+The publisher independently repeats the ancestry check against that same pinned `main` commit,
+rereads the collector's pinned suppression file and renders all
 approved entries in one final **Approved suppression (skipped)** row per package, after normal
 rows and omitted-entry notices. Long approved lists retain a count, bounded text and pinned
 links to the full evidence. Approved entries are not omissions and require no repeated approval.
@@ -842,6 +846,9 @@ explicit evidence failures. Redirects are rejected, and private specifications a
 The existing repository/revision allowlist, path restrictions, timeout, retrieval budgets
 and independent content-hash comparison still apply. SDK collection and comment publication
 continue using their existing repository-scoped credentials.
+Suppression authority checks use bounded GitHub API requests with the existing repository token,
+separate from anonymous content reads. The collector shares its request budget and preserves
+the final PR consistency check; the publisher independently verifies the snapshot-pinned ancestry.
 Source discovery fetches the pinned `pyproject.toml` before deriving version/client paths,
 including for packages handed off by the earlier per-package request-budget check. The
 fetch shares the source reader's cache and budget guard, preserving the last request for

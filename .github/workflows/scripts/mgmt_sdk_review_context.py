@@ -23,6 +23,7 @@ import urllib.request
 from mgmt_sdk_review_routing import DEFAULT_REF, authorized_request
 from mgmt_sdk_review_evidence import (
     MAX_SNAPSHOT_BYTES,
+    SUPPRESSION_REPOSITORY,
     allowed_sdk_file,
     deterministic_checks,
     normalize_api_versions,
@@ -229,6 +230,54 @@ class GitHubClient:
                 "revision": revision,
                 "error": f"Could not read {path} at {revision}: {error}",
             }
+
+
+class SuppressionAuthority:
+    """Only commits merged into the official specification main can approve skips."""
+
+    def __init__(self, client):
+        self.client = client
+        self.main_revision = None
+        self.decisions = {}
+
+    def get(self, path):
+        if self.client.request_count >= MAX_API_REQUESTS - 1:
+            raise GitHubApiError("Suppression authority request budget exhausted.")
+        return self.client.get(path)
+
+    def approve(self, repository, revision, main_revision=None):
+        if repository.lower() != SUPPRESSION_REPOSITORY.lower() or not SHA_PATTERN.fullmatch(revision):
+            return None
+        try:
+            if main_revision is None:
+                if self.main_revision is None:
+                    ref = self.get(f"/repos/{SUPPRESSION_REPOSITORY}/git/ref/heads/main")
+                    if ref.get("object", {}).get("type") != "commit":
+                        return None
+                    self.main_revision = ref["object"]["sha"]
+                main_revision = self.main_revision
+            if not isinstance(main_revision, str) or not SHA_PATTERN.fullmatch(main_revision):
+                return None
+            key = (revision, main_revision)
+            if key not in self.decisions:
+                # Page two omits the potentially large changed-files list.
+                comparison = self.get(
+                    f"/repos/{SUPPRESSION_REPOSITORY}/compare/{revision}...{main_revision}?per_page=1&page=2"
+                )
+                self.decisions[key] = (
+                    comparison.get("merge_base_commit", {}).get("sha") == revision
+                    and comparison.get("base_commit", {}).get("sha") == revision
+                    and comparison.get("status") in {"ahead", "identical"}
+                )
+            if self.decisions[key]:
+                return {
+                    "repository": SUPPRESSION_REPOSITORY,
+                    "revision": revision,
+                    "mainRevision": main_revision,
+                }
+        except (GitHubApiError, OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
+            pass
+        return None
 
 
 def parse_breaking_changes(content):
@@ -980,7 +1029,7 @@ def collect():
         },
     }
     collect_review_sources(client, context)
-    collect_suppression_sources(context)
+    collect_suppression_sources(context, SuppressionAuthority(client))
     if expected_head:
         current = client.get(f"/repos/{repository}/pulls/{pr_number}")
         if (
@@ -996,7 +1045,7 @@ def collect():
         output.write("\n")
 
 
-def collect_suppression_sources(context):
+def collect_suppression_sources(context, authority):
     byte_count = sum(len(record["content"].encode()) for record in context["sources"])
     for breaking in context["breakingChangeContext"]:
         location = suppression_location(breaking)
@@ -1008,9 +1057,17 @@ def collect_suppression_sources(context):
                 f"{breaking['packagePath']}: Insufficient snapshot text budget for suppression lookup."
             )
             continue
+        approval = authority.approve(repository, revision)
+        if approval is None:
+            context.setdefault("sourceCollectionIssues", []).append(
+                f"{breaking['packagePath']}: Suppression approval authority is unverified; "
+                "breaking changes remain reviewable."
+            )
+            continue
         record = read_public_specification_file(repository, revision, path)
         source = source_record(repository, record, breaking["packagePath"], "specification")
         source["roles"].append("suppression")
+        source["suppressionApproval"] = approval
         context["sources"].append(source)
         byte_count += len(source["content"].encode())
 

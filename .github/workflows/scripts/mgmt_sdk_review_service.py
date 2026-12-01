@@ -20,6 +20,8 @@ import mgmt_sdk_review_contract as contract
 from mgmt_sdk_review_context import (
     API_TIMEOUT_SECONDS,
     MAX_TEXT_FILE_BYTES,
+    GitHubClient,
+    SuppressionAuthority,
     REPOSITORY_PATTERN,
     SHA_PATTERN,
     NoSpecificationRedirects,
@@ -34,12 +36,14 @@ from mgmt_sdk_review_evidence import (
     source_record,
     approved_breaking_changes,
     reviewable_breaking_changes,
+    trusted_suppression_source,
 )
 
 
 class EvidenceRegistry:
-    def __init__(self, context, preload=False):
+    def __init__(self, context, preload=False, authority=None):
         self.context = context
+        self.authority = authority
         self.records = {}
         self.requests = {}
         self.bytes = {}
@@ -139,6 +143,32 @@ class EvidenceRegistry:
         ]
 
     def resolve(self, context, registration):
+        suppression = next(
+            (
+                item
+                for item in context["sources"]
+                if "suppression" in item["roles"]
+                and all(item[key] == registration[key] for key in ("package", "repository", "revision", "path"))
+            ),
+            None,
+        )
+        if suppression is not None:
+            contract.require(
+                trusted_suppression_source(suppression),
+                "data.registrations",
+                "Suppression evidence lacks trusted upstream approval.",
+                "untrusted_suppression",
+            )
+            if self.authority is None:
+                self.authority = SuppressionAuthority(GitHubClient(context["repository"], os.environ["GH_TOKEN"]))
+            approval = suppression["suppressionApproval"]
+            contract.require(
+                self.authority.approve(registration["repository"], registration["revision"], approval["mainRevision"])
+                == approval,
+                "data.registrations",
+                "Independent upstream ancestry verification failed.",
+                "untrusted_suppression",
+            )
         record = self.register(*(registration[key] for key in ("package", "repository", "revision", "path")))
         contract.require(
             (record["sha256"] or "") == registration["sha256"],
@@ -146,11 +176,9 @@ class EvidenceRegistry:
             "Independent retrieval differs from preflight; retain diagnostics and rerun.",
             "evidence_changed",
         )
-        if any(
-            item["id"] == record["id"] and item["package"] == record["package"] and "suppression" in item["roles"]
-            for item in context["sources"]
-        ):
+        if suppression is not None:
             record["roles"].append("suppression")
+            record["suppressionApproval"] = approval
         context["sources"] = [
             item for item in context["sources"] if (item["id"], item["package"]) != (record["id"], record["package"])
         ] + [record]

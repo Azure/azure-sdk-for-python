@@ -120,6 +120,18 @@ def submit(data, trusted):
 
 
 class ApprovedSuppressionTests(unittest.TestCase):
+    def approval(self):
+        return {
+            "repository": evidence.SUPPRESSION_REPOSITORY,
+            "revision": NEW_SPEC,
+            "mainRevision": "f" * 40,
+        }
+
+    def authority(self):
+        authority = mock.Mock()
+        authority.approve.return_value = self.approval()
+        return authority
+
     def fixture(self, count=12, approved=(0, 2, 4)):
         base, trusted = fixture()
         breaking = trusted["breakingChangeContext"][0]
@@ -148,6 +160,7 @@ class ApprovedSuppressionTests(unittest.TestCase):
             "specification",
         )
         source["roles"].append("suppression")
+        source["suppressionApproval"] = self.approval()
         trusted["sources"].append(source)
         draft = contract.draft_template(trusted)
         draft["packages"][0]["checks"] = base["packages"][0]["checks"]
@@ -157,7 +170,7 @@ class ApprovedSuppressionTests(unittest.TestCase):
 
     def publish(self, draft, trusted):
         source = trusted["sources"][-1]
-        registry = service.EvidenceRegistry(trusted)
+        registry = service.EvidenceRegistry(trusted, authority=self.authority())
         with mock.patch.object(service, "read_public_specification_file", return_value=source) as reader:
             body = contract.prepare_output(submit(draft, trusted), trusted, registry.resolve)["items"][0]["body"]
         reader.assert_called_once_with(source["repository"], source["revision"], source["path"])
@@ -334,7 +347,7 @@ class ApprovedSuppressionTests(unittest.TestCase):
                     draft = contract.draft_template(trusted)
                     self.assertEqual(count, len(draft["packages"][0]["attribution"]))
                     with mock.patch.object(collector, "read_public_specification_file") as reader:
-                        collector.collect_suppression_sources(trusted)
+                        collector.collect_suppression_sources(trusted, self.authority())
                     reader.assert_not_called()
 
     def test_publisher_requires_original_suppression_and_detects_changed_content(self):
@@ -349,13 +362,15 @@ class ApprovedSuppressionTests(unittest.TestCase):
         changed = {**trusted["sources"][-1], "content": "suppressions:\n"}
         with mock.patch.object(service, "read_public_specification_file", return_value=changed):
             with self.assertRaisesRegex(contract.ReviewError, "evidence_changed"):
-                contract.prepare_output(payload, trusted, service.EvidenceRegistry(trusted).resolve)
+                contract.prepare_output(
+                    payload, trusted, service.EvidenceRegistry(trusted, authority=self.authority()).resolve
+                )
 
     def test_collector_reads_one_pinned_file_and_accounts_for_registration_budget(self):
         _, trusted = self.fixture()
         original = trusted["sources"].pop()
         with mock.patch.object(collector, "read_public_specification_file", return_value=original) as reader:
-            collector.collect_suppression_sources(trusted)
+            collector.collect_suppression_sources(trusted, self.authority())
         reader.assert_called_once_with(original["repository"], original["revision"], original["path"])
         host = service.ReviewService(trusted)
         self.assertEqual(1, host.registry.requests[PACKAGE])
@@ -363,7 +378,7 @@ class ApprovedSuppressionTests(unittest.TestCase):
         trusted["sources"] = []
         trusted["breakingChangeContext"][0]["introducedEntries"] = []
         with mock.patch.object(collector, "read_public_specification_file") as reader:
-            collector.collect_suppression_sources(trusted)
+            collector.collect_suppression_sources(trusted, self.authority())
         reader.assert_not_called()
 
     def test_collector_does_not_fetch_past_snapshot_limit(self):
@@ -374,19 +389,145 @@ class ApprovedSuppressionTests(unittest.TestCase):
             mock.patch.object(collector, "MAX_SNAPSHOT_BYTES", 0),
             mock.patch.object(collector, "read_public_specification_file") as reader,
         ):
-            collector.collect_suppression_sources(trusted)
+            collector.collect_suppression_sources(trusted, self.authority())
         reader.assert_not_called()
         with mock.patch.object(service, "read_public_specification_file", return_value=original) as reader:
             payload = submit(draft, trusted)
-            body = contract.prepare_output(payload, trusted, service.EvidenceRegistry(trusted).resolve)["items"][0][
-                "body"
-            ]
+            body = contract.prepare_output(
+                payload, trusted, service.EvidenceRegistry(trusted, authority=self.authority()).resolve
+            )["items"][0]["body"]
         reader.assert_not_called()
         self.assertEqual(source_count, len(trusted["sources"]))
         self.assertEqual([], payload["items"][0]["data"]["registrations"])
         self.assertIn("Insufficient snapshot text budget for suppression lookup.", body)
         self.assertIn("Source collection", body)
         self.assertNotIn("Approved suppression (skipped)", body)
+
+    def test_fork_and_missing_authority_never_filter_matching_suppressions(self):
+        for repository in (evidence.SUPPRESSION_REPOSITORY, "contributor/azure-rest-api-specs"):
+            with self.subTest(repository=repository):
+                _, trusted = self.fixture(count=2, approved=(0,))
+                trusted["sources"][-1]["repository"] = repository
+                trusted["breakingChangeContext"][0]["specificationSources"]["latest"]["repository"] = repository
+                if repository == evidence.SUPPRESSION_REPOSITORY:
+                    trusted["sources"][-1].pop("suppressionApproval")
+                draft = contract.draft_template(trusted)
+                self.assertEqual(2, len(draft["packages"][0]["attribution"]))
+                self.assertEqual({}, evidence.approved_breaking_changes(trusted, trusted["breakingChangeContext"][0]))
+
+    def test_collector_without_upstream_approval_retains_entries_and_diagnostic(self):
+        _, trusted = self.fixture(count=2, approved=(0,))
+        trusted["sources"].pop()
+        authority = self.authority()
+        authority.approve.return_value = None
+        with mock.patch.object(collector, "read_public_specification_file") as reader:
+            collector.collect_suppression_sources(trusted, authority)
+        reader.assert_not_called()
+        self.assertEqual(2, len(contract.draft_template(trusted)["packages"][0]["attribution"]))
+        self.assertIn("Suppression approval authority is unverified", trusted["sourceCollectionIssues"][-1])
+
+    def test_pinned_fork_sources_remain_attribution_only(self):
+        _, trusted = self.fixture(count=2, approved=(0,))
+        source = trusted["sources"].pop()
+        repository = "contributor/azure-rest-api-specs"
+        trusted["breakingChangeContext"][0]["specificationSources"]["latest"]["repository"] = repository
+        registry = service.EvidenceRegistry(trusted)
+        with mock.patch.object(service, "read_public_specification_file", return_value=source):
+            registered = registry.register(PACKAGE, repository, NEW_SPEC, source["path"])
+        self.assertEqual(["specification"], registered["roles"])
+        self.assertNotIn("suppressionApproval", registered)
+        trusted["sources"].append(registered)
+        self.assertEqual(2, len(contract.draft_template(trusted)["packages"][0]["attribution"]))
+
+    def test_publisher_independently_revalidates_approval_against_pinned_main(self):
+        draft, trusted = self.fixture(count=2, approved=(0,))
+        payload = submit(draft, trusted)
+        authority = self.authority()
+        authority.approve.return_value = None
+        registry = service.EvidenceRegistry(trusted, authority=authority)
+        with mock.patch.object(service, "read_public_specification_file") as reader:
+            with self.assertRaisesRegex(contract.ReviewError, "untrusted_suppression"):
+                contract.prepare_output(payload, trusted, registry.resolve)
+        reader.assert_not_called()
+        authority.approve.assert_called_once_with(evidence.SUPPRESSION_REPOSITORY, NEW_SPEC, "f" * 40)
+
+
+class SuppressionAuthorityTests(unittest.TestCase):
+    def client(self, comparison, main="f" * 40):
+        client = mock.Mock(request_count=0)
+        client.get.side_effect = [{"object": {"type": "commit", "sha": main}}, comparison]
+        return client
+
+    def test_only_official_main_and_ancestors_authorize_with_cached_bounded_comparison(self):
+        for status, main in (("ahead", "f" * 40), ("identical", NEW_SPEC)):
+            with self.subTest(status=status):
+                client = self.client(
+                    {"status": status, "base_commit": {"sha": NEW_SPEC}, "merge_base_commit": {"sha": NEW_SPEC}},
+                    main,
+                )
+                authority = collector.SuppressionAuthority(client)
+                expected = {
+                    "repository": evidence.SUPPRESSION_REPOSITORY,
+                    "revision": NEW_SPEC,
+                    "mainRevision": main,
+                }
+                self.assertEqual(expected, authority.approve(evidence.SUPPRESSION_REPOSITORY, NEW_SPEC))
+                self.assertEqual(expected, authority.approve(evidence.SUPPRESSION_REPOSITORY, NEW_SPEC))
+                self.assertEqual(2, client.get.call_count)
+                self.assertEqual(
+                    f"/repos/{evidence.SUPPRESSION_REPOSITORY}/compare/{NEW_SPEC}...{main}?per_page=1&page=2",
+                    client.get.call_args.args[0],
+                )
+
+    def test_unmerged_and_malformed_comparisons_and_api_failures_never_authorize(self):
+        for comparison in (
+            {"status": "behind", "base_commit": {"sha": NEW_SPEC}, "merge_base_commit": {"sha": "f" * 40}},
+            {"status": "diverged", "base_commit": {"sha": NEW_SPEC}, "merge_base_commit": {"sha": "e" * 40}},
+            {"status": "ahead", "base_commit": {"sha": NEW_SPEC}, "merge_base_commit": {"sha": "e" * 40}},
+            {"status": "ahead", "base_commit": {"sha": "e" * 40}, "merge_base_commit": {"sha": NEW_SPEC}},
+            {},
+            None,
+            collector.GitHubApiError("Unavailable", status=403),
+        ):
+            with self.subTest(comparison=comparison):
+                authority = collector.SuppressionAuthority(self.client(comparison))
+                self.assertIsNone(authority.approve(evidence.SUPPRESSION_REPOSITORY, NEW_SPEC))
+
+    def test_forks_invalid_refs_and_request_exhaustion_cannot_authorize(self):
+        for repository, revision, count in (
+            ("contributor/azure-rest-api-specs", NEW_SPEC, 0),
+            (evidence.SUPPRESSION_REPOSITORY, "main", 0),
+            (evidence.SUPPRESSION_REPOSITORY, NEW_SPEC, collector.MAX_API_REQUESTS - 1),
+        ):
+            with self.subTest(repository=repository, revision=revision, count=count):
+                client = mock.Mock(request_count=count)
+                self.assertIsNone(collector.SuppressionAuthority(client).approve(repository, revision))
+                client.get.assert_not_called()
+
+    def test_publisher_checks_snapshot_main_without_resolving_moving_branch(self):
+        client = mock.Mock(request_count=0)
+        client.get.return_value = {
+            "status": "ahead",
+            "base_commit": {"sha": NEW_SPEC},
+            "merge_base_commit": {"sha": NEW_SPEC},
+        }
+        authority = collector.SuppressionAuthority(client)
+        self.assertIsNotNone(authority.approve(evidence.SUPPRESSION_REPOSITORY, NEW_SPEC, "f" * 40))
+        client.get.assert_called_once()
+        self.assertIn(f"{NEW_SPEC}...{'f' * 40}", client.get.call_args.args[0])
+
+    def test_authority_reserves_final_collector_request(self):
+        client = mock.Mock(request_count=collector.MAX_API_REQUESTS - 2)
+
+        def get(path):
+            client.request_count += 1
+            return {"object": {"type": "commit", "sha": "f" * 40}}
+
+        client.get.side_effect = get
+        authority = collector.SuppressionAuthority(client)
+        self.assertIsNone(authority.approve(evidence.SUPPRESSION_REPOSITORY, NEW_SPEC))
+        client.get.assert_called_once()
+        self.assertEqual(collector.MAX_API_REQUESTS - 1, client.request_count)
 
 
 class EvidenceAndChecksTests(unittest.TestCase):
