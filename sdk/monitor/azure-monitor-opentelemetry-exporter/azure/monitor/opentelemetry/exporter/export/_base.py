@@ -885,7 +885,9 @@ class BaseExporter:
                                 shutdown_customer_sdkstats_metrics,
                             )
 
-                            shutdown_statsbeat_metrics()
+                            # permanent=True also covers SDKStats that has not started yet because it
+                            # is still waiting for OneSettings, so it never starts for this key.
+                            shutdown_statsbeat_metrics(permanent=True)
                             # Also shutdown customer sdkstats on invalid code
                             shutdown_customer_sdkstats_metrics()
                     result = ExportResult.FAILED_NOT_RETRYABLE

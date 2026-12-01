@@ -14,7 +14,10 @@ from azure.monitor.opentelemetry.exporter._connection_string_parser import Conne
 from azure.monitor.opentelemetry.exporter._generated.exporter.models import TelemetryItem, TrackResponse
 from azure.monitor.opentelemetry.exporter.export._base import BaseExporter, ExportResult
 from azure.monitor.opentelemetry.exporter.statsbeat._manager import StatsbeatConfig, StatsbeatManager
-from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat import get_statsbeat_configuration_callback
+from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat import (
+    get_statsbeat_configuration_callback,
+    shutdown_statsbeat_metrics,
+)
 from azure.monitor.opentelemetry.exporter.statsbeat._state import (
     _REQUESTS_MAP,
     _STATSBEAT_STATE,
@@ -899,6 +902,26 @@ class TestStatsbeatManager(unittest.TestCase):
         track.reset_mock()
         self.manager._meter_provider.force_flush()
         track.assert_called_once()
+
+    def test_permanent_shutdown_blocks_restart_unlike_onesettings_disable(self):
+        """After an invalid customer key shuts SDKStats down permanently, nothing can restart it.
+
+        Unlike a OneSettings disable (see the test above), neither initialize() nor a OneSettings enable
+        change starts SDKStats again.
+        """
+        self._initialize_routing()
+        config = self.manager.get_current_config()
+        enabled = {"FEATURE_SDK_STATS": '{"default": "enabled"}'}
+        with patch(
+            "azure.monitor.opentelemetry.exporter.statsbeat._statsbeat.get_statsbeat_manager",
+            return_value=self.manager,
+        ):
+            self.assertTrue(shutdown_statsbeat_metrics(permanent=True))
+            self.assertFalse(self.manager.is_initialized())
+            self.assertFalse(self.manager.initialize(config))
+            get_statsbeat_configuration_callback(enabled)
+        self.assertFalse(self.manager.is_initialized())
+        self.assertTrue(_STATSBEAT_STATE["SHUTDOWN"])
 
     def test_redirect_preserves_collection_and_routes_all_metrics_to_eu(self):
         track = self._initialize_routing()

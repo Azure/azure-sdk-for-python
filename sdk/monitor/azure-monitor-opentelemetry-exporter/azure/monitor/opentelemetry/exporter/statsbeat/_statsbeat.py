@@ -6,7 +6,11 @@ from typing import Dict, Optional, TYPE_CHECKING
 from azure.monitor.opentelemetry.exporter.statsbeat._manager import (
     StatsbeatConfig,
 )
-from azure.monitor.opentelemetry.exporter.statsbeat._state import get_statsbeat_manager
+from azure.monitor.opentelemetry.exporter.statsbeat._state import (
+    get_statsbeat_manager,
+    set_statsbeat_permanently_disabled,
+    set_statsbeat_shutdown,
+)
 from azure.monitor.opentelemetry.exporter._configuration._state import get_configuration_manager
 from azure.monitor.opentelemetry.exporter._configuration._utils import evaluate_feature
 from azure.monitor.opentelemetry.exporter._constants import _ONE_SETTINGS_FEATURE_SDK_STATS
@@ -63,5 +67,20 @@ def get_statsbeat_configuration_callback(settings: Dict[str, str], initial_confi
         manager.shutdown()
 
 
-def shutdown_statsbeat_metrics() -> bool:
+def shutdown_statsbeat_metrics(permanent: bool = False) -> bool:
+    """Shut down SDKStats.
+
+    :param permanent: Keep SDKStats off for the rest of the process. Used when the customer's ingestion
+        endpoint rejects telemetry as invalid. Without it, a later OneSettings change can restart SDKStats.
+    :type permanent: bool
+    :return: True if running SDKStats was shut down, False if it was not running.
+    :rtype: bool
+    """
+    if permanent:
+        # SDKStats may still be waiting for the first OneSettings response, in which case the manager
+        # has nothing to shut down and would not record anything. Record the decision first so the pending
+        # OneSettings callback, or any later configuration change, cannot start SDKStats. Also set SHUTDOWN
+        # so exporters stop collecting request statistics, as when a running SDKStats is shut down.
+        set_statsbeat_permanently_disabled()
+        set_statsbeat_shutdown(True)
     return get_statsbeat_manager().shutdown()

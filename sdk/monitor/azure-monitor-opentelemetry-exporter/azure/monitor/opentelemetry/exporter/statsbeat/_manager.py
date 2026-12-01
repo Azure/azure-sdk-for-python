@@ -23,6 +23,7 @@ from azure.monitor.opentelemetry.exporter._constants import _APPLICATIONINSIGHTS
 from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat_metrics import _StatsbeatMetrics
 from azure.monitor.opentelemetry.exporter.statsbeat._state import (
     is_statsbeat_enabled,
+    is_statsbeat_permanently_disabled,
     set_statsbeat_shutdown,  # Add this import
 )
 from azure.monitor.opentelemetry.exporter.statsbeat._utils import (
@@ -322,7 +323,9 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
             return False
 
         with self._lock:
-            if self._shutdown_in_progress:
+            # Check under the lock that shutdown() also takes, so a permanent shutdown that runs while
+            # SDKStats is still waiting for OneSettings cannot be followed by a fresh initialization.
+            if self._shutdown_in_progress or is_statsbeat_permanently_disabled():
                 return False
             if self._initialized:
                 # Another telemetry exporter may still have the original

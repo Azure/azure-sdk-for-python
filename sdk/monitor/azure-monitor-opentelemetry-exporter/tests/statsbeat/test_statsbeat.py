@@ -3,11 +3,14 @@
 import os
 import json
 import unittest
+from datetime import datetime
 from unittest import mock
 
+from azure.core.exceptions import HttpResponseError
+from azure.core.pipeline.transport import HttpResponse
 from azure.monitor.opentelemetry.exporter._configuration import _ConfigurationManager
 from azure.monitor.opentelemetry.exporter._configuration._utils import OneSettingsResponse
-from azure.monitor.opentelemetry.exporter._generated.exporter.models import TrackResponse
+from azure.monitor.opentelemetry.exporter._generated.exporter.models import TelemetryItem, TrackResponse
 from azure.monitor.opentelemetry.exporter.export._base import BaseExporter
 from azure.monitor.opentelemetry.exporter._constants import (
     _DEFAULT_NON_EU_STATS_CONNECTION_STRING,
@@ -61,6 +64,7 @@ class TestStatsbeat(unittest.TestCase):
             _STATSBEAT_STATE["LIVE_METRICS_FEATURE_SET"] = False
             _STATSBEAT_STATE["CUSTOMER_SDKSTATS_FEATURE_SET"] = False
             _STATSBEAT_STATE["FEATURE_ATTRIBUTE_BITS"] = 0
+            _STATSBEAT_STATE["PERMANENTLY_DISABLED"] = False
         _StatsbeatMetrics._FEATURE_ATTRIBUTES = dict(_StatsbeatMetrics_FEATURE_ATTRIBUTES)
 
     def tearDown(self):
@@ -228,6 +232,59 @@ class TestStatsbeat(unittest.TestCase):
         timer.assert_called_once()
         track.assert_not_called()
         config_manager.get_configuration_and_refresh_interval.assert_not_called()
+
+    def _assert_invalid_key_while_waiting_keeps_sdkstats_off(self, onesettings_response):
+        """Reject a customer export with 400 before OneSettings answers, then check SDKStats never starts.
+
+        :param onesettings_response: Response returned by the first OneSettings request.
+        :type onesettings_response: OneSettingsResponse
+        """
+        # Restore the shared SDKStats state flags after the test so the permanent shutdown cannot leak.
+        state = mock.patch.dict(_STATSBEAT_STATE)
+        state.start()
+        self.addCleanup(state.stop)
+        # Customer SDKStats is a separate process-wide manager that the same 400 shuts down; keep it out
+        # of this test so later tests do not inherit a shut-down customer SDKStats manager.
+        customer_shutdown = mock.patch(
+            "azure.monitor.opentelemetry.exporter.statsbeat.customer.shutdown_customer_sdkstats_metrics"
+        )
+        customer_shutdown.start()
+        self.addCleanup(customer_shutdown.stop)
+        exporter, manager, config_manager, timer, track = self._create_pending_exporter()
+        self.assertTrue(exporter._should_collect_stats())
+
+        # 400 means invalid telemetry or instrumentation key; SDKStats has not started yet.
+        response = HttpResponse(None, None)
+        response.status_code = 400
+        track.side_effect = HttpResponseError(response=response)
+        exporter._transmit([TelemetryItem(name="Test", time=datetime.now())])
+        track.side_effect = None
+        track.reset_mock()
+        self.assertTrue(_STATSBEAT_STATE["SHUTDOWN"])
+        self.assertFalse(exporter._should_collect_stats())
+
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
+            return_value=onesettings_response,
+        ):
+            config_manager.get_configuration_and_refresh_interval()
+        self.assertFalse(manager.is_initialized())
+
+        # A later OneSettings change that enables SDKStats must not undo the permanent shutdown.
+        config_manager._notify_callbacks({"FEATURE_SDK_STATS": json.dumps({"default": "enabled"})})
+        self.assertFalse(manager.is_initialized())
+        timer.assert_not_called()
+        track.assert_not_called()
+
+    def test_invalid_customer_key_while_waiting_blocks_configured_start(self):
+        """A 400 during the OneSettings wait keeps SDKStats off when OneSettings then answers."""
+        self._assert_invalid_key_while_waiting_keeps_sdkstats_off(
+            OneSettingsResponse(settings={"FEATURE_SDK_STATS": json.dumps({"default": "enabled"})})
+        )
+
+    def test_invalid_customer_key_while_waiting_blocks_fallback_start(self):
+        """A 400 during the OneSettings wait keeps SDKStats off when the request then fails."""
+        self._assert_invalid_key_while_waiting_keeps_sdkstats_off(OneSettingsResponse(has_exception=True))
 
     @mock.patch("azure.monitor.opentelemetry.exporter.statsbeat._manager._StatsbeatMetrics")
     @mock.patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.MeterProvider")
