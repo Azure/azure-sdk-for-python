@@ -1,5 +1,13 @@
 # Release History
 
+## 2.4.0b2 (Unreleased)
+
+### Bugs Fixed
+
+- Honor configured sensitive-data capture settings for SDK exception telemetry,
+  omitting exception messages and stack traces when capture is disabled while
+  preserving error status and exception type.
+
 ## 2.4.0b1 (2026-11-30)
 
 ### Features Added
