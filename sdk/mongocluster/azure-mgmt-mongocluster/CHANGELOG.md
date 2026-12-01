@@ -4,7 +4,7 @@
 
 ### Features Added
 
-- Package API versions: Microsoft.DocumentDB: `2026-10-15-preview`.
+  - Package API versions: Microsoft.DocumentDB: `2026-10-15-preview`.
   - Model `MongoClusterProperties` added property `service_managed_failover`
   - Model `MongoClusterUpdateProperties` added property `service_managed_failover`
   - Added enum `ServiceManagedFailoverMode`
