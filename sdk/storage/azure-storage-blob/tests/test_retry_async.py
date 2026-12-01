@@ -696,7 +696,7 @@ class TestStorageRetryAsync(AsyncStorageRecordedTestCase):
                 side_effect=response_error,
             ) as process:
                 with pytest.raises(HttpResponseError):
-                    await blob.download_blob(download_retry_total=0)
+                    await blob.download_blob(streaming_retry_total=0)
             assert process.await_count == 1
 
             # Act / Assert - custom retry count and backoff
@@ -708,7 +708,7 @@ class TestStorageRetryAsync(AsyncStorageRecordedTestCase):
                 "azure.storage.blob.aio._download_async.asyncio.sleep", new_callable=mock.AsyncMock
             ) as sleep:
                 with pytest.raises(HttpResponseError):
-                    await blob.download_blob(download_retry_total=1, download_retry_backoff=0.5)
+                    await blob.download_blob(streaming_retry_total=1, streaming_retry_backoff=0.5)
             assert process.await_count == 2
             sleep.assert_any_await(0.5)
 
@@ -721,7 +721,7 @@ class TestStorageRetryAsync(AsyncStorageRecordedTestCase):
                 "azure.storage.blob.aio._download_async.asyncio.sleep", new_callable=mock.AsyncMock
             ) as sleep:
                 downloader = await blob.download_blob(
-                    max_concurrency=1, download_retry_total=1, download_retry_backoff=0.5
+                    max_concurrency=1, streaming_retry_total=1, streaming_retry_backoff=0.5
                 )
                 with pytest.raises(HttpResponseError):
                     await downloader.readall()

@@ -706,7 +706,7 @@ class TestStorageRetry(StorageRecordedTestCase):
                 "azure.storage.blob._download.process_content", side_effect=response_error
             ) as process, mock.patch("azure.storage.blob._download.time.sleep") as sleep:
                 with pytest.raises(HttpResponseError):
-                    blob.download_blob(download_retry_total=0)
+                    blob.download_blob(streaming_retry_total=0)
             assert process.call_count == 1
             sleep.assert_not_called()
 
@@ -715,7 +715,7 @@ class TestStorageRetry(StorageRecordedTestCase):
                 "azure.storage.blob._download.process_content", side_effect=response_error
             ) as process, mock.patch("azure.storage.blob._download.time.sleep") as sleep:
                 with pytest.raises(HttpResponseError):
-                    blob.download_blob(download_retry_total=1, download_retry_backoff=0.5)
+                    blob.download_blob(streaming_retry_total=1, streaming_retry_backoff=0.5)
             assert process.call_count == 2
             sleep.assert_called_once_with(0.5)
 
@@ -724,7 +724,7 @@ class TestStorageRetry(StorageRecordedTestCase):
                 "azure.storage.blob._download.process_content",
                 side_effect=[b"abcd", response_error, response_error],
             ) as process, mock.patch("azure.storage.blob._download.time.sleep") as sleep:
-                downloader = blob.download_blob(max_concurrency=1, download_retry_total=1, download_retry_backoff=0.5)
+                downloader = blob.download_blob(max_concurrency=1, streaming_retry_total=1, streaming_retry_backoff=0.5)
                 with pytest.raises(HttpResponseError):
                     downloader.readall()
             assert process.call_count == 3  # 1 initial request + 2 attempts on the first chunk
