@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # --------------------------------------------------------------------------
-from typing import Sequence, Union, Optional, TYPE_CHECKING, AsyncIterable, overload
+from typing import Sequence, Union, Optional, TYPE_CHECKING, AsyncIterable, cast, overload
 from urllib.parse import urlparse
 import warnings
 
@@ -17,6 +17,8 @@ from .._generated.aio import AzureCommunicationCallAutomationService
 from .._shared.auth_policy_utils import get_authentication_policy
 from .._recording_url_validator import configure_recording_url_validation
 from .._shared.utils import parse_connection_str
+from .._credential.call_automation_auth_policy_utils import get_call_automation_auth_policy
+from .._credential.credential_utils import get_custom_enabled, get_custom_url
 from .._shared.models import CommunicationIdentifier
 from .._generated.models import (
     CreateCallRequest,
@@ -53,6 +55,7 @@ if TYPE_CHECKING:
         RoomCallLocator,
         MediaStreamingOptions,
         TranscriptionOptions,
+        DtmfConfigurationOptions
     )
     from azure.core.credentials_async import (
         AsyncTokenCredential,
@@ -111,14 +114,38 @@ class CallAutomationClient:
 
         configure_recording_url_validation(kwargs)
 
-        self._client = AzureCommunicationCallAutomationService(
-            endpoint,
-            credential,  # type: ignore[arg-type]
-            api_version=api_version or DEFAULT_VERSION,
-            authentication_policy=get_authentication_policy(endpoint, credential, is_async=True),
-            sdk_moniker=SDK_MONIKER,
-            **kwargs
-        )
+ #       self._client = AzureCommunicationCallAutomationService(
+ #          endpoint,
+ #          credential,  # type: ignore[arg-type]
+ #          api_version=api_version or DEFAULT_VERSION,
+ #           authentication_policy=get_authentication_policy(endpoint, credential, is_async=True),
+ #           sdk_moniker=SDK_MONIKER,
+ #           **kwargs
+ #       )
+
+        custom_enabled = get_custom_enabled()
+        custom_url = get_custom_url()
+        if custom_enabled and custom_url is not None:
+            self._client = AzureCommunicationCallAutomationService(
+                custom_url,
+                cast(AzureKeyCredential, credential),
+                api_version=api_version or DEFAULT_VERSION,
+                authentication_policy=get_call_automation_auth_policy(
+                    custom_url, credential, acs_url=endpoint, is_async=True
+                ),
+                sdk_moniker=SDK_MONIKER,
+                **kwargs,
+            )
+        else:
+            self._client = AzureCommunicationCallAutomationService(
+                endpoint,
+                credential,  # type: ignore[arg-type]
+                api_version=api_version or DEFAULT_VERSION,
+                authentication_policy=get_authentication_policy(endpoint, credential, is_async=True),
+                sdk_moniker=SDK_MONIKER,
+                **kwargs,
+            )
+
 
         self._call_recording_client = self._client.call_recording
         self._downloader = ContentDownloader(self._call_recording_client)
@@ -325,6 +352,7 @@ class CallAutomationClient:
         transcription: Optional["TranscriptionOptions"] = None,
         teams_app_source: Optional["MicrosoftTeamsAppIdentifier"] = None,
         enable_loopback_audio: Optional[bool] = None,
+        dtmf_configuration: Optional["DtmfConfigurationOptions"] = None,
         **kwargs,
     ) -> CallConnectionProperties:
         """Create a call connection request to a target identity.
@@ -355,6 +383,8 @@ class CallAutomationClient:
         :paramtype teams_app_source: ~azure.communication.callautomation.MicrosoftTeamsAppIdentifier
         :keyword enable_loopback_audio: Enables loopback audio functionality for the call.
         :paramtype enable_loopback_audio: bool or None
+        :keyword dtmf_configuration: Configuration of DTMF functionality for the call.
+        :paramtype dtmf_configuration: ~azure.communication.callautomation.DtmfConfigurationOptions or None
         :return: CallConnectionProperties
         :rtype: ~azure.communication.callautomation.CallConnectionProperties
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -380,6 +410,9 @@ class CallAutomationClient:
         transcription_config = (
             transcription._to_generated() if transcription else None  # pylint:disable=protected-access
         )
+
+        dtmf_config = dtmf_configuration._to_generated() if dtmf_configuration else None  # pylint:disable=protected-access
+
         create_call_request = CreateCallRequest(
             targets=targets,
             callback_uri=callback_url,
@@ -391,7 +424,8 @@ class CallAutomationClient:
             transcription_options=transcription_config,
             call_intelligence_options=call_intelligence_options,
             teams_app_source=serialize_msft_teams_app_identifier(teams_app_source),
-            enable_loopback_audio=enable_loopback_audio
+            enable_loopback_audio=enable_loopback_audio,
+            dtmf_options=dtmf_config
         )
         process_repeatability_first_sent(kwargs)
         result = await self._client.create_call(create_call_request=create_call_request, **kwargs)
@@ -411,6 +445,7 @@ class CallAutomationClient:
         transcription: Optional['TranscriptionOptions'] = None,
         teams_app_source: Optional["MicrosoftTeamsAppIdentifier"] = None,
         enable_loopback_audio: Optional[bool] = None,
+        dtmf_configuration: Optional["DtmfConfigurationOptions"] = None,
         **kwargs,
     ) -> CallConnectionProperties:
         """Create a call connection request to a list of multiple target identities.
@@ -441,6 +476,8 @@ class CallAutomationClient:
         :paramtype teams_app_source: ~azure.communication.callautomation.MicrosoftTeamsAppIdentifier
         :keyword enable_loopback_audio: Enables loopback audio functionality for the call.
         :paramtype enable_loopback_audio: bool or None
+        :keyword dtmf_configuration: Configuration of DTMF functionality for the call.
+        :paramtype dtmf_configuration: ~azure.communication.callautomation.DtmfConfigurationOptions or None
         :return: CallConnectionProperties
         :rtype: ~azure.communication.callautomation.CallConnectionProperties
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -460,6 +497,7 @@ class CallAutomationClient:
             transcription=transcription,
             teams_app_source=teams_app_source,
             enable_loopback_audio=enable_loopback_audio,
+            dtmf_options=dtmf_configuration,
             **kwargs,
         )
 
@@ -474,6 +512,7 @@ class CallAutomationClient:
         media_streaming: Optional["MediaStreamingOptions"] = None,
         transcription: Optional["TranscriptionOptions"] = None,
         enable_loopback_audio: Optional[bool] = None,
+        dtmf_configuration: Optional["DtmfConfigurationOptions"] = None,
         **kwargs,
     ) -> CallConnectionProperties:
         """Answer incoming call with Azure Communication Service's IncomingCall event
@@ -497,6 +536,8 @@ class CallAutomationClient:
          or None
         :keyword enable_loopback_audio: Enables loopback audio functionality for the call.
         :paramtype enable_loopback_audio: bool or None
+        :keyword dtmf_configuration: Configuration of DTMF functionality for the call.
+        :paramtype dtmf_configuration: ~azure.communication.callautomation.DtmfConfigurationOptions or None
         :return: CallConnectionProperties
         :rtype: ~azure.communication.callautomation.CallConnectionProperties
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -521,6 +562,9 @@ class CallAutomationClient:
             call_intelligence_options=call_intelligence_options,
             operation_context=operation_context,
             enable_loopback_audio=enable_loopback_audio,
+            dtmf_options = (
+                dtmf_configuration._to_generated() if dtmf_configuration else None  # pylint:disable=protected-access
+            )            
         )
 
         process_repeatability_first_sent(kwargs)

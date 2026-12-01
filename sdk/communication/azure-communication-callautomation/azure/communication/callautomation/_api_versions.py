@@ -15,5 +15,6 @@ class ApiVersion(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     V2025_05_15 = "2025-05-15"
     V2025_06_15 = "2025-06-15"
     V2025_08_15_PREVIEW = "2025-08-15-preview"
+    V2026_10_05_PREVIEW = "2026-10-05-preview"
 
-DEFAULT_VERSION = ApiVersion.V2025_08_15_PREVIEW.value
+DEFAULT_VERSION = ApiVersion.V2026_10_05_PREVIEW.value

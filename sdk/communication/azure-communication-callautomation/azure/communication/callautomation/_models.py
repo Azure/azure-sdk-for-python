@@ -24,6 +24,7 @@ from ._generated.models import (
     SummarizationOptions as SummarizationOptionsInternal,
     TeamsPhoneCallerDetails as TeamsPhoneCallerDetailsInternal,
     TeamsPhoneSourceDetails as TeamsPhoneSourceDetailsInternal,
+    DtmfConfigurationOptions as DtmfConfigurationOptionsInternal
 )
 from ._shared.models import (
     CommunicationIdentifier,
@@ -676,6 +677,8 @@ class CallConnectionProperties:  # pylint: disable=too-many-instance-attributes
     """The identifier that answered the call"""
     answered_for: Optional[PhoneNumberIdentifier]
     """The phone identifier that answered the call"""
+    dtmf_configuration_options: Optional["DtmfConfigurationOptions"]
+    """Represents the configuration for DTMF functionality in calls."""
 
     def __init__(
         self,
@@ -693,6 +696,7 @@ class CallConnectionProperties:  # pylint: disable=too-many-instance-attributes
         media_streaming_subscription: Optional[MediaStreamingSubscription] = None,
         transcription_subscription: Optional[TranscriptionSubscription] = None,
         answered_for: Optional[PhoneNumberIdentifier] = None,
+        dtmf_configuration_options: Optional["DtmfConfigurationOptions"] = None,
     ):
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
@@ -707,6 +711,7 @@ class CallConnectionProperties:  # pylint: disable=too-many-instance-attributes
         self.media_streaming_subscription = media_streaming_subscription
         self.transcription_subscription = transcription_subscription
         self.answered_for = answered_for
+        self.dtmf_configuration_options = dtmf_configuration_options
 
     @classmethod
     def _from_generated(cls, call_connection_properties_generated: "CallConnectionPropertiesRest"):
@@ -729,6 +734,11 @@ class CallConnectionProperties:  # pylint: disable=too-many-instance-attributes
                 state=call_connection_properties_generated.transcription_subscription.state,
                 subscribed_result_types=call_connection_properties_generated.transcription_subscription.subscribed_result_types,  # pylint:disable=line-too-long
                 locale=call_connection_properties_generated.transcription_subscription.locale,
+            )
+        dtmf_configuration_options: Optional[DtmfConfigurationOptions] = None
+        if call_connection_properties_generated.dtmf_configuration_options:
+            dtmf_configuration_options = DtmfConfigurationOptions(
+                enable_dtmf_broadcast_in_group_calls = call_connection_properties_generated.dtmf_configuration_options.enable_dtmf_broadcast_in_group_calls
             )
         return cls(
             call_connection_id=call_connection_properties_generated.call_connection_id,
@@ -760,6 +770,7 @@ class CallConnectionProperties:  # pylint: disable=too-many-instance-attributes
                 if call_connection_properties_generated.answered_for
                 else None
             ),
+            dtmf_configuration_options=dtmf_configuration_options,
         )
 
 
@@ -1279,3 +1290,16 @@ class SummarizationOptions:
 
     def _to_generated(self):
         return SummarizationOptionsInternal(enable_end_call_summary=self.enable_end_call_summary, locale=self.locale)
+
+class DtmfConfigurationOptions:
+    """Represents the configuration for DTMF functionality in calls..
+    :keyword enable_dtmf_broadcast_in_group_calls: Enabling DTMF broadcast allows DTMF tones to be
+     transmitted during group calls.
+    :paramtype enable_dtmf_broadcast_in_group_calls: bool
+    """
+    enable_dtmf_broadcast_in_group_calls: Optional[bool]
+    """Indicating whether DTMF broadcast in group calls should be enabled."""
+    def __init__(self, *, enable_dtmf_broadcast_in_group_calls: Optional[bool] = None):
+        self.enable_dtmf_broadcast_in_group_calls = enable_dtmf_broadcast_in_group_calls
+    def _to_generated(self):
+        return DtmfConfigurationOptionsInternal(enable_dtmf_broadcast_in_group_calls=self.enable_dtmf_broadcast_in_group_calls)

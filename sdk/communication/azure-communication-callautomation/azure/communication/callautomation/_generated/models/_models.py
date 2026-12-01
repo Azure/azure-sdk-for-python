@@ -29,9 +29,12 @@ class AddParticipantFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
-    :ivar participant: Participant.
+    :ivar participant: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     """
 
@@ -66,9 +69,12 @@ class AddParticipantFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
-        :keyword participant: Participant.
+        :keyword participant: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         """
         super().__init__(**kwargs)
@@ -85,16 +91,17 @@ class AddParticipantRequest(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar source_caller_id_number: The source caller Id, a phone number, that's shown to the PSTN
-     participant being invited.
-     Required only when inviting a PSTN participant.
+    :ivar source_caller_id_number: A phone number.
     :vartype source_caller_id_number:
      ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
     :ivar source_display_name: (Optional) The display name of the source that is associated with
      this invite operation when
      adding a PSTN participant or teams user.  Note: Will not update the display name in the roster.
     :vartype source_display_name: str
-    :ivar participant_to_add: The participant to invite. Required.
+    :ivar participant_to_add: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value. Required.
     :vartype participant_to_add:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar invitation_timeout_in_seconds: Gets or sets the timeout to wait for the invited
@@ -109,7 +116,7 @@ class AddParticipantRequest(_serialization.Model):
      This setup is per-action. If this is not set, the default callback URI set by
      CreateCall/AnswerCall will be used.
     :vartype operation_callback_uri: str
-    :ivar custom_calling_context: Used by customer to send custom calling context to targets.
+    :ivar custom_calling_context: The custom calling context which will be sent to the target.
     :vartype custom_calling_context:
      ~azure.communication.callautomation.models.CustomCallingContext
     """
@@ -142,16 +149,17 @@ class AddParticipantRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword source_caller_id_number: The source caller Id, a phone number, that's shown to the
-         PSTN participant being invited.
-         Required only when inviting a PSTN participant.
+        :keyword source_caller_id_number: A phone number.
         :paramtype source_caller_id_number:
          ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
         :keyword source_display_name: (Optional) The display name of the source that is associated with
          this invite operation when
          adding a PSTN participant or teams user.  Note: Will not update the display name in the roster.
         :paramtype source_display_name: str
-        :keyword participant_to_add: The participant to invite. Required.
+        :keyword participant_to_add: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value. Required.
         :paramtype participant_to_add:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword invitation_timeout_in_seconds: Gets or sets the timeout to wait for the invited
@@ -166,7 +174,7 @@ class AddParticipantRequest(_serialization.Model):
          This setup is per-action. If this is not set, the default callback URI set by
          CreateCall/AnswerCall will be used.
         :paramtype operation_callback_uri: str
-        :keyword custom_calling_context: Used by customer to send custom calling context to targets.
+        :keyword custom_calling_context: The custom calling context which will be sent to the target.
         :paramtype custom_calling_context:
          ~azure.communication.callautomation.models.CustomCallingContext
         """
@@ -183,7 +191,7 @@ class AddParticipantRequest(_serialization.Model):
 class AddParticipantResponse(_serialization.Model):
     """The response payload for adding participants to the call.
 
-    :ivar participant: List of current participants in the call.
+    :ivar participant: A call participant.
     :vartype participant: ~azure.communication.callautomation.models.CallParticipant
     :ivar operation_context: The operation context provided by client.
     :vartype operation_context: str
@@ -206,7 +214,7 @@ class AddParticipantResponse(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword participant: List of current participants in the call.
+        :keyword participant: A call participant.
         :paramtype participant: ~azure.communication.callautomation.models.CallParticipant
         :keyword operation_context: The operation context provided by client.
         :paramtype operation_context: str
@@ -232,9 +240,12 @@ class AddParticipantSucceeded(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
-    :ivar participant: Participant.
+    :ivar participant: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     """
 
@@ -269,9 +280,12 @@ class AddParticipantSucceeded(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
-        :keyword participant: Participant.
+        :keyword participant: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         """
         super().__init__(**kwargs)
@@ -297,16 +311,18 @@ class AnswerCallRequest(_serialization.Model):
     :ivar call_intelligence_options: AI options for the call.
     :vartype call_intelligence_options:
      ~azure.communication.callautomation.models.CallIntelligenceOptions
-    :ivar answered_by: The identifier of the call automation entity which answers the call.
+    :ivar answered_by: A user that got created with an Azure Communication Services resource.
     :vartype answered_by:
      ~azure.communication.callautomation.models.CommunicationUserIdentifierModel
-    :ivar media_streaming_options: Media Streaming Options.
+    :ivar media_streaming_options: Options for media streaming.
     :vartype media_streaming_options:
      ~azure.communication.callautomation.models.MediaStreamingOptions
-    :ivar transcription_options: Transcription Options.
+    :ivar transcription_options: Options for live transcription.
     :vartype transcription_options: ~azure.communication.callautomation.models.TranscriptionOptions
     :ivar enable_loopback_audio: Enables loopback audio functionality for the call.
     :vartype enable_loopback_audio: bool
+    :ivar dtmf_options: Represents the configuration for DTMF functionality in calls.
+    :vartype dtmf_options: ~azure.communication.callautomation.models.DtmfConfigurationOptions
     """
 
     _validation = {
@@ -323,6 +339,7 @@ class AnswerCallRequest(_serialization.Model):
         "media_streaming_options": {"key": "mediaStreamingOptions", "type": "MediaStreamingOptions"},
         "transcription_options": {"key": "transcriptionOptions", "type": "TranscriptionOptions"},
         "enable_loopback_audio": {"key": "enableLoopbackAudio", "type": "bool"},
+        "dtmf_options": {"key": "dtmfOptions", "type": "DtmfConfigurationOptions"},
     }
 
     def __init__(
@@ -336,6 +353,7 @@ class AnswerCallRequest(_serialization.Model):
         media_streaming_options: Optional["_models.MediaStreamingOptions"] = None,
         transcription_options: Optional["_models.TranscriptionOptions"] = None,
         enable_loopback_audio: Optional[bool] = None,
+        dtmf_options: Optional["_models.DtmfConfigurationOptions"] = None,
         **kwargs: Any
     ) -> None:
         """
@@ -348,17 +366,19 @@ class AnswerCallRequest(_serialization.Model):
         :keyword call_intelligence_options: AI options for the call.
         :paramtype call_intelligence_options:
          ~azure.communication.callautomation.models.CallIntelligenceOptions
-        :keyword answered_by: The identifier of the call automation entity which answers the call.
+        :keyword answered_by: A user that got created with an Azure Communication Services resource.
         :paramtype answered_by:
          ~azure.communication.callautomation.models.CommunicationUserIdentifierModel
-        :keyword media_streaming_options: Media Streaming Options.
+        :keyword media_streaming_options: Options for media streaming.
         :paramtype media_streaming_options:
          ~azure.communication.callautomation.models.MediaStreamingOptions
-        :keyword transcription_options: Transcription Options.
+        :keyword transcription_options: Options for live transcription.
         :paramtype transcription_options:
          ~azure.communication.callautomation.models.TranscriptionOptions
         :keyword enable_loopback_audio: Enables loopback audio functionality for the call.
         :paramtype enable_loopback_audio: bool
+        :keyword dtmf_options: Represents the configuration for DTMF functionality in calls.
+        :paramtype dtmf_options: ~azure.communication.callautomation.models.DtmfConfigurationOptions
         """
         super().__init__(**kwargs)
         self.incoming_call_context = incoming_call_context
@@ -369,6 +389,7 @@ class AnswerCallRequest(_serialization.Model):
         self.media_streaming_options = media_streaming_options
         self.transcription_options = transcription_options
         self.enable_loopback_audio = enable_loopback_audio
+        self.dtmf_options = dtmf_options
 
 
 class AnswerFailed(_serialization.Model):
@@ -384,7 +405,7 @@ class AnswerFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -417,7 +438,7 @@ class AnswerFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -441,7 +462,7 @@ class CallConnected(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -474,7 +495,7 @@ class CallConnected(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -494,37 +515,38 @@ class CallConnectionProperties(_serialization.Model):
     :vartype server_call_id: str
     :ivar targets: The targets of the call.
     :vartype targets: list[~azure.communication.callautomation.models.CommunicationIdentifierModel]
-    :ivar call_connection_state: The state of the call connection. Known values are: "unknown",
+    :ivar call_connection_state: The states of a call connection. Known values are: "unknown",
      "connecting", "connected", "transferring", "transferAccepted", "disconnecting", and
      "disconnected".
     :vartype call_connection_state: str or
      ~azure.communication.callautomation.models.CallConnectionState
     :ivar callback_uri: The callback URI.
     :vartype callback_uri: str
-    :ivar source_caller_id_number: The source caller Id, a phone number, that's shown to the PSTN
-     participant being invited.
-     Required only when calling a PSTN callee.
+    :ivar source_caller_id_number: A phone number.
     :vartype source_caller_id_number:
      ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
     :ivar source_display_name: Display name of the call if dialing out to a pstn number.
     :vartype source_display_name: str
-    :ivar source: Source identity.
+    :ivar source: Identifies a participant in Azure Communication services. A participant is, for
+     example, a phone number or an Azure communication user. This model is polymorphic: Apart from
+     kind and rawId, at most one further property may be set which must match the kind enum value.
     :vartype source: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar correlation_id: The correlation ID.
     :vartype correlation_id: str
-    :ivar answered_by: Identity of the answering entity. Only populated when identity is provided
-     in the request.
+    :ivar answered_by: A user that got created with an Azure Communication Services resource.
     :vartype answered_by:
      ~azure.communication.callautomation.models.CommunicationUserIdentifierModel
-    :ivar media_streaming_subscription: The state of media streaming subscription for the call.
+    :ivar media_streaming_subscription: Media streaming Subscription Object.
     :vartype media_streaming_subscription:
      ~azure.communication.callautomation.models.MediaStreamingSubscription
-    :ivar transcription_subscription: Transcription Subscription.
+    :ivar transcription_subscription: Transcription Subscription Object.
     :vartype transcription_subscription:
      ~azure.communication.callautomation.models.TranscriptionSubscription
-    :ivar answered_for: Identity of the original Pstn target of an incoming Call. Only populated
-     when the original target is a Pstn number.
+    :ivar answered_for: A phone number.
     :vartype answered_for: ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
+    :ivar dtmf_configuration_options: Represents the configuration for DTMF functionality in calls.
+    :vartype dtmf_configuration_options:
+     ~azure.communication.callautomation.models.DtmfConfigurationOptions
     """
 
     _attribute_map = {
@@ -541,6 +563,7 @@ class CallConnectionProperties(_serialization.Model):
         "media_streaming_subscription": {"key": "mediaStreamingSubscription", "type": "MediaStreamingSubscription"},
         "transcription_subscription": {"key": "transcriptionSubscription", "type": "TranscriptionSubscription"},
         "answered_for": {"key": "answeredFor", "type": "PhoneNumberIdentifierModel"},
+        "dtmf_configuration_options": {"key": "dtmfConfigurationOptions", "type": "DtmfConfigurationOptions"},
     }
 
     def __init__(
@@ -559,6 +582,7 @@ class CallConnectionProperties(_serialization.Model):
         media_streaming_subscription: Optional["_models.MediaStreamingSubscription"] = None,
         transcription_subscription: Optional["_models.TranscriptionSubscription"] = None,
         answered_for: Optional["_models.PhoneNumberIdentifierModel"] = None,
+        dtmf_configuration_options: Optional["_models.DtmfConfigurationOptions"] = None,
         **kwargs: Any
     ) -> None:
         """
@@ -569,37 +593,40 @@ class CallConnectionProperties(_serialization.Model):
         :keyword targets: The targets of the call.
         :paramtype targets:
          list[~azure.communication.callautomation.models.CommunicationIdentifierModel]
-        :keyword call_connection_state: The state of the call connection. Known values are: "unknown",
+        :keyword call_connection_state: The states of a call connection. Known values are: "unknown",
          "connecting", "connected", "transferring", "transferAccepted", "disconnecting", and
          "disconnected".
         :paramtype call_connection_state: str or
          ~azure.communication.callautomation.models.CallConnectionState
         :keyword callback_uri: The callback URI.
         :paramtype callback_uri: str
-        :keyword source_caller_id_number: The source caller Id, a phone number, that's shown to the
-         PSTN participant being invited.
-         Required only when calling a PSTN callee.
+        :keyword source_caller_id_number: A phone number.
         :paramtype source_caller_id_number:
          ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
         :keyword source_display_name: Display name of the call if dialing out to a pstn number.
         :paramtype source_display_name: str
-        :keyword source: Source identity.
+        :keyword source: Identifies a participant in Azure Communication services. A participant is,
+         for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+         from kind and rawId, at most one further property may be set which must match the kind enum
+         value.
         :paramtype source: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword correlation_id: The correlation ID.
         :paramtype correlation_id: str
-        :keyword answered_by: Identity of the answering entity. Only populated when identity is
-         provided in the request.
+        :keyword answered_by: A user that got created with an Azure Communication Services resource.
         :paramtype answered_by:
          ~azure.communication.callautomation.models.CommunicationUserIdentifierModel
-        :keyword media_streaming_subscription: The state of media streaming subscription for the call.
+        :keyword media_streaming_subscription: Media streaming Subscription Object.
         :paramtype media_streaming_subscription:
          ~azure.communication.callautomation.models.MediaStreamingSubscription
-        :keyword transcription_subscription: Transcription Subscription.
+        :keyword transcription_subscription: Transcription Subscription Object.
         :paramtype transcription_subscription:
          ~azure.communication.callautomation.models.TranscriptionSubscription
-        :keyword answered_for: Identity of the original Pstn target of an incoming Call. Only populated
-         when the original target is a Pstn number.
+        :keyword answered_for: A phone number.
         :paramtype answered_for: ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
+        :keyword dtmf_configuration_options: Represents the configuration for DTMF functionality in
+         calls.
+        :paramtype dtmf_configuration_options:
+         ~azure.communication.callautomation.models.DtmfConfigurationOptions
         """
         super().__init__(**kwargs)
         self.call_connection_id = call_connection_id
@@ -615,6 +642,7 @@ class CallConnectionProperties(_serialization.Model):
         self.media_streaming_subscription = media_streaming_subscription
         self.transcription_subscription = transcription_subscription
         self.answered_for = answered_for
+        self.dtmf_configuration_options = dtmf_configuration_options
 
 
 class CallDisconnected(_serialization.Model):
@@ -630,7 +658,7 @@ class CallDisconnected(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -663,7 +691,7 @@ class CallDisconnected(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -747,7 +775,10 @@ class CallLocator(_serialization.Model):
 class CallParticipant(_serialization.Model):
     """A call participant.
 
-    :ivar identifier: Communication identifier of the participant.
+    :ivar identifier: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype identifier: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar is_muted: Is participant muted.
     :vartype is_muted: bool
@@ -770,7 +801,10 @@ class CallParticipant(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword identifier: Communication identifier of the participant.
+        :keyword identifier: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype identifier: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword is_muted: Is participant muted.
         :paramtype is_muted: bool
@@ -796,12 +830,18 @@ class CallTransferAccepted(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
-    :ivar transfer_target: Target who the call is transferred to.
+    :ivar transfer_target: Identifies a participant in Azure Communication services. A participant
+     is, for example, a phone number or an Azure communication user. This model is polymorphic:
+     Apart from kind and rawId, at most one further property may be set which must match the kind
+     enum value.
     :vartype transfer_target:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
-    :ivar transferee: the participant who is being transferred away.
+    :ivar transferee: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype transferee: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     """
 
@@ -838,12 +878,18 @@ class CallTransferAccepted(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
-        :keyword transfer_target: Target who the call is transferred to.
+        :keyword transfer_target: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value.
         :paramtype transfer_target:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
-        :keyword transferee: the participant who is being transferred away.
+        :keyword transferee: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype transferee: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         """
         super().__init__(**kwargs)
@@ -869,7 +915,7 @@ class CallTransferFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -902,7 +948,7 @@ class CallTransferFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -926,10 +972,10 @@ class CancelAddParticipantFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
-    :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     :ivar invitation_id: Invitation ID used to cancel the request.
     :vartype invitation_id: str
+    :ivar result_information:
+    :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
     _attribute_map = {
@@ -937,8 +983,8 @@ class CancelAddParticipantFailed(_serialization.Model):
         "server_call_id": {"key": "serverCallId", "type": "str"},
         "correlation_id": {"key": "correlationId", "type": "str"},
         "operation_context": {"key": "operationContext", "type": "str"},
-        "result_information": {"key": "resultInformation", "type": "ResultInformation"},
         "invitation_id": {"key": "invitationId", "type": "str"},
+        "result_information": {"key": "resultInformation", "type": "ResultInformation"},
     }
 
     def __init__(
@@ -948,8 +994,8 @@ class CancelAddParticipantFailed(_serialization.Model):
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
         operation_context: Optional[str] = None,
-        result_information: Optional["_models.ResultInformation"] = None,
         invitation_id: Optional[str] = None,
+        result_information: Optional["_models.ResultInformation"] = None,
         **kwargs: Any
     ) -> None:
         """
@@ -963,18 +1009,18 @@ class CancelAddParticipantFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
-        :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         :keyword invitation_id: Invitation ID used to cancel the request.
         :paramtype invitation_id: str
+        :keyword result_information:
+        :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
         self.operation_context = operation_context
-        self.result_information = result_information
         self.invitation_id = invitation_id
+        self.result_information = result_information
 
 
 class CancelAddParticipantRequest(_serialization.Model):
@@ -1073,7 +1119,7 @@ class CancelAddParticipantSucceeded(_serialization.Model):
     :vartype operation_context: str
     :ivar invitation_id: Invitation ID used to cancel the request.
     :vartype invitation_id: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -1110,7 +1156,7 @@ class CancelAddParticipantSucceeded(_serialization.Model):
         :paramtype operation_context: str
         :keyword invitation_id: Invitation ID used to cancel the request.
         :paramtype invitation_id: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -1129,9 +1175,10 @@ class ChannelAffinity(_serialization.Model):
 
     :ivar channel: Channel number to which bitstream from a particular participant will be written.
     :vartype channel: int
-    :ivar participant: The identifier for the participant whose bitstream will be written to the
-     channel
-     represented by the channel number. Required.
+    :ivar participant: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value. Required.
     :vartype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     """
 
@@ -1152,9 +1199,10 @@ class ChannelAffinity(_serialization.Model):
         :keyword channel: Channel number to which bitstream from a particular participant will be
          written.
         :paramtype channel: int
-        :keyword participant: The identifier for the participant whose bitstream will be written to the
-         channel
-         represented by the channel number. Required.
+        :keyword participant: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value. Required.
         :paramtype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         """
         super().__init__(**kwargs)
@@ -1171,8 +1219,8 @@ class Choice(_serialization.Model):
     :vartype label: str
     :ivar phrases: List of phrases to recognize. Required.
     :vartype phrases: list[str]
-    :ivar tone: Known values are: "zero", "one", "two", "three", "four", "five", "six", "seven",
-     "eight", "nine", "a", "b", "c", "d", "pound", and "asterisk".
+    :ivar tone: List of valid stop tones. Known values are: "zero", "one", "two", "three", "four",
+     "five", "six", "seven", "eight", "nine", "a", "b", "c", "d", "pound", and "asterisk".
     :vartype tone: str or ~azure.communication.callautomation.models.DtmfTone
     """
 
@@ -1195,8 +1243,8 @@ class Choice(_serialization.Model):
         :paramtype label: str
         :keyword phrases: List of phrases to recognize. Required.
         :paramtype phrases: list[str]
-        :keyword tone: Known values are: "zero", "one", "two", "three", "four", "five", "six", "seven",
-         "eight", "nine", "a", "b", "c", "d", "pound", and "asterisk".
+        :keyword tone: List of valid stop tones. Known values are: "zero", "one", "two", "three",
+         "four", "five", "six", "seven", "eight", "nine", "a", "b", "c", "d", "pound", and "asterisk".
         :paramtype tone: str or ~azure.communication.callautomation.models.DtmfTone
         """
         super().__init__(**kwargs)
@@ -1220,7 +1268,7 @@ class ChoiceResult(_serialization.Model):
     :vartype confidence: float
     :ivar language_identified: The identified language for a spoken phrase.
     :vartype language_identified: str
-    :ivar sentiment_analysis_result: Gets or sets the sentiment analysis result.
+    :ivar sentiment_analysis_result:
     :vartype sentiment_analysis_result:
      ~azure.communication.callautomation.models.SentimentAnalysisResult
     """
@@ -1256,7 +1304,7 @@ class ChoiceResult(_serialization.Model):
         :paramtype confidence: float
         :keyword language_identified: The identified language for a spoken phrase.
         :paramtype language_identified: str
-        :keyword sentiment_analysis_result: Gets or sets the sentiment analysis result.
+        :keyword sentiment_analysis_result:
         :paramtype sentiment_analysis_result:
          ~azure.communication.callautomation.models.SentimentAnalysisResult
         """
@@ -1466,7 +1514,7 @@ class ConnectFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -1499,7 +1547,7 @@ class ConnectFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -1515,7 +1563,7 @@ class ConnectRequest(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar call_locator: The call locator. Required.
+    :ivar call_locator: The locator used for joining or taking action on a call. Required.
     :vartype call_locator: ~azure.communication.callautomation.models.CallLocator
     :ivar callback_uri: The callback URI. Required.
     :vartype callback_uri: str
@@ -1524,10 +1572,10 @@ class ConnectRequest(_serialization.Model):
     :ivar call_intelligence_options: AI options for the call.
     :vartype call_intelligence_options:
      ~azure.communication.callautomation.models.CallIntelligenceOptions
-    :ivar media_streaming_options: Media Streaming Options.
+    :ivar media_streaming_options: Options for media streaming.
     :vartype media_streaming_options:
      ~azure.communication.callautomation.models.MediaStreamingOptions
-    :ivar transcription_options: Transcription Options.
+    :ivar transcription_options: Options for live transcription.
     :vartype transcription_options: ~azure.communication.callautomation.models.TranscriptionOptions
     :ivar enable_loopback_audio: Enables loopback audio functionality for the call.
     :vartype enable_loopback_audio: bool
@@ -1561,7 +1609,7 @@ class ConnectRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword call_locator: The call locator. Required.
+        :keyword call_locator: The locator used for joining or taking action on a call. Required.
         :paramtype call_locator: ~azure.communication.callautomation.models.CallLocator
         :keyword callback_uri: The callback URI. Required.
         :paramtype callback_uri: str
@@ -1570,10 +1618,10 @@ class ConnectRequest(_serialization.Model):
         :keyword call_intelligence_options: AI options for the call.
         :paramtype call_intelligence_options:
          ~azure.communication.callautomation.models.CallIntelligenceOptions
-        :keyword media_streaming_options: Media Streaming Options.
+        :keyword media_streaming_options: Options for media streaming.
         :paramtype media_streaming_options:
          ~azure.communication.callautomation.models.MediaStreamingOptions
-        :keyword transcription_options: Transcription Options.
+        :keyword transcription_options: Options for live transcription.
         :paramtype transcription_options:
          ~azure.communication.callautomation.models.TranscriptionOptions
         :keyword enable_loopback_audio: Enables loopback audio functionality for the call.
@@ -1594,7 +1642,10 @@ class ContinuousDtmfRecognitionRequest(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar target_participant: Defines options for recognition. Required.
+    :ivar target_participant: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value. Required.
     :vartype target_participant:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar operation_context: The value to identify context of the operation.
@@ -1625,7 +1676,10 @@ class ContinuousDtmfRecognitionRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword target_participant: Defines options for recognition. Required.
+        :keyword target_participant: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value. Required.
         :paramtype target_participant:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword operation_context: The value to identify context of the operation.
@@ -1655,7 +1709,7 @@ class ContinuousDtmfRecognitionStopped(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -1688,7 +1742,7 @@ class ContinuousDtmfRecognitionStopped(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -1709,7 +1763,7 @@ class ContinuousDtmfRecognitionToneFailed(_serialization.Model):
     :ivar correlation_id: Correlation ID for event to call correlation. Also called ChainId for
      skype chain ID.
     :vartype correlation_id: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
@@ -1742,7 +1796,7 @@ class ContinuousDtmfRecognitionToneFailed(_serialization.Model):
         :keyword correlation_id: Correlation ID for event to call correlation. Also called ChainId for
          skype chain ID.
         :paramtype correlation_id: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
@@ -1764,8 +1818,8 @@ class ContinuousDtmfRecognitionToneReceived(_serialization.Model):
     :ivar sequence_id: The sequence id which can be used to determine if the same tone was played
      multiple times or if any tones were missed.
     :vartype sequence_id: int
-    :ivar tone: Known values are: "zero", "one", "two", "three", "four", "five", "six", "seven",
-     "eight", "nine", "a", "b", "c", "d", "pound", and "asterisk".
+    :ivar tone: List of valid stop tones. Known values are: "zero", "one", "two", "three", "four",
+     "five", "six", "seven", "eight", "nine", "a", "b", "c", "d", "pound", and "asterisk".
     :vartype tone: str or ~azure.communication.callautomation.models.DtmfTone
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
@@ -1777,7 +1831,7 @@ class ContinuousDtmfRecognitionToneReceived(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -1807,8 +1861,8 @@ class ContinuousDtmfRecognitionToneReceived(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword tone: Known values are: "zero", "one", "two", "three", "four", "five", "six", "seven",
-         "eight", "nine", "a", "b", "c", "d", "pound", and "asterisk".
+        :keyword tone: List of valid stop tones. Known values are: "zero", "one", "two", "three",
+         "four", "five", "six", "seven", "eight", "nine", "a", "b", "c", "d", "pound", and "asterisk".
         :paramtype tone: str or ~azure.communication.callautomation.models.DtmfTone
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
@@ -1820,7 +1874,7 @@ class ContinuousDtmfRecognitionToneReceived(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -1846,7 +1900,7 @@ class CreateCallFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -1879,7 +1933,7 @@ class CreateCallFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -1897,14 +1951,12 @@ class CreateCallRequest(_serialization.Model):
 
     :ivar targets: The targets of the call. Required.
     :vartype targets: list[~azure.communication.callautomation.models.CommunicationIdentifierModel]
-    :ivar source_caller_id_number: The source caller Id, a phone number, that's shown to the PSTN
-     participant being invited.
-     Required only when calling a PSTN callee.
+    :ivar source_caller_id_number: A phone number.
     :vartype source_caller_id_number:
      ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
     :ivar source_display_name: Display name of the call if dialing out to a pstn number.
     :vartype source_display_name: str
-    :ivar source: The identifier of the source of the call.
+    :ivar source: A user that got created with an Azure Communication Services resource.
     :vartype source: ~azure.communication.callautomation.models.CommunicationUserIdentifierModel
     :ivar operation_context: A customer set value used to track the answering of a call.
     :vartype operation_context: str
@@ -1913,17 +1965,18 @@ class CreateCallRequest(_serialization.Model):
     :ivar call_intelligence_options: AI options for the call.
     :vartype call_intelligence_options:
      ~azure.communication.callautomation.models.CallIntelligenceOptions
-    :ivar media_streaming_options: Media Streaming Options.
+    :ivar media_streaming_options: Options for media streaming.
     :vartype media_streaming_options:
      ~azure.communication.callautomation.models.MediaStreamingOptions
-    :ivar transcription_options: Transcription Options.
+    :ivar transcription_options: Options for live transcription.
     :vartype transcription_options: ~azure.communication.callautomation.models.TranscriptionOptions
-    :ivar teams_app_source: The identifier of the source for creating call with Teams resource
-     account ID.
+    :ivar teams_app_source: A Microsoft Teams application.
     :vartype teams_app_source:
      ~azure.communication.callautomation.models.MicrosoftTeamsAppIdentifierModel
     :ivar enable_loopback_audio: Enables loopback audio functionality for the call.
     :vartype enable_loopback_audio: bool
+    :ivar dtmf_options: Represents the configuration for DTMF functionality in calls.
+    :vartype dtmf_options: ~azure.communication.callautomation.models.DtmfConfigurationOptions
     """
 
     _validation = {
@@ -1943,6 +1996,7 @@ class CreateCallRequest(_serialization.Model):
         "transcription_options": {"key": "transcriptionOptions", "type": "TranscriptionOptions"},
         "teams_app_source": {"key": "teamsAppSource", "type": "MicrosoftTeamsAppIdentifierModel"},
         "enable_loopback_audio": {"key": "enableLoopbackAudio", "type": "bool"},
+        "dtmf_options": {"key": "dtmfOptions", "type": "DtmfConfigurationOptions"},
     }
 
     def __init__(
@@ -1959,20 +2013,19 @@ class CreateCallRequest(_serialization.Model):
         transcription_options: Optional["_models.TranscriptionOptions"] = None,
         teams_app_source: Optional["_models.MicrosoftTeamsAppIdentifierModel"] = None,
         enable_loopback_audio: Optional[bool] = None,
+        dtmf_options: Optional["_models.DtmfConfigurationOptions"] = None,
         **kwargs: Any
     ) -> None:
         """
         :keyword targets: The targets of the call. Required.
         :paramtype targets:
          list[~azure.communication.callautomation.models.CommunicationIdentifierModel]
-        :keyword source_caller_id_number: The source caller Id, a phone number, that's shown to the
-         PSTN participant being invited.
-         Required only when calling a PSTN callee.
+        :keyword source_caller_id_number: A phone number.
         :paramtype source_caller_id_number:
          ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
         :keyword source_display_name: Display name of the call if dialing out to a pstn number.
         :paramtype source_display_name: str
-        :keyword source: The identifier of the source of the call.
+        :keyword source: A user that got created with an Azure Communication Services resource.
         :paramtype source: ~azure.communication.callautomation.models.CommunicationUserIdentifierModel
         :keyword operation_context: A customer set value used to track the answering of a call.
         :paramtype operation_context: str
@@ -1981,18 +2034,19 @@ class CreateCallRequest(_serialization.Model):
         :keyword call_intelligence_options: AI options for the call.
         :paramtype call_intelligence_options:
          ~azure.communication.callautomation.models.CallIntelligenceOptions
-        :keyword media_streaming_options: Media Streaming Options.
+        :keyword media_streaming_options: Options for media streaming.
         :paramtype media_streaming_options:
          ~azure.communication.callautomation.models.MediaStreamingOptions
-        :keyword transcription_options: Transcription Options.
+        :keyword transcription_options: Options for live transcription.
         :paramtype transcription_options:
          ~azure.communication.callautomation.models.TranscriptionOptions
-        :keyword teams_app_source: The identifier of the source for creating call with Teams resource
-         account ID.
+        :keyword teams_app_source: A Microsoft Teams application.
         :paramtype teams_app_source:
          ~azure.communication.callautomation.models.MicrosoftTeamsAppIdentifierModel
         :keyword enable_loopback_audio: Enables loopback audio functionality for the call.
         :paramtype enable_loopback_audio: bool
+        :keyword dtmf_options: Represents the configuration for DTMF functionality in calls.
+        :paramtype dtmf_options: ~azure.communication.callautomation.models.DtmfConfigurationOptions
         """
         super().__init__(**kwargs)
         self.targets = targets
@@ -2006,6 +2060,7 @@ class CreateCallRequest(_serialization.Model):
         self.transcription_options = transcription_options
         self.teams_app_source = teams_app_source
         self.enable_loopback_audio = enable_loopback_audio
+        self.dtmf_options = dtmf_options
 
 
 class CustomCallingContext(_serialization.Model):
@@ -2015,7 +2070,7 @@ class CustomCallingContext(_serialization.Model):
     :vartype voip_headers: dict[str, str]
     :ivar sip_headers: Custom calling context SIP headers.
     :vartype sip_headers: dict[str, str]
-    :ivar teams_phone_call_details: Custom calling context TeamsPhoneCallDetails.
+    :ivar teams_phone_call_details: The call details which will be sent to the target.
     :vartype teams_phone_call_details:
      ~azure.communication.callautomation.models.TeamsPhoneCallDetails
     """
@@ -2039,7 +2094,7 @@ class CustomCallingContext(_serialization.Model):
         :paramtype voip_headers: dict[str, str]
         :keyword sip_headers: Custom calling context SIP headers.
         :paramtype sip_headers: dict[str, str]
-        :keyword teams_phone_call_details: Custom calling context TeamsPhoneCallDetails.
+        :keyword teams_phone_call_details: The call details which will be sent to the target.
         :paramtype teams_phone_call_details:
          ~azure.communication.callautomation.models.TeamsPhoneCallDetails
         """
@@ -2047,6 +2102,34 @@ class CustomCallingContext(_serialization.Model):
         self.voip_headers = voip_headers
         self.sip_headers = sip_headers
         self.teams_phone_call_details = teams_phone_call_details
+
+
+class DtmfConfigurationOptions(_serialization.Model):
+    """Represents the configuration for DTMF functionality in calls.
+
+    All required parameters must be populated in order to send to server.
+
+    :ivar enable_dtmf_broadcast_in_group_calls: Enabling DTMF broadcast allows DTMF tones to be
+     transmitted during group calls. Required.
+    :vartype enable_dtmf_broadcast_in_group_calls: bool
+    """
+
+    _validation = {
+        "enable_dtmf_broadcast_in_group_calls": {"required": True},
+    }
+
+    _attribute_map = {
+        "enable_dtmf_broadcast_in_group_calls": {"key": "enableDtmfBroadcastInGroupCalls", "type": "bool"},
+    }
+
+    def __init__(self, *, enable_dtmf_broadcast_in_group_calls: bool, **kwargs: Any) -> None:
+        """
+        :keyword enable_dtmf_broadcast_in_group_calls: Enabling DTMF broadcast allows DTMF tones to be
+         transmitted during group calls. Required.
+        :paramtype enable_dtmf_broadcast_in_group_calls: bool
+        """
+        super().__init__(**kwargs)
+        self.enable_dtmf_broadcast_in_group_calls = enable_dtmf_broadcast_in_group_calls
 
 
 class DtmfOptions(_serialization.Model):
@@ -2121,7 +2204,7 @@ class ExternalStorage(_serialization.Model):
     All required parameters must be populated in order to send to server.
 
     :ivar recording_storage_kind: Defines the kind of external storage. Required. Known values are:
-     "AzureCommunicationServices" and "AzureBlobStorage".
+     "azureCommunicationServices" and "azureBlobStorage".
     :vartype recording_storage_kind: str or
      ~azure.communication.callautomation.models.RecordingStorageKind
     :ivar recording_destination_container_url: Uri of a container or a location within a container.
@@ -2146,7 +2229,7 @@ class ExternalStorage(_serialization.Model):
     ) -> None:
         """
         :keyword recording_storage_kind: Defines the kind of external storage. Required. Known values
-         are: "AzureCommunicationServices" and "AzureBlobStorage".
+         are: "azureCommunicationServices" and "azureBlobStorage".
         :paramtype recording_storage_kind: str or
          ~azure.communication.callautomation.models.RecordingStorageKind
         :keyword recording_destination_container_url: Uri of a container or a location within a
@@ -2231,7 +2314,7 @@ class HoldFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -2264,7 +2347,7 @@ class HoldFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -2280,10 +2363,13 @@ class HoldRequest(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar target_participant: Participant to be held from the call. Required.
+    :ivar target_participant: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value. Required.
     :vartype target_participant:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
-    :ivar play_source_info: Prompt to play while in hold.
+    :ivar play_source_info:
     :vartype play_source_info: ~azure.communication.callautomation.models.PlaySource
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
@@ -2316,10 +2402,13 @@ class HoldRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword target_participant: Participant to be held from the call. Required.
+        :keyword target_participant: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value. Required.
         :paramtype target_participant:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
-        :keyword play_source_info: Prompt to play while in hold.
+        :keyword play_source_info:
         :paramtype play_source_info: ~azure.communication.callautomation.models.PlaySource
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
@@ -2337,13 +2426,101 @@ class HoldRequest(_serialization.Model):
         self.operation_callback_uri = operation_callback_uri
 
 
-class MediaStreamingFailed(_serialization.Model):
-    """MediaStreamingFailed.
+class IncomingCall(_serialization.Model):
+    """The incoming call event.
 
     Variables are only populated by the server, and will be ignored when sending a request.
 
-    :ivar media_streaming_update: Defines the result for MediaStreamingUpdate with the current
-     status and the details about the status.
+    :ivar to: Identifies a participant in Azure Communication services. A participant is, for
+     example, a phone number or an Azure communication user. This model is polymorphic: Apart from
+     kind and rawId, at most one further property may be set which must match the kind enum value.
+    :vartype to: ~azure.communication.callautomation.models.CommunicationIdentifierModel
+    :ivar from_property: Identifies a participant in Azure Communication services. A participant
+     is, for example, a phone number or an Azure communication user. This model is polymorphic:
+     Apart from kind and rawId, at most one further property may be set which must match the kind
+     enum value.
+    :vartype from_property: ~azure.communication.callautomation.models.CommunicationIdentifierModel
+    :ivar caller_display_name: Display name of caller.
+    :vartype caller_display_name: str
+    :ivar server_call_id: The server call id.
+    :vartype server_call_id: str
+    :ivar custom_context: The custom calling context which will be sent to the target.
+    :vartype custom_context: ~azure.communication.callautomation.models.CustomCallingContext
+    :ivar incoming_call_context: Incoming call context.
+    :vartype incoming_call_context: str
+    :ivar on_behalf_of_callee: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value.
+    :vartype on_behalf_of_callee:
+     ~azure.communication.callautomation.models.CommunicationIdentifierModel
+    :ivar correlation_id: Correlation ID for event to call correlation. Also called ChainId for
+     skype chain ID.
+    :vartype correlation_id: str
+    """
+
+    _validation = {
+        "caller_display_name": {"readonly": True},
+        "server_call_id": {"readonly": True},
+        "incoming_call_context": {"readonly": True},
+        "correlation_id": {"readonly": True},
+    }
+
+    _attribute_map = {
+        "to": {"key": "to", "type": "CommunicationIdentifierModel"},
+        "from_property": {"key": "from", "type": "CommunicationIdentifierModel"},
+        "caller_display_name": {"key": "callerDisplayName", "type": "str"},
+        "server_call_id": {"key": "serverCallId", "type": "str"},
+        "custom_context": {"key": "customContext", "type": "CustomCallingContext"},
+        "incoming_call_context": {"key": "incomingCallContext", "type": "str"},
+        "on_behalf_of_callee": {"key": "onBehalfOfCallee", "type": "CommunicationIdentifierModel"},
+        "correlation_id": {"key": "correlationId", "type": "str"},
+    }
+
+    def __init__(
+        self,
+        *,
+        to: Optional["_models.CommunicationIdentifierModel"] = None,
+        from_property: Optional["_models.CommunicationIdentifierModel"] = None,
+        custom_context: Optional["_models.CustomCallingContext"] = None,
+        on_behalf_of_callee: Optional["_models.CommunicationIdentifierModel"] = None,
+        **kwargs: Any
+    ) -> None:
+        """
+        :keyword to: Identifies a participant in Azure Communication services. A participant is, for
+         example, a phone number or an Azure communication user. This model is polymorphic: Apart from
+         kind and rawId, at most one further property may be set which must match the kind enum value.
+        :paramtype to: ~azure.communication.callautomation.models.CommunicationIdentifierModel
+        :keyword from_property: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
+        :paramtype from_property:
+         ~azure.communication.callautomation.models.CommunicationIdentifierModel
+        :keyword custom_context: The custom calling context which will be sent to the target.
+        :paramtype custom_context: ~azure.communication.callautomation.models.CustomCallingContext
+        :keyword on_behalf_of_callee: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value.
+        :paramtype on_behalf_of_callee:
+         ~azure.communication.callautomation.models.CommunicationIdentifierModel
+        """
+        super().__init__(**kwargs)
+        self.to = to
+        self.from_property = from_property
+        self.caller_display_name: Optional[str] = None
+        self.server_call_id: Optional[str] = None
+        self.custom_context = custom_context
+        self.incoming_call_context: Optional[str] = None
+        self.on_behalf_of_callee = on_behalf_of_callee
+        self.correlation_id: Optional[str] = None
+
+
+class MediaStreamingFailed(_serialization.Model):
+    """MediaStreamingFailed.
+
+    :ivar media_streaming_update:
     :vartype media_streaming_update:
      ~azure.communication.callautomation.models.MediaStreamingUpdate
     :ivar call_connection_id: Call connection ID.
@@ -2356,13 +2533,9 @@ class MediaStreamingFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
-
-    _validation = {
-        "media_streaming_update": {"readonly": True},
-    }
 
     _attribute_map = {
         "media_streaming_update": {"key": "mediaStreamingUpdate", "type": "MediaStreamingUpdate"},
@@ -2376,6 +2549,7 @@ class MediaStreamingFailed(_serialization.Model):
     def __init__(
         self,
         *,
+        media_streaming_update: Optional["_models.MediaStreamingUpdate"] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
@@ -2384,6 +2558,9 @@ class MediaStreamingFailed(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
+        :keyword media_streaming_update:
+        :paramtype media_streaming_update:
+         ~azure.communication.callautomation.models.MediaStreamingUpdate
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -2394,11 +2571,11 @@ class MediaStreamingFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
-        self.media_streaming_update: Optional["_models.MediaStreamingUpdate"] = None
+        self.media_streaming_update = media_streaming_update
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
@@ -2453,10 +2630,7 @@ class MediaStreamingOptions(_serialization.Model):
 class MediaStreamingStarted(_serialization.Model):
     """MediaStreamingStarted.
 
-    Variables are only populated by the server, and will be ignored when sending a request.
-
-    :ivar media_streaming_update: Defines the result for MediaStreamingUpdate with the current
-     status and the details about the status.
+    :ivar media_streaming_update:
     :vartype media_streaming_update:
      ~azure.communication.callautomation.models.MediaStreamingUpdate
     :ivar call_connection_id: Call connection ID.
@@ -2469,13 +2643,9 @@ class MediaStreamingStarted(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
-
-    _validation = {
-        "media_streaming_update": {"readonly": True},
-    }
 
     _attribute_map = {
         "media_streaming_update": {"key": "mediaStreamingUpdate", "type": "MediaStreamingUpdate"},
@@ -2489,6 +2659,7 @@ class MediaStreamingStarted(_serialization.Model):
     def __init__(
         self,
         *,
+        media_streaming_update: Optional["_models.MediaStreamingUpdate"] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
@@ -2497,6 +2668,9 @@ class MediaStreamingStarted(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
+        :keyword media_streaming_update:
+        :paramtype media_streaming_update:
+         ~azure.communication.callautomation.models.MediaStreamingUpdate
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -2507,11 +2681,11 @@ class MediaStreamingStarted(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
-        self.media_streaming_update: Optional["_models.MediaStreamingUpdate"] = None
+        self.media_streaming_update = media_streaming_update
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
@@ -2522,10 +2696,7 @@ class MediaStreamingStarted(_serialization.Model):
 class MediaStreamingStopped(_serialization.Model):
     """MediaStreamingStopped.
 
-    Variables are only populated by the server, and will be ignored when sending a request.
-
-    :ivar media_streaming_update: Defines the result for MediaStreamingUpdate with the current
-     status and the details about the status.
+    :ivar media_streaming_update:
     :vartype media_streaming_update:
      ~azure.communication.callautomation.models.MediaStreamingUpdate
     :ivar call_connection_id: Call connection ID.
@@ -2538,13 +2709,9 @@ class MediaStreamingStopped(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
-
-    _validation = {
-        "media_streaming_update": {"readonly": True},
-    }
 
     _attribute_map = {
         "media_streaming_update": {"key": "mediaStreamingUpdate", "type": "MediaStreamingUpdate"},
@@ -2558,6 +2725,7 @@ class MediaStreamingStopped(_serialization.Model):
     def __init__(
         self,
         *,
+        media_streaming_update: Optional["_models.MediaStreamingUpdate"] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
@@ -2566,6 +2734,9 @@ class MediaStreamingStopped(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
+        :keyword media_streaming_update:
+        :paramtype media_streaming_update:
+         ~azure.communication.callautomation.models.MediaStreamingUpdate
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -2576,11 +2747,11 @@ class MediaStreamingStopped(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
-        self.media_streaming_update: Optional["_models.MediaStreamingUpdate"] = None
+        self.media_streaming_update = media_streaming_update
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
@@ -2593,8 +2764,8 @@ class MediaStreamingSubscription(_serialization.Model):
 
     :ivar id: Subscription Id.
     :vartype id: str
-    :ivar state: Media streaming subscription state. Known values are: "disabled", "inactive", and
-     "active".
+    :ivar state: Current state of media streaming session. Known values are: "disabled",
+     "inactive", and "active".
     :vartype state: str or
      ~azure.communication.callautomation.models.MediaStreamingSubscriptionState
     :ivar subscribed_content_types: Subscribed media streaming content types.
@@ -2619,8 +2790,8 @@ class MediaStreamingSubscription(_serialization.Model):
         """
         :keyword id: Subscription Id.
         :paramtype id: str
-        :keyword state: Media streaming subscription state. Known values are: "disabled", "inactive",
-         and "active".
+        :keyword state: Current state of media streaming session. Known values are: "disabled",
+         "inactive", and "active".
         :paramtype state: str or
          ~azure.communication.callautomation.models.MediaStreamingSubscriptionState
         :keyword subscribed_content_types: Subscribed media streaming content types.
@@ -2639,14 +2810,16 @@ class MediaStreamingUpdate(_serialization.Model):
     :ivar content_type:
     :vartype content_type: str
     :ivar media_streaming_status: Known values are: "mediaStreamingStarted",
-     "mediaStreamingFailed", "mediaStreamingStopped", and "unspecifiedError".
+     "mediaStreamingFailed", "mediaStreamingStopped", "mediaStreamingUpdated", and
+     "unspecifiedError".
     :vartype media_streaming_status: str or
      ~azure.communication.callautomation.models.MediaStreamingStatus
     :ivar media_streaming_status_details: Known values are: "subscriptionStarted",
      "streamConnectionReestablished", "streamConnectionUnsuccessful", "streamUrlMissing",
      "serviceShutdown", "streamConnectionInterrupted", "speechServicesConnectionError",
      "subscriptionStopped", "unspecifiedError", "authenticationFailure", "badRequest",
-     "tooManyRequests", "forbidden", "serviceTimeout", and "initialWebSocketConnectionFailed".
+     "tooManyRequests", "forbidden", "serviceTimeout", "initialWebSocketConnectionFailed",
+     "streamUrlUpdated", "streamingClosed", and "streamingConnectionAborted".
     :vartype media_streaming_status_details: str or
      ~azure.communication.callautomation.models.MediaStreamingStatusDetails
     """
@@ -2669,14 +2842,16 @@ class MediaStreamingUpdate(_serialization.Model):
         :keyword content_type:
         :paramtype content_type: str
         :keyword media_streaming_status: Known values are: "mediaStreamingStarted",
-         "mediaStreamingFailed", "mediaStreamingStopped", and "unspecifiedError".
+         "mediaStreamingFailed", "mediaStreamingStopped", "mediaStreamingUpdated", and
+         "unspecifiedError".
         :paramtype media_streaming_status: str or
          ~azure.communication.callautomation.models.MediaStreamingStatus
         :keyword media_streaming_status_details: Known values are: "subscriptionStarted",
          "streamConnectionReestablished", "streamConnectionUnsuccessful", "streamUrlMissing",
          "serviceShutdown", "streamConnectionInterrupted", "speechServicesConnectionError",
          "subscriptionStopped", "unspecifiedError", "authenticationFailure", "badRequest",
-         "tooManyRequests", "forbidden", "serviceTimeout", and "initialWebSocketConnectionFailed".
+         "tooManyRequests", "forbidden", "serviceTimeout", "initialWebSocketConnectionFailed",
+         "streamUrlUpdated", "streamingClosed", and "streamingConnectionAborted".
         :paramtype media_streaming_status_details: str or
          ~azure.communication.callautomation.models.MediaStreamingStatusDetails
         """
@@ -2783,8 +2958,6 @@ class MicrosoftTeamsUserIdentifierModel(_serialization.Model):
 class MoveParticipantFailed(_serialization.Model):
     """Moving the participant failed event.
 
-    :ivar from_call: The CallConnectionId for the call you want to move the participant from.
-    :vartype from_call: str
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
     :ivar server_call_id: Server call ID.
@@ -2795,37 +2968,40 @@ class MoveParticipantFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
-    :ivar participant: Participant.
+    :ivar participant: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
+    :ivar from_call: The CallConnectionId for the call you want to move the participant from.
+    :vartype from_call: str
     """
 
     _attribute_map = {
-        "from_call": {"key": "fromCall", "type": "str"},
         "call_connection_id": {"key": "callConnectionId", "type": "str"},
         "server_call_id": {"key": "serverCallId", "type": "str"},
         "correlation_id": {"key": "correlationId", "type": "str"},
         "operation_context": {"key": "operationContext", "type": "str"},
         "result_information": {"key": "resultInformation", "type": "ResultInformation"},
         "participant": {"key": "participant", "type": "CommunicationIdentifierModel"},
+        "from_call": {"key": "fromCall", "type": "str"},
     }
 
     def __init__(
         self,
         *,
-        from_call: Optional[str] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
         operation_context: Optional[str] = None,
         result_information: Optional["_models.ResultInformation"] = None,
         participant: Optional["_models.CommunicationIdentifierModel"] = None,
+        from_call: Optional[str] = None,
         **kwargs: Any
     ) -> None:
         """
-        :keyword from_call: The CallConnectionId for the call you want to move the participant from.
-        :paramtype from_call: str
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -2836,19 +3012,24 @@ class MoveParticipantFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
-        :keyword participant: Participant.
+        :keyword participant: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
+        :keyword from_call: The CallConnectionId for the call you want to move the participant from.
+        :paramtype from_call: str
         """
         super().__init__(**kwargs)
-        self.from_call = from_call
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
         self.operation_context = operation_context
         self.result_information = result_information
         self.participant = participant
+        self.from_call = from_call
 
 
 class MoveParticipantsRequest(_serialization.Model):
@@ -2958,8 +3139,6 @@ class MoveParticipantsResponse(_serialization.Model):
 class MoveParticipantSucceeded(_serialization.Model):
     """Moving the participant successfully event.
 
-    :ivar from_call: The CallConnectionId for the call you want to move the participant from.
-    :vartype from_call: str
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
     :ivar server_call_id: Server call ID.
@@ -2970,37 +3149,40 @@ class MoveParticipantSucceeded(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
-    :ivar participant: Participant.
+    :ivar participant: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
+    :ivar from_call: The CallConnectionId for the call you want to move the participant from.
+    :vartype from_call: str
     """
 
     _attribute_map = {
-        "from_call": {"key": "fromCall", "type": "str"},
         "call_connection_id": {"key": "callConnectionId", "type": "str"},
         "server_call_id": {"key": "serverCallId", "type": "str"},
         "correlation_id": {"key": "correlationId", "type": "str"},
         "operation_context": {"key": "operationContext", "type": "str"},
         "result_information": {"key": "resultInformation", "type": "ResultInformation"},
         "participant": {"key": "participant", "type": "CommunicationIdentifierModel"},
+        "from_call": {"key": "fromCall", "type": "str"},
     }
 
     def __init__(
         self,
         *,
-        from_call: Optional[str] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
         operation_context: Optional[str] = None,
         result_information: Optional["_models.ResultInformation"] = None,
         participant: Optional["_models.CommunicationIdentifierModel"] = None,
+        from_call: Optional[str] = None,
         **kwargs: Any
     ) -> None:
         """
-        :keyword from_call: The CallConnectionId for the call you want to move the participant from.
-        :paramtype from_call: str
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -3011,19 +3193,24 @@ class MoveParticipantSucceeded(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
-        :keyword participant: Participant.
+        :keyword participant: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
+        :keyword from_call: The CallConnectionId for the call you want to move the participant from.
+        :paramtype from_call: str
         """
         super().__init__(**kwargs)
-        self.from_call = from_call
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
         self.operation_context = operation_context
         self.result_information = result_information
         self.participant = participant
+        self.from_call = from_call
 
 
 class MuteParticipantsRequest(_serialization.Model):
@@ -3104,7 +3291,7 @@ class ParticipantsUpdated(_serialization.Model):
     :vartype sequence_number: int
     :ivar participants: The list of participants in the call.
     :vartype participants: list[~azure.communication.callautomation.models.CallParticipant]
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -3140,7 +3327,7 @@ class ParticipantsUpdated(_serialization.Model):
         :paramtype sequence_number: int
         :keyword participants: The list of participants in the call.
         :paramtype participants: list[~azure.communication.callautomation.models.CallParticipant]
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -3201,7 +3388,7 @@ class PiiRedactionOptions(_serialization.Model):
 
     :ivar enable: Value indicating if PII redaction is enabled.
     :vartype enable: bool
-    :ivar redaction_type: Value indicating the PII redaction type to be used. "maskWithCharacter"
+    :ivar redaction_type: The type of PII redaction. "maskWithCharacter"
     :vartype redaction_type: str or ~azure.communication.callautomation.models.RedactionType
     """
 
@@ -3220,8 +3407,7 @@ class PiiRedactionOptions(_serialization.Model):
         """
         :keyword enable: Value indicating if PII redaction is enabled.
         :paramtype enable: bool
-        :keyword redaction_type: Value indicating the PII redaction type to be used.
-         "maskWithCharacter"
+        :keyword redaction_type: The type of PII redaction. "maskWithCharacter"
         :paramtype redaction_type: str or ~azure.communication.callautomation.models.RedactionType
         """
         super().__init__(**kwargs)
@@ -3242,7 +3428,7 @@ class PlayCanceled(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -3275,7 +3461,7 @@ class PlayCanceled(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -3299,7 +3485,7 @@ class PlayCompleted(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -3332,7 +3518,7 @@ class PlayCompleted(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -3356,7 +3542,7 @@ class PlayFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     :ivar failed_play_source_index: Contains the index of the failed play source.
     :vartype failed_play_source_index: int
@@ -3393,7 +3579,7 @@ class PlayFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         :keyword failed_play_source_index: Contains the index of the failed play source.
         :paramtype failed_play_source_index: int
@@ -3446,7 +3632,7 @@ class PlayRequest(_serialization.Model):
     :ivar interrupt_call_media_operation: If set play can barge into other existing
      queued-up/currently-processing requests.
     :vartype interrupt_call_media_operation: bool
-    :ivar play_options: Defines options for playing the audio.
+    :ivar play_options:
     :vartype play_options: ~azure.communication.callautomation.models.PlayOptions
     :ivar operation_context: The value to identify context of the operation.
     :vartype operation_context: str
@@ -3491,7 +3677,7 @@ class PlayRequest(_serialization.Model):
         :keyword interrupt_call_media_operation: If set play can barge into other existing
          queued-up/currently-processing requests.
         :paramtype interrupt_call_media_operation: bool
-        :keyword play_options: Defines options for playing the audio.
+        :keyword play_options:
         :paramtype play_options: ~azure.communication.callautomation.models.PlayOptions
         :keyword operation_context: The value to identify context of the operation.
         :paramtype operation_context: str
@@ -3515,16 +3701,16 @@ class PlaySource(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar kind: Defines the type of the play source. Required. Known values are: "file", "text",
-     and "ssml".
+    :ivar kind: Defines the types of play source. Required. Known values are: "file", "text", and
+     "ssml".
     :vartype kind: str or ~azure.communication.callautomation.models.PlaySourceType
     :ivar play_source_cache_id: Defines the identifier to be used for caching related media.
     :vartype play_source_cache_id: str
-    :ivar file: Defines the file source info to be used for play.
+    :ivar file:
     :vartype file: ~azure.communication.callautomation.models.FileSource
-    :ivar text: Defines the text source info to be used for play.
+    :ivar text:
     :vartype text: ~azure.communication.callautomation.models.TextSource
-    :ivar ssml: Defines the ssml(Speech Synthesis Markup Language) source info to be used for play.
+    :ivar ssml:
     :vartype ssml: ~azure.communication.callautomation.models.SsmlSource
     """
 
@@ -3551,17 +3737,16 @@ class PlaySource(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword kind: Defines the type of the play source. Required. Known values are: "file", "text",
+        :keyword kind: Defines the types of play source. Required. Known values are: "file", "text",
          and "ssml".
         :paramtype kind: str or ~azure.communication.callautomation.models.PlaySourceType
         :keyword play_source_cache_id: Defines the identifier to be used for caching related media.
         :paramtype play_source_cache_id: str
-        :keyword file: Defines the file source info to be used for play.
+        :keyword file:
         :paramtype file: ~azure.communication.callautomation.models.FileSource
-        :keyword text: Defines the text source info to be used for play.
+        :keyword text:
         :paramtype text: ~azure.communication.callautomation.models.TextSource
-        :keyword ssml: Defines the ssml(Speech Synthesis Markup Language) source info to be used for
-         play.
+        :keyword ssml:
         :paramtype ssml: ~azure.communication.callautomation.models.SsmlSource
         """
         super().__init__(**kwargs)
@@ -3585,7 +3770,7 @@ class PlayStarted(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -3618,7 +3803,7 @@ class PlayStarted(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -3642,7 +3827,7 @@ class RecognizeCanceled(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -3675,7 +3860,7 @@ class RecognizeCanceled(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -3689,8 +3874,6 @@ class RecognizeCanceled(_serialization.Model):
 class RecognizeCompleted(_serialization.Model):
     """RecognizeCompleted.
 
-    Variables are only populated by the server, and will be ignored when sending a request.
-
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
     :ivar server_call_id: Server call ID.
@@ -3701,23 +3884,19 @@ class RecognizeCompleted(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
-    :ivar recognition_type: Determines the sub-type of the recognize operation.
-     In case of cancel operation the this field is not set and is returned empty. Known values are:
-     "dtmf", "speech", and "choices".
+    :ivar recognition_type: Recognition type determines the sub-type of the recognition operation
+     Possible values will be Dtmf, Speech, or Choices. Known values are: "dtmf", "speech", and
+     "choices".
     :vartype recognition_type: str or ~azure.communication.callautomation.models.RecognitionType
-    :ivar dtmf_result: Defines the result for RecognitionType = Dtmf.
+    :ivar dtmf_result:
     :vartype dtmf_result: ~azure.communication.callautomation.models.DtmfResult
-    :ivar choice_result: Defines the result for RecognitionType = Choices.
+    :ivar choice_result:
     :vartype choice_result: ~azure.communication.callautomation.models.ChoiceResult
-    :ivar speech_result: Defines the result for RecognitionType = Speech and SpeechOrDtmf.
+    :ivar speech_result: The speech status as a result.
     :vartype speech_result: ~azure.communication.callautomation.models.SpeechResult
     """
-
-    _validation = {
-        "speech_result": {"readonly": True},
-    }
 
     _attribute_map = {
         "call_connection_id": {"key": "callConnectionId", "type": "str"},
@@ -3742,6 +3921,7 @@ class RecognizeCompleted(_serialization.Model):
         recognition_type: Optional[Union[str, "_models.RecognitionType"]] = None,
         dtmf_result: Optional["_models.DtmfResult"] = None,
         choice_result: Optional["_models.ChoiceResult"] = None,
+        speech_result: Optional["_models.SpeechResult"] = None,
         **kwargs: Any
     ) -> None:
         """
@@ -3755,16 +3935,19 @@ class RecognizeCompleted(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
-        :keyword recognition_type: Determines the sub-type of the recognize operation.
-         In case of cancel operation the this field is not set and is returned empty. Known values are:
-         "dtmf", "speech", and "choices".
+        :keyword recognition_type: Recognition type determines the sub-type of the recognition
+         operation
+         Possible values will be Dtmf, Speech, or Choices. Known values are: "dtmf", "speech", and
+         "choices".
         :paramtype recognition_type: str or ~azure.communication.callautomation.models.RecognitionType
-        :keyword dtmf_result: Defines the result for RecognitionType = Dtmf.
+        :keyword dtmf_result:
         :paramtype dtmf_result: ~azure.communication.callautomation.models.DtmfResult
-        :keyword choice_result: Defines the result for RecognitionType = Choices.
+        :keyword choice_result:
         :paramtype choice_result: ~azure.communication.callautomation.models.ChoiceResult
+        :keyword speech_result: The speech status as a result.
+        :paramtype speech_result: ~azure.communication.callautomation.models.SpeechResult
         """
         super().__init__(**kwargs)
         self.call_connection_id = call_connection_id
@@ -3775,7 +3958,7 @@ class RecognizeCompleted(_serialization.Model):
         self.recognition_type = recognition_type
         self.dtmf_result = dtmf_result
         self.choice_result = choice_result
-        self.speech_result: Optional["_models.SpeechResult"] = None
+        self.speech_result = speech_result
 
 
 class RecognizeFailed(_serialization.Model):
@@ -3791,7 +3974,7 @@ class RecognizeFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     :ivar failed_play_source_index: Contains the index of the failed play source.
     :vartype failed_play_source_index: int
@@ -3828,7 +4011,7 @@ class RecognizeFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         :keyword failed_play_source_index: Contains the index of the failed play source.
         :paramtype failed_play_source_index: int
@@ -3851,7 +4034,10 @@ class RecognizeOptions(_serialization.Model):
     :vartype interrupt_prompt: bool
     :ivar initial_silence_timeout_in_seconds: Time to wait for first input after prompt (if any).
     :vartype initial_silence_timeout_in_seconds: int
-    :ivar target_participant: Target participant of DTMF tone recognition. Required.
+    :ivar target_participant: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value. Required.
     :vartype target_participant:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar speech_language: Speech language to be recognized, If not set default is en-US.
@@ -3863,11 +4049,11 @@ class RecognizeOptions(_serialization.Model):
     :vartype enable_sentiment_analysis: bool
     :ivar speech_recognition_model_endpoint_id: Endpoint where the custom model was deployed.
     :vartype speech_recognition_model_endpoint_id: str
-    :ivar dtmf_options: Defines configurations for DTMF.
+    :ivar dtmf_options: Options for DTMF recognition.
     :vartype dtmf_options: ~azure.communication.callautomation.models.DtmfOptions
     :ivar choices: Defines Ivr choices for recognize.
     :vartype choices: list[~azure.communication.callautomation.models.Choice]
-    :ivar speech_options: Defines continuous speech recognition option.
+    :ivar speech_options: Options for continuous speech recognition.
     :vartype speech_options: ~azure.communication.callautomation.models.SpeechOptions
     """
 
@@ -3910,7 +4096,10 @@ class RecognizeOptions(_serialization.Model):
         :keyword initial_silence_timeout_in_seconds: Time to wait for first input after prompt (if
          any).
         :paramtype initial_silence_timeout_in_seconds: int
-        :keyword target_participant: Target participant of DTMF tone recognition. Required.
+        :keyword target_participant: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value. Required.
         :paramtype target_participant:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword speech_language: Speech language to be recognized, If not set default is en-US.
@@ -3922,11 +4111,11 @@ class RecognizeOptions(_serialization.Model):
         :paramtype enable_sentiment_analysis: bool
         :keyword speech_recognition_model_endpoint_id: Endpoint where the custom model was deployed.
         :paramtype speech_recognition_model_endpoint_id: str
-        :keyword dtmf_options: Defines configurations for DTMF.
+        :keyword dtmf_options: Options for DTMF recognition.
         :paramtype dtmf_options: ~azure.communication.callautomation.models.DtmfOptions
         :keyword choices: Defines Ivr choices for recognize.
         :paramtype choices: list[~azure.communication.callautomation.models.Choice]
-        :keyword speech_options: Defines continuous speech recognition option.
+        :keyword speech_options: Options for continuous speech recognition.
         :paramtype speech_options: ~azure.communication.callautomation.models.SpeechOptions
         """
         super().__init__(**kwargs)
@@ -3947,18 +4136,18 @@ class RecognizeRequest(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar recognize_input_type: Determines the type of the recognition. Required. Known values are:
-     "dtmf", "speech", "speechOrDtmf", and "choices".
+    :ivar recognize_input_type: Defines the type of the recognize input. Required. Known values
+     are: "dtmf", "speech", "speechOrDtmf", and "choices".
     :vartype recognize_input_type: str or
      ~azure.communication.callautomation.models.RecognizeInputType
-    :ivar play_prompt: The source of the audio to be played for recognition.
+    :ivar play_prompt:
     :vartype play_prompt: ~azure.communication.callautomation.models.PlaySource
     :ivar play_prompts: The source of the audio to be played for recognition.
     :vartype play_prompts: list[~azure.communication.callautomation.models.PlaySource]
     :ivar interrupt_call_media_operation: If set recognize can barge into other existing
      queued-up/currently-processing requests.
     :vartype interrupt_call_media_operation: bool
-    :ivar recognize_options: Defines options for recognition. Required.
+    :ivar recognize_options: Required.
     :vartype recognize_options: ~azure.communication.callautomation.models.RecognizeOptions
     :ivar operation_context: The value to identify context of the operation.
     :vartype operation_context: str
@@ -3997,18 +4186,18 @@ class RecognizeRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword recognize_input_type: Determines the type of the recognition. Required. Known values
+        :keyword recognize_input_type: Defines the type of the recognize input. Required. Known values
          are: "dtmf", "speech", "speechOrDtmf", and "choices".
         :paramtype recognize_input_type: str or
          ~azure.communication.callautomation.models.RecognizeInputType
-        :keyword play_prompt: The source of the audio to be played for recognition.
+        :keyword play_prompt:
         :paramtype play_prompt: ~azure.communication.callautomation.models.PlaySource
         :keyword play_prompts: The source of the audio to be played for recognition.
         :paramtype play_prompts: list[~azure.communication.callautomation.models.PlaySource]
         :keyword interrupt_call_media_operation: If set recognize can barge into other existing
          queued-up/currently-processing requests.
         :paramtype interrupt_call_media_operation: bool
-        :keyword recognize_options: Defines options for recognition. Required.
+        :keyword recognize_options: Required.
         :paramtype recognize_options: ~azure.communication.callautomation.models.RecognizeOptions
         :keyword operation_context: The value to identify context of the operation.
         :paramtype operation_context: str
@@ -4046,10 +4235,10 @@ class RecordingStateChanged(_serialization.Model):
     :vartype state: str or ~azure.communication.callautomation.models.RecordingState
     :ivar start_date_time: The time of the recording started.
     :vartype start_date_time: ~datetime.datetime
-    :ivar recording_kind: Known values are: "AzureCommunicationServices", "Teams", and
-     "TeamsCompliance".
+    :ivar recording_kind: Known values are: "azureCommunicationServices", "teams", and
+     "teamsCompliance".
     :vartype recording_kind: str or ~azure.communication.callautomation.models.RecordingKind
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -4090,10 +4279,10 @@ class RecordingStateChanged(_serialization.Model):
         :paramtype correlation_id: str
         :keyword state: Known values are: "active" and "inactive".
         :paramtype state: str or ~azure.communication.callautomation.models.RecordingState
-        :keyword recording_kind: Known values are: "AzureCommunicationServices", "Teams", and
-         "TeamsCompliance".
+        :keyword recording_kind: Known values are: "azureCommunicationServices", "teams", and
+         "teamsCompliance".
         :paramtype recording_kind: str or ~azure.communication.callautomation.models.RecordingKind
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -4114,8 +4303,8 @@ class RecordingStateResponse(_serialization.Model):
     :vartype recording_id: str
     :ivar recording_state: Known values are: "active" and "inactive".
     :vartype recording_state: str or ~azure.communication.callautomation.models.RecordingState
-    :ivar recording_kind: Known values are: "AzureCommunicationServices", "Teams", and
-     "TeamsCompliance".
+    :ivar recording_kind: Known values are: "azureCommunicationServices", "teams", and
+     "teamsCompliance".
     :vartype recording_kind: str or ~azure.communication.callautomation.models.RecordingKind
     """
 
@@ -4138,8 +4327,8 @@ class RecordingStateResponse(_serialization.Model):
         :paramtype recording_id: str
         :keyword recording_state: Known values are: "active" and "inactive".
         :paramtype recording_state: str or ~azure.communication.callautomation.models.RecordingState
-        :keyword recording_kind: Known values are: "AzureCommunicationServices", "Teams", and
-         "TeamsCompliance".
+        :keyword recording_kind: Known values are: "azureCommunicationServices", "teams", and
+         "teamsCompliance".
         :paramtype recording_kind: str or ~azure.communication.callautomation.models.RecordingKind
         """
         super().__init__(**kwargs)
@@ -4155,7 +4344,10 @@ class RedirectCallRequest(_serialization.Model):
 
     :ivar incoming_call_context: The context associated with the call. Required.
     :vartype incoming_call_context: str
-    :ivar target: The target identity to redirect the call to. Required.
+    :ivar target: Identifies a participant in Azure Communication services. A participant is, for
+     example, a phone number or an Azure communication user. This model is polymorphic: Apart from
+     kind and rawId, at most one further property may be set which must match the kind enum value.
+     Required.
     :vartype target: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     """
 
@@ -4175,7 +4367,10 @@ class RedirectCallRequest(_serialization.Model):
         """
         :keyword incoming_call_context: The context associated with the call. Required.
         :paramtype incoming_call_context: str
-        :keyword target: The target identity to redirect the call to. Required.
+        :keyword target: Identifies a participant in Azure Communication services. A participant is,
+         for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+         from kind and rawId, at most one further property may be set which must match the kind enum
+         value. Required.
         :paramtype target: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         """
         super().__init__(**kwargs)
@@ -4190,7 +4385,7 @@ class RejectCallRequest(_serialization.Model):
 
     :ivar incoming_call_context: The context associated with the call. Required.
     :vartype incoming_call_context: str
-    :ivar call_reject_reason: The rejection reason. Known values are: "none", "busy", and
+    :ivar call_reject_reason: Reason of rejecting a call. Known values are: "none", "busy", and
      "forbidden".
     :vartype call_reject_reason: str or ~azure.communication.callautomation.models.CallRejectReason
     """
@@ -4214,7 +4409,7 @@ class RejectCallRequest(_serialization.Model):
         """
         :keyword incoming_call_context: The context associated with the call. Required.
         :paramtype incoming_call_context: str
-        :keyword call_reject_reason: The rejection reason. Known values are: "none", "busy", and
+        :keyword call_reject_reason: Reason of rejecting a call. Known values are: "none", "busy", and
          "forbidden".
         :paramtype call_reject_reason: str or
          ~azure.communication.callautomation.models.CallRejectReason
@@ -4237,9 +4432,12 @@ class RemoveParticipantFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
-    :ivar participant: Participant.
+    :ivar participant: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     """
 
@@ -4274,9 +4472,12 @@ class RemoveParticipantFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
-        :keyword participant: Participant.
+        :keyword participant: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         """
         super().__init__(**kwargs)
@@ -4293,7 +4494,10 @@ class RemoveParticipantRequest(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar participant_to_remove: The participants to be removed from the call. Required.
+    :ivar participant_to_remove: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value. Required.
     :vartype participant_to_remove:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
@@ -4325,7 +4529,10 @@ class RemoveParticipantRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword participant_to_remove: The participants to be removed from the call. Required.
+        :keyword participant_to_remove: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value. Required.
         :paramtype participant_to_remove:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
@@ -4376,9 +4583,12 @@ class RemoveParticipantSucceeded(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
-    :ivar participant: Participant.
+    :ivar participant: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     """
 
@@ -4413,9 +4623,12 @@ class RemoveParticipantSucceeded(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
-        :keyword participant: Participant.
+        :keyword participant: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype participant: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         """
         super().__init__(**kwargs)
@@ -4438,17 +4651,9 @@ class ResultInformation(_serialization.Model):
     :vartype sub_code: int
     :ivar message: Detail message that describes the current result.
     :vartype message: str
-    :ivar sip_details: Sip response from SBC. This can be helpful to troubleshoot PSTN call if this
-     result was unexpected.
-     This is only applicable for PSTN calls and will be null if SBC/Carrier does not provide this
-     information.
-     Do not solely rely on this information for troubleshooting, as it may not always be available.
+    :ivar sip_details:
     :vartype sip_details: ~azure.communication.callautomation.models.SipDiagnosticInfo
-    :ivar q850_details: Q850 cause from SBC. This can be helpful to troubleshoot call issues if
-     this result was unexpected.
-     This is only applicable for PSTN calls and will be null if SBC/Carrier does not provide this
-     information.
-     Do not solely rely on this information for troubleshooting, as it may not always be available.
+    :ivar q850_details:
     :vartype q850_details: ~azure.communication.callautomation.models.SipDiagnosticInfo
     """
 
@@ -4479,17 +4684,9 @@ class ResultInformation(_serialization.Model):
         :paramtype sub_code: int
         :keyword message: Detail message that describes the current result.
         :paramtype message: str
-        :keyword sip_details: Sip response from SBC. This can be helpful to troubleshoot PSTN call if
-         this result was unexpected.
-         This is only applicable for PSTN calls and will be null if SBC/Carrier does not provide this
-         information.
-         Do not solely rely on this information for troubleshooting, as it may not always be available.
+        :keyword sip_details:
         :paramtype sip_details: ~azure.communication.callautomation.models.SipDiagnosticInfo
-        :keyword q850_details: Q850 cause from SBC. This can be helpful to troubleshoot call issues if
-         this result was unexpected.
-         This is only applicable for PSTN calls and will be null if SBC/Carrier does not provide this
-         information.
-         Do not solely rely on this information for troubleshooting, as it may not always be available.
+        :keyword q850_details:
         :paramtype q850_details: ~azure.communication.callautomation.models.SipDiagnosticInfo
         """
         super().__init__(**kwargs)
@@ -4513,7 +4710,7 @@ class SendDtmfTonesCompleted(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -4546,7 +4743,7 @@ class SendDtmfTonesCompleted(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -4570,7 +4767,7 @@ class SendDtmfTonesFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -4603,7 +4800,7 @@ class SendDtmfTonesFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -4621,7 +4818,10 @@ class SendDtmfTonesRequest(_serialization.Model):
 
     :ivar tones: List of tones to be sent to target participant. Required.
     :vartype tones: list[str or ~azure.communication.callautomation.models.DtmfTone]
-    :ivar target_participant: Target participant of send Dtmf tones. Required.
+    :ivar target_participant: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value. Required.
     :vartype target_participant:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar operation_context: The value to identify context of the operation.
@@ -4657,7 +4857,10 @@ class SendDtmfTonesRequest(_serialization.Model):
         """
         :keyword tones: List of tones to be sent to target participant. Required.
         :paramtype tones: list[str or ~azure.communication.callautomation.models.DtmfTone]
-        :keyword target_participant: Target participant of send Dtmf tones. Required.
+        :keyword target_participant: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value. Required.
         :paramtype target_participant:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword operation_context: The value to identify context of the operation.
@@ -4751,20 +4954,30 @@ class SpeechOptions(_serialization.Model):
     :ivar end_silence_timeout_in_ms: The length of end silence when user stops speaking and
      cogservice send response.
     :vartype end_silence_timeout_in_ms: int
+    :ivar phrase_list: List of phrases used to bias speech recognition, e.g. drug names, product
+     SKUs.
+    :vartype phrase_list: list[str]
     """
 
     _attribute_map = {
         "end_silence_timeout_in_ms": {"key": "endSilenceTimeoutInMs", "type": "int"},
+        "phrase_list": {"key": "phraseList", "type": "[str]"},
     }
 
-    def __init__(self, *, end_silence_timeout_in_ms: Optional[int] = None, **kwargs: Any) -> None:
+    def __init__(
+        self, *, end_silence_timeout_in_ms: Optional[int] = None, phrase_list: Optional[list[str]] = None, **kwargs: Any
+    ) -> None:
         """
         :keyword end_silence_timeout_in_ms: The length of end silence when user stops speaking and
          cogservice send response.
         :paramtype end_silence_timeout_in_ms: int
+        :keyword phrase_list: List of phrases used to bias speech recognition, e.g. drug names, product
+         SKUs.
+        :paramtype phrase_list: list[str]
         """
         super().__init__(**kwargs)
         self.end_silence_timeout_in_ms = end_silence_timeout_in_ms
+        self.phrase_list = phrase_list
 
 
 class SpeechResult(_serialization.Model):
@@ -4777,7 +4990,7 @@ class SpeechResult(_serialization.Model):
     :vartype confidence: float
     :ivar language_identified: The identified language.
     :vartype language_identified: str
-    :ivar sentiment_analysis_result: Gets or sets the sentiment analysis result.
+    :ivar sentiment_analysis_result:
     :vartype sentiment_analysis_result:
      ~azure.communication.callautomation.models.SentimentAnalysisResult
     """
@@ -4806,7 +5019,7 @@ class SpeechResult(_serialization.Model):
         :paramtype confidence: float
         :keyword language_identified: The identified language.
         :paramtype language_identified: str
-        :keyword sentiment_analysis_result: Gets or sets the sentiment analysis result.
+        :keyword sentiment_analysis_result:
         :paramtype sentiment_analysis_result:
          ~azure.communication.callautomation.models.SentimentAnalysisResult
         """
@@ -4852,7 +5065,7 @@ class SsmlSource(_serialization.Model):
 class StartCallRecordingRequest(_serialization.Model):
     """The request payload start for call recording operation with call locator.
 
-    :ivar call_locator: The call locator. (Only one of callLocator or callConnectionId to be used).
+    :ivar call_locator: The locator used for joining or taking action on a call.
     :vartype call_locator: ~azure.communication.callautomation.models.CallLocator
     :ivar call_connection_id: The call connection Id. (Only one of callLocator or callConnectionId
      to be used).
@@ -4863,12 +5076,12 @@ class StartCallRecordingRequest(_serialization.Model):
      "audioVideo".
     :vartype recording_content_type: str or
      ~azure.communication.callautomation.models.RecordingContent
-    :ivar recording_channel_type: The channel type of call recording. Known values are: "mixed" and
-     "unmixed".
+    :ivar recording_channel_type: Defines the channel type of call recording. Known values are:
+     "mixed" and "unmixed".
     :vartype recording_channel_type: str or
      ~azure.communication.callautomation.models.RecordingChannel
-    :ivar recording_format_type: The format type of call recording. Known values are: "wav", "mp3",
-     and "mp4".
+    :ivar recording_format_type: Defines the format type of call recording. Known values are:
+     "wav", "mp3", and "mp4".
     :vartype recording_format_type: str or
      ~azure.communication.callautomation.models.RecordingFormat
     :ivar audio_channel_participant_ordering: The sequential order in which audio channels are
@@ -4890,7 +5103,7 @@ class StartCallRecordingRequest(_serialization.Model):
     :ivar pause_on_start: When set to true will start recording in Pause mode, which can be
      resumed.
     :vartype pause_on_start: bool
-    :ivar external_storage: Optional property to specify location where recording will be stored.
+    :ivar external_storage:
     :vartype external_storage: ~azure.communication.callautomation.models.ExternalStorage
     """
 
@@ -4926,8 +5139,7 @@ class StartCallRecordingRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword call_locator: The call locator. (Only one of callLocator or callConnectionId to be
-         used).
+        :keyword call_locator: The locator used for joining or taking action on a call.
         :paramtype call_locator: ~azure.communication.callautomation.models.CallLocator
         :keyword call_connection_id: The call connection Id. (Only one of callLocator or
          callConnectionId to be used).
@@ -4938,12 +5150,12 @@ class StartCallRecordingRequest(_serialization.Model):
          and "audioVideo".
         :paramtype recording_content_type: str or
          ~azure.communication.callautomation.models.RecordingContent
-        :keyword recording_channel_type: The channel type of call recording. Known values are: "mixed"
-         and "unmixed".
+        :keyword recording_channel_type: Defines the channel type of call recording. Known values are:
+         "mixed" and "unmixed".
         :paramtype recording_channel_type: str or
          ~azure.communication.callautomation.models.RecordingChannel
-        :keyword recording_format_type: The format type of call recording. Known values are: "wav",
-         "mp3", and "mp4".
+        :keyword recording_format_type: Defines the format type of call recording. Known values are:
+         "wav", "mp3", and "mp4".
         :paramtype recording_format_type: str or
          ~azure.communication.callautomation.models.RecordingFormat
         :keyword audio_channel_participant_ordering: The sequential order in which audio channels are
@@ -4965,8 +5177,7 @@ class StartCallRecordingRequest(_serialization.Model):
         :keyword pause_on_start: When set to true will start recording in Pause mode, which can be
          resumed.
         :paramtype pause_on_start: bool
-        :keyword external_storage: Optional property to specify location where recording will be
-         stored.
+        :keyword external_storage:
         :paramtype external_storage: ~azure.communication.callautomation.models.ExternalStorage
         """
         super().__init__(**kwargs)
@@ -5033,7 +5244,7 @@ class StartRecordingFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
 
@@ -5071,7 +5282,7 @@ class StartRecordingFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
@@ -5104,8 +5315,10 @@ class StartTranscriptionRequest(_serialization.Model):
     :vartype enable_sentiment_analysis: bool
     :ivar locales: List of languages for Language Identification.
     :vartype locales: list[str]
-    :ivar summarization_options: Summarization configuration options.
+    :ivar summarization_options: Configuration options for call summarization.
     :vartype summarization_options: ~azure.communication.callautomation.models.SummarizationOptions
+    :ivar phrase_list: List of phrases used to bias transcription, e.g. drug names, product SKUs.
+    :vartype phrase_list: list[str]
     """
 
     _attribute_map = {
@@ -5117,6 +5330,7 @@ class StartTranscriptionRequest(_serialization.Model):
         "enable_sentiment_analysis": {"key": "enableSentimentAnalysis", "type": "bool"},
         "locales": {"key": "locales", "type": "[str]"},
         "summarization_options": {"key": "summarizationOptions", "type": "SummarizationOptions"},
+        "phrase_list": {"key": "phraseList", "type": "[str]"},
     }
 
     def __init__(
@@ -5130,6 +5344,7 @@ class StartTranscriptionRequest(_serialization.Model):
         enable_sentiment_analysis: Optional[bool] = None,
         locales: Optional[list[str]] = None,
         summarization_options: Optional["_models.SummarizationOptions"] = None,
+        phrase_list: Optional[list[str]] = None,
         **kwargs: Any
     ) -> None:
         """
@@ -5152,9 +5367,12 @@ class StartTranscriptionRequest(_serialization.Model):
         :paramtype enable_sentiment_analysis: bool
         :keyword locales: List of languages for Language Identification.
         :paramtype locales: list[str]
-        :keyword summarization_options: Summarization configuration options.
+        :keyword summarization_options: Configuration options for call summarization.
         :paramtype summarization_options:
          ~azure.communication.callautomation.models.SummarizationOptions
+        :keyword phrase_list: List of phrases used to bias transcription, e.g. drug names, product
+         SKUs.
+        :paramtype phrase_list: list[str]
         """
         super().__init__(**kwargs)
         self.locale = locale
@@ -5165,6 +5383,7 @@ class StartTranscriptionRequest(_serialization.Model):
         self.enable_sentiment_analysis = enable_sentiment_analysis
         self.locales = locales
         self.summarization_options = summarization_options
+        self.phrase_list = phrase_list
 
 
 class StopMediaStreamingRequest(_serialization.Model):
@@ -5273,7 +5492,7 @@ class SummarizeCallRequest(_serialization.Model):
      This setup is per-action. If this is not set, the default callback URI set by
      CreateCall/AnswerCall will be used.
     :vartype operation_callback_uri: str
-    :ivar summarization_options: Summarization configuration options.
+    :ivar summarization_options: Configuration options for call summarization.
     :vartype summarization_options: ~azure.communication.callautomation.models.SummarizationOptions
     """
 
@@ -5299,7 +5518,7 @@ class SummarizeCallRequest(_serialization.Model):
          This setup is per-action. If this is not set, the default callback URI set by
          CreateCall/AnswerCall will be used.
         :paramtype operation_callback_uri: str
-        :keyword summarization_options: Summarization configuration options.
+        :keyword summarization_options: Configuration options for call summarization.
         :paramtype summarization_options:
          ~azure.communication.callautomation.models.SummarizationOptions
         """
@@ -5472,7 +5691,10 @@ class TeamsPhoneCallerDetails(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar caller: Caller's ID. Required.
+    :ivar caller: Identifies a participant in Azure Communication services. A participant is, for
+     example, a phone number or an Azure communication user. This model is polymorphic: Apart from
+     kind and rawId, at most one further property may be set which must match the kind enum value.
+     Required.
     :vartype caller: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar name: Caller's name. Required.
     :vartype name: str
@@ -5519,7 +5741,10 @@ class TeamsPhoneCallerDetails(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword caller: Caller's ID. Required.
+        :keyword caller: Identifies a participant in Azure Communication services. A participant is,
+         for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+         from kind and rawId, at most one further property may be set which must match the kind enum
+         value. Required.
         :paramtype caller: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword name: Caller's name. Required.
         :paramtype name: str
@@ -5552,8 +5777,10 @@ class TeamsPhoneSourceDetails(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar source: ID of the source entity passing along the call details (ex. Application Instance
-     ID of - CQ/AA). Required.
+    :ivar source: Identifies a participant in Azure Communication services. A participant is, for
+     example, a phone number or an Azure communication user. This model is polymorphic: Apart from
+     kind and rawId, at most one further property may be set which must match the kind enum value.
+     Required.
     :vartype source: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar language: Language of the source entity passing along the call details, passed in the
      ISO-639 standard. Required.
@@ -5588,8 +5815,10 @@ class TeamsPhoneSourceDetails(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword source: ID of the source entity passing along the call details (ex. Application
-         Instance ID of - CQ/AA). Required.
+        :keyword source: Identifies a participant in Azure Communication services. A participant is,
+         for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+         from kind and rawId, at most one further property may be set which must match the kind enum
+         value. Required.
         :paramtype source: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword language: Language of the source entity passing along the call details, passed in the
          ISO-639 standard. Required.
@@ -5620,7 +5849,7 @@ class TextSource(_serialization.Model):
      href="https://learn.microsoft.com/en-us/azure/cognitive-services/speech-service/language-support?tabs=stt-tts"
      />`.
     :vartype source_locale: str
-    :ivar voice_kind: Voice kind type. Known values are: "male" and "female".
+    :ivar voice_kind: Audio kind type. Known values are: "male" and "female".
     :vartype voice_kind: str or ~azure.communication.callautomation.models.VoiceKind
     :ivar voice_name: Voice name to be played
      Refer to available Text-to-speech voices here: :code:`<seealso
@@ -5661,7 +5890,7 @@ class TextSource(_serialization.Model):
          href="https://learn.microsoft.com/en-us/azure/cognitive-services/speech-service/language-support?tabs=stt-tts"
          />`.
         :paramtype source_locale: str
-        :keyword voice_kind: Voice kind type. Known values are: "male" and "female".
+        :keyword voice_kind: Audio kind type. Known values are: "male" and "female".
         :paramtype voice_kind: str or ~azure.communication.callautomation.models.VoiceKind
         :keyword voice_name: Voice name to be played
          Refer to available Text-to-speech voices here: :code:`<seealso
@@ -5682,10 +5911,7 @@ class TextSource(_serialization.Model):
 class TranscriptionCallSummaryUpdated(_serialization.Model):
     """TranscriptionCallSummaryUpdated.
 
-    Variables are only populated by the server, and will be ignored when sending a request.
-
-    :ivar transcription_update: Defines the result for TranscriptionUpdate with the current status
-     and the details about the status.
+    :ivar transcription_update:
     :vartype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
@@ -5697,13 +5923,9 @@ class TranscriptionCallSummaryUpdated(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
-
-    _validation = {
-        "transcription_update": {"readonly": True},
-    }
 
     _attribute_map = {
         "transcription_update": {"key": "transcriptionUpdate", "type": "TranscriptionUpdate"},
@@ -5717,6 +5939,7 @@ class TranscriptionCallSummaryUpdated(_serialization.Model):
     def __init__(
         self,
         *,
+        transcription_update: Optional["_models.TranscriptionUpdate"] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
@@ -5725,6 +5948,8 @@ class TranscriptionCallSummaryUpdated(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
+        :keyword transcription_update:
+        :paramtype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -5735,11 +5960,11 @@ class TranscriptionCallSummaryUpdated(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
-        self.transcription_update: Optional["_models.TranscriptionUpdate"] = None
+        self.transcription_update = transcription_update
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
@@ -5750,10 +5975,7 @@ class TranscriptionCallSummaryUpdated(_serialization.Model):
 class TranscriptionFailed(_serialization.Model):
     """TranscriptionFailed.
 
-    Variables are only populated by the server, and will be ignored when sending a request.
-
-    :ivar transcription_update: Defines the result for TranscriptionUpdate with the current status
-     and the details about the status.
+    :ivar transcription_update:
     :vartype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
@@ -5765,13 +5987,9 @@ class TranscriptionFailed(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
-
-    _validation = {
-        "transcription_update": {"readonly": True},
-    }
 
     _attribute_map = {
         "transcription_update": {"key": "transcriptionUpdate", "type": "TranscriptionUpdate"},
@@ -5785,6 +6003,7 @@ class TranscriptionFailed(_serialization.Model):
     def __init__(
         self,
         *,
+        transcription_update: Optional["_models.TranscriptionUpdate"] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
@@ -5793,6 +6012,8 @@ class TranscriptionFailed(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
+        :keyword transcription_update:
+        :paramtype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -5803,11 +6024,11 @@ class TranscriptionFailed(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
-        self.transcription_update: Optional["_models.TranscriptionUpdate"] = None
+        self.transcription_update = transcription_update
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
@@ -5855,10 +6076,7 @@ class TranscriptionOptions(_serialization.Model):
 class TranscriptionStarted(_serialization.Model):
     """TranscriptionStarted.
 
-    Variables are only populated by the server, and will be ignored when sending a request.
-
-    :ivar transcription_update: Defines the result for TranscriptionUpdate with the current status
-     and the details about the status.
+    :ivar transcription_update:
     :vartype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
@@ -5870,13 +6088,9 @@ class TranscriptionStarted(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
-
-    _validation = {
-        "transcription_update": {"readonly": True},
-    }
 
     _attribute_map = {
         "transcription_update": {"key": "transcriptionUpdate", "type": "TranscriptionUpdate"},
@@ -5890,6 +6104,7 @@ class TranscriptionStarted(_serialization.Model):
     def __init__(
         self,
         *,
+        transcription_update: Optional["_models.TranscriptionUpdate"] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
@@ -5898,6 +6113,8 @@ class TranscriptionStarted(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
+        :keyword transcription_update:
+        :paramtype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -5908,11 +6125,11 @@ class TranscriptionStarted(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
-        self.transcription_update: Optional["_models.TranscriptionUpdate"] = None
+        self.transcription_update = transcription_update
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
@@ -5923,10 +6140,7 @@ class TranscriptionStarted(_serialization.Model):
 class TranscriptionStopped(_serialization.Model):
     """TranscriptionStopped.
 
-    Variables are only populated by the server, and will be ignored when sending a request.
-
-    :ivar transcription_update: Defines the result for TranscriptionUpdate with the current status
-     and the details about the status.
+    :ivar transcription_update:
     :vartype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
@@ -5938,13 +6152,9 @@ class TranscriptionStopped(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
-
-    _validation = {
-        "transcription_update": {"readonly": True},
-    }
 
     _attribute_map = {
         "transcription_update": {"key": "transcriptionUpdate", "type": "TranscriptionUpdate"},
@@ -5958,6 +6168,7 @@ class TranscriptionStopped(_serialization.Model):
     def __init__(
         self,
         *,
+        transcription_update: Optional["_models.TranscriptionUpdate"] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
@@ -5966,6 +6177,8 @@ class TranscriptionStopped(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
+        :keyword transcription_update:
+        :paramtype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -5976,11 +6189,11 @@ class TranscriptionStopped(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
-        self.transcription_update: Optional["_models.TranscriptionUpdate"] = None
+        self.transcription_update = transcription_update
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
@@ -5993,8 +6206,8 @@ class TranscriptionSubscription(_serialization.Model):
 
     :ivar id: Subscription Id.
     :vartype id: str
-    :ivar state: Transcription subscription state. Known values are: "disabled", "inactive", and
-     "active".
+    :ivar state: Current state of transcription session. Known values are: "disabled", "inactive",
+     and "active".
     :vartype state: str or
      ~azure.communication.callautomation.models.TranscriptionSubscriptionState
     :ivar subscribed_result_types: Subscribed transcription result types.
@@ -6023,8 +6236,8 @@ class TranscriptionSubscription(_serialization.Model):
         """
         :keyword id: Subscription Id.
         :paramtype id: str
-        :keyword state: Transcription subscription state. Known values are: "disabled", "inactive", and
-         "active".
+        :keyword state: Current state of transcription session. Known values are: "disabled",
+         "inactive", and "active".
         :paramtype state: str or
          ~azure.communication.callautomation.models.TranscriptionSubscriptionState
         :keyword subscribed_result_types: Subscribed transcription result types.
@@ -6102,10 +6315,7 @@ class TranscriptionUpdate(_serialization.Model):
 class TranscriptionUpdated(_serialization.Model):
     """TranscriptionUpdated.
 
-    Variables are only populated by the server, and will be ignored when sending a request.
-
-    :ivar transcription_update: Defines the result for TranscriptionUpdate with the current status
-     and the details about the status.
+    :ivar transcription_update:
     :vartype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
     :ivar call_connection_id: Call connection ID.
     :vartype call_connection_id: str
@@ -6117,13 +6327,9 @@ class TranscriptionUpdated(_serialization.Model):
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar result_information: Contains the resulting SIP code, sub-code and message.
+    :ivar result_information:
     :vartype result_information: ~azure.communication.callautomation.models.ResultInformation
     """
-
-    _validation = {
-        "transcription_update": {"readonly": True},
-    }
 
     _attribute_map = {
         "transcription_update": {"key": "transcriptionUpdate", "type": "TranscriptionUpdate"},
@@ -6137,6 +6343,7 @@ class TranscriptionUpdated(_serialization.Model):
     def __init__(
         self,
         *,
+        transcription_update: Optional["_models.TranscriptionUpdate"] = None,
         call_connection_id: Optional[str] = None,
         server_call_id: Optional[str] = None,
         correlation_id: Optional[str] = None,
@@ -6145,6 +6352,8 @@ class TranscriptionUpdated(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
+        :keyword transcription_update:
+        :paramtype transcription_update: ~azure.communication.callautomation.models.TranscriptionUpdate
         :keyword call_connection_id: Call connection ID.
         :paramtype call_connection_id: str
         :keyword server_call_id: Server call ID.
@@ -6155,11 +6364,11 @@ class TranscriptionUpdated(_serialization.Model):
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword result_information: Contains the resulting SIP code, sub-code and message.
+        :keyword result_information:
         :paramtype result_information: ~azure.communication.callautomation.models.ResultInformation
         """
         super().__init__(**kwargs)
-        self.transcription_update: Optional["_models.TranscriptionUpdate"] = None
+        self.transcription_update = transcription_update
         self.call_connection_id = call_connection_id
         self.server_call_id = server_call_id
         self.correlation_id = correlation_id
@@ -6192,25 +6401,29 @@ class TransferToParticipantRequest(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar target_participant: The identity of the target where call should be transferred to.
-     Required.
+    :ivar target_participant: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value. Required.
     :vartype target_participant:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
      request to the response event.
     :vartype operation_context: str
-    :ivar transferee: Transferee is the participant who is transferred away.
+    :ivar transferee: Identifies a participant in Azure Communication services. A participant is,
+     for example, a phone number or an Azure communication user. This model is polymorphic: Apart
+     from kind and rawId, at most one further property may be set which must match the kind enum
+     value.
     :vartype transferee: ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar operation_callback_uri: Set a callback URI that overrides the default callback URI set by
      CreateCall/AnswerCall for this operation.
      This setup is per-action. If this is not set, the default callback URI set by
      CreateCall/AnswerCall will be used.
     :vartype operation_callback_uri: str
-    :ivar custom_calling_context: Used by customer to send custom calling context to targets.
+    :ivar custom_calling_context: The custom calling context which will be sent to the target.
     :vartype custom_calling_context:
      ~azure.communication.callautomation.models.CustomCallingContext
-    :ivar source_caller_id_number: The source caller Id, a phone number, that will be used as the
-     transferor's caller Id when transferring a call to a Pstn target.
+    :ivar source_caller_id_number: A phone number.
     :vartype source_caller_id_number:
      ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
     """
@@ -6240,25 +6453,29 @@ class TransferToParticipantRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword target_participant: The identity of the target where call should be transferred to.
-         Required.
+        :keyword target_participant: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value. Required.
         :paramtype target_participant:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
          request to the response event.
         :paramtype operation_context: str
-        :keyword transferee: Transferee is the participant who is transferred away.
+        :keyword transferee: Identifies a participant in Azure Communication services. A participant
+         is, for example, a phone number or an Azure communication user. This model is polymorphic:
+         Apart from kind and rawId, at most one further property may be set which must match the kind
+         enum value.
         :paramtype transferee: ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword operation_callback_uri: Set a callback URI that overrides the default callback URI set
          by CreateCall/AnswerCall for this operation.
          This setup is per-action. If this is not set, the default callback URI set by
          CreateCall/AnswerCall will be used.
         :paramtype operation_callback_uri: str
-        :keyword custom_calling_context: Used by customer to send custom calling context to targets.
+        :keyword custom_calling_context: The custom calling context which will be sent to the target.
         :paramtype custom_calling_context:
          ~azure.communication.callautomation.models.CustomCallingContext
-        :keyword source_caller_id_number: The source caller Id, a phone number, that will be used as
-         the transferor's caller Id when transferring a call to a Pstn target.
+        :keyword source_caller_id_number: A phone number.
         :paramtype source_caller_id_number:
          ~azure.communication.callautomation.models.PhoneNumberIdentifierModel
         """
@@ -6276,8 +6493,10 @@ class UnholdRequest(_serialization.Model):
 
     All required parameters must be populated in order to send to server.
 
-    :ivar target_participant: Participants to be hold from the call.
-     Only ACS Users are supported. Required.
+    :ivar target_participant: Identifies a participant in Azure Communication services. A
+     participant is, for example, a phone number or an Azure communication user. This model is
+     polymorphic: Apart from kind and rawId, at most one further property may be set which must
+     match the kind enum value. Required.
     :vartype target_participant:
      ~azure.communication.callautomation.models.CommunicationIdentifierModel
     :ivar operation_context: Used by customers when calling mid-call actions to correlate the
@@ -6309,8 +6528,10 @@ class UnholdRequest(_serialization.Model):
         **kwargs: Any
     ) -> None:
         """
-        :keyword target_participant: Participants to be hold from the call.
-         Only ACS Users are supported. Required.
+        :keyword target_participant: Identifies a participant in Azure Communication services. A
+         participant is, for example, a phone number or an Azure communication user. This model is
+         polymorphic: Apart from kind and rawId, at most one further property may be set which must
+         match the kind enum value. Required.
         :paramtype target_participant:
          ~azure.communication.callautomation.models.CommunicationIdentifierModel
         :keyword operation_context: Used by customers when calling mid-call actions to correlate the
@@ -6347,8 +6568,10 @@ class UpdateTranscriptionRequest(_serialization.Model):
     :vartype pii_redaction_options: ~azure.communication.callautomation.models.PiiRedactionOptions
     :ivar enable_sentiment_analysis: Indicating if sentiment analysis should be used.
     :vartype enable_sentiment_analysis: bool
-    :ivar summarization_options: Summarization configuration options.
+    :ivar summarization_options: Configuration options for call summarization.
     :vartype summarization_options: ~azure.communication.callautomation.models.SummarizationOptions
+    :ivar phrase_list: List of phrases used to bias transcription. Replaces the existing list.
+    :vartype phrase_list: list[str]
     """
 
     _attribute_map = {
@@ -6359,6 +6582,7 @@ class UpdateTranscriptionRequest(_serialization.Model):
         "pii_redaction_options": {"key": "piiRedactionOptions", "type": "PiiRedactionOptions"},
         "enable_sentiment_analysis": {"key": "enableSentimentAnalysis", "type": "bool"},
         "summarization_options": {"key": "summarizationOptions", "type": "SummarizationOptions"},
+        "phrase_list": {"key": "phraseList", "type": "[str]"},
     }
 
     def __init__(
@@ -6371,6 +6595,7 @@ class UpdateTranscriptionRequest(_serialization.Model):
         pii_redaction_options: Optional["_models.PiiRedactionOptions"] = None,
         enable_sentiment_analysis: Optional[bool] = None,
         summarization_options: Optional["_models.SummarizationOptions"] = None,
+        phrase_list: Optional[list[str]] = None,
         **kwargs: Any
     ) -> None:
         """
@@ -6391,9 +6616,11 @@ class UpdateTranscriptionRequest(_serialization.Model):
          ~azure.communication.callautomation.models.PiiRedactionOptions
         :keyword enable_sentiment_analysis: Indicating if sentiment analysis should be used.
         :paramtype enable_sentiment_analysis: bool
-        :keyword summarization_options: Summarization configuration options.
+        :keyword summarization_options: Configuration options for call summarization.
         :paramtype summarization_options:
          ~azure.communication.callautomation.models.SummarizationOptions
+        :keyword phrase_list: List of phrases used to bias transcription. Replaces the existing list.
+        :paramtype phrase_list: list[str]
         """
         super().__init__(**kwargs)
         self.locale = locale
@@ -6403,6 +6630,7 @@ class UpdateTranscriptionRequest(_serialization.Model):
         self.pii_redaction_options = pii_redaction_options
         self.enable_sentiment_analysis = enable_sentiment_analysis
         self.summarization_options = summarization_options
+        self.phrase_list = phrase_list
 
 
 class WebSocketMediaStreamingOptions(MediaStreamingOptions):
@@ -6420,7 +6648,7 @@ class WebSocketMediaStreamingOptions(MediaStreamingOptions):
      ~azure.communication.callautomation.models.MediaStreamingAudioChannelType
     :ivar transport_url: The transport URL for media streaming.
     :vartype transport_url: str
-    :ivar content_type: "audio"
+    :ivar content_type: Type of content in Media streaming. "audio"
     :vartype content_type: str or
      ~azure.communication.callautomation.models.MediaStreamingContentType
     :ivar start_media_streaming: A value indicating whether the media streaming should start
@@ -6428,8 +6656,8 @@ class WebSocketMediaStreamingOptions(MediaStreamingOptions):
     :vartype start_media_streaming: bool
     :ivar enable_bidirectional: A value indicating whether bidirectional streaming is enabled.
     :vartype enable_bidirectional: bool
-    :ivar audio_format: The audio format used for encoding, including sample rate and channel type.
-     The default is Pcm16KMono. Known values are: "pcm16KMono" and "pcm24KMono".
+    :ivar audio_format: The format of the audio received from the audio subscription option. Known
+     values are: "pcm16KMono" and "pcm24KMono".
     :vartype audio_format: str or ~azure.communication.callautomation.models.AudioFormat
     :ivar enable_dtmf_tones: A value that indicates whether to stream the DTMF tones.
     :vartype enable_dtmf_tones: bool
@@ -6470,7 +6698,7 @@ class WebSocketMediaStreamingOptions(MediaStreamingOptions):
          ~azure.communication.callautomation.models.MediaStreamingAudioChannelType
         :keyword transport_url: The transport URL for media streaming.
         :paramtype transport_url: str
-        :keyword content_type: "audio"
+        :keyword content_type: Type of content in Media streaming. "audio"
         :paramtype content_type: str or
          ~azure.communication.callautomation.models.MediaStreamingContentType
         :keyword start_media_streaming: A value indicating whether the media streaming should start
@@ -6478,8 +6706,8 @@ class WebSocketMediaStreamingOptions(MediaStreamingOptions):
         :paramtype start_media_streaming: bool
         :keyword enable_bidirectional: A value indicating whether bidirectional streaming is enabled.
         :paramtype enable_bidirectional: bool
-        :keyword audio_format: The audio format used for encoding, including sample rate and channel
-         type. The default is Pcm16KMono. Known values are: "pcm16KMono" and "pcm24KMono".
+        :keyword audio_format: The format of the audio received from the audio subscription option.
+         Known values are: "pcm16KMono" and "pcm24KMono".
         :paramtype audio_format: str or ~azure.communication.callautomation.models.AudioFormat
         :keyword enable_dtmf_tones: A value that indicates whether to stream the DTMF tones.
         :paramtype enable_dtmf_tones: bool
@@ -6522,7 +6750,7 @@ class WebSocketTranscriptionOptions(TranscriptionOptions):
     :ivar locales: Specifies the list of locales for language identification and transcription.
      Example: ["en-us", "fr-fr", "hi-in"] etc.
     :vartype locales: list[str]
-    :ivar summarization_options: Summarization configuration options.
+    :ivar summarization_options: Configuration options for call summarization.
     :vartype summarization_options: ~azure.communication.callautomation.models.SummarizationOptions
     """
 
@@ -6578,7 +6806,7 @@ class WebSocketTranscriptionOptions(TranscriptionOptions):
         :keyword locales: Specifies the list of locales for language identification and transcription.
          Example: ["en-us", "fr-fr", "hi-in"] etc.
         :paramtype locales: list[str]
-        :keyword summarization_options: Summarization configuration options.
+        :keyword summarization_options: Configuration options for call summarization.
         :paramtype summarization_options:
          ~azure.communication.callautomation.models.SummarizationOptions
         """

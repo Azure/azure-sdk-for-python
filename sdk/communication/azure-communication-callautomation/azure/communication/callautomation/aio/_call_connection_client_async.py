@@ -240,7 +240,6 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         voip_headers: Optional[Mapping[str, str]] = None,
         teams_phone_call_details: Optional[TeamsPhoneCallDetails] = None,
         source_caller_id_number: Optional["PhoneNumberIdentifier"] = None,
-        teams_phone_call_details: Optional[TeamsPhoneCallDetails] = None,
         **kwargs,
     ) -> TransferCallResult:
         """Transfer this call to another participant.
@@ -708,6 +707,7 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         speech_recognition_model_endpoint_id: Optional[str] = None,
         operation_callback_url: Optional[str] = None,
         enable_sentiment_analysis: Optional[bool] = None,
+        phrase_list: Optional[List[str]] = None,
         **kwargs,
     ) -> None:
         """Recognize inputs from specific participant in this call.
@@ -759,6 +759,8 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         :keyword enable_sentiment_analysis: Gets or sets a value indicating if sentiment analysis should
          be used.
         :paramtype enable_sentiment_analysis: bool
+        :keyword phrase_list: List of phrases used to bias speech recognition, e.g. drug names, product.
+        :paramtype phrase_list: list[str] or None
         :return: None
         :rtype: None
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -795,7 +797,8 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
             options.dtmf_options = dtmf_options
         elif input_type == RecognizeInputType.SPEECH:
             speech_options = SpeechOptions(
-                end_silence_timeout_in_ms=end_silence_timeout * 1000 if end_silence_timeout is not None else None
+                end_silence_timeout_in_ms=end_silence_timeout * 1000 if end_silence_timeout is not None else None,
+                phrase_list=phrase_list if phrase_list is not None else None
             )
             options.speech_options = speech_options
         elif input_type == RecognizeInputType.SPEECH_OR_DTMF:
@@ -805,7 +808,8 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
                 stop_tones=list(dtmf_stop_tones) if dtmf_stop_tones is not None else None,
             )
             speech_options = SpeechOptions(
-                end_silence_timeout_in_ms=end_silence_timeout * 1000 if end_silence_timeout is not None else None
+                end_silence_timeout_in_ms=end_silence_timeout * 1000 if end_silence_timeout is not None else None,
+                phrase_list=phrase_list if phrase_list is not None else None
             )
             options.dtmf_options = dtmf_options
             options.speech_options = speech_options
@@ -1013,6 +1017,7 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         pii_redaction: Optional["PiiRedactionOptions"] = None,
         enable_sentiment_analysis: Optional[bool] = None,
         summarization: Optional["SummarizationOptions"] = None,
+        phrase_list: Optional[List[str]] = None,
         **kwargs,
     ) -> None:
         """Starts transcription in the call.
@@ -1037,6 +1042,8 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         :keyword summarization: Summarization configuration options.
         :paramtype summarization:
          ~azure.communication.callautomation.models.SummarizationOptions
+        :keyword phrase_list: List of phrases used to bias speech recognition, e.g. drug names, product.
+        :paramtype phrase_list: list[str] or None
         :return: None
         :rtype: None
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1057,6 +1064,7 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
             enable_sentiment_analysis=enable_sentiment_analysis,
             locales=locales,
             summarization_options=summarization._to_generated() if summarization is not None else None,  # pylint:disable=protected-access
+            phrase_list=phrase_list if phrase_list is not None else None,
             **kwargs
         )
         await self._call_media_client.start_transcription(self._call_connection_id, start_transcription_request)
@@ -1094,6 +1102,7 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         pii_redaction: Optional["PiiRedactionOptions"] = None,
         enable_sentiment_analysis: Optional[bool] = None,
         summarization: Optional["SummarizationOptions"] = None,
+        phrase_list: Optional[List[str]] = None,
         **kwargs,
         ) -> None:
         """API to change transcription language.
@@ -1116,6 +1125,8 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
         :keyword summarization: Summarization configuration options.
         :paramtype summarization: ~azure.communication.callautomation.models.SummarizationOptions
         :type locale: str
+        :keyword phrase_list: List of phrases used to bias speech recognition, e.g. drug names, product.
+        :paramtype phrase_list: list[str] or None
         :return: None
         :rtype: None
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1128,6 +1139,7 @@ class CallConnectionClient:  # pylint:disable=too-many-public-methods
             pii_redaction_options=pii_redaction._to_generated() if pii_redaction else None,  # pylint:disable=protected-access
             enable_sentiment_analysis=enable_sentiment_analysis,
             summarization_options=summarization._to_generated() if summarization else None,  # pylint:disable=protected-access
+            phrase_list=phrase_list if phrase_list is not None else None,
             **kwargs,)
         await self._call_media_client.update_transcription(self._call_connection_id, update_transcription_request)
 

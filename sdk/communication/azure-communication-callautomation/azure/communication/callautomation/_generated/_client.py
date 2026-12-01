@@ -36,11 +36,11 @@ class AzureCommunicationCallAutomationService(_AzureCommunicationCallAutomationS
     :vartype call_media: azure.communication.callautomation.operations.CallMediaOperations
     :ivar call_recording: CallRecordingOperations operations
     :vartype call_recording: azure.communication.callautomation.operations.CallRecordingOperations
-    :param endpoint: The endpoint of the Azure Communication resource. Required.
+    :param endpoint: The endpoint of the Azure Communication Service resource. Required.
     :type endpoint: str
     :param credential: Credential needed for the client to connect to Azure. Required.
     :type credential: ~azure.core.credentials.AzureKeyCredential
-    :keyword api_version: Api Version. Default value is "2025-08-15-preview". Note that overriding
+    :keyword api_version: Api Version. Default value is "2026-10-05-preview". Note that overriding
      this default value may result in unsupported behavior.
     :paramtype api_version: str
     """
