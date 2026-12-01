@@ -268,46 +268,33 @@ def delete_Container(db, id):
 
 
 def run_sample():
-
-    client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY} )
-    try:
-        # setup database for this sample
+    with cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        db = client.create_database(id=DATABASE_ID)
         try:
-            db = client.create_database(id=DATABASE_ID)
+            # query for a container
+            find_container(db, CONTAINER_ID)
 
-        except exceptions.CosmosResourceExistsError:
-            db = client.get_database_client(DATABASE_ID)
+            # create a container
+            create_container(db, CONTAINER_ID)
 
-        # query for a container
-        find_container(db, CONTAINER_ID)
+            # get & change Provisioned Throughput of container
+            manage_provisioned_throughput(db, CONTAINER_ID)
 
-        # create a container
-        create_container(db, CONTAINER_ID)
+            # get a container using its id
+            read_Container(db, CONTAINER_ID)
 
-        # get & change Provisioned Throughput of container
-        manage_provisioned_throughput(db, CONTAINER_ID)
+            # list all container on an account
+            list_Containers(db)
 
-        # get a container using its id
-        read_Container(db, CONTAINER_ID)
+            # delete container by id
+            delete_Container(db, CONTAINER_ID)
+        finally:
+            try:
+                client.delete_database(db)
+            except exceptions.CosmosResourceNotFoundError:
+                pass
 
-        # list all container on an account
-        list_Containers(db)
-
-        # delete container by id
-        delete_Container(db, CONTAINER_ID)
-
-        # cleanup database after sample
-        try:
-            client.delete_database(db)
-
-        except exceptions.CosmosResourceNotFoundError:
-            pass
-
-    except exceptions.CosmosHttpResponseError as e:
-        print('\nrun_sample has caught an error. {0}'.format(e.message))
-
-    finally:
-            print("\nrun_sample done")
+    print("\nrun_sample done")
 
 
 if __name__ == '__main__':

@@ -316,7 +316,7 @@ def test_sample_updates_the_target_cache_key_not_the_last_cached_range_rust(asyn
         sample, "perform_create_item_with_cached_session_token",
         {"json": json, "HttpHeaders": HttpHeaders},
     )
-    call = function(cache, container, [], {"id": "order-42", "pk": "customer-42"}, target)
+    call = function(cache, container, {"id": "order-42", "pk": "customer-42"}, target)
     if async_client:
         asyncio.run(call)
     assert cache == {target_key: "0:1#2", other_key: "1:1#1"}

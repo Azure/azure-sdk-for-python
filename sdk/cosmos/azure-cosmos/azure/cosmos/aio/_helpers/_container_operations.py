@@ -1,16 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Prepare container requests and await the selected Python backend.
+"""Create, read, replace and delete containers asynchronously.
 
-For example, creating "orders" builds a PreparedRequest, awaits execution, and
-parses the BackendResponse into container properties. Building and parsing use
-the shared synchronous helpers; neither step sends the request.
-
-During migration, run_operation chooses the permitted path before execution.
-A failed Rust operation is not sent again through the legacy connection.
-Response hooks are called synchronously with this operation's response headers,
-not awaited and not given headers from another operation on the same client.
+Response hooks run synchronously and receive headers from their own request.
 """
 
 from __future__ import annotations
@@ -22,7 +15,6 @@ from ..._backend.capabilities import OperationRouting
 from ..._backend.contracts import BackendResponse, PreparedRequest
 from ..._backend.operations import (
     OP_CREATE_CONTAINER,
-    OP_READ_CONTAINER,
     OP_DELETE_CONTAINER,
     OP_REPLACE_CONTAINER,
 )
@@ -33,13 +25,10 @@ from ..._helpers._request_container import (
     build_delete_container_prepared,
     build_read_container_prepared,
     build_replace_container_prepared,
-    is_create_container_rust_eligible,
-    is_delete_container_rust_eligible,
-    is_read_container_rust_eligible,
-    is_replace_container_rust_eligible,
+    container_change_routing,
 )
+from ..._helpers._container_operations import ContainerHelperBase
 from ..._helpers._response_parse import (
-    process_backend_response,
     process_create_response,
     process_delete_response,
     with_response_header_snapshot,
@@ -48,13 +37,10 @@ from ..._helpers._wire_encoding import serialize_body_to_bytes
 from .._backend.cosmos_backend import AsyncCosmosBackend
 
 
-class AsyncContainerHelper:
-    """Prepare and run asynchronous container operations."""
+class AsyncContainerHelper(ContainerHelperBase):
+    """Run container operations for the async client."""
 
-    def __init__(self, client_connection: Any, backend: AsyncCosmosBackend) -> None:
-        """Retain the Python backend and the connection used by the legacy path."""
-        self._client_connection = client_connection
-        self._backend = backend
+    _backend: AsyncCosmosBackend
 
     async def create_container(
         self,
@@ -75,7 +61,8 @@ class AsyncContainerHelper:
         :keyword callable or None response_hook: Synchronous callback receiving copied headers and properties.
         :keyword Mapping[str, Any] or None kwargs: Remaining operation keywords forwarded to execution.
         :keyword float or None deadline: Monotonic deadline shared by preparation and execution.
-        :keyword PreparedRequest or None prepared: Preflighted request whose body is refreshed before execution.
+        :keyword PreparedRequest or None prepared: Request built by preflight_create_container; only its
+            body is rebuilt.
         :return: Created container properties with response headers.
         :rtype: ~azure.cosmos.CosmosDict
         """
@@ -84,7 +71,7 @@ class AsyncContainerHelper:
 
         def build_request() -> PreparedRequest:
             if prepared is not None:
-                # GSI resolution changes the body, not the preflighted settings.
+                # Looking up the global secondary index source changes only the body.
                 return replace(prepared, body_bytes=serialize_body_to_bytes(container_definition))
             return build_create_container_prepared(
                 database_link,
@@ -97,13 +84,7 @@ class AsyncContainerHelper:
         result = await run_with_deadline(
             lambda: self._backend.run_operation(
                 build_request=build_request,
-                routing=OperationRouting(
-                    OP_CREATE_CONTAINER,
-                    is_create_container_rust_eligible(
-                        request_options,
-                        operation_kwargs,
-                    ),
-                ),
+                routing=container_change_routing(OP_CREATE_CONTAINER, request_options, operation_kwargs),
                 legacy_call=lambda: self._client_connection.CreateContainer(
                     database_link=database_link,
                     collection=container_definition,
@@ -142,7 +123,8 @@ class AsyncContainerHelper:
         :param Mapping[str, Any] request_options: Internal read options.
         :keyword callable or None response_hook: Synchronous callback receiving copied headers and properties.
         :keyword Mapping[str, Any] or None kwargs: Remaining operation keywords forwarded to execution.
-        :keyword OperationRouting or None routing: Optional routing policy combined with read eligibility.
+        :keyword OperationRouting or None routing: Routing from the caller; the read runs only if it
+            and the read option check both allow it.
         :keyword float or None deadline: Monotonic deadline shared by preparation and execution.
         :return: Container properties with response headers.
         :rtype: ~azure.cosmos.CosmosDict
@@ -161,15 +143,10 @@ class AsyncContainerHelper:
         def process_response(response: BackendResponse) -> CosmosDict:
             nonlocal not_modified
             not_modified = response.status_code == 304
-            return process_backend_response(response, client_connection=self._client_connection)
+            return self._parse_response(response)
 
-        supported = is_read_container_rust_eligible(request_options, operation_kwargs)
-        routing = (
-            OperationRouting(OP_READ_CONTAINER, supported)
-            if routing is None
-            else replace(routing, supported=routing.supported and supported)
-        )
-        # Reject an expired budget before starting the read.
+        routing = self._read_routing(routing, request_options, operation_kwargs)
+        # Stop here if the time limit has already run out.
         remaining_timeout(deadline)
         result = await run_with_deadline(
             lambda: self._backend.run_operation(
@@ -224,10 +201,7 @@ class AsyncContainerHelper:
 
         await self._backend.run_operation(
             build_request=build_request,
-            routing=OperationRouting(
-                OP_DELETE_CONTAINER,
-                is_delete_container_rust_eligible(request_options, operation_kwargs),
-            ),
+            routing=container_change_routing(OP_DELETE_CONTAINER, request_options, operation_kwargs),
             legacy_call=lambda: self._client_connection.DeleteContainer(
                 container_link,
                 options=request_options,
@@ -275,20 +249,14 @@ class AsyncContainerHelper:
 
         result = await self._backend.run_operation(
             build_request=build_request,
-            routing=OperationRouting(
-                OP_REPLACE_CONTAINER,
-                is_replace_container_rust_eligible(request_options, operation_kwargs),
-            ),
+            routing=container_change_routing(OP_REPLACE_CONTAINER, request_options, operation_kwargs),
             legacy_call=lambda: self._client_connection.ReplaceContainer(
                 container_link,
                 collection=container_definition,
                 options=request_options,
                 **operation_kwargs,
             ),
-            process_response=lambda response: process_backend_response(
-                response,
-                client_connection=self._client_connection,
-            ),
+            process_response=self._parse_response,
         )
         on_response = with_response_header_snapshot(response_hook, copy_body=True)
         if on_response is not None:

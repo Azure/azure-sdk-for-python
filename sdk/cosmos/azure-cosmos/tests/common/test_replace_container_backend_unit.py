@@ -282,6 +282,7 @@ def test_retired_keywords_rejected_by_presence_rust(replace_case, option, value)
     {"connection_timeout": 2}, {"unknown_option": None},
     {"initial_headers": {"User-Agent": "override"}}, {"initial_headers": {"x-ms-version": "override"}},
     {"request_options": {"timeout": 10}},
+    {"feed_options": {"timeout": 10}},
 ])
 def test_unsupported_options_send_no_request_rust(replace_case, kwargs):
     """Settings that the current request path does not support stop the replacement
@@ -301,10 +302,16 @@ def test_unsupported_options_send_no_request_rust(replace_case, kwargs):
         pytest.skip("Rust-specific eligibility")
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
-        else (TypeError, "replace_container.*legacy Python")
+        else (TypeError, r"replace_container\(\)")
     )
-    with pytest.raises(error, match=message):
+    with pytest.raises(error, match=message) as caught:
         _replace(case, "c1", PK, **kwargs)
+    for name in ("request_options", "feed_options"):
+        if name in kwargs:
+            assert kwargs[name] == {"timeout": 10}
+    if "initial_headers" in kwargs:
+        assert next(iter(kwargs["initial_headers"])) in str(caught.value)
+        assert "the SDK sets these headers" in str(caught.value)
     _assert_no_request(case)
 
 

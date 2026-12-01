@@ -1,14 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Require Rust support before dispatching an operation.
-
-For a call with several steps, such as reading and then replacing throughput,
-the Python wrapper checks whether Rust supports the complete call. These
-rules reject unsupported requests without switching to legacy Python. The
-separately selected legacy backend remains only for migration comparisons.
-Neither preflight nor execution, response processing, or callback failures
-may cause a Rust request to run through the legacy path.
-"""
+"""Validate operation arguments and routing support before sending requests."""
 
 from __future__ import annotations
 
@@ -25,9 +17,9 @@ GET_CONTAINER_THROUGHPUT = "get_container_throughput"
 
 
 def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
-    """Reject removed settings on both execution paths, including nested options.
+    """Reject removed options, including those in nested options and connection policies.
 
-    :param kwargs: Operation options, including any nested legacy option mappings.
+    :param kwargs: Operation keyword arguments, including nested option mappings.
     :type kwargs: typing.Mapping[str, typing.Any]
     """
     for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options")):
@@ -39,7 +31,7 @@ def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
                 "use throttle_retry_wait_threshold_seconds with the same value in seconds."
             )
         if "read_timeout" in options:
-            raise TypeError("read_timeout has been removed; use timeout for the overall operation budget.")
+            raise TypeError("read_timeout has been removed; use timeout instead.")
         for name in ("raw_request_hook", "raw_response_hook"):
             if name in options:
                 raise TypeError(
@@ -64,17 +56,17 @@ def prepare_operation_kwargs(
     proxy: Any, kwargs: dict[str, Any], *, strategy: Any = None, headers: Any = None,
     inherit_timeout: bool = True,
 ) -> None:
-    """Validate inputs and apply defaults before metadata, paging, or coordinators.
+    """Validate operation options and apply the client timeout when inheritance is enabled.
 
-    :param proxy: Client proxy providing backend selection and client defaults.
+    :param proxy: The client, database or container object that received the call.
     :type proxy: typing.Any
     :param kwargs: Operation keyword arguments validated and updated in place.
     :type kwargs: dict[str, typing.Any]
-    :keyword strategy: Availability strategy to validate for Rust operations.
+    :keyword strategy: Availability strategy to check.
     :paramtype strategy: typing.Any
-    :keyword headers: Initial header overrides to validate.
+    :keyword headers: Initial headers to check.
     :paramtype headers: typing.Any
-    :keyword inherit_timeout: Whether to apply the client timeout default to the options.
+    :keyword inherit_timeout: Whether to add the client's default timeout when the call did not set one.
     :paramtype inherit_timeout: bool
     """
     reject_removed_options(kwargs)
@@ -89,15 +81,15 @@ def prepare_operation_kwargs(
             ):
                 raise ValueError("utf8_decoding_mode is supported only by the Rust backend.")
         return
-    reject_rust_arguments(kwargs, strategy=strategy, headers=headers)
+    reject_unsupported_arguments(kwargs, strategy=strategy, headers=headers)
     if inherit_timeout and context is not None:
         context.defaults.apply_timeout(kwargs)
 
 
-def reject_rust_arguments(
+def reject_unsupported_arguments(
     kwargs: Mapping[str, Any], *, strategy: Any = None, headers: Any = None,
 ) -> None:
-    """Validate Rust inputs without requiring a constructed client or proxy.
+    """Reject unsupported request options and headers before client setup or execution.
 
     :param kwargs: Operation options, including nested request and feed options.
     :type kwargs: typing.Mapping[str, typing.Any]
@@ -106,10 +98,10 @@ def reject_rust_arguments(
     :keyword headers: Initial header overrides to check for unsupported trigger headers.
     :paramtype headers: typing.Any
     """
-    from .._availability_strategy_config import reject_rust_threshold_steps
-    from .request_settings import reject_trigger_header
+    from .._availability_strategy_config import THRESHOLD_STEPS_ERROR, reject_threshold_steps
+    from .request_settings import reject_trigger_header, reject_trigger_option
 
-    reject_rust_threshold_steps(strategy)
+    reject_threshold_steps(strategy)
     for options in (
         kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), {"initial_headers": headers},
     ):
@@ -117,25 +109,23 @@ def reject_rust_arguments(
             continue
         if "network_span_namer" in options:
             raise TypeError(
-                "network_span_namer is not supported by Rust-backed APIs; omit this keyword. "
-                "The current Rust integration cannot supply the actual HTTP request to this callback."
+                "network_span_namer is not supported by this SDK; omit this keyword. "
+                "The SDK cannot pass the HTTP request to this callback."
             )
         for name, value in options.items():
             if name in ("user_agent", "user_agent_overwrite", "user_agent_use_env"):
                 raise TypeError(
-                    f"{name} is not supported by Rust-backed APIs because the Rust driver "
-                    "does not support this setting. Omit this keyword; use user_agent_suffix "
+                    f"{name} is not supported by this SDK because the SDK sets "
+                    "the user agent itself. Omit this keyword; use user_agent_suffix "
                     "to add an application label."
                 )
-            if name in (
-                "pre_trigger_include", "post_trigger_include", "preTriggerInclude", "postTriggerInclude",
-                "threshold_steps_ms",
-            ):
-                raise TypeError(f"{name} is not supported by the Rust-backed APIs.")
+            if name == "threshold_steps_ms":
+                raise TypeError(THRESHOLD_STEPS_ERROR)
+            reject_trigger_option(name)
             if isinstance(name, str):
                 reject_trigger_header(name)
             if name in ("availability_strategy", "availabilityStrategy"):
-                reject_rust_threshold_steps(value)
+                reject_threshold_steps(value)
             if name in ("initial_headers", "initialHeaders", "headers") and isinstance(value, Mapping):
                 for header in value:
                     if not isinstance(header, str):
@@ -157,27 +147,19 @@ CAPABILITIES: dict[str, OpCapability] = {
     GET_CONTAINER_THROUGHPUT: OpCapability(
         frozenset({ops.OP_GET_THROUGHPUT}),
         unsupported_message=(
-            "The container throughput read cannot honor this input on the Rust path: "
-            "an availability strategy, request-header override, or "
-            "additional keyword is unsupported. The Python wrapper will not send "
-            "the request through the legacy Python path."
+            "The container throughput read does not support the supplied request options."
         ),
     ),
     GET_DATABASE_THROUGHPUT: OpCapability(
         frozenset({ops.OP_GET_THROUGHPUT}),
         unsupported_message=(
-            "The database throughput read cannot honor this input on the Rust path: "
-            "an availability strategy, request-header override, or "
-            "additional keyword is unsupported. The Python wrapper will not send "
-            "the request through the legacy Python path."
+            "The database throughput read does not support the supplied request options."
         ),
     ),
     REPLACE_THROUGHPUT: OpCapability(
         frozenset({ops.OP_GET_THROUGHPUT, ops.OP_REPLACE_THROUGHPUT}),
         unsupported_message=(
-            "The throughput replacement cannot honor this input on the Rust path: "
-            "the availability strategy, request-header override, or additional "
-            "keyword is unsupported. The request will not be sent through legacy Python."
+            "The throughput replacement does not support the supplied request options."
         ),
     ),
     ops.OP_CREATE_DATABASE: OpCapability(
@@ -187,54 +169,42 @@ CAPABILITIES: dict[str, OpCapability] = {
         frozenset({ops.OP_READ_DATABASE}),
         unsupported_error_type=TypeError,
         unsupported_message=(
-            "DatabaseProxy.read cannot run on the Rust backend for this call because a per-call "
-            "setting, request hook, or header override cannot be honored. Remove the unsupported "
-            "option. The request will not be sent through legacy Python."
+            "DatabaseProxy.read() does not support the supplied request options."
         ),
     ),
     ops.OP_DELETE_DATABASE: OpCapability(
         frozenset({ops.OP_DELETE_DATABASE}),
         unsupported_error_type=TypeError,
         unsupported_message=(
-            "delete_database cannot run on the Rust backend for this call because a per-call setting, "
-            "request hook, or header override cannot be honored. Remove the unsupported option. The "
-            "request will not be sent through legacy Python."
+            "delete_database() does not support the supplied request options."
         ),
     ),
     ops.OP_CREATE_CONTAINER: OpCapability(
         frozenset({ops.OP_CREATE_CONTAINER}),
         unsupported_error_type=TypeError,
         unsupported_message=(
-            "create_container cannot run on the Rust backend for this call because a per-call "
-            "setting, request hook, or header override cannot be honored. Remove the unsupported "
-            "option. The request will not be sent through legacy Python."
+            "create_container() does not support the supplied request options."
         ),
     ),
     ops.OP_READ_CONTAINER: OpCapability(
         frozenset({ops.OP_READ_CONTAINER}),
         unsupported_error_type=TypeError,
         unsupported_message=(
-            "ContainerProxy.read cannot run on the Rust backend for this call because a per-call "
-            "setting, request hook, or header override cannot be honored. Remove the unsupported "
-            "option. The request will not be sent through legacy Python."
+            "ContainerProxy.read() does not support the supplied request options."
         ),
     ),
     ops.OP_DELETE_CONTAINER: OpCapability(
         frozenset({ops.OP_DELETE_CONTAINER}),
         unsupported_error_type=TypeError,
         unsupported_message=(
-            "delete_container cannot run on the Rust backend for this call because a per-call "
-            "setting, request hook, or header override cannot be honored. Remove the unsupported "
-            "option. The request will not be sent through legacy Python."
+            "delete_container() does not support the supplied request options."
         ),
     ),
     ops.OP_REPLACE_CONTAINER: OpCapability(
         frozenset({ops.OP_REPLACE_CONTAINER}),
         unsupported_error_type=TypeError,
         unsupported_message=(
-            "replace_container cannot run on the Rust backend for this call because a per-call "
-            "setting, request hook, or header override cannot be honored. Remove the unsupported "
-            "option. The request will not be sent through legacy Python."
+            "replace_container() does not support the supplied request options."
         ),
     ),
     ops.OP_CREATE_ITEM: OpCapability(
@@ -264,39 +234,33 @@ CAPABILITIES: dict[str, OpCapability] = {
     ops.OP_LIST_DATABASES: OpCapability(
         frozenset({ops.OP_LIST_DATABASES}),
         unsupported_message=(
-            "list_databases cannot run on the Rust backend for this call: an "
-            "unsupported timeout value, availability_strategy, driver-owned header overrides, "
-            "unsupported transport keywords/hooks, and non-list feed shapes are not supported by this "
-            "listing path. Configure connection and HTTP-request limits through CosmosRuntime; "
-            "read inactivity is unsupported. The request will not be sent through legacy Python."
+            "list_databases() does not support the supplied request options. "
+            "Configure connection and HTTP-request limits through CosmosRuntime; "
+            "a read inactivity timeout is not supported."
         ),
     ),
     ops.OP_QUERY_DATABASES: OpCapability(
         frozenset({ops.OP_QUERY_DATABASES}),
         unsupported_message=(
-            "query_databases cannot run on the Rust backend for this call: the query mode, timeout "
-            "value, request-header override, or transport option is not supported by this query path. "
+            "query_databases() does not support the supplied query mode or request options. "
             "Configure connection and HTTP-request limits through CosmosRuntime; "
-            "read inactivity is unsupported. The request will not be sent through legacy Python."
+            "a read inactivity timeout is not supported."
         ),
     ),
     ops.OP_LIST_CONTAINERS: OpCapability(
         frozenset({ops.OP_LIST_CONTAINERS}),
         unsupported_message=(
-            "list_containers cannot run on the Rust backend for this call: an "
-            "unsupported timeout value, availability_strategy, driver-owned header overrides, "
-            "unsupported transport keywords/hooks, and non-list feed shapes are not supported by this "
-            "listing path. Configure connection and HTTP-request limits through CosmosRuntime; "
-            "read inactivity is unsupported. The request will not be sent through legacy Python."
+            "list_containers() does not support the supplied request options. "
+            "Configure connection and HTTP-request limits through CosmosRuntime; "
+            "a read inactivity timeout is not supported."
         ),
     ),
     ops.OP_QUERY_CONTAINERS: OpCapability(
         frozenset({ops.OP_QUERY_CONTAINERS}),
         unsupported_message=(
-            "query_containers cannot run on the Rust backend for this call: the query mode, timeout "
-            "value, request-header override, or transport option is not supported by this query path. "
+            "query_containers() does not support the supplied query mode or request options. "
             "Configure connection and HTTP-request limits through CosmosRuntime; "
-            "read inactivity is unsupported. The request will not be sent through legacy Python."
+            "a read inactivity timeout is not supported."
         ),
     ),
     ops.OP_QUERY_ITEMS_CHANGE_FEED: OpCapability(
@@ -308,9 +272,7 @@ CAPABILITIES: dict[str, OpCapability] = {
     ops.OP_READ_FEED_RANGES: OpCapability(
         frozenset({ops.OP_READ_FEED_RANGES}),
         unsupported_message=(
-            "read_feed_ranges cannot honor additional per-call options on Rust; "
-            "only force_refresh and timeout are supported by this range lookup. "
-            "The request will not be sent through legacy Python."
+            "read_feed_ranges() supports only force_refresh and timeout for this range lookup."
         ),
     ),
     ops.OP_FEED_RANGE_FROM_PARTITION_KEY: OpCapability(
@@ -325,19 +287,14 @@ CAPABILITIES: dict[str, OpCapability] = {
     GET_OR_CREATE_DATABASE: OpCapability(
         frozenset({ops.OP_CREATE_DATABASE, ops.OP_READ_DATABASE}),
         unsupported_message=(
-            "create_database_if_not_exists cannot run on the Rust backend for this call: it was given "
-            "a per-call option the Rust path cannot honor (an overridden standard request "
-            "header or another unsupported option). Remove the unsupported per-call option."
+            "create_database_if_not_exists() does not support the supplied request options."
         ),
     ),
     GET_OR_CREATE_CONTAINER: OpCapability(
         frozenset({ops.OP_CREATE_CONTAINER, ops.OP_READ_CONTAINER}),
         unsupported_error_type=TypeError,
         unsupported_message=(
-            "create_container_if_not_exists cannot run on the Rust backend because a per-call "
-            "setting, request hook, or header override cannot be honored by both the read and create "
-            "steps. Remove the unsupported option. The request will not be sent through legacy "
-            "Python."
+            "create_container_if_not_exists() requires request options supported by both the read and create steps."
         ),
     ),
 }
@@ -363,7 +320,7 @@ class OperationRouting:
         policy = CAPABILITIES.get(key)
         if policy is None or self.op not in policy.operations:
             raise NotImplementedError(
-                f"No migration capability registered for {key!r}/{self.op!r}."
+                f"The SDK does not support this operation: {self.op!r}."
             )
         return policy
 
@@ -375,6 +332,5 @@ class OperationRouting:
         raise policy.unsupported_error_type(
             self.unsupported_message
             or policy.unsupported_message
-            or f"{self.capability or self.op} cannot honor this request on Rust; "
-            "the request will not be sent through legacy Python."
+            or f"{self.capability or self.op} does not support the supplied request options."
         )

@@ -3,23 +3,8 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Coordinate database creation, property reads, deletion, and get-or-create.
-
-This module is Python wrapper code. Its scope is the database resource, such
-as "sales", not the complete database API or operations on its containers and
-items. Get-or-create means obtaining the database, creating it if it does not
-exist.
-
-For example, DatabaseProxy.read() asks DatabaseHelper for the properties of
-"sales". DatabaseHelper prepares the read and passes it to BindingAdapter.
-
-BindingAdapter calls the binding, which translates the prepared inputs into
-a Rust driver call. The Rust driver requests the properties from the service
-backend.
-
-The result returns through the binding and BindingAdapter. DatabaseHelper
-uses the Python response-handling code to turn the returned body bytes into
-the database properties given to the customer app.
+"""Create, read and delete databases. Get-or-create uses one deadline for all
+requests and calls the response hook only for the final successful result.
 """
 
 from __future__ import annotations
@@ -44,9 +29,8 @@ from .._helpers._request_database import (
     build_delete_database_prepared,
     build_read_database_prepared,
     database_existence_read_options,
-    is_delete_database_rust_eligible,
-    read_database_routing,
-    is_create_database_rust_eligible,
+    database_read_or_delete_routing,
+    is_create_database_supported,
 )
 from .._helpers._response_parse import (
     process_backend_response,
@@ -57,17 +41,44 @@ from .._helpers._response_parse import (
 )
 
 
-class DatabaseHelper:
-    """Prepare and execute database operations through the selected Python backend."""
+class DatabaseHelperBase:
+    """State and response parsing shared by the sync and async database helpers."""
 
     def __init__(
-        self, client_connection: Any, backend: CosmosBackend, *,
+        self, client_connection: Any, backend: Any, *,
         response_state: Optional[ClientLastResponseHeaders] = None,
     ) -> None:
-        """Store the legacy connection and the selected Python backend."""
+        """Store the client connection, the backend and the optional response-header state.
+
+        :param Any client_connection: The client's connection object.
+        :param Any backend: The backend that sends the requests.
+        :keyword ClientLastResponseHeaders or None response_state: Where to save the last response headers.
+        """
         self._client_connection = client_connection
         self._backend = backend
         self._response_state = response_state
+
+    def _parse_response(self, response: Any) -> CosmosDict:
+        """Turn a create or read response into database properties and save its headers.
+
+        The headers are saved in ``response_state`` when it is set, otherwise on
+        the client connection.
+
+        :param Any response: The response returned by the backend.
+        :return: Database properties with response headers.
+        :rtype: ~azure.cosmos.CosmosDict
+        """
+        return process_backend_response(
+            response,
+            client_connection=self._client_connection if self._response_state is None else None,
+            response_state=self._response_state,
+        )
+
+
+class DatabaseHelper(DatabaseHelperBase):
+    """Run database operations for the sync client."""
+
+    _backend: CosmosBackend
 
     def create_database(
         self,
@@ -78,11 +89,10 @@ class DatabaseHelper:
         kwargs: Optional[Mapping[str, Any]] = None,
         deadline: Optional[float] = None,
     ) -> CosmosDict:
-        """Create one database, without exposing backend selection to the public method.
+        """Create one database and return its properties.
 
-        Builds the account-level create request and drives it through the selected
-        backend.
-        ``response_hook`` is invoked once on success with the response headers and
+        The deadline covers building and sending the request. On success,
+        ``response_hook`` is called once with copies of the response headers and
         the created database.
 
         :param dict[str, Any] database: Database properties containing its ID.
@@ -109,18 +119,14 @@ class DatabaseHelper:
             ),
             routing=OperationRouting(
                 OP_CREATE_DATABASE,
-                is_create_database_rust_eligible(request_options, operation_kwargs),
+                is_create_database_supported(request_options, operation_kwargs),
             ),
             legacy_call=lambda: self._client_connection.CreateDatabase(
                 database=database,
                 options=legacy_deadline_options(request_options, deadline),
                 **legacy_deadline_kwargs(operation_kwargs, deadline),
             ),
-            process_response=lambda response: process_backend_response(
-                response,
-                client_connection=self._client_connection if self._response_state is None else None,
-                response_state=self._response_state,
-            ),
+            process_response=self._parse_response,
             deadline=deadline,
         )
         remaining_timeout(deadline)
@@ -139,11 +145,10 @@ class DatabaseHelper:
         kwargs: Optional[Mapping[str, Any]] = None,
         deadline: Optional[float] = None,
     ) -> CosmosDict:
-        """Read one database's properties, without exposing backend selection.
+        """Read one database's properties.
 
-        Unsupported Rust-path calls fail rather than falling back.
-        Explicit legacy-path selection remains available for migration. The
-        two-argument hook gets a separate header snapshot on either path.
+        The hook receives a copy of the response headers and the parsed body.
+        For HTTP 304 (not modified), it receives None instead of a body.
 
         :param Any database_id: Name of the database to read.
         :param Mapping[str, Any] request_options: Internal read options.
@@ -168,7 +173,7 @@ class DatabaseHelper:
                 request_options,
                 kwargs=operation_kwargs,
             ),
-            routing=read_database_routing(request_options, operation_kwargs),
+            routing=database_read_or_delete_routing(OP_READ_DATABASE, request_options, operation_kwargs),
             legacy_call=lambda: self._client_connection.ReadDatabase(
                 "dbs/{}".format(database_id),
                 options=legacy_deadline_options(request_options, deadline),
@@ -220,13 +225,7 @@ class DatabaseHelper:
                 request_options,
                 kwargs=operation_kwargs,
             ),
-            routing=OperationRouting(
-                OP_DELETE_DATABASE,
-                is_delete_database_rust_eligible(
-                    request_options,
-                    operation_kwargs,
-                ),
-            ),
+            routing=database_read_or_delete_routing(OP_DELETE_DATABASE, request_options, operation_kwargs),
             legacy_call=lambda: self._client_connection.DeleteDatabase(
                 database_link,
                 options=request_options,
@@ -248,22 +247,20 @@ class DatabaseHelper:
         kwargs: Optional[Mapping[str, Any]] = None,
         deadline: Optional[float] = None,
     ) -> CosmosDict:
-        """Return the database, creating it only if it isn't already there.
+        """Return the database, creating it only if it does not exist yet.
 
-        This reads the named database first and
-        creates it only when the read comes back "not found" (404). So
-        re-running an onboarding job for a name that already exists returns
-        that database instead of failing with "already exists". Provisioning
-        options (``offerThroughput``, ``autoUpgradePolicy``) are dropped from
-        the read so they ride only the create -- the existence check must not
-        try to set throughput. The Python coordinator owns this compound
-        workflow because the driver exposes separate read and create operations.
-        Both steps must support the supplied options before the first request.
-        One deadline covers the workflow, without changing execution paths midway.
-        ``response_hook`` receives isolated copies of the final response outside
-        recovery and timeout handling. If creation conflicts with another caller,
-        read the database once more. A failed follow-up read propagates without
-        another creation attempt.
+        The database is read first and created only when the read returns "not
+        found" (HTTP 404). Running the same setup code twice therefore returns
+        the existing database instead of failing with "already exists". The
+        read does not send the throughput options (``offerThroughput``,
+        ``autoUpgradePolicy``); only the create sends them.
+
+        All options are checked before the first request, and one deadline
+        covers every step. If another caller creates the database between the
+        read and the create, the database is read once more. If that read
+        fails, its error is raised and no second create is tried.
+        ``response_hook`` is called once at the end with copies of the final
+        response headers and properties.
 
         :param dict[str, Any] database: Database properties containing the ID to read or create.
         :param Mapping[str, Any] request_options: Creation options, filtered for existence reads.
@@ -282,8 +279,9 @@ class DatabaseHelper:
         operation_kwargs = dict(kwargs or {})
         operation_kwargs.pop("response_hook", None)
         read_options = database_existence_read_options(request_options, operation_kwargs)
-        # Both steps use the creation contract, including driver-owned header precedence.
-        rust_eligible = is_create_database_rust_eligible(request_options, operation_kwargs)
+        # The read and the create accept the same options, so the options are
+        # checked once, before the first request.
+        options_supported = is_create_database_supported(request_options, operation_kwargs)
 
         def read_database() -> CosmosDict:
             remaining_timeout(deadline)
@@ -295,7 +293,7 @@ class DatabaseHelper:
                 ),
                 routing=OperationRouting(
                     OP_READ_DATABASE,
-                    rust_eligible,
+                    options_supported,
                     capability="create_database_if_not_exists",
                 ),
                 legacy_call=lambda: self._client_connection.ReadDatabase(
@@ -303,11 +301,7 @@ class DatabaseHelper:
                     options=legacy_deadline_options(read_options, deadline),
                     **legacy_deadline_kwargs(operation_kwargs, deadline),
                 ),
-                process_response=lambda response: process_backend_response(
-                    response,
-                    client_connection=self._client_connection if self._response_state is None else None,
-                    response_state=self._response_state,
-                ),
+                process_response=self._parse_response,
                 deadline=deadline,
             )
 
@@ -324,7 +318,7 @@ class DatabaseHelper:
                     ),
                     routing=OperationRouting(
                         OP_CREATE_DATABASE,
-                        rust_eligible,
+                        options_supported,
                         capability="create_database_if_not_exists",
                     ),
                     legacy_call=lambda: self._client_connection.CreateDatabase(
@@ -332,11 +326,7 @@ class DatabaseHelper:
                         options=legacy_deadline_options(request_options, deadline),
                         **legacy_deadline_kwargs(operation_kwargs, deadline),
                     ),
-                    process_response=lambda response: process_backend_response(
-                        response,
-                        client_connection=self._client_connection if self._response_state is None else None,
-                        response_state=self._response_state,
-                    ),
+                    process_response=self._parse_response,
                     deadline=deadline,
                 )
             except exceptions.CosmosResourceExistsError:

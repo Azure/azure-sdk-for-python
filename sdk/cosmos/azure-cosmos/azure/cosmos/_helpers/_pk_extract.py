@@ -3,18 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Extract a partition-key value from a document.
-
-This needs only two inputs: the container's partition-key definition (its
-``kind`` / ``paths`` / ``systemKey``) and the document. The extraction is a
-plain walk of the document -- no client connection, no I/O.
-
-These Python wrapper utilities preserve the legacy extraction rules for callers
-that already have the definition. For example, /customerId with
-{"customerId": "customer-17"} yields "customer-17". They do not invoke a binding
-function. Rust-path point writes can instead ask the binding to extract the key
-from body bytes.
-"""
+"""Extract partition-key values from an item using the container's partition-key definition."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -34,19 +23,19 @@ def extract_partition_key_value(
     metadata: ContainerMetadata,
     document: Mapping[str, Any],
 ) -> Any:
-    """Return the partition-key value for ``document`` per the definition.
+    """Return the partition-key value of ``document``.
 
-    Mirror of the legacy ``_ExtractPartitionKey``: a MultiHash definition
-    yields a list with one value per path (an ``_Undefined`` / ``_Empty``
-    level collapses to ``None``); a single-hash definition yields the one
-    value (or an ``_Undefined`` / ``_Empty`` sentinel when the path is
-    absent).
+    For a multi-level (MultiHash) key, the result is a list with one value per
+    path, and a level the item does not have becomes ``None``. For a one-level
+    key, the result is the value itself, or a missing-value marker
+    (``_Undefined``, or ``_Empty`` for a system key) when the item does not have
+    it. A container with no partition-key kind gives ``_Empty``.
 
     :param metadata: Container identity and partition-key facts.
     :type metadata: ContainerMetadata
     :param document: The Cosmos document to read the value out of.
     :type document: Mapping[str, Any]
-    :returns: The extracted partition-key value (or sentinel / list).
+    :returns: The partition-key value, a list of values, or a missing-value marker.
     :rtype: Any
     """
     if metadata.partition_key_kind is None:
@@ -57,7 +46,7 @@ def extract_partition_key_value(
         for partition_key_level in metadata.partition_key_paths:
             # Parse one path into a token per property, then walk to its leaf.
             partition_key_parts = parse_paths([partition_key_level])
-            val = _retrieve_partition_key(partition_key_parts, document, is_system_key)
+            val = retrieve_partition_key(partition_key_parts, document, is_system_key)
             if isinstance(val, (_Undefined, _Empty)):
                 ret.append(None)
             else:
@@ -65,19 +54,20 @@ def extract_partition_key_value(
         return ret
 
     partition_key_parts = parse_paths(list(metadata.partition_key_paths))
-    return _retrieve_partition_key(partition_key_parts, document, is_system_key)
+    return retrieve_partition_key(partition_key_parts, document, is_system_key)
 
 
-def _retrieve_partition_key(
+def retrieve_partition_key(
     partition_key_parts: List[str],
     document: Mapping[str, Any],
     is_system_key: bool,
 ) -> Union[str, float, bool, None, _Empty, _Undefined]:
-    """Walk ``document`` along ``partition_key_parts`` to the leaf value.
+    """Follow ``partition_key_parts`` through ``document`` and return the value at the end.
 
-    Mirror of the legacy ``_retrieve_partition_key``: an absent or non-leaf
-    path returns the ``_Undefined`` / ``_Empty`` sentinel (system-key
-    dependent), never a partial.
+    If a property on the path is missing, or the path ends at an object
+    instead of a value, the result is a missing-value marker: ``_Empty`` for a
+    system key, otherwise ``_Undefined``. A partly matched path never returns
+    a partial value.
 
     :param partition_key_parts: The parsed property tokens for one path.
     :type partition_key_parts: List[str]
@@ -85,7 +75,7 @@ def _retrieve_partition_key(
     :type document: Mapping[str, Any]
     :param is_system_key: Whether the definition marks a system key.
     :type is_system_key: bool
-    :returns: The leaf value, or an ``_Undefined`` / ``_Empty`` sentinel.
+    :returns: The value at the end of the path, or a missing-value marker.
     :rtype: Union[str, float, bool, _Empty, _Undefined]
     """
     expected_match_count = len(partition_key_parts)

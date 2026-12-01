@@ -285,7 +285,6 @@ def test_merge_read_item_explicit_kwargs_omits_none_entries_rust():
     kwargs: dict = {}
     merge_read_item_explicit_kwargs(
         kwargs,
-        post_trigger_include=None,
         session_token="0:1#42",
         initial_headers=None,
         etag=None,

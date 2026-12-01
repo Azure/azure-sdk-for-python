@@ -169,7 +169,7 @@ def test_internal_fetch_owns_diagnostics_and_final_hook(
         parents.append(consumer.get_span_context().span_id)
     assert len(h.calls) == 4 and len(hooks) == 3
     assert pages.state.token is None
-    with pytest.raises(NotImplementedError, match="cannot be bookmarked"):
+    with pytest.raises(ValueError, match="cannot be resumed"):
         _ = pages.continuation_token
     with pytest.raises(StopAsyncIteration if f.async_mode else StopIteration):
         f.next_page(pages)

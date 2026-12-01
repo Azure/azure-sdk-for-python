@@ -382,14 +382,23 @@ _OTHER_RETIRED_SOURCE_LANES = (
     )),
 )
 
+_CHANGE_FEED_READ_TIMEOUT_SOURCES = {
+    f"tests/test_read_timeout_propagation{suffix}.py::TestReadTimeoutPropagation{class_suffix}"
+    f".test_per_call_read_timeout_propagates_to_change_feed{suffix}":
+        "tests/query_items_change_feed/test_public_feed.py::test_change_feed_read_timeout_replacement_rust"
+    for suffix, class_suffix in (("", ""), ("_async", "Async"))
+}
+
 #: Original lanes for every retired source that resolves to its own copy.
 RETIRED_SOURCE_MARKERS = {
+    **dict.fromkeys(_CHANGE_FEED_READ_TIMEOUT_SOURCES, frozenset({"cosmosEmulator", "cosmosAADQuery"})),
     **RETIRED_DATABASE_SOURCE_MARKERS,
     **RETIRED_QUERY_SOURCE_MARKERS,
     **{reference: frozenset(lanes) for lanes, references in _OTHER_RETIRED_SOURCE_LANES for reference in references},
 }
 
 RETIRED_TEST_SOURCES = {
+    **_CHANGE_FEED_READ_TIMEOUT_SOURCES,
     **RETIRED_THROUGHPUT_SOURCES,
     **RETIRED_SESSION_TOKEN_SOURCES,
     **RETIRED_QUERY_SOURCES,

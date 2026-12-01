@@ -160,7 +160,7 @@ def test_patch_preparation_accepts_if_match_rust():
     valid for a patch and translate it into the internal ``accessCondition``
     shape that the prep then renders as ``If-Match``.
     """
-    from azure.cosmos._helpers._item_operations import normalize_item_arguments, validate_rust_item_options
+    from azure.cosmos._helpers._item_operations import normalize_item_arguments, validate_item_options
 
     args, options = normalize_item_arguments("patch_item", {
         "container_link": "dbs/d/colls/c",
@@ -169,7 +169,7 @@ def test_patch_preparation_accepts_if_match_rust():
         "etag": "abc",
         "match_condition": MatchConditions.IfNotModified,
     })
-    validate_rust_item_options(args, options)
+    validate_item_options(args, options)
     assert options["accessCondition"] == {"type": "IfMatch", "condition": "abc"}
 
 

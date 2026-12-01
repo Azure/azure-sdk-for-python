@@ -248,7 +248,7 @@ def test_old_connection_feed_runs_setup_before_preparing_headers_rust(
                 assert [item async for item in feed()] == []
 
     if not use_old_request_path:
-        with pytest.raises(NotImplementedError, match="legacy Python"):
+        with pytest.raises(NotImplementedError, match="does not support"):
             if async_mode:
                 asyncio.run(run())
             else:
@@ -300,56 +300,17 @@ def test_unsupported_throughput_request_skips_old_connection_setup_rust(monkeypa
 
     async def run():
         async with env.client:
-            with pytest.raises(NotImplementedError, match="legacy Python"):
+            with pytest.raises(NotImplementedError, match="get_throughput does not support"):
                 await AsyncCosmosBackend.run_operation(env.client._adapter, **options)
 
     if async_mode:
         asyncio.run(run())
     else:
         with env.client:
-            with pytest.raises(NotImplementedError, match="legacy Python"):
+            with pytest.raises(NotImplementedError, match="get_throughput does not support"):
                 CosmosBackend.run_operation(env.client._adapter, **options)
     env.manager._GetDatabaseAccount.assert_not_called()
     transport.assert_not_called()
-
-
-@pytest.mark.parametrize("async_mode", [False, True])
-@pytest.mark.parametrize(
-    "operation,kwargs,old_method",
-    [
-        ("list_conflicts", {}, "ReadConflicts"),
-        ("query_conflicts", {"query": "SELECT * FROM c"}, "QueryConflicts"),
-        ("get_conflict", {"conflict": "conflict-1", "partition_key": "p"}, "ReadConflict"),
-        ("delete_conflict", {"conflict": "conflict-1", "partition_key": "p"}, "DeleteConflict"),
-    ],
-)
-def test_unsupported_conflict_operations_skip_old_connection_rust(
-    monkeypatch, async_mode, operation, kwargs, old_method,
-):
-    """Conflict operations, which are not supported, fail without touching the old
-    connection.
-
-    List, query, get and delete each raise NotImplementedError naming the operation.
-    The old conflict method is not called, the container properties are not read,
-    the account is not read, and the response hook does not run.
-    """
-    env = make_client(monkeypatch, async_mode)
-    container = env.client.get_database_client("sales").get_container_client("orders")
-    old_call = MagicMock(side_effect=AssertionError("must not call the old conflict method"))
-    metadata = MagicMock(side_effect=AssertionError("must reject before metadata lookup"))
-    monkeypatch.setattr(env.connection, old_method, old_call)
-    monkeypatch.setattr(container, "_get_properties_with_options", metadata)
-    hook = MagicMock()
-
-    with pytest.raises(NotImplementedError, match=f"{operation}.*no legacy fallback"):
-        result = getattr(container, operation)(**kwargs, response_hook=hook)
-        if async_mode and operation in ("get_conflict", "delete_conflict"):
-            asyncio.run(result)
-
-    env.manager._GetDatabaseAccount.assert_not_called()
-    old_call.assert_not_called()
-    metadata.assert_not_called()
-    hook.assert_not_called()
 
 
 @pytest.mark.parametrize("async_mode", [False, True])

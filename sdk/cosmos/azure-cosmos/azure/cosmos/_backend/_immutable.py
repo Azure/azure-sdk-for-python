@@ -1,13 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Keep prepared request data independent of later customer app edits.
-
-A customer app can change its query parameters after the Python wrapper has
-prepared an orders query. Those edits must not change the prepared request.
-These helpers copy supported data and make the copy read-only, including
-nested values. A read-only view of the customer's original dictionary would
-not be enough: changes through the original dictionary would remain visible.
-"""
+"""Take read-only snapshots of prepared request data, independent of later caller edits."""
 
 from __future__ import annotations
 
@@ -19,24 +12,11 @@ from typing import Any, Optional
 
 @dataclass(frozen=True, slots=True, eq=False)
 class FrozenMapping(Mapping[Any, Any]):
-    """Own a read-only snapshot of a mapping and its nested values.
+    """A read-only mapping with recursively frozen values.
 
-    For example, the Python wrapper can retain an orders-query parameter
-    independently of the customer app's list::
-
-        parameter = {"name": "@statuses", "value": ["active"]}
-        prepared = FrozenMapping(parameter)
-        parameter["value"].append("cancelled")
-
-    ``prepared["value"]`` remains ``("active",)``. Nested mappings become
-    FrozenMapping objects, and lists become tuples, which cannot be edited.
-    Freezing the dataclass alone would only prevent field reassignment, not
-    changes inside a dictionary or list.
-
-    Mapping keys must be None or exact built-in str, int, float or bool values.
-    Supported nested values and failures follow ``freeze_json``.
-    Equality compares stored keys and values rather than object identity.
-    Like a dictionary, this object cannot be used as a dictionary key.
+    Nested mappings become read-only mappings; lists and tuples become tuples. Keys must be None
+    or exact built-in strings, integers, floats, or booleans. Equality compares contents;
+    instances are not hashable.
     """
 
     _values: Mapping[Any, Any]
@@ -174,15 +154,9 @@ def freeze_headers(headers: Mapping[str, str]) -> Mapping[str, str]:
 
 
 def json_mapping(value: Any) -> dict[Any, Any]:
-    """Adapt a FrozenMapping for ``json.dumps(default=json_mapping)``.
+    """Return a dictionary for a JSON encoder's default callback.
 
-    The Python wrapper uses this callback when encoding prepared request data
-    for the binding. Return an ordinary dictionary so the encoder writes a
-    JSON object; the encoder handles nested values, invoking this callback
-    again for nested FrozenMapping objects.
-
-    Only exact FrozenMapping instances are accepted. Other values raise
-    TypeError: this is an encoder callback, not a general conversion helper.
+    Only exact FrozenMapping instances are supported; raise TypeError for other values.
 
     :param value: Frozen mapping encountered by the JSON encoder.
     :type value: typing.Any

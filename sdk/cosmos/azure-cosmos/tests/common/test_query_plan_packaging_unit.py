@@ -431,7 +431,7 @@ def test_final_wheel_rejects_missing_or_invalid_compiled_extension_rust(
         return wheel_name
 
     monkeypatch.setattr(build_backend.maturin, "build_wheel", fake_build_wheel)
-    with pytest.raises(RuntimeError, match="native Rust extension"):
+    with pytest.raises(RuntimeError, match="exactly one non-empty compiled module"):
         build_backend.build_wheel(str(tmp_path))
     assert not libs_directory.exists()
     assert not manifest_file.exists()

@@ -1,22 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-# Declarations describe native signatures; Python never executes their bodies.
+# This file only lists signatures for type checkers and editors; Python never runs it.
 # pylint: disable=unused-argument
-"""Describe every binding export for Python type checking.
+"""Type declarations for the native Cosmos DB extension.
 
-The compiled extension supplies the implementation; these declarations do not
-run the operations. _ItemFeedCursor is the binding's feed cursor, not a Python
-page iterator. A unit test compares this file with the built module, so an
-export added, removed, or changed in Rust must be updated here too.
-
-Each synchronous operation returns the binding's response tuple. Its ``_async``
-twin takes the same arguments and returns an awaitable for that tuple.
-
-An operation's ``timeout_seconds`` keyword carries its remaining budget after
-Python preparation and driver acquisition. In contrast,
-``prepared.settings.timeout_seconds`` carries the configured request timeout
-for the driver's policy. These names are retained for binding compatibility;
-the keyword must not restart the configured timeout.
+Keep these signatures in sync with the extension. Prepared requests carry the requested timeout;
+the timeout_seconds keyword supplies only the remaining operation budget. Asynchronous operations
+return awaitables.
 """
 
 from typing import Any, Awaitable
@@ -24,10 +14,12 @@ from ._backend.contracts import PreparedRequest
 from .runtime import ConnectionPoolOptions
 
 def _validate_runtime_configuration(config: Any = None) -> None:
-    """Reject retired client-level network settings without initializing a runtime.
+    """Validate client settings without starting a runtime.
 
-    :param config: Client configuration inspected for retired network settings.
+    :param config: Client configuration to check, or None.
     :type config: Any
+    :raises ValueError: connection_timeout_seconds, read_timeout_seconds or proxy_allowed
+        is set, or fault_injection_rules is not empty in a build without test probes.
     """
     ...
 
@@ -40,19 +32,27 @@ def _runtime_configuration() -> tuple[float, float, float] | None:
     ...
 
 class _CosmosRuntime:
+    """A runtime with a process-unique ID.
+
+    The timeouts tuple gives connect, data-request, and metadata-request timeouts in seconds.
+    """
+
     @property
     def id(self) -> int: ...
     @property
     def timeouts(self) -> tuple[float, float, float]: ...
 
 class _DriverHandle:
-    """Own a specific Rust driver independently of its cache membership."""
+    """An owning handle to an account driver.
+
+    Releasing the acquisition does not invalidate references already using the handle.
+    """
 
 class _AsyncOperationProbe:
-    """Test-build-only export; absent unless built with ``test-probes``.
+    """Test-only probe for the lifecycle of an asynchronous item read.
 
-    Only that build accepts ``read_item_async(..., _debug_lifecycle=probe)``.
-    A probe observes one native future, not sockets or service rollback.
+    A test-probes build accepts the probe via _debug_lifecycle. Its status is created, scheduled,
+    running, completed, or dropped.
     """
 
     def __init__(self) -> None: ...
@@ -62,12 +62,27 @@ class _AsyncOperationProbe:
 def acquire_driver_handle(
     endpoint: str, master_key: str | None = None, config: Any = None,
     credential: Any = None, runtime: _CosmosRuntime | None = None,
-) -> _DriverHandle: ...
+) -> _DriverHandle:
+    """Acquire a handle to the driver shared by matching endpoint, credentials, settings, and runtime.
+
+    :param str endpoint: Account endpoint URL.
+    :param master_key: Account key. Give exactly one of master_key and credential.
+    :type master_key: str or None
+    :param config: Client settings.
+    :type config: Any
+    :param credential: Token credential. Give exactly one of master_key and credential.
+    :type credential: Any
+    :param runtime: Runtime to use. None uses the shared default runtime.
+    :type runtime: _CosmosRuntime or None
+    :return: The driver handle.
+    :rtype: _DriverHandle
+    """
+    ...
 
 def release_driver_handle(driver_handle: _DriverHandle) -> None:
-    """Release this handle's cache acquisition without revoking outstanding references.
+    """Release this acquisition at most once. In-flight operations keep their driver.
 
-    :param driver_handle: Acquired driver handle whose cache reference should be released.
+    :param driver_handle: Handle returned by acquire_driver_handle.
     :type driver_handle: _DriverHandle
     """
     ...
@@ -86,7 +101,7 @@ def _create_runtime(options: ConnectionPoolOptions | None = None) -> _CosmosRunt
 def _create_runtime_async(options: ConnectionPoolOptions | None = None) -> Awaitable[_CosmosRuntime]: ...
 
 class _ItemFeedCursor:
-    """Retain progress between page fetches made through the binding."""
+    """A cursor that retains feed progress between page fetches."""
 
     def __init__(self) -> None:
         """Create an empty feed cursor without acquiring a driver handle or fetching a page."""
@@ -109,10 +124,9 @@ class _ItemFeedCursor:
         ...
     @property
     def can_retry_setup(self) -> bool:
-        """Report whether setup has not started execution and the cursor is not busy.
+        """Return whether the cursor is idle and execution has not started.
 
-        The Python wrapper also checks the error before allowing a later retry;
-        this flag alone does not make timeouts or cancellation retryable.
+        The caller must also check the error before retrying setup.
         """
         ...
 
@@ -158,13 +172,14 @@ def read_item_async(
     driver_handle: _DriverHandle, prepared: PreparedRequest, *, timeout_seconds: float | None = None,
     include_attempts: bool = False,
 ) -> Awaitable[tuple[Any, ...]]:
-    """A ``test-probes`` build also accepts ``_debug_lifecycle``; see _AsyncOperationProbe.
+    """Read one item asynchronously. A test-probes build also accepts a lifecycle probe via
+    _debug_lifecycle.
 
     :param driver_handle: Acquired driver used for the read.
     :type driver_handle: _DriverHandle
     :param prepared: Prepared item request containing identity, partition key and settings.
     :type prepared: ~azure.cosmos._backend.contracts.PreparedRequest
-    :keyword timeout_seconds: Remaining operation budget in seconds, or None for no binding deadline.
+    :keyword timeout_seconds: Time left in the operation's time limit, in seconds, or None for no limit.
     :paramtype timeout_seconds: float or None
     :keyword bool include_attempts: Whether to include attempt details in the response diagnostics.
     """
@@ -334,14 +349,15 @@ def query_containers_async(
 ) -> Awaitable[tuple[Any, ...]]: ...
 
 class _DriverTransportError(RuntimeError):
-    """A Cosmos driver operation failed without a wire response (transport failure,
-    client-side validation, or a pre-HTTP timeout)."""
+    """A transport failure with no HTTP response. The request may still have reached the service."""
 
 class _DriverResponseError(RuntimeError):
-    """A metadata operation failed; args[0] contains its error response tuple."""
+    """A service error response from a container metadata lookup, with the response tuple in
+    args[0].
+    """
 
 class _UnsupportedQueryFeatureError(RuntimeError):
-    """The Cosmos driver cannot execute this query plan."""
+    """A query feature the native extension cannot execute."""
 
 # Request settings are available in every build.
 def _request_settings_schema() -> dict[str, list[str]]: ...

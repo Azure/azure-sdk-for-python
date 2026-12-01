@@ -389,8 +389,8 @@ from azure.cosmos import CosmosClient
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos._backend import binding_adapter as sync_adapter
 from azure.cosmos.aio._backend import binding_adapter as async_adapter
-assert "rebuild" in sync_adapter._REQUEST_CONTRACT_ERROR
-assert "rebuild" in async_adapter._REQUEST_CONTRACT_ERROR
+assert "Reinstall the package" in sync_adapter._REQUEST_CONTRACT_ERROR
+assert sync_adapter._REQUEST_CONTRACT_ERROR == async_adapter._REQUEST_CONTRACT_ERROR
 """, extension.__file__],
         check=False, capture_output=True, text=True, timeout=15,
     )
@@ -422,7 +422,7 @@ def test_unknown_options_are_never_silently_dropped_rust(monkeypatch, strict):
     on it. The SDK no longer reads that variable.
     """
     monkeypatch.setenv("COSMOS_WIRE_STRICT", strict)
-    with pytest.raises(TypeError, match="Unknown Rust request option"):
+    with pytest.raises(TypeError, match="Unknown request option"):
         build_request_headers_and_settings({"misspelled_option": 1})
 
 

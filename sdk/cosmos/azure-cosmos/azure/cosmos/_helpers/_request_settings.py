@@ -1,11 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Separate Python wrapper options into request headers and typed request settings.
-
-For example, accessCondition={"type": "IfMatch", "condition": '"v1"'} becomes
-settings.item.if_match, not an extra If-Match entry in the returned headers.
-The binding consumes those typed settings; the helper does not send a request.
-"""
+"""Convert per-call options to request headers and settings."""
 
 from __future__ import annotations
 
@@ -15,7 +10,7 @@ from typing import Any, Collection, Dict, Mapping, Optional, Tuple
 from azure.core import MatchConditions
 
 from .._availability_strategy_config import (
-    DEFAULT_THRESHOLD_MS, _validate_request_hedging_strategy, reject_rust_threshold_steps,
+    DEFAULT_THRESHOLD_MS, _validate_request_hedging_strategy, reject_threshold_steps,
 )
 from .._backend.request_settings import (
     HedgingSettings,
@@ -24,32 +19,38 @@ from .._backend.request_settings import (
     RequestSettings,
     ResourceSettings,
     reject_trigger_header,
+    reject_trigger_option,
 )
 from .._backend.capabilities import reject_removed_options
 from .._constants import _Constants as Constants
 from ..http_constants import HttpHeaders
 
 
-LEGACY_RETRY_OPTIONS = frozenset({
+# General retry settings. The SDK supports only the HTTP 429 retry settings on CosmosClient.
+_RETRY_POLICY_OPTIONS = frozenset({
     "retry_total", "retry_connect", "retry_read", "retry_status",
     "retry_backoff_factor", "retry_backoff_max", "retry_on_methods",
 })
 
-# Recognized legacy transport/policy controls and a scope unavailable to some feeds.
-_LEGACY_FEED_KWARGS = LEGACY_RETRY_OPTIONS | frozenset({
+# Known keyword names that feed operations do not support per call.
+_UNSUPPORTED_FEED_KWARGS = _RETRY_POLICY_OPTIONS | frozenset({
     "connection_timeout", "stream", "proxy", "feed_range",
 })
 
 
 def reject_unknown_feed_kwargs(operation: str, names: Collection[str]) -> None:
-    """Distinguish unknown keywords from recognized settings unavailable on Rust.
+    """Raise TypeError for keyword names the SDK does not know at all.
+
+    Known names that are only unsupported per call, such as retry_total, are
+    left for reject_unsupported_feed_options, which gives a more helpful message.
 
     :param str operation: Operation name used in the error.
     :param Collection[str] names: Unconsumed keyword names to classify.
     :return: None.
     :rtype: None
+    :raises TypeError: A name is not a known keyword.
     """
-    unknown = set(names) - _LEGACY_FEED_KWARGS
+    unknown = set(names) - _UNSUPPORTED_FEED_KWARGS
     if unknown:
         rejected = ", ".join(repr(name) for name in sorted(unknown))
         raise TypeError(f"{operation}() got unexpected keyword argument(s): {rejected}.")
@@ -58,16 +59,21 @@ def reject_unknown_feed_kwargs(operation: str, names: Collection[str]) -> None:
 def reject_unsupported_feed_options(
     operation: str, names: Collection[str], options: Mapping[str, Any],
 ) -> None:
-    """Reject per-call legacy controls, including entries in settings dictionaries.
+    """Raise TypeError for any leftover keyword or unsupported per-call setting.
+
+    Inside ``request_options``, only known unsupported settings such as
+    ``retry_total`` are checked. When a setting has a client-level
+    or runtime-level replacement, the message names it.
 
     :param str operation: Operation name used in the error.
     :param Collection[str] names: Unconsumed call keyword names.
-    :param Mapping[str, Any] options: Internal options checked for legacy transport controls.
+    :param Mapping[str, Any] options: Internal options checked for unsupported per-call settings.
     :return: None.
     :rtype: None
+    :raises TypeError: A keyword is unrecognized or a known setting cannot be used per call.
     """
     reject_unknown_feed_kwargs(operation, names)
-    rejected = set(names) | (options.keys() & _LEGACY_FEED_KWARGS)
+    rejected = set(names) | (options.keys() & _UNSUPPORTED_FEED_KWARGS)
     if not rejected:
         return
     hints = {
@@ -91,7 +97,7 @@ def reject_unsupported_feed_options(
     detail = " ".join(hints[name] for name in sorted(rejected) if name in hints)
     rejected_names = ", ".join(repr(name) for name in sorted(rejected))
     raise TypeError(
-        f"{operation}() does not support per-call option(s) on Rust: {rejected_names}. "
+        f"{operation}() does not support per-call option(s): {rejected_names}. "
         + (detail or "Remove these options.")
     )
 
@@ -218,10 +224,10 @@ def compose_options_from_kwargs(kwargs: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def get_match_headers(kwargs: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
-    """Normalize the public conditional-request contract without transport state.
+    """Turn etag, match_condition, if_match and if_none_match into If-Match and If-None-Match values.
 
-    Consumes only the supplied working dictionary. Both wrappers use this
-    utility so their validation messages and conditional-header precedence agree.
+    The condition keywords are removed from kwargs. For example,
+    etag='"v1"' with match_condition=MatchConditions.IfNotModified returns ('"v1"', None).
 
     :param dict[str, Any] kwargs: Working keywords from which condition and ETag arguments are consumed.
     :return: If-Match and If-None-Match values, each None when absent.
@@ -252,12 +258,10 @@ def get_match_headers(kwargs: Dict[str, Any]) -> Tuple[Optional[str], Optional[s
 
 
 def compose_item_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    """Build options from a caller-supplied working dictionary, not legacy build_options.
+    """Build the internal options for one call, including its match condition and timeout.
 
-    Owns conditional-request normalization and copies supplied option mappings.
-    It generates no Python pipeline timing/retry bookkeeping. Consumed kwargs
-    are removed from kwargs itself; callers must supply a working copy when
-    their original dictionary must remain unchanged.
+    Supplied option mappings are copied. Consumed keywords are removed from
+    kwargs itself, so callers pass a copy when the original must stay unchanged.
 
     :param dict[str, Any] kwargs: Working call keywords consumed during option and condition normalization.
     :return: Internal item options, including normalized access conditions and timeout.
@@ -279,27 +283,13 @@ def compose_item_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
     return options
 
 
-def get_common_options() -> Mapping[str, str]:
-    """Return the shared ``COMMON_OPTIONS`` table with a read-only type annotation.
-
-    The Mapping annotation discourages mutation during type checking. This
-    does not create an immutable runtime view or copy the underlying dictionary.
-
-    :return: The shared keyword-to-internal-option mapping.
-    :rtype: Mapping[str, str]
-    """
-    return COMMON_OPTIONS
-
-
-# Internal option-keys the legacy ``_base.GetHeaders`` path emits only when the
-# value is *truthy* -- a ``0`` / ``None`` / ``""`` value omits the header
-# entirely. ``indexing_directive=IndexingDirective.Default`` and
-# ``throughput_bucket=0`` retain that omission behavior.
-# ``maxIntegratedCacheStaleness`` is treated the same way, for the
-# same compatibility reason.
+# These options are skipped when their value is empty, for example 0, "" or False.
+# So throughput_bucket=0 and indexing_directive=IndexingDirective.Default send nothing.
+# Earlier versions of the SDK skipped the same options.
 _TRUTHY_GATED_OPTION_KEYS = frozenset(
     {
         "autoUpgradePolicy",
+        "consistencyLevel",
         "containerRID",
         "continuation",
         "contentType",
@@ -310,6 +300,7 @@ _TRUTHY_GATED_OPTION_KEYS = frozenset(
         "enableScriptLogging",
         "indexingDirective",
         "isQueryPlanRequest",
+        "maxIntegratedCacheStaleness",
         "maxItemCount",
         "offerEnableRUPerMinuteThroughput",
         "offerThroughput",
@@ -319,8 +310,6 @@ _TRUTHY_GATED_OPTION_KEYS = frozenset(
         "populateQueryAdvice",
         "populateQueryMetrics",
         "populateQuotaInfo",
-        "postTriggerInclude",
-        "preTriggerInclude",
         "priorityLevel",
         "queryVersion",
         "responseContinuationTokenLimitInKb",
@@ -331,23 +320,16 @@ _TRUTHY_GATED_OPTION_KEYS = frozenset(
 )
 
 
-# Legacy pipeline bookkeeping is not a service setting. Reused build_options
-# dictionaries can carry these keys into point preparation.
-#   * ``operationStartTime`` -- pipeline timing bookkeeping (``_base.build_options``).
-#   * ``timeoutScope`` / ``timeout`` -- legacy timeout policy
-#     inputs; supported durations travel as settings.timeout_seconds.
-#     Item/page deadlines are supplied separately to execution.
-#   * ``retry_write`` -- how many times to retry a non-idempotent write. It is a
-#     retry-policy input, not a header: the legacy path reads it in
-#     ``_request_object.RequestObject.set_retry_write`` and ``GetHeaders`` never
-#     looks at it. ``_base.build_options`` copies it into the options dict for
-#     every operation (it is in ``COMMON_OPTIONS``). Skip it here rather than
-#     interpret Python retry policy as a typed service setting.
+# SDK bookkeeping keys that can appear in an options dictionary but are not
+# service settings, so they are never sent:
+#   * operationStartTime -- when the operation started.
+#   * timeoutScope -- how a time limit was applied. The time limit itself is the
+#     timeout option, which becomes settings.timeout_seconds.
+#   * retry_write -- how many times to retry a write. It is a retry setting, not a header.
 _NON_WIRE_INTERNAL_OPTION_KEYS = frozenset(
     {
         Constants.OperationStartTime,
         Constants.TimeoutScope,
-        Constants.Kwargs.TIMEOUT,
         Constants.Kwargs.RETRY_WRITE,
     }
 )
@@ -383,9 +365,8 @@ OPTION_HEADER_NAMES = {
     "sessionToken": "x-ms-session-token",
 }
 
-# The Rust driver intentionally owns these standard headers and overwrites
-# custom values after the binding adds ``initial_headers``. Callers use this
-# set to reject unsupported overrides on Rust, not to select a legacy fallback.
+# The SDK always sets these headers itself. A custom value in initial_headers
+# would be replaced without warning, so callers reject it instead.
 HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE = frozenset(
     {
         "accept",
@@ -396,10 +377,9 @@ HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE = frozenset(
 )
 
 
-# Exclude SDK transport defaults from direct Rust preparation. These are not the
-# customer overrides listed above: authorization, date and content type are
-# protocol values, whereas the list above protects overrides the legacy
-# transport can honor.
+# Protocol headers the SDK creates for every request. Client default values for
+# these headers are dropped, not sent. This list adds authorization, x-ms-date
+# and content-type to the list above.
 HEADERS_THE_DRIVER_REGENERATES = frozenset(
     {
         "accept",
@@ -413,30 +393,37 @@ HEADERS_THE_DRIVER_REGENERATES = frozenset(
 )
 
 
-def overrides_driver_owned_header(request_options: Mapping[str, Any]) -> bool:
-    """Return whether prepared ``initialHeaders`` overrides a driver-owned header.
-
-    Callers use this result to avoid silently replacing customer header values.
-    The operation's validator chooses the exception for these overrides.
-    This check only returns a boolean; it does not select a backend or execute
-    a legacy fallback.
+def driver_owned_header_names(request_options: Mapping[str, Any]) -> list[str]:
+    """Return the initialHeaders names that the SDK always sets itself, sorted.
 
     :param Mapping[str, Any] request_options: Internal options containing optional initialHeaders.
-    :return: Whether any customer header would be silently overwritten by the driver.
-    :rtype: bool
+    :return: The matching header names as the customer wrote them.
+    :rtype: list[str]
     """
     initial_headers = request_options.get("initialHeaders")
     if not isinstance(initial_headers, Mapping):
-        return False
-    return any(
-        isinstance(name, str)
-        and name.lower() in HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE
-        for name in initial_headers
+        return []
+    return sorted(
+        name for name in initial_headers
+        if isinstance(name, str) and name.lower() in HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE
     )
 
 
+def overrides_driver_owned_header(request_options: Mapping[str, Any]) -> bool:
+    """Return whether initialHeaders sets a header that the SDK always sets itself.
+
+    Callers use this result to reject the call instead of replacing the
+    customer's value without warning. Each caller chooses its own error.
+
+    :param Mapping[str, Any] request_options: Internal options containing optional initialHeaders.
+    :return: Whether any customer header would be replaced by the SDK.
+    :rtype: bool
+    """
+    return bool(driver_owned_header_names(request_options))
+
+
 def is_supported_operation_timeout(timeout: Any) -> bool:
-    """Accept None or finite numeric seconds from 1 up to, but not including, 2**64.
+    """Accept None or finite numeric seconds with ``1 <= float(timeout) < 2**64``.
 
     :param Any timeout: Candidate timeout in seconds.
     :return: Whether the value is None or a supported non-boolean numeric duration.
@@ -454,20 +441,15 @@ def is_supported_operation_timeout(timeout: Any) -> bool:
     return 1.0 <= seconds < 2**64
 
 
-def validate_operation_timeout(timeout: Any) -> None:
-    """Raise ``ValueError`` unless ``timeout`` is None or a number of seconds from 1 up to 2**64.
+def validate_operation_timeout(timeout: Any, operation: str = "") -> None:
+    """Accept None or a finite timeout in seconds with ``1 <= float(timeout) < 2**64``.
 
-    A bad timeout is a wrong value, not a missing feature, so checks that decide
-    whether Rust can run a call use this instead of answering "not eligible".
-    For example, ``timeout=0.5`` and ``timeout=-1`` both raise ``ValueError``
-    rather than ``NotImplementedError``.
-
-    :param Any timeout: Candidate timeout in seconds.
-    :return: None.
-    :rtype: None
+    Only integers and floats are accepted as durations, not booleans. Raise
+    ValueError for invalid values, naming the operation when one is supplied.
     """
     if not is_supported_operation_timeout(timeout):
-        raise ValueError("timeout must be None or a finite number of seconds >= 1 and < 2**64.")
+        prefix = f"{operation} timeout" if operation else "timeout"
+        raise ValueError(f"{prefix} must be None or a finite number of seconds >= 1 and < 2**64 after conversion to float.")
 
 
 def apply_no_response_on_write_default(
@@ -499,7 +481,7 @@ def stamp_container_rid(
     options: Dict[str, Any],
     container_rid: str,
 ) -> None:
-    """Store the container id under ``Constants.ContainerRID`` if absent.
+    """Store the container's resource ID (rid) under ``Constants.ContainerRID`` if absent.
 
     Idempotent: if the caller has already set ``Constants.ContainerRID``,
     the existing value is preserved. Later conversion puts this option in
@@ -507,7 +489,7 @@ def stamp_container_rid(
 
     :param options: The internal options dict. Mutated in place.
     :type options: Dict[str, Any]
-    :param container_rid: Already-resolved resource id; no metadata callback.
+    :param container_rid: The container's resource ID (rid), already looked up.
     :type container_rid: str
     :rtype: None
     """
@@ -516,7 +498,8 @@ def stamp_container_rid(
     options[Constants.ContainerRID] = container_rid
 
 
-# This table accepts historical request_options input. It is not a wire schema.
+# Internal option key -> (settings group, field name). "" is the top-level group.
+# This table reads request_options keys; it does not list header names.
 OPTION_FIELDS = {
     "utf8DecodingMode": ("", "utf8_decoding_mode"),
     "priorityLevel": ("", "priority"),
@@ -569,6 +552,17 @@ _HEADER_FIELDS.update(
 def build_customer_headers(
     initial_headers: Optional[Mapping[str, Any]],
 ) -> dict[str, str]:
+    """Return a copy of initial_headers with lowercase names and text values.
+
+    When two names differ only in case, the later one wins.
+
+    :param initial_headers: Customer headers, or None.
+    :type initial_headers: Mapping[str, Any] or None
+    :return: Headers keyed by lowercase name.
+    :rtype: dict[str, str]
+    :raises TypeError: initial_headers is not a mapping, a name is not a string,
+        or a name is a trigger header.
+    """
     if initial_headers is None:
         return {}
     if not isinstance(initial_headers, Mapping):
@@ -604,12 +598,11 @@ def build_request_headers_and_settings(
         "resource": {},
     }
     for key, value in options.items():
-        if key in ("preTriggerInclude", "postTriggerInclude", "pre_trigger_include", "post_trigger_include"):
-            raise TypeError(f"{key} is not supported by the Rust-backed APIs; triggers are excluded.")
+        reject_trigger_option(key)
         if isinstance(key, str):
             reject_trigger_header(key)
         if key in ("partitionKey", "disableAutomaticIdGeneration") or (
-            key in _NON_WIRE_INTERNAL_OPTION_KEYS and key != Constants.Kwargs.TIMEOUT
+            key in _NON_WIRE_INTERNAL_OPTION_KEYS
         ):
             continue
         if key == "initialHeaders":
@@ -645,13 +638,10 @@ def build_request_headers_and_settings(
                     groups[prior[0]].pop(prior[1], None)
                 headers[name] = str(value)
                 continue
-            raise TypeError(f"Unknown Rust request option: {key}")
+            raise TypeError(f"Unknown request option: {key}")
         if value is None:
             continue
-        if (
-            key in _TRUTHY_GATED_OPTION_KEYS
-            or key in ("maxIntegratedCacheStaleness", "consistencyLevel")
-        ) and not value:
+        if key in _TRUTHY_GATED_OPTION_KEYS and not value:
             continue
         if key == "availabilityStrategy":
             value = _hedging_settings(value)
@@ -701,13 +691,13 @@ def _apply_access_condition(
 
 
 def _hedging_settings(value: Any) -> HedgingSettings:
-    """Translate a supported hedging option to binding settings.
+    """Turn the availability_strategy option into hedging settings.
 
     :param Any value: Boolean hedging switch or explicit strategy configuration.
     :return: Disabled hedging, default-threshold hedging, or the validated configured threshold.
     :rtype: ~azure.cosmos._backend.request_settings.HedgingSettings
     """
-    reject_rust_threshold_steps(value)
+    reject_threshold_steps(value)
     value = _validate_request_hedging_strategy(value)
     if value is False:
         return HedgingSettings(False)
@@ -722,6 +712,19 @@ def prepare_service_request_settings(
     *,
     resource_type: str,
 ) -> tuple[dict[str, str], RequestSettings]:
+    """Return headers and settings for a query, offer or throughput request.
+
+    Client default headers are merged with the call's initial headers, and the
+    call's value wins. Protocol headers the SDK creates are dropped. Options the
+    resource does not use are removed: sessionToken unless resource_type is
+    "docs", the container rid when resource_type is "dbs", and contentType always.
+
+    :param Mapping[str, Any] options: Internal options for the call.
+    :param Mapping[str, Any] default_headers: Client default headers.
+    :keyword str resource_type: Service resource type, such as "docs", "colls" or "dbs".
+    :return: Customer headers and typed request settings.
+    :rtype: tuple[dict[str, str], RequestSettings]
+    """
     initial = build_customer_headers(default_headers)
     initial.update(build_customer_headers(options.get("initialHeaders")))
     initial = {
@@ -745,6 +748,18 @@ def account_request_settings(
     options: Mapping[str, Any],
     kwargs: Optional[Mapping[str, Any]],
 ) -> tuple[dict[str, str], RequestSettings]:
+    """Return headers and settings for a database or container request.
+
+    Use only the keyword timeout, ignoring any timeout in the options.
+    A missing or None keyword leaves the request without a per-call timeout.
+
+    :param Mapping[str, Any] options: Internal options for the call.
+    :param kwargs: Call keywords, or None.
+    :type kwargs: Mapping[str, Any] or None
+    :return: Customer headers and typed request settings.
+    :rtype: tuple[dict[str, str], RequestSettings]
+    :raises TypeError: An option the SDK removed is present.
+    """
     reject_removed_options(options)
     reject_removed_options(kwargs or {})
     normalized = dict(options)

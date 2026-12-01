@@ -1,21 +1,23 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Encode body bytes and format response-header values in the Python wrapper."""
+"""Turn request bodies into bytes, and write request charges as header text."""
 
 from __future__ import annotations
 import json
 from typing import Any, Union
 
-# Compact separators (no spaces) match the byte sequence the existing
-# legacy path produces.
+# No spaces after "," and ":". Earlier versions of this SDK sent bodies in
+# the same form.
 _COMPACT_SEPARATORS = (",", ":")
 
 
 def normalize_utf16_surrogates(value: str) -> str:
-    """Combine UTF-16 pairs while retaining unpaired code units unchanged.
+    """Join each pair of UTF-16 surrogates into one character.
 
-    :param str value: Text that may contain surrogate code units.
-    :return: Text with valid surrogate pairs combined into Unicode characters.
+    A surrogate without a partner is kept as it is.
+
+    :param str value: Text that may contain surrogates.
+    :return: The text with each surrogate pair joined into one character.
     :rtype: str
     """
     return value.encode("utf-16-le", "surrogatepass").decode(
@@ -24,10 +26,13 @@ def normalize_utf16_surrogates(value: str) -> str:
 
 
 def encode_json_to_utf8(json_body: str) -> bytes:
-    """Encode JSON, combining UTF-16 pairs and escaping unpaired surrogates.
+    """Encode JSON text as UTF-8.
 
-    :param str json_body: Serialized JSON text to encode.
-    :return: UTF-8 bytes with unpaired surrogates represented as backslash escapes.
+    A surrogate pair becomes one character. A surrogate without a partner is
+    written as a ``\\uXXXX`` escape.
+
+    :param str json_body: JSON text to encode.
+    :return: The UTF-8 bytes.
     :rtype: bytes
     """
     try:
@@ -42,12 +47,12 @@ def serialize_body_to_bytes(
 ) -> bytes:
     """Return the exact bytes to put in the request body.
 
-    :param body: The request body in any of the accepted Python shapes.
+    :param body: A dictionary, list, tuple, string, bytes, bytearray or None.
     :type body: Any
-    :keyword bool ensure_ascii: Escape non-ASCII characters unless compact UTF-8 writes are enabled.
-    :keyword bool allow_nan: Whether non-finite numbers are permitted during serialization.
-    :returns: UTF-8 encoded bytes. Empty bytes (``b""``) when ``body``
-        is ``None``.
+    :keyword bool ensure_ascii: Escape non-ASCII characters when serializing JSON.
+    :keyword bool allow_nan: Allow NaN and infinity when serializing JSON.
+    :returns: Bytes and bytearrays retain their contents. Strings and serialized
+        JSON are encoded as UTF-8. None produces an empty body.
     :rtype: bytes
     :raises TypeError: when ``body`` is not one of the accepted shapes.
     """

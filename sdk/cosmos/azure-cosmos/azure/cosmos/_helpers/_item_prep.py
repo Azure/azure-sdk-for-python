@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Public item argument rules, operation budgets and patch-body snapshots."""
+"""Validate item arguments, set the operation deadline and prepare patch bodies."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from azure.core import MatchConditions
 
 from ._request_settings import (
     COMMON_OPTIONS, OPTION_HEADER_NAMES, build_customer_headers,
-    get_match_headers, is_supported_operation_timeout, reject_unsupported_feed_options,
+    get_match_headers, validate_operation_timeout, reject_unsupported_feed_options,
 )
 from ._response_parse import validate_response_hook_is_synchronous
 from ._wire_encoding import serialize_body_to_bytes
@@ -46,6 +46,7 @@ _READ_ITEM_KWARGS = frozenset({
 _READ_ITEM_UNSUPPORTED_HEADERS = frozenset(
     header for option, header in OPTION_HEADER_NAMES.items() if option not in _READ_ITEM_OPTIONS
 )
+_PATCH_IF_NONE_MATCH_ERROR = "patch_item does not support If-None-Match."
 _ITEM_ARGUMENT_RULES = {
     "create_item": (_CREATE_ITEM_OPTIONS, _CREATE_ITEM_KWARGS, _CREATE_ITEM_UNSUPPORTED_HEADERS),
     "read_item": (_READ_ITEM_OPTIONS, _READ_ITEM_KWARGS, _READ_ITEM_UNSUPPORTED_HEADERS),
@@ -53,16 +54,21 @@ _ITEM_ARGUMENT_RULES = {
 
 
 def validate_item_arguments(operation: str, arguments: Mapping[str, Any]) -> None:
-    """Check create/read option names before shared normalization consumes them.
+    """Reject keyword, option and header names that ``create_item`` or ``read_item`` does not accept.
 
-    Value checks still apply to accepted names: retry_write permits only None,
-    for example. Only the selected option mapping is used, preserving
-    request_options precedence over feed_options.
+    Only names are checked here. Values are checked later; for example,
+    ``retry_write`` is an accepted name, but any value other than None is
+    rejected later. When both ``request_options`` and ``feed_options`` are
+    given, only ``request_options`` is checked, because it is the one used.
+    Option names that start with ``x-ms-`` and the headers ``prefer``,
+    ``if-match`` and ``if-none-match`` are allowed unless the operation does
+    not accept them.
 
-    :param str operation: Operation whose supported argument rules apply.
-    :param Mapping[str, Any] arguments: Item arguments, including request option mappings.
-    :return: None. Unsupported arguments raise TypeError before request preparation.
+    :param str operation: "create_item" or "read_item".
+    :param Mapping[str, Any] arguments: The call's keywords, including the option mappings.
+    :return: None.
     :rtype: None
+    :raises TypeError: A name is not accepted by the operation.
     """
     allowed_options, allowed_kwargs, unsupported_headers = _ITEM_ARGUMENT_RULES[operation]
     reject_unsupported_feed_options(operation, arguments.keys() - allowed_kwargs, {})
@@ -88,21 +94,24 @@ def validate_item_arguments(operation: str, arguments: Mapping[str, Any]) -> Non
 def prepare_item_deadline(
     kwargs: dict[str, Any], method: str, started: float
 ) -> Optional[float]:
-    """Copy request options and return this call's deadline, or None if unset.
+    """Copy the request options and return the deadline for the whole call.
 
-    :param dict[str, Any] kwargs: Working keywords updated with copied options and normalized timeout.
+    ``timeout`` comes from the keyword, or from the request options when the
+    keyword is not given. The deadline is ``started`` plus the timeout, in
+    seconds of ``time.monotonic()``. The caller's options dictionary is
+    copied, so it is never changed.
+
+    :param dict[str, Any] kwargs: Working keywords; receives the copied options and the timeout.
     :param str method: Operation name used in timeout errors.
     :param float started: Monotonic operation start time in seconds.
-    :return: The monotonic deadline, or None when no timeout is configured.
+    :return: The deadline, or None when there is no timeout.
     :rtype: float or None
+    :raises ValueError: The timeout is not None or a number of seconds from 1 up to 2**64.
     """
     options = dict(kwargs.get("request_options") or {})
     kwargs["request_options"] = options
     timeout = kwargs.get("timeout", options.get("timeout"))
-    if not is_supported_operation_timeout(timeout):
-        raise ValueError(
-            f"{method} timeout must be None or a finite number of seconds >= 1 and < 2**64."
-        )
+    validate_operation_timeout(timeout, method)
     if timeout is None:
         return None
     kwargs["timeout"] = timeout
@@ -112,12 +121,17 @@ def prepare_item_deadline(
 def prepare_create_item_kwargs(
     kwargs: dict[str, Any], *, response_hook: Any = None
 ) -> Optional[float]:
-    """Reject retired arguments by presence and establish the create budget.
+    """Check the ``create_item`` keywords and return the deadline for the call.
 
-    :param dict[str, Any] kwargs: Working creation keywords updated with isolated request options.
-    :keyword callable or None response_hook: Callback to validate as synchronous before dispatch.
-    :return: The monotonic creation deadline, or None without a timeout.
+    ``populate_query_metrics``, ``etag`` and ``match_condition`` are rejected
+    whenever they are given, even as None. The response hook must be a
+    synchronous callable.
+
+    :param dict[str, Any] kwargs: Working keywords; receives a copy of the request options.
+    :keyword callable or None response_hook: The caller's response callback.
+    :return: The deadline, or None when there is no timeout.
     :rtype: float or None
+    :raises TypeError: A rejected keyword is given, or the hook is not a synchronous callable.
     """
     for name in ("populate_query_metrics", "etag", "match_condition"):
         if name in kwargs:
@@ -131,9 +145,11 @@ def prepare_create_item_kwargs(
 
 
 def prepare_replace_item_kwargs(kwargs: dict[str, Any]) -> None:
-    """Carry one replacement budget through preparation, metadata, and the write.
+    """Set the ``replace_item`` deadline once, so every step of the call shares it.
 
-    :param dict[str, Any] kwargs: Working replacement keywords receiving a deadline unless already present.
+    If ``_item_operation_deadline`` is already set, it is kept.
+
+    :param dict[str, Any] kwargs: Working keywords; receives ``_item_operation_deadline`` when there is a timeout.
     :return: None.
     :rtype: None
     """
@@ -146,12 +162,16 @@ def prepare_replace_item_kwargs(kwargs: dict[str, Any]) -> None:
 
 
 def prepare_item_target(kwargs: dict[str, Any], item: Any) -> None:
-    """Retain mapping validation without building a legacy document address.
+    """Record the ``_self`` link when the item is given as a dict.
 
-    :param dict[str, Any] kwargs: Working keywords receiving the target's resource address when applicable.
-    :param str or Mapping[str, Any] item: Item ID or properties containing its ``_self`` address.
+    A string identifies the item directly. For item properties, use the
+    ``_self`` link; a missing link raises KeyError.
+
+    :param dict[str, Any] kwargs: Working keywords; receives ``_item_self_link`` for a dict item.
+    :param str or Mapping[str, Any] item: The item id, or the item's properties.
     :return: None.
     :rtype: None
+    :raises TypeError: The keywords already hold ``document_link`` or ``_item_self_link``.
     """
     if "document_link" in kwargs or "_item_self_link" in kwargs:
         raise TypeError("Item addressing must be supplied through the item argument.")
@@ -162,13 +182,19 @@ def prepare_item_target(kwargs: dict[str, Any], item: Any) -> None:
 def prepare_read_item_kwargs(
     kwargs: dict[str, Any], partition_key: Any, *, response_hook: Any = None
 ) -> Optional[float]:
-    """Validate before metadata I/O and isolate the caller's option mapping.
+    """Check the ``read_item`` keywords and return the deadline for the call.
 
-    :param dict[str, Any] kwargs: Working read keywords updated with conditions, options, and deadline.
-    :param Any partition_key: Public partition key stored in the read options.
-    :keyword callable or None response_hook: Callback to validate as synchronous before dispatch.
-    :return: The monotonic read deadline, or None without a timeout.
+    This runs before the SDK reads the container's details. It turns ``etag``
+    and ``match_condition`` into an If-Match or If-None-Match condition, stores
+    the partition key in a copy of the request options, and sets
+    ``_item_operation_deadline``.
+
+    :param dict[str, Any] kwargs: Working keywords; receives the copied options and the deadline.
+    :param Any partition_key: The partition key from the caller.
+    :keyword callable or None response_hook: The caller's response callback.
+    :return: The deadline, or None when there is no timeout.
     :rtype: float or None
+    :raises TypeError: A rejected keyword is given, or the hook is not a synchronous callable.
     """
     if "populate_query_metrics" in kwargs:
         raise TypeError("read_item() does not accept 'populate_query_metrics'.")
@@ -199,11 +225,15 @@ def prepare_read_item_kwargs(
 def build_patch_operations_payload(
     patch_operations: Any, *, filter_predicate: Optional[str] = None
 ) -> dict[str, Any]:
-    """Build the patch body dictionary, converting increment to the service's incr.
+    """Build the patch request body: ``{"operations": [...]}`` plus an optional ``"condition"``.
 
-    :param list[dict] patch_operations: Nonempty sequence of patch operation dictionaries.
-    :keyword str or None filter_predicate: SQL condition guarding the patch.
-    :return: Body containing translated operations and an optional condition.
+    The service names the increment operation ``"incr"``. An operation given
+    as ``"increment"`` is sent as ``"incr"``. The caller's operation
+    dictionaries are not changed.
+
+    :param list[dict] patch_operations: A non-empty list of patch operation dictionaries.
+    :keyword str or None filter_predicate: SQL condition the item must match for the patch to run.
+    :return: The patch body.
     :rtype: dict[str, Any]
     """
     if not isinstance(patch_operations, list):
@@ -229,13 +259,17 @@ def serialize_patch_body(
     patch_operations: Any, *, compact_utf8: bool = False,
     filter_predicate: Optional[str] = None,
 ) -> bytes:
-    """Create body bytes before execution can give control back to the customer app.
+    """Build the patch body and encode it as UTF-8 JSON bytes.
 
-    :param list[dict] patch_operations: Nonempty sequence of patch operation dictionaries.
-    :keyword bool compact_utf8: Whether to encode non-ASCII characters directly as UTF-8.
-    :keyword str or None filter_predicate: SQL condition guarding the patch.
-    :return: UTF-8 JSON patch payload with non-finite numbers rejected.
+    The bytes are made before the request is started, so changes the customer
+    app makes to its operation list afterwards do not affect the request.
+
+    :param list[dict] patch_operations: A non-empty list of patch operation dictionaries.
+    :keyword bool compact_utf8: Write non-ASCII characters as UTF-8 instead of ``\\uXXXX`` escapes.
+    :keyword str or None filter_predicate: SQL condition the item must match for the patch to run.
+    :return: The encoded patch body.
     :rtype: bytes
+    :raises ValueError: A value is NaN or infinity.
     """
     return serialize_body_to_bytes(
         build_patch_operations_payload(patch_operations, filter_predicate=filter_predicate),
@@ -245,11 +279,17 @@ def serialize_patch_body(
 
 
 def prepare_patch_item_kwargs(kwargs: dict[str, Any]) -> None:
-    """Normalize caller guards and establish one operation budget.
+    """Check the ``patch_item`` conditions and set the deadline for the call.
 
-    :param dict[str, Any] kwargs: Working patch keywords updated with If-Match and an operation deadline.
+    ``etag`` and ``match_condition`` become an If-Match value. Any form of
+    If-None-Match is rejected, because the SDK does not support it for patch.
+
+    :param dict[str, Any] kwargs: Working keywords; receives ``if_match`` and ``_item_operation_deadline``.
     :return: None.
     :rtype: None
+    :raises TypeError: The response hook is not callable.
+    :raises NotImplementedError: An If-None-Match condition is given.
+    :raises ValueError: The If-Match value is empty or not a string, or ``match_condition`` has no ``etag``.
     """
     hook = kwargs.get("response_hook")
     if hook is not None and not callable(hook):
@@ -257,9 +297,7 @@ def prepare_patch_item_kwargs(kwargs: dict[str, Any]) -> None:
     if_match, if_none_match = get_match_headers(kwargs)
     kwargs.pop("etag", None)
     if if_none_match is not None:
-        raise NotImplementedError(
-            "The Rust patch backend does not support If-None-Match."
-        )
+        raise NotImplementedError(_PATCH_IF_NONE_MATCH_ERROR)
     if if_match is not None:
         if not isinstance(if_match, str) or not if_match.strip():
             raise ValueError("patch_item If-Match must be a non-empty ETag string.")
@@ -271,11 +309,19 @@ def prepare_patch_item_kwargs(kwargs: dict[str, Any]) -> None:
 
 
 def apply_patch_item_options(options: dict[str, Any]) -> None:
-    """Reject unsupported guards and ambiguous header overrides before I/O.
+    """Collect every If-Match given in the patch options into one condition.
 
-    :param dict[str, Any] options: Working options updated with a single validated If-Match condition.
+    If-Match can come from ``access_condition``, ``initial_headers`` or the
+    options themselves. All given values must be the same non-empty string;
+    the result is stored once as ``accessCondition`` and the header copies are
+    removed. Any If-None-Match is rejected.
+
+    :param dict[str, Any] options: Working request options; updated in place.
     :return: None.
     :rtype: None
+    :raises NotImplementedError: An If-None-Match condition is given.
+    :raises ValueError: An If-Match value is empty, or two values differ.
+    :raises TypeError: ``access_condition`` or ``initial_headers`` is not a mapping.
     """
     matches = []
     condition = options.get("accessCondition")
@@ -284,9 +330,7 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
             raise TypeError("patch_item access_condition must be a mapping.")
         kind = condition.get("type")
         if kind == "IfNoneMatch":
-            raise NotImplementedError(
-                "The Rust patch backend does not support If-None-Match."
-            )
+            raise NotImplementedError(_PATCH_IF_NONE_MATCH_ERROR)
         if kind != "IfMatch":
             raise ValueError("patch_item access_condition must specify IfMatch.")
         matches.append(condition.get("condition"))
@@ -300,9 +344,7 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
             if not isinstance(name, str):
                 raise TypeError("Request header names must be strings.")
             if name.lower() == "if-none-match":
-                raise NotImplementedError(
-                    "The Rust patch backend does not support If-None-Match."
-                )
+                raise NotImplementedError(_PATCH_IF_NONE_MATCH_ERROR)
             if name.lower() == "if-match":
                 matches.append(headers.pop(name))
     if matches:

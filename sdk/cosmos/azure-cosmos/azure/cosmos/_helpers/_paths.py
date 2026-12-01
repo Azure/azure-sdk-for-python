@@ -3,16 +3,21 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Pure Cosmos property-path tokenization, shared by the wrappers."""
+"""Split property paths, such as partition key paths, into property names."""
 from typing import List
 
 
 def parse_paths(paths: List[str]) -> List[str]:
-    """Tokenize Cosmos paths, preserving quoted separators and escaped quotes.
+    """Split each path into its property names, in order.
 
-    :param list[str] paths: Slash-prefixed property paths to tokenize in order.
-    :return: Flattened path components, retaining quoted content and trimming unquoted whitespace.
+    For example, ``["/address/state", '/"a/b"']`` gives ``["address", "state", "a/b"]``.
+    A quoted name can contain ``/`` and escaped quotes; the backslash is kept.
+    Spaces around an unquoted name are removed.
+
+    :param list[str] paths: Paths that each start with ``/``.
+    :return: The property names of all paths, in order.
     :rtype: list[str]
+    :raises ValueError: A path does not start with ``/``, or a quote is not closed.
     """
     tokens: List[str] = []
     for path in paths:

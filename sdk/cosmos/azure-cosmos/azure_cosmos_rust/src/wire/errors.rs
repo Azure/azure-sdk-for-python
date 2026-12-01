@@ -28,7 +28,8 @@ mod response_error {
         azure_cosmos_rust,
         _DriverResponseError,
         pyo3::exceptions::PyRuntimeError,
-        "A metadata operation failed; args[0] contains its error response tuple."
+        "Raised by get_container_metadata when the lookup gets an error response. \
+         args[0] holds that response tuple."
     );
 }
 /// Raised when looking up container details fails with an error response.
@@ -41,7 +42,8 @@ mod unsupported_query_error {
         azure_cosmos_rust,
         _UnsupportedQueryFeatureError,
         pyo3::exceptions::PyRuntimeError,
-        "The Cosmos driver cannot execute this query plan."
+        "The query uses a feature this SDK cannot run. \
+         The SDK reports it as UnsupportedQueryError."
     );
 }
 /// Raised when the driver cannot run a query plan. The SDK reports it as

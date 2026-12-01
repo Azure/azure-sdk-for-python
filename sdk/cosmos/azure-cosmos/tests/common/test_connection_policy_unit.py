@@ -197,7 +197,7 @@ def test_routing_options_are_refused_before_client_starts_rust(
     monkeypatch.setattr(client_module, "CosmosClientConnection", connection)
     factory_name = "make_async_backend" if client_module is async_client else "make_backend"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
-    with pytest.raises(TypeError, match=rejected_name + " is not supported by Rust-backed clients"):
+    with pytest.raises(TypeError, match=rejected_name + " is not supported by this SDK"):
         if from_connection_string:
             client_module.CosmosClient.from_connection_string(
                 "AccountEndpoint=https://policy.invalid;AccountKey=ZmFrZQ==;", **kwargs,
@@ -304,7 +304,7 @@ def test_fixed_throttled_retry_wait_is_refused_rust(
     monkeypatch.setattr(client_module, "CosmosClientConnection", connection)
     factory_name = "make_async_backend" if client_module is async_client else "make_backend"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
-    with pytest.raises(TypeError, match="Fixed throttle retry intervals are not supported by Rust-backed clients"):
+    with pytest.raises(TypeError, match="Fixed throttle retry intervals are not supported by this SDK"):
         if from_connection_string:
             client_module.CosmosClient.from_connection_string(
                 "AccountEndpoint=https://policy.invalid;AccountKey=ZmFrZQ==;", **kwargs
@@ -349,7 +349,7 @@ def test_connection_retry_keywords_are_refused_rust(
     monkeypatch.setattr(client_module, "_build_connection_policy", build_policy)
     factory_name = "make_async_backend" if client_module is async_client else "make_backend"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
-    with pytest.raises(TypeError, match=keyword + " is not supported by Rust-backed clients; omit this keyword"):
+    with pytest.raises(TypeError, match=keyword + " is not supported by this SDK; omit this keyword"):
         if from_connection_string:
             client_module.CosmosClient.from_connection_string(
                 "AccountEndpoint=https://policy.invalid;AccountKey=ZmFrZQ==;", **kwargs
@@ -389,7 +389,7 @@ def test_hedging_concurrency_options_are_refused_rust(
     monkeypatch.setattr(client_module, factory_name, sender_factory)
     monkeypatch.setattr(client_module, "CosmosClientConnection", connection)
     monkeypatch.setattr(client_module, "_build_connection_policy", build_policy)
-    with pytest.raises(TypeError, match=keyword + " is not supported by Rust-backed clients"):
+    with pytest.raises(TypeError, match=keyword + " is not supported by this SDK"):
         if from_connection_string:
             client_module.CosmosClient.from_connection_string(
                 "AccountEndpoint=https://policy.invalid;AccountKey=ZmFrZQ==;", **kwargs,

@@ -19,8 +19,10 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Internal class for feed range implementation in the Azure Cosmos
-database service.
+"""Internal feed range types.
+
+A feed range is a range of effective partition keys. An effective partition key is
+the hex string made by hashing an item's partition key value.
 """
 import base64
 import json
@@ -93,6 +95,12 @@ class FeedRangeInternalPartitionKey(FeedRangeInternal):
 
 
 class FeedRangeInternalEpk(FeedRangeInternal):
+    """A feed range defined by lower and upper effective partition key bounds.
+
+    The SDK returns feed ranges to customers as the dictionary from ``to_dict``.
+    ``from_json`` reads that dictionary back.
+    """
+
     type_property_name = "Range"
 
     def __init__(self, feed_range: Range) -> None:
@@ -119,10 +127,11 @@ class FeedRangeInternalEpk(FeedRangeInternal):
                          f" there is no property {cls.type_property_name}")
 
     def __str__(self) -> str:
-        """Get a json representation of the feed range.
-           The returned json string can be used to create a new feed range from it.
+        """Return the feed range as base64-encoded JSON text.
 
-        :return: A json representation of the feed range.
+        The text is built on the first call and reused after that.
+
+        :return: The base64-encoded JSON text of ``to_dict()``.
         """
         if self._base64_encoded_string is None:
             self._base64_encoded_string = self._to_base64_encoded_string()

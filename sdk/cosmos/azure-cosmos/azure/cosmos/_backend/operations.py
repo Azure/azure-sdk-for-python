@@ -3,17 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Map Python wrapper operation names to Python/Rust binding functions.
+"""Map operation names to native functions.
 
-For example, OP_READ_ITEM identifies the binding's read_item function.
-The async Python wrapper uses the same table and adds the _async suffix.
-
-Page fetches use separate tables. Requests passing a feed cursor use
-RETAINED_PAGE_BINDING_FUNCTION_NAMES. Requests without a feed cursor use
-STATELESS_PAGE_BINDING_FUNCTION_NAMES and may still carry a continuation token.
-
-These tables choose binding function names. The capability checks in
-capabilities.py reject unsupported Rust requests without legacy fallback.
+Page operations select a function by cursor mode. A request without a cursor may still carry a
+continuation token.
 """
 
 from __future__ import annotations
@@ -48,12 +41,12 @@ OP_GET_THROUGHPUT = "get_throughput"
 OP_REPLACE_THROUGHPUT = "replace_throughput"
 
 
-# ``PreparedRequest.op`` -> binding function name. Shared by the sync and
-# async Python wrappers so a new operation is connected in one place, not two.
+# ``PreparedRequest.op`` -> azure.cosmos._rust function name. Shared by the sync
+# and async clients, so a new operation is added in one place.
 #
-# ``query_items`` / ``read_all_items`` / ``list_databases`` are deliberately NOT
-# here: they are feeds, so they are registered in the page tables and called through
-# ``execute_pages``, never through ``execute``.
+# Feeds (queries, read all, read items, change feed, list and query databases
+# and containers) are not here. They are in the page tables below and run
+# through ``execute_pages``, never through ``execute``.
 OP_TO_BINDING_FUNCTION_NAME = {
     OP_CREATE_DATABASE: "create_database",
     OP_READ_DATABASE: "read_database",
@@ -71,10 +64,9 @@ OP_TO_BINDING_FUNCTION_NAME = {
     OP_EXECUTE_ITEM_BATCH: "execute_item_batch",
     OP_READ_FEED_RANGES: "read_feed_ranges",
     OP_FEED_RANGE_FROM_PARTITION_KEY: "feed_range_from_partition_key",
-    # A local key-range check reached through the Python/Rust binding.
+    # Checks locally whether one feed range is inside another. Sends no request.
     OP_IS_FEED_RANGE_SUBSET: "is_feed_range_subset",
-    # The two throughput operations: the public ``get_throughput`` /
-    # ``replace_throughput`` calls reach the driver as offer reads and writes.
+    # The public ``get_throughput`` and ``replace_throughput`` calls.
     OP_GET_THROUGHPUT: "get_throughput",
     OP_REPLACE_THROUGHPUT: "replace_throughput",
 }
@@ -99,17 +91,13 @@ RETAINED_PAGE_BINDING_FUNCTION_NAMES = {
 
 
 def get_page_binding_function_name(op: str, *, uses_cursor: bool) -> str | None:
-    """Return a binding function name for the operation and cursor mode.
-
-    For example, query_items uses query_items without a feed cursor and
-    fetch_page_with_cursor with one. None means this combination is unsupported,
-    not necessarily that the operation has no paging implementation.
+    """Return the native page function name, or None for an unsupported operation and cursor mode.
 
     :param op: Prepared page operation name.
     :type op: str
-    :keyword uses_cursor: Whether the caller retains a native feed cursor.
+    :keyword uses_cursor: Whether the caller keeps a feed cursor.
     :paramtype uses_cursor: bool
-    :return: Binding function name, or None for an unsupported operation and cursor mode.
+    :return: Function name, or None for an unsupported operation and cursor mode.
     :rtype: str or None
     """
     binding_function_names = (

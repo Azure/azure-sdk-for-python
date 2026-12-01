@@ -216,7 +216,7 @@ def test_attribute_snapshot_failure_preserves_read_and_reports_missing_attempts(
     assert not native.calls[0][1]
     spans = recording.exporter.get_finished_spans()
     assert len(spans) == 1 and spans[0].name == "ContainerProxy.read_item"
-    assert "could not snapshot tracing attributes" in caplog.text
+    assert "could not read tracing attributes" in caplog.text
     assert "PRIVATE" not in caplog.text
 
 

@@ -136,7 +136,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         return "<ContainerProxy [{}]>".format(self.container_link)[:1024]
 
     def _get_item_helper(self) -> "Union[ItemHelper, LegacyItemHelper]":
-        """Reuse Rust helpers; keep container-bound legacy adapters short-lived.
+        """Return the item helper, cached while the client context stays the same.
+
+        The legacy client path creates a new helper on each call.
 
         :return: Item-operation helper for the selected backend.
         :rtype: ~azure.cosmos._helpers._item_operations.ItemHelper or
@@ -159,11 +161,14 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         return helper
 
     def _set_item_partition_key(self, partition_key: PartitionKeyType) -> PartitionKeyType:
-        """Leave Rust sentinel resolution to its own metadata provider.
+        """Return the partition key to send with an item operation.
+
+        Keep the original value, including special partition-key values. Only
+        the legacy client path converts the key here.
 
         :param partition_key: Customer partition-key value or sentinel.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :return: Original value for Rust, or the legacy-normalized partition key.
+        :return: The value unchanged, or the converted value.
         :rtype: ~azure.cosmos.partition_key.PartitionKeyType
         """
         if self._client_context is not None and self._client_context.adapter.name != "core-python":
@@ -197,11 +202,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                     self.read(**kwargs)
         return self.__get_client_container_caches()[self.container_link]
 
-    def _get_conflict_link(self, conflict_or_link: Union[str, Mapping[str, Any]]) -> str:
-        if isinstance(conflict_or_link, str):
-            return "{}/conflicts/{}".format(self.container_link, conflict_or_link)
-        return conflict_or_link["_self"]
-
     def _set_partition_key(
         self,
         partition_key: PartitionKeyType
@@ -231,7 +231,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         All optional arguments must be passed by keyword. Session/query-metrics
         options are rejected.
-        Unsupported Rust settings raise rather than using legacy Python.
+        Unsupported settings raise ``TypeError``.
         The response hook receives independent copies of the response headers
         and container properties, including nested values.
 
@@ -262,7 +262,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             kwargs['priority'] = priority
         if initial_headers is not None:
             kwargs['initial_headers'] = initial_headers
-        request_options = build_options(kwargs)
+        request_options = build_options(kwargs, copy_options=True)
         kwargs.pop("etag", None)
         if populate_partition_key_range_statistics is not None:
             request_options["populatePartitionKeyRangeStatistics"] = populate_partition_key_range_statistics
@@ -307,16 +307,14 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :param item: The ID (name) or returned item mapping to retrieve.
             For a mapping, the SDK uses its ``_self`` resource address; ``id`` is not required.
         :type item: Union[str, dict[str, Any]]
-        :param partition_key: Partition key for the item to retrieve. If the partition key is set to None, it will try
-            to fetch an item with a partition key of null. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Partition key of the item to read. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword str etag: ETag used with ``IfModified`` or ``IfNotModified``.
         :keyword match_condition: Service-enforced conditional read. ``IfPresent`` and ``IfMissing``
             use wildcard conditions. A matching ``IfModified`` returns an empty CosmosDict (HTTP 304).
             If-Match on GET does not guarantee that the service will return HTTP 412.
         :paramtype match_condition: ~azure.core.MatchConditions
-        :keyword float timeout: One budget in seconds for metadata lookup and the item read;
+        :keyword float timeout: One time limit in seconds for the container lookup and the item read;
             must be finite, at least one second, and less than 2**64.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
@@ -397,7 +395,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     ) -> CosmosList:
         """Reads multiple items from the container.
 
-        Uses Rust read-many to retrieve known ID/partition-key pairs.
+        Reads the items with the given ID and partition key pairs.
         Request count and RU cost depend on partition placement and grouping.
 
         :param items: A list of tuples, where each tuple contains an item's ID and partition key.
@@ -416,9 +414,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
-        :keyword response_hook: Optional callback receiving independent header and CosmosList snapshots once
-            after success, including empty input. None disables the callback.
-        :keyword float timeout: One operation budget in seconds, including metadata and all result pages.
+        :keyword response_hook: Optional synchronous callback receiving independent header and CosmosList snapshots once
+            after success if any items were requested, even if none were found. Empty input skips the callback.
+        :keyword float timeout: Time limit in seconds for the whole operation, including the container
+            lookup and all result pages.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The read-many operation failed.
         :returns: A CosmosList containing the retrieved items. Items that were not found are omitted from the list.
             The items that are returned preserve their relative order from the input ``items`` sequence. Because
@@ -463,16 +462,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """List all the items in the container.
 
         Metadata and pages are fetched lazily. All arguments are keyword-only.
-        Rust read-many retains a live cursor across partitions. Continue using
+        The iterator keeps its place across partitions. Continue using
         the same iterator: continuation tokens and resuming a new iterator are
         not supported. A new enumeration starts from the beginning. To save
         progress and resume later, use ``query_items`` to select all items instead.
-        Unsupported settings raise without a legacy fallback. Query metrics are
+        Unsupported settings raise ``TypeError``. Query metrics are
         not accepted, including an explicit ``populate_query_metrics=None``.
 
-        :keyword float timeout: Per-page fetch budget, including metadata, planning,
-            and internal empty pages. Must be finite and at least one second.
-            Customer processing between pages does not consume the next page's budget.
+        :keyword float timeout: Time limit in seconds for each page fetch, including the container
+            lookup, query planning and any empty pages the SDK reads first. Must be finite and at least
+            one second. Time your code spends between pages does not count.
         :keyword int max_item_count: Requested page size, not a total result limit.
             Use a positive integer, -1 for a service-selected size, or None for the default.
         :keyword str session_token: Token for use with Session consistency.
@@ -713,62 +712,53 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         All settings are keyword-only. A valid continuation restores mode, start
         position and scope. ``by_page()`` exposes a caught-up empty page with an
-        updated bookmark before ending; resume a new pager to poll again.
-        Save a bookmark only after processing its complete page. A failed pager
-        must be replaced using the last delivered bookmark.
+        updated continuation token before ending; resume a new pager to poll again.
+        Save the continuation token after processing the entire page. After a retryable setup
+        error, use the same iterator. If the iterator is no longer usable, start a new one
+        with the last token you saved.
 
         Local argument validation runs at this call; metadata and pages are
         fetched only during iteration. A continuation supplied here determines
         the resumed settings. If supplied later through ``by_page()``, the
         initial call must still have valid arguments.
 
-        Rust currently rejects scopes spanning multiple physical partitions
-        without falling back to Python. Explicit legacy execution retains both
-        modes and cross-partition polling. V4 continuation tokens and raw service
-        ETags passed as continuations raise ``ValueError`` on Rust-backed clients.
-        Resume with a bookmark returned by this Rust-backed API; no legacy-token
-        conversion or silent restart is performed. Rust bookmarks cannot resume
-        on legacy Python.
+        A scope that covers more than one physical partition, such as a whole
+        container that has several, is not supported yet; iteration raises
+        ``ValueError`` when the page is fetched. Continuation tokens from
+        V4 of this SDK and raw service ETags raise ``ValueError``. Resume only with
+        a continuation token returned by this method; tokens are not converted and
+        the feed is not restarted silently.
 
-        :keyword str continuation: The continuation token retrieved from previous response. It contains chang feed mode.
+        :keyword str continuation: Token returned by this method for the same container.
         :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
-        :keyword partition_key: The partition key that is used to define the scope
-            (logical partition or a subset of a container). If the partition key is set to None, it will try to
-            fetch the changes for an item with a partition key value of null. To learn more about using partition keys,
-            see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :keyword partition_key: Partition key to monitor. Pass ``None`` for a JSON null key or
+            ``NonePartitionKeyValue`` for a missing key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword start_time: The start time to start processing chang feed items.
-            Beginning: Processing the change feed items from the beginning of the change feed.
-            Now: Processing change feed from the current time, so only events for all future changes will be retrieved.
-            ~datetime.datetime: processing change feed from a point of time. Provided value will be converted to UTC.
-            By default, it is start from current ("Now")
+        :keyword int max_item_count: Maximum number of items requested per page, not a total result limit.
+        :keyword start_time: For a new feed, use ``"Now"`` (the default) to read future changes,
+            ``"Beginning"`` to read from the beginning, or a datetime to start at a specific time.
+            The SDK converts the datetime to UTC.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword mode: The modes to query change feed. If `continuation` was passed, 'mode' argument will be ignored.
-            LATEST_VERSION: Query latest items from 'start_time' or 'continuation' token.
-            ALL_VERSIONS_AND_DELETES: Query all versions and deleted items from either `start_time='Now'`
-            or 'continuation' token.
+        :keyword mode: ``"LatestVersion"`` returns the latest items. ``"AllVersionsAndDeletes"``
+            returns change records, including deletions, and must start at ``"Now"`` for a new feed.
+            When resuming, the token supplies the mode.
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Legacy-only cross-region request hedging.
-            Rust-backed clients reject this option with TypeError, including None and False.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+        :keyword Union[bool, dict[str, Any]] availability_strategy: Not supported. Passing it raises
+            ``TypeError``, even with ``None`` or ``False``.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword response_hook: Synchronous callback that receives the response headers and body for a page.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
-        :keyword float timeout: Budget for one page fetch, including metadata, routing and internal polls.
+        :keyword float timeout: Time limit in seconds for one page fetch, including the lookups and
+            extra requests the SDK makes for that page.
         :raises TypeError: ``availability_strategy`` or ``max_integrated_cache_staleness_in_ms``
-            is supplied on a Rust-backed client, including ``None`` or falsey values.
+            is passed, even with ``None`` or another false value.
             Change-feed calls do not accept these options.
         :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: Iterable[dict[str, Any]]
@@ -988,20 +978,21 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
 
-        On the Rust backend, iteration retains its query plan across pages.
-        Save a page's continuation token after consuming that page and resume
-        with the same query, parameters and scope. Complete partition-key
-        queries return service continuation tokens unchanged; broader queries
-        use driver continuation tokens, which cannot resume on legacy Python.
-        ``continuation_token_limit`` is forwarded to the service; for example,
-        ``1`` requests a 1,024-byte service token limit. It does not bound the
-        complete driver token for broader queries. The SDK does not truncate
-        tokens or reject them based on their returned size.
-        The retired Python ``q1.`` token format is not accepted. Supported query
-        shapes without driver snapshot support can still be fully enumerated,
-        but accessing their page iterator's continuation token raises
-        ``NotImplementedError``. Unsupported Rust query shapes and options
-        fail explicitly without replaying on the legacy backend.
+        Iteration keeps its query plan across pages. Save a page's continuation
+        token after consuming that page, and resume with the same query,
+        parameters and scope. Queries scoped to one complete partition key return
+        the service's continuation tokens unchanged; broader queries return
+        continuation tokens made by the SDK.
+        ``continuation_token_limit`` is sent to the service; for example,
+        ``1`` requests a 1,024-byte limit on service tokens. It does not limit
+        the size of the SDK's own tokens for broader queries. The SDK does not
+        shorten tokens or reject them because of their size.
+        Tokens in the retired ``q1.`` format raise ``ValueError``. Some query
+        shapes can be read to the end but cannot be resumed; for them, reading
+        the page iterator's continuation token raises ``NotImplementedError``.
+        An unrecognized keyword raises ``TypeError``. Some recognized options are not
+        supported for queries and raise ``NotImplementedError``. A query shape the
+        SDK cannot run raises ``RuntimeError``.
 
         You can use any value for the container name in the FROM clause, but
         often the container name is used. In the examples below, the container
@@ -1031,9 +1022,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             Each parameter is a dict() with 'name' and 'value' keys.
             Ignored if no query is provided.
         :paramtype parameters: [list[dict[str, object]]]
-        :keyword partition_key: Partition key at which the query request is targeted. If the partition key is set to
-            None, it will perform a cross partition query. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :keyword partition_key: Partition key to query. Omit it or pass ``None`` to leave the query unscoped by key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword Literal["Local", "Global"] full_text_score_scope: Sets the scope for computing BM25 statistics used
             by FullTextScore in hybrid search queries. When set to "Global" (default), BM25 statistics are computed
@@ -1157,6 +1146,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :type item: Union[str, dict[str, Any]]
         :param body: A dict representing the item to replace.
         :type body: dict[str, Any]
+        :param bool populate_query_metrics: Deprecated. Passing a value other than ``None``
+            emits a deprecation warning.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1170,9 +1161,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip
             sending response payloads. When not specified explicitly here, the default value will be determined from
             kwargs or when also not specified there from client-level kwargs.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -1242,6 +1232,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param body: A dict-like object representing the item to update or insert.
         :type body: dict[str, Any]
+        :param bool populate_query_metrics: Deprecated. Passing a value other than ``None``
+            emits a deprecation warning.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1255,9 +1247,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -1327,9 +1318,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         even when supplied as ``None``. Automatically generated IDs are available
         in the returned item when a response body is requested.
 
-        On Rust-backed clients, options for other operations, such as patch
-        filters or query page sizes, raise ``TypeError`` before any request.
-        This also applies to the selected options dictionary and corresponding headers.
+        Options that belong to other operations, such as ``filter_predicate`` or
+        ``max_item_count``, raise ``TypeError`` before any request is sent. This
+        also applies to the same options passed in an options dictionary or as headers.
 
         :param body: A dict-like object representing the item to create.
         :type body: dict[str, Any]
@@ -1349,17 +1340,18 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Per-call retry configuration is not supported on Rust-backed clients.
-            Non-None values, including zero and False, raise ``TypeError``. Omit this option or pass ``None``;
-            the Rust driver controls automatic retries, so ``None`` does not disable retries.
+        :keyword int retry_write: Not supported. Values other than ``None``, including ``0`` and ``False``,
+            raise ``TypeError``. The SDK retries writes automatically when it is safe, so passing ``None``
+            does not turn retries off.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported on Rust-backed clients.
-            True or a strategy dictionary raises ``TypeError``. Omit this option or pass None or False.
-        :keyword float timeout: One metadata-plus-write budget, finite and at least one second.
+        :keyword Union[bool, dict[str, Any]] availability_strategy: Not supported for writes. ``True`` or a
+            strategy dictionary raises ``TypeError``. Omit it or pass ``None`` or ``False``.
+        :keyword float timeout: One time limit for the container lookup and the write; finite and at
+            least one second.
         :raises TypeError: A retired keyword, invalid body type, non-string ID, or non-callable or async
             response hook was supplied, or an unsupported retry setting, connection timeout, header override,
             or write-hedging strategy was supplied.
@@ -1416,21 +1408,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """ Patches the specified item with the provided operations if it
          exists in the container.
 
-        With Rust, caller If-Match and filter predicates are supported; If-None-Match
-        raises ``NotImplementedError`` without legacy replay. A filter predicate
-        selects server-side patch; otherwise Rust retains its Auto strategy
-        (server PATCH or client-side Read-Modify-Replace). One explicit
-        timeout covers preparation, metadata, and execution. Success hooks receive
-        isolated body/header snapshots and are never retried.
+        ``etag`` with ``match_condition`` checks (If-Match) and ``filter_predicate``
+        are supported. An If-None-Match condition raises ``NotImplementedError``.
+        One ``timeout`` covers the whole operation. The response hook gets its own
+        copies of the headers and body, and it runs once, only after success.
 
         If the item does not already exist in the container, an exception is raised.
 
         :param item: The ID (name) or dict representing item to be patched.
         :type item: Union[str, dict[str, Any]]
-        :param partition_key: The partition key of the object to patch. If the partition key is set to None,
-            it will try to patch an item with a partition key value of null. To learn more about using partition keys,
-            see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Partition key of the item to patch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :param patch_operations: The list of patch operations to apply to the item.
         :type patch_operations: list[dict[str, Any]]
@@ -1447,9 +1434,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -1515,18 +1501,14 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param batch_operations: The batch of operations to be executed.
         :type batch_operations: list[Tuple[Any]]
-        :param partition_key: The partition key value of the batch operations. If the partition key is set to None, it
-            will try to execute batch on an item with a partition key value of null. To learn more about using partition
-            keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Partition key shared by all operations in the batch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword str session_token: Token for use with Session consistency.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Can be True (use client config if present, otherwise use default values: threshold_ms=500),
@@ -1604,10 +1586,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param item: The ID (name) or dict representing item to be deleted.
         :type item: Union[str, dict[str, Any]]
-        :param partition_key: Specifies the partition key value for the item. If the partition key is set to None,
-            it will try to delete an item with a partition key value of null. To learn more about using partition keys,
-            see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Partition key of the item to delete. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
@@ -1617,9 +1596,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -1688,9 +1666,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """Get the ThroughputProperties object for this container.
 
         This reads dedicated container throughput, not shared database throughput.
-        Missing dedicated throughput raises CosmosResourceNotFoundError. A stale
-        container identity can be refreshed once before repeating the Rust query.
-        Unsupported Rust inputs and invalid callbacks fail before metadata requests.
+        Missing dedicated throughput raises CosmosResourceNotFoundError. If the
+        container was deleted and created again with the same name, the SDK reads
+        the container once more to get its new identity and repeats the offer lookup.
+        Unsupported options and an invalid response hook raise before any request is sent.
         The result retains the final offer-response headers; callback changes do
         not change the returned throughput or the customer app's input options.
 
@@ -1699,7 +1678,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: Throughput for the container.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exists for the container or
             the throughput properties could not be retrieved.
-        :raises NotImplementedError: The Rust path cannot honor the supplied settings.
+        :raises NotImplementedError: An availability strategy was passed, a header the SDK sets
+            itself was overridden, or an unknown keyword was passed.
         :raises TypeError: The response hook or an options dictionary is invalid.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
@@ -1754,7 +1734,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: ThroughputProperties for the container, updated with new throughput.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
             or the throughput properties could not be updated.
-        :raises NotImplementedError: The Rust path cannot honor the supplied settings.
+        :raises NotImplementedError: An availability strategy was passed, a header the SDK sets
+            itself was overridden, or an unknown keyword was passed.
         :raises TypeError: The response hook or an options dictionary is invalid.
         :raises KeyError: Manual and autoscale settings were supplied together.
         :rtype: ~azure.cosmos.ThroughputProperties
@@ -1777,159 +1758,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput=throughput,
             response_hook=response_hook,
             kwargs=kwargs,
-        )
-
-    @distributed_trace
-    def list_conflicts(
-        self,
-        max_item_count: Optional[int] = None,
-        *,
-        response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = None,
-        **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
-        """List all the conflicts in the container.
-
-        :param int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]
-        :returns: An Iterable of conflicts (dicts).
-        :rtype: Iterable[dict[str, Any]]
-        """
-        if uses_rust(self):
-            raise NotImplementedError("list_conflicts is not supported on Rust; no legacy fallback is available.")
-        prepare_operation_kwargs(self, kwargs)
-        feed_options = build_options(kwargs)
-        if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-        self._get_properties_with_options(feed_options)
-        feed_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        result = self.client_connection.ReadConflicts(
-            collection_link=self.container_link, feed_options=feed_options, **kwargs
-        )
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers, result)
-        return result
-
-    @distributed_trace
-    def query_conflicts(
-        self,
-        query: str,
-        parameters: Optional[list[dict[str, object]]] = None,
-        enable_cross_partition_query: Optional[bool] = None,
-        partition_key: Optional[PartitionKeyType] = None,
-        max_item_count: Optional[int] = None,
-        *,
-        response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = None,
-        **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
-        """Return all conflicts matching a given `query`.
-
-        :param str query: The Azure Cosmos DB SQL query to execute.
-        :param parameters: Optional array of parameters to the query. Ignored if no query is provided.
-        :type parameters: list[dict[str, object]]
-        :param bool enable_cross_partition_query: Allows sending of more than one request to execute
-            the query in the Azure Cosmos DB service.
-            More than one request is necessary if the query is not scoped to single partition key value.
-        :param partition_key: Specifies the partition key value for the item. If the partition key is set to None,
-            it will perform a cross partition query. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
-        :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :param int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = None,
-        :returns: An Iterable of conflicts (dicts).
-        :rtype: Iterable[dict[str, Any]]
-        """
-        if uses_rust(self):
-            raise NotImplementedError("query_conflicts is not supported on Rust; no legacy fallback is available.")
-        prepare_operation_kwargs(self, kwargs)
-        feed_options = build_options(kwargs)
-        if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-        if enable_cross_partition_query is not None:
-            feed_options["enableCrossPartitionQuery"] = enable_cross_partition_query
-        if partition_key is not None:
-            feed_options["partitionKey"] = self._set_partition_key(partition_key)
-        self._get_properties_with_options(feed_options)
-        feed_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        result = self.client_connection.QueryConflicts(
-            collection_link=self.container_link,
-            query=query if parameters is None else {"query": query, "parameters": parameters},
-            options=feed_options,
-            **kwargs
-        )
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers, result)
-        return result
-
-    @distributed_trace
-    def get_conflict(
-        self,
-        conflict: Union[str, Mapping[str, Any]],
-        partition_key: PartitionKeyType,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Get the conflict identified by `conflict`.
-
-        :param conflict: The ID (name) or dict representing the conflict to retrieve.
-        :type conflict: Union[str, dict[str, Any]]
-        :param partition_key: Partition key for the conflict to retrieve. If the partition key is set to None,
-            it will try to fetch a conflict with a partition key of null. To learn more about using partition keys, see
-            `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
-        :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given conflict couldn't be retrieved.
-        :returns: A CosmosDict representing the retrieved conflict.
-        :rtype: ~azure.cosmos.CosmosDict[str, Any]
-        """
-        if uses_rust(self):
-            raise NotImplementedError("get_conflict is not supported on Rust; no legacy fallback is available.")
-        prepare_operation_kwargs(self, kwargs)
-        request_options = build_options(kwargs)
-        request_options["partitionKey"] = self._set_partition_key(partition_key)
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        return self.client_connection.ReadConflict(
-            conflict_link=self._get_conflict_link(conflict), options=request_options, **kwargs
-        )
-
-    @distributed_trace
-    def delete_conflict(
-        self,
-        conflict: Union[str, Mapping[str, Any]],
-        partition_key: PartitionKeyType,
-        **kwargs: Any
-    ) -> None:
-        """Delete a specified conflict from the container.
-
-        If the conflict does not already exist in the container, an exception is raised.
-
-        :param conflict: The ID (name) or dict representing the conflict to be deleted.
-        :type conflict: Union[str, dict[str, Any]]
-        :param partition_key: Partition key for the conflict to delete. If the partition key is set to None, it will
-            try to delete a conflict with a partition key value of null. To learn more about using partition keys, see
-            `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
-        :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The conflict wasn't deleted successfully.
-        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The conflict does not exist in the container.
-        :rtype: None
-        """
-        if uses_rust(self):
-            raise NotImplementedError("delete_conflict is not supported on Rust; no legacy fallback is available.")
-        prepare_operation_kwargs(self, kwargs)
-        request_options = build_options(kwargs)
-        request_options["partitionKey"] = self._set_partition_key(partition_key)
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        self.client_connection.DeleteConflict(
-            conflict_link=self._get_conflict_link(conflict), options=request_options, **kwargs
         )
 
     @distributed_trace
@@ -2011,7 +1839,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             require network requests; create a new iterable to discover ranges again.
             A cached map may be returned if refresh fails.
         :keyword float timeout:
-            Overall discovery budget in seconds, starting when iteration begins.
+            Time limit in seconds for reading the feed ranges, starting when iteration begins.
             Overrides the client default; None inherits that default. Must be a
             finite, non-boolean number >= 1 and < 2**64, or None.
         :returns: A lazy iterable of feed-range dictionaries, with available
@@ -2021,7 +1849,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :raises NotImplementedError: When iteration encounters additional per-call
             options unsupported by this range lookup.
         :raises ValueError: If timeout is invalid or a continuation token is supplied through by_page.
-        :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: If the discovery budget expires.
+        :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: If the time limit runs out.
 
         .. warning::
           The structure of the dict representation of a feed range may vary, including which keys
@@ -2117,7 +1945,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :type child_feed_range: dict[str, Any]
         :returns: a boolean indicating if child feed range is a subset of parent feed range
         :rtype: bool
-        :raises ValueError: A supplied range has an invalid shape, inclusion flags, or bounds on the Rust path.
+        :raises ValueError: A supplied range has an invalid shape, inclusion flags, or bounds.
 
         .. warning::
           The structure of the dict representation of a feed range may vary, including which keys

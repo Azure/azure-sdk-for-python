@@ -9,12 +9,10 @@ import uuid
 
 import pytest
 
-from azure.cosmos import CosmosClient, PartitionKey, _rust
-from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from azure.cosmos import PartitionKey, _rust
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.exceptions import CosmosClientTimeoutError
-from config.clients import create_data_client, create_setup_client
-from config.settings import TestSettings
+from config.clients import create_data_client, create_data_client_async, create_setup_client
 
 
 pytestmark = pytest.mark.cosmosSdkFaultInjection
@@ -111,9 +109,7 @@ async def test_original_failure_and_retry_contracts_rust(
             "response_headers": headers,
             "response_body": json.dumps({"message": message}).encode(),
         }
-        client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-            TestSettings.host,
-            TestSettings.masterKey,
+        client = (create_data_client_async if asynchronous else create_data_client)(
             _backend="rust",
             retry_throttle_total=9 if retry else 0,
             _fault_injection_rules=[rule],
@@ -202,9 +198,7 @@ async def test_original_whole_call_timeout_rust(
             "delay_ms": 3000,
             "enabled": False,
         }
-        client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-            TestSettings.host,
-            TestSettings.masterKey,
+        client = (create_data_client_async if asynchronous else create_data_client)(
             _backend="rust",
             _fault_injection_rules=[rule],
         )

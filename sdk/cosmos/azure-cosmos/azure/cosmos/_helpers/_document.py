@@ -46,10 +46,9 @@ def ensure_item_id(body: Dict[str, Any], *, generate: bool = True) -> Optional[s
 
 @dataclass(frozen=True)
 class SerializedDocument:
-    """Body bytes and the document's id, not a replacement operation's target id.
+    """The serialized document and its body ID.
 
-    For {"id": "order-42"}, body_id is "order-42" and body_bytes holds the
-    serialized document. A replace request can supply its target id separately.
+    A replace request can specify a target ID separately from the body ID.
     """
 
     body_id: Optional[str]
@@ -96,7 +95,8 @@ def serialize_document(
     encoded = serialize_body_to_bytes(
         body, ensure_ascii=not compact_utf8, allow_nan=operation != "create_item"
     )
-    # Replacement also accepts pre-encoded bodies; its target ID is separate.
+    # replace_item also accepts a body that is already encoded (str or bytes).
+    # It has no id to read; the target id is passed separately.
     if isinstance(body, dict):
         body_id = dict.get(body, "id")
     elif operation != "replace_item" or isinstance(body, Mapping):
@@ -104,9 +104,12 @@ def serialize_document(
     else:
         body_id = None
     if isinstance(body_id, str) and body_id:
+        # Use a plain str, even if the caller passed a str subclass.
         body_id = str.__str__(body_id)
         if not body_id.isascii():
-            # JSON readers combine escaped pairs in either encoding mode.
+            # The service reads the id from the body and joins each surrogate pair
+            # into one character, so join them here too. This keeps the request's
+            # item id equal to the id in the body.
             body_id = normalize_utf16_surrogates(body_id)
     else:
         body_id = None

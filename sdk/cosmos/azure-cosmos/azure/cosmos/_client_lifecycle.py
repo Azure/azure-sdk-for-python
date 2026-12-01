@@ -3,21 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Initialize retained legacy requests and clean up failed construction.
-
-Legacy-only request builders initialize account state before preparing headers.
-Rust operations do not use those builders.
-
-For example, a client can store its Python adapter before a later setting
-check raises. unwind_client_construction asks that adapter to mark itself
-closed and clear its runtime and credential references. Rust-client construction
-does not acquire a driver handle or an async credential bridge. Both client
-constructors are synchronous, so this cleanup does not await normal close.
-
-unwind_connection_construction handles the synchronous legacy connection's
-routing-map provider and pipeline client instead. Neither decorator creates
-resources just to clean them up.
-"""
+"""Set up connections before use and release resources when initialization fails."""
 import logging
 from functools import wraps
 from typing import Any, Awaitable, Callable, TypeVar
@@ -31,9 +17,9 @@ _T = TypeVar("_T")
 def initialize_legacy_connection(
     operation: Callable[Concatenate[Any, _P], _T],
 ) -> Callable[Concatenate[Any, _P], _T]:
-    """Prepare legacy state before a legacy-only request builder runs.
+    """Set up the account before running the connection method.
 
-    :param operation: Connection method that requires initialized account state.
+    :param operation: Connection method that needs the account setup.
     :type operation: typing.Callable
     :return: Wrapped method that runs setup before forwarding its arguments.
     :rtype: typing.Callable
@@ -48,9 +34,9 @@ def initialize_legacy_connection(
 def initialize_async_legacy_connection(
     operation: Callable[Concatenate[Any, _P], Awaitable[_T]],
 ) -> Callable[Concatenate[Any, _P], Awaitable[_T]]:
-    """Await legacy setup before preparing a legacy-only request.
+    """Await account setup before running the connection method.
 
-    :param operation: Async connection method that requires initialized account state.
+    :param operation: Async connection method that needs the account setup.
     :type operation: typing.Callable
     :return: Wrapped async method that awaits setup before forwarding its arguments.
     :rtype: typing.Callable
@@ -78,15 +64,13 @@ def _cleanup(action: Callable[[], Any]) -> None:
 def unwind_client_construction(
     constructor: Callable[Concatenate[Any, _P], None],
 ) -> Callable[Concatenate[Any, _P], None]:
-    """Ask an already stored Python adapter to clean up failed client construction.
+    """Release client resources after a startup failure without closing the caller's credential.
 
-    Call its abort_construction method, if present, before re-raising the
-    startup error. The Rust adapters clear their runtime and credential
-    references without closing the customer app's credential.
+    Cleanup errors are logged so the caller receives the original startup error.
 
-    :param constructor: Client initializer whose partially created adapter may need cleanup.
+    :param constructor: Client initializer to wrap.
     :type constructor: typing.Callable
-    :return: Initializer that aborts adapter construction before re-raising startup errors.
+    :return: Initializer that cleans up before re-raising startup errors.
     :rtype: typing.Callable
     """
     @wraps(constructor)
@@ -105,10 +89,7 @@ def unwind_client_construction(
 def unwind_connection_construction(
     constructor: Callable[Concatenate[Any, _P], None],
 ) -> Callable[Concatenate[Any, _P], None]:
-    """Release the legacy connection's resources if its constructor raises.
-
-    Only inspect fields already stored on the connection. For example, if
-    pipeline_client was never assigned, there is no pipeline client to close.
+    """Release resources the connection acquired before its constructor failed.
 
     :param constructor: Connection initializer whose partially created resources may need cleanup.
     :type constructor: typing.Callable

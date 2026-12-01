@@ -187,14 +187,12 @@ def test_keyword_merge_skips_none_and_keeps_false_and_zero_rust(merge_item_kwarg
     """
     hook = object()
     options = {
-        "post_trigger_include": "keep",
         "session_token": "old",
         "priority": "Low",
         "availability_strategy": True,
         "response_hook": hook,
     }
     call_keywords = {
-        "post_trigger_include": None,
         "session_token": "",
         "priority": None,
         "throughput_bucket": 0,
@@ -202,7 +200,6 @@ def test_keyword_merge_skips_none_and_keeps_false_and_zero_rust(merge_item_kwarg
         "response_hook": None,
     }
     expected = {
-        "post_trigger_include": "keep",
         "session_token": "",
         "priority": "Low",
         "availability_strategy": False,
@@ -881,7 +878,7 @@ def test_read_items_uses_only_client_context_rust(async_mode, with_context):
     With a client context, read_items sends one request through the context's
     sender, returns the items, and its response headers match the last response
     headers. The connection, which points at a different sender, is never used.
-    Without a client context, read_items raises NotImplementedError and sends
+    Without a client context, read_items raises RuntimeError and sends
     nothing.
     """
     from read_items._helpers import make_proxy, page
@@ -892,7 +889,7 @@ def test_read_items_uses_only_client_context_rust(async_mode, with_context):
     proxy.client_connection = connection
     if not with_context:
         proxy._client_context = None
-        with pytest.raises(NotImplementedError, match="requires a client-owned"):
+        with pytest.raises(RuntimeError, match="created from a CosmosClient"):
             result = proxy.read_items([("x", "p")])
             if async_mode:
                 asyncio.run(result)

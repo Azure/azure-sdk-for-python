@@ -3,17 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Construct the asynchronous Python backend using shared preparation rules.
-
-``azure.cosmos._backend.factory._make_backend`` decides which Python backend to
-use and checks its startup inputs without acquiring a credential bridge.
-This module supplies AsyncBindingAdapter and the shared AsyncLegacyBackend instance.
-Legacy-path selection is a migration control, not a release execution choice.
-
-Construction itself is synchronous: make_async_backend(...) returns a Python
-object without acquiring a driver handle. Operations on AsyncBindingAdapter later
-call the binding and await its results.
-"""
+"""Validate async client settings and create an adapter without acquiring a driver."""
 from __future__ import annotations
 
 from typing import Any, Mapping, Optional, Sequence
@@ -44,29 +34,26 @@ def make_async_backend(
     fault_injection_rules: Any = None,
     headers: Optional[Mapping[str, str]] = None,
 ) -> AsyncCosmosBackend:
-    """Return a Python backend for async operations; this factory is not awaited.
-
-    For example, endpoint and preferred-region inputs become the stored settings
-    of AsyncBindingAdapter. Construction retains the selected runtime and
-    rejects retired network settings, without initializing the default runtime.
+    """Create the async adapter synchronously without starting the default runtime.
 
     :param explicit: Private backend selection, or None to consult the environment.
     :type explicit: str or None
-    :keyword url: Account endpoint, required for the Rust adapter.
+    :keyword url: Account endpoint URL.
     :paramtype url: str or None
     :keyword credential: Account key, master-key mapping, or synchronous or asynchronous token credential.
     :paramtype credential: typing.Any
-    :keyword runtime: Explicit runtime, or None to use the default upon driver acquisition.
+    :keyword runtime: Explicit runtime, or None to use the default when the driver handle is created.
     :paramtype runtime: ~azure.cosmos.runtime.CosmosRuntime or None
-    :keyword operation_timeout: Default overall operation budget in seconds, or None.
+    :keyword operation_timeout: Default time limit in seconds for each operation, or None.
     :paramtype operation_timeout: float or None
     :keyword preferred_locations: Ordered preferred region names, or None.
     :paramtype preferred_locations: typing.Sequence[str] or None
     :keyword excluded_locations: Region names to exclude, or None.
     :paramtype excluded_locations: typing.Sequence[str] or None
-    :keyword throttling_max_retry_count: Maximum throttle retries, or None for the driver default.
+    :keyword throttling_max_retry_count: Maximum throttle retries, or None for the default.
     :paramtype throttling_max_retry_count: int or None
-    :keyword throttling_max_retry_wait_time_seconds: Ordinary throttle retry waiting threshold, or None.
+    :keyword throttling_max_retry_wait_time_seconds: Threshold in seconds for total wait time across HTTP 429 retries,
+        or None to leave it unset. The SDK may wait longer for one final retry.
     :paramtype throttling_max_retry_wait_time_seconds: float or None
     :keyword availability_strategy: Cross-region hedging configuration or enablement flag.
     :paramtype availability_strategy: typing.Any
@@ -80,7 +67,7 @@ def make_async_backend(
     :paramtype fault_injection_rules: typing.Any
     :keyword headers: Default application request headers, or None.
     :paramtype headers: typing.Mapping[str, str] or None
-    :return: Selected asynchronous backend without acquiring a driver.
+    :return: The async adapter; no driver handle is created yet.
     :rtype: ~azure.cosmos.aio._backend.cosmos_backend.AsyncCosmosBackend
     """
     return _make_backend(

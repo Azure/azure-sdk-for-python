@@ -30,7 +30,7 @@ use azure_data_cosmos_driver::{
     options::{FullTextScoreScope, OperationOptions, PlanOptions},
 };
 use pyo3::{
-    exceptions::{PyNotImplementedError, PyRuntimeError, PyTypeError, PyValueError},
+    exceptions::{PyRuntimeError, PyTypeError, PyValueError},
     prelude::*,
     types::{PyDict, PyInt, PyTuple},
 };
@@ -494,7 +494,7 @@ impl ChangeFeedRequest {
             None | Some(0) => Err(PyRuntimeError::new_err(
                 "Could not resolve the change-feed scope",
             )),
-            Some(_) => Err(PyNotImplementedError::new_err(
+            Some(_) => Err(PyValueError::new_err(
                 "The SDK does not support multi-partition change-feed scopes yet. \
                  Use a single-partition scope.",
             )),

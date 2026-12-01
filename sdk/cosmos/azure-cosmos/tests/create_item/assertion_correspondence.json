@@ -12547,8 +12547,8 @@
         "path": "tests\\config\\collection.py",
         "symbol": "exclude_module",
         "kind": "function",
-        "line": 217,
-        "end_line": 221,
+        "line": 218,
+        "end_line": 222,
         "column": 0,
         "ast_sha256": "9a9be31d519b585887da790eac6e5bb46a338a3d27d01cb17f69ab89ddce7b78",
         "snippet": "exclude_module"
@@ -12557,8 +12557,8 @@
         "path": "tests\\config\\collection.py",
         "symbol": "exclude_parameters",
         "kind": "function",
-        "line": 232,
-        "end_line": 241,
+        "line": 233,
+        "end_line": 242,
         "column": 0,
         "ast_sha256": "94b5e9759c928a0cd6e191d98ae14743596b247b56f63a7020d4b8ff9746bc2a",
         "snippet": "exclude_parameters"
@@ -12709,8 +12709,8 @@
         "path": "tests\\config\\collection.py",
         "symbol": "ADAPTER_PARAMETER_MODULES",
         "kind": "annotation-value",
-        "line": 201,
-        "end_line": 207,
+        "line": 202,
+        "end_line": 208,
         "column": 0,
         "ast_sha256": "4024ca8cb259baf742cf5b69fa620b6cef4955cda3d36b290942bbb613a22b15",
         "snippet": "ADAPTER_PARAMETER_MODULES = frozenset({\n    \"common/test_write_session_token_emulator.py\",\n    \"create_item/aio/test_contracts.py\",\n    \"create_item/aio/test_input_variants.py\",\n    \"create_item/sync/test_contracts.py\",\n    \"create_item/sync/test_input_variants.py\",\n})"

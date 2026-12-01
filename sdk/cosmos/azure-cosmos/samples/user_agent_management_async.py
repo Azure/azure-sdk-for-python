@@ -186,6 +186,7 @@ async def demonstrate_user_agent_in_operations():
             
         except Exception as e:
             print(f'Error during async operations: {e}')
+            raise
 
 
 async def demonstrate_concurrent_operations_with_user_agents():

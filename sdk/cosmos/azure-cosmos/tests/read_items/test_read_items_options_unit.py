@@ -3,6 +3,7 @@
 """Customer options reach the typed Rust read-many request, without legacy transport."""
 
 from copy import deepcopy
+from dataclasses import replace
 from unittest.mock import MagicMock
 
 import pytest
@@ -58,37 +59,32 @@ async def test_omitted_options_and_client_defaults_rust(asynchronous, defaults):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-@pytest.mark.parametrize("diagnosed_ids", [(), ("b",), ("b", "a", "missing")])
-async def test_available_page_diagnostics_and_missing_item_charge_rust(asynchronous, diagnosed_ids):
+async def test_result_and_hook_expose_only_total_charge_rust(asynchronous):
     rows = [{"id": "b", "pk": "p"}, {"id": "a", "pk": "p"}]
     pages = [
         page(
             [rows[index]] if index < 2 else [], 2, more=index < 2,
-            diagnostics=f"activity={name} requests=1" if name in diagnosed_ids else None,
+            diagnostics=f"activity={name} requests=1",
         )
         for index, name in enumerate(("b", "a", "missing"))
     ]
+    pages[-1] = replace(pages[-1], headers={**pages[-1].headers, "x-ms-activity-id": "last-page"})
     proxy, backend = make_proxy(asynchronous, pages)
     hook = MagicMock()
     result = proxy.read_items([("b", "p"), ("a", "p"), ("missing", "p")], response_hook=hook)
     result = await result if asynchronous else result
     assert result == rows
     headers = result.get_response_headers()
-    assert headers["x-ms-request-charge"] == "6.0"
-    if diagnosed_ids:
-        assert set(headers["x-ms-cosmos-sdk-diagnostics"].split("; ")) == {
-            f"activity={name} requests=1" for name in diagnosed_ids
-        }
-    else:
-        assert "x-ms-cosmos-sdk-diagnostics" not in headers
+    assert headers == {"x-ms-request-charge": "6.0"}
     hook.assert_called_once_with(headers, result)
+    assert hook.call_args.args[1].get_response_headers() == headers
     assert backend.closed == 3
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
 async def test_absent_charge_is_not_invented_rust(asynchronous):
-    proxy, _ = make_proxy(asynchronous, [page([{"id": "a", "pk": "p"}])])
+    proxy, _ = make_proxy(asynchronous, [page([{"id": "a", "pk": "p"}], diagnostics="no charge")])
     result = proxy.read_items([("a", "p")])
     result = await result if asynchronous else result
     assert result.get_response_headers() == {}

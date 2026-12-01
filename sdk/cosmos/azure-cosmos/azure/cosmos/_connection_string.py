@@ -4,19 +4,17 @@
 
 
 def parse_connection_string(conn_str: str) -> dict[str, str]:
-    """Return connection-string settings without creating a client or contacting the service backend.
+    """Split a connection string into its settings.
 
-    Split each setting at its first "=" so padding in an AccountKey value is
-    preserved. Repeated names keep their last value. AccountEndpoint and
-    AccountKey must be present and nonblank, but values are returned unchanged,
-    including whitespace and any additional settings.
+    Return all values as written, including any ``=`` in a value. If a name
+    appears more than once, its last value wins. The endpoint and key must be
+    present and nonblank; they are not checked against the service.
 
-    This checks the string's structure, not whether the endpoint or credential
-    works. Errors identify the missing setting, never the supplied key value.
-
-    :param str conn_str: Semicolon-separated connection settings containing endpoint and key.
-    :return: Setting names mapped to their original string values.
+    :param str conn_str: Settings in "name=value" form, separated by semicolons.
+    :return: Setting names mapped to their values.
     :rtype: dict[str, str]
+    :raises TypeError: conn_str is not a string.
+    :raises ValueError: A setting has no "=", or AccountEndpoint or AccountKey is missing or blank.
     """
     if not isinstance(conn_str, str):
         raise TypeError("Connection string must be a string.")
@@ -28,7 +26,7 @@ def parse_connection_string(conn_str: str) -> dict[str, str]:
             raise ValueError(
                 "Connection string settings must use 'name=value' format, separated by semicolons."
             )
-        # Keep the last occurrence of a setting, matching existing parsing behavior.
+        # The last value wins, as earlier SDK versions did.
         settings[name] = value
 
     for name in ("AccountEndpoint", "AccountKey"):

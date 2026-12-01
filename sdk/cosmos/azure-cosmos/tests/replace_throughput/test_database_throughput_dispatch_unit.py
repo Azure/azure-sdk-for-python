@@ -293,7 +293,7 @@ def test_database_read_rejects_unsupported_inputs_without_core_python_rust(datab
     hooks = []
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
-        else (NotImplementedError, "legacy Python path")
+        else (NotImplementedError, "throughput read does not support")
     )
     with pytest.raises(error, match=message):
         invoke(response_hook=lambda *_: hooks.append(True), **kwargs)
@@ -361,7 +361,7 @@ def test_replacement_rejects_unsupported_inputs_before_metadata_rust(throughput_
     invoke, _, recording, metadata = throughput_replace
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
-        else (NotImplementedError, "legacy Python")
+        else (NotImplementedError, "throughput replacement does not support")
     )
     with pytest.raises(error, match=message):
         invoke(**kwargs)

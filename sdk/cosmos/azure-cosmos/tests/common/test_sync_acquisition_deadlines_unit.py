@@ -334,7 +334,7 @@ def test_sync_late_setup_failure_can_be_retried_rust(cold_client, caplog):
         threads[0].join(timeout=2)
         assert not threads[0].is_alive(), "setup thread did not finish"
     assert (
-        binding_adapter.__name__, logging.DEBUG, "Rust driver initialization failed"
+        binding_adapter.__name__, logging.DEBUG, "Client initialization failed"
     ) in caplog.record_tuples
     assert "private setup details" not in caplog.text
     case.module.acquire_driver_handle.side_effect = None

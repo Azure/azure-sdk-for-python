@@ -3,12 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Report Python wrapper and Python/Rust binding failures without replaying work.
-
-Unsupported requests and missing binding functions fail before execution.
-Failures during execution or response processing also reach the caller.
-Neither case permits fallback to legacy Python.
-"""
+"""Backend errors that propagate without retrying through another implementation."""
 from __future__ import annotations
 
 UNSUPPORTED_AGGREGATE_QUERY_MESSAGE = (
@@ -17,21 +12,12 @@ UNSUPPORTED_AGGREGATE_QUERY_MESSAGE = (
 
 
 class PagePreflightError(RuntimeError):
-    """Report an unavailable binding or unsupported operation during page preflight.
-
-    Raised before page execution. The Python wrapper propagates this error
-    without choosing the legacy path.
-    """
+    """The native extension is absent or the requested paging mode is unsupported."""
 
 
 class UnsupportedQueryError(RuntimeError):
-    """Report an unsupported Rust driver query, not permission for legacy fallback."""
+    """The query uses a feature the SDK does not support."""
 
 
 class BindingProtocolError(RuntimeError):
-    """Report unexpected Python wrapper request data or binding results.
-
-    For example, a prepared operation may not match the requested operation,
-    or the binding may return no page. Report the mismatch rather than hiding
-    it by repeating the operation through the legacy path.
-    """
+    """A prepared request or returned result violates the backend contract."""

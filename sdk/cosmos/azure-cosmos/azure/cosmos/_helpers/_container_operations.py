@@ -1,11 +1,8 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Run container operations through the selected Python backend.
-
-On the Rust path, builders create prepared requests and response helpers parse
-backend responses. The legacy path keeps its connection calls for migration.
-An execution failure never causes this helper to try the other path.
+"""Create, read, replace and delete containers. Each response hook receives
+headers from its own request.
 """
 
 from __future__ import annotations
@@ -17,8 +14,8 @@ from .._backend.capabilities import OperationRouting
 from .._backend.contracts import BackendResponse, PreparedRequest
 from .._backend.operations import (
     OP_CREATE_CONTAINER,
-    OP_READ_CONTAINER,
     OP_DELETE_CONTAINER,
+    OP_READ_CONTAINER,
     OP_REPLACE_CONTAINER,
 )
 from .._backend.cosmos_backend import CosmosBackend
@@ -31,11 +28,9 @@ from .._helpers._request_container import (
     build_delete_container_prepared,
     build_read_container_prepared,
     build_replace_container_prepared,
-    is_create_container_rust_eligible,
-    is_delete_container_rust_eligible,
-    is_read_container_rust_eligible,
-    is_replace_container_rust_eligible,
+    container_change_routing,
 )
+from .._helpers._request_database import resource_request_options_error
 from .._helpers._response_parse import (
     process_backend_response,
     process_create_response,
@@ -48,16 +43,20 @@ from .._helpers._wire_encoding import serialize_body_to_bytes
 def container_creation_retry_delay(
     error: CosmosResourceNotFoundError, retry_count: int, deadline: Optional[float]
 ) -> Optional[float]:
-    """Bound follow-up reads while a concurrent container creation finishes.
+    """Return how long to wait before reading a container again.
 
-    Only 404/1013 after a create conflict permits up to nine additional reads.
-    Waits grow from 100 ms to one second and never exceed the remaining budget.
+    ``create_container_if_not_exists`` uses this after its create failed because
+    another caller created the container at the same time, and the read then
+    returned 404 with sub-status 1013 (the container is still being created).
+    Up to 9 more reads are allowed. The wait doubles from 0.1 seconds up to
+    1 second and never goes past the deadline. If the deadline has already
+    passed, ``CosmosClientTimeoutError`` is raised.
 
     :param error: Failure from reading the concurrently created container.
     :type error: ~azure.cosmos.exceptions.CosmosResourceNotFoundError
     :param int retry_count: Number of additional reads already attempted.
     :param float or None deadline: Original operation deadline, if supplied.
-    :return: Delay in seconds, or None to propagate the read failure.
+    :return: Delay in seconds, or None when the caller should raise the read error.
     :rtype: float or None
     """
     if (
@@ -72,13 +71,57 @@ def container_creation_retry_delay(
     return min(delay, remaining) if remaining is not None else delay
 
 
-class ContainerHelper:
-    """Prepare and run synchronous container operations."""
+class ContainerHelperBase:
+    """State and shared steps of the sync and async container helpers."""
 
-    def __init__(self, client_connection: Any, backend: CosmosBackend) -> None:
-        """Store the legacy connection and the already-selected Python backend."""
+    def __init__(self, client_connection: Any, backend: Any) -> None:
+        """Store the client connection and the backend that sends the requests.
+
+        :param Any client_connection: The client's connection object.
+        :param Any backend: The backend that sends the requests.
+        """
         self._client_connection = client_connection
         self._backend = backend
+
+    def _parse_response(self, response: BackendResponse) -> CosmosDict:
+        """Turn a read or replace response into container properties and save its headers.
+
+        :param BackendResponse response: The response returned by the backend.
+        :return: Container properties with response headers.
+        :rtype: ~azure.cosmos.CosmosDict
+        """
+        return process_backend_response(response, client_connection=self._client_connection)
+
+    @staticmethod
+    def _read_routing(
+        routing: Optional[OperationRouting],
+        request_options: Mapping[str, Any],
+        operation_kwargs: Mapping[str, Any],
+    ) -> OperationRouting:
+        """Return the routing for a container read.
+
+        The read is allowed only when the caller's routing (if given) and the
+        read option check both allow it.
+
+        :param OperationRouting or None routing: Routing from the caller, or None.
+        :param Mapping[str, Any] request_options: Internal read options to check.
+        :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
+        :return: The routing to use for the read.
+        :rtype: ~azure.cosmos._backend.capabilities.OperationRouting
+        """
+        error = resource_request_options_error(request_options, operation_kwargs)
+        if routing is None:
+            routing = OperationRouting(OP_READ_CONTAINER)
+        if error is None or not routing.supported:
+            return routing
+        method = routing.capability or "ContainerProxy.read"
+        return replace(routing, supported=False, unsupported_message=routing.unsupported_message or f"{method}() {error}")
+
+
+class ContainerHelper(ContainerHelperBase):
+    """Run container operations for the sync client."""
+
+    _backend: CosmosBackend
 
     def create_container(
         self,
@@ -93,16 +136,14 @@ class ContainerHelper:
     ) -> CosmosDict:
         """Create a container and return its properties.
 
-        Unsupported Rust-path calls fail rather than falling back.
-        Explicit legacy-path selection remains available for migration.
-
         :param Any database_link: Parent database resource link.
         :param Mapping[str, Any] container_definition: Container properties to create.
         :param Mapping[str, Any] request_options: Internal creation options.
         :keyword callable or None response_hook: Synchronous callback receiving copied headers and properties.
         :keyword Mapping[str, Any] or None kwargs: Remaining operation keywords forwarded to execution.
         :keyword float or None deadline: Monotonic deadline shared by preparation and execution.
-        :keyword PreparedRequest or None prepared: Preflighted request whose body is refreshed before execution.
+        :keyword PreparedRequest or None prepared: Request built by preflight_create_container; only its
+            body is rebuilt.
         :return: Created container properties with response headers.
         :rtype: ~azure.cosmos.CosmosDict
         """
@@ -111,7 +152,7 @@ class ContainerHelper:
 
         def build_request() -> PreparedRequest:
             if prepared is not None:
-                # GSI resolution changes the body, not the preflighted settings.
+                # Looking up the global secondary index source changes only the body.
                 return replace(prepared, body_bytes=serialize_body_to_bytes(container_definition))
             return build_create_container_prepared(
                 database_link, container_definition, request_options, kwargs=operation_kwargs
@@ -120,13 +161,7 @@ class ContainerHelper:
         remaining_timeout(deadline)
         result = self._backend.run_operation(
             build_request=build_request,
-            routing=OperationRouting(
-                OP_CREATE_CONTAINER,
-                is_create_container_rust_eligible(
-                    request_options,
-                    operation_kwargs,
-                ),
-            ),
+            routing=container_change_routing(OP_CREATE_CONTAINER, request_options, operation_kwargs),
             legacy_call=lambda: self._client_connection.CreateContainer(
                 database_link=database_link,
                 collection=container_definition,
@@ -140,10 +175,8 @@ class ContainerHelper:
             deadline=deadline,
         )
         remaining_timeout(deadline)
-        # Headers come off the result, not off ``client_connection``. The
-        # connection's ``last_response_headers`` is shared mutable state that any
-        # concurrent call on the same client overwrites, so reading it here could
-        # hand the hook another thread's headers alongside this call's body.
+        # Another thread can overwrite the connection's last_response_headers.
+        # Read from this result so the hook gets matching headers and body.
         on_response = with_response_header_snapshot(response_hook, copy_body=True)
         if on_response is not None:
             on_response(result.get_response_headers(), result)
@@ -165,7 +198,8 @@ class ContainerHelper:
         :param Mapping[str, Any] request_options: Internal read options.
         :keyword callable or None response_hook: Synchronous callback receiving copied headers and properties.
         :keyword Mapping[str, Any] or None kwargs: Remaining operation keywords forwarded to execution.
-        :keyword OperationRouting or None routing: Optional routing policy combined with read eligibility.
+        :keyword OperationRouting or None routing: Routing from the caller; the read runs only if it
+            and the read option check both allow it.
         :keyword float or None deadline: Monotonic deadline shared by preparation and execution.
         :return: Container properties with response headers.
         :rtype: ~azure.cosmos.CosmosDict
@@ -177,15 +211,10 @@ class ContainerHelper:
         def process_response(response: BackendResponse) -> CosmosDict:
             nonlocal not_modified
             not_modified = response.status_code == 304
-            return process_backend_response(response, client_connection=self._client_connection)
+            return self._parse_response(response)
 
-        supported = is_read_container_rust_eligible(request_options, operation_kwargs)
-        routing = (
-            OperationRouting(OP_READ_CONTAINER, supported)
-            if routing is None
-            else replace(routing, supported=routing.supported and supported)
-        )
-        # Reject an expired budget before starting the read.
+        routing = self._read_routing(routing, request_options, operation_kwargs)
+        # Stop here if the time limit has already run out.
         remaining_timeout(deadline)
         result = self._backend.run_operation(
             build_request=lambda: build_read_container_prepared(
@@ -217,7 +246,9 @@ class ContainerHelper:
         response_hook: Optional[Callable[[Mapping[str, Any], None], None]] = None,
         kwargs: Optional[Mapping[str, Any]] = None,
     ) -> None:
-        """Delete through the selected Python backend without legacy replay.
+        """Delete a container.
+
+        ``response_hook`` gets a copy of the response headers and None as the body.
 
         :param Any container_link: Container resource link.
         :param Mapping[str, Any] request_options: Internal deletion options.
@@ -237,10 +268,7 @@ class ContainerHelper:
                 request_options,
                 kwargs=operation_kwargs,
             ),
-            routing=OperationRouting(
-                OP_DELETE_CONTAINER,
-                is_delete_container_rust_eligible(request_options, operation_kwargs),
-            ),
+            routing=container_change_routing(OP_DELETE_CONTAINER, request_options, operation_kwargs),
             legacy_call=lambda: self._client_connection.DeleteContainer(
                 container_link,
                 options=request_options,
@@ -262,7 +290,9 @@ class ContainerHelper:
         response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]] = None,
         kwargs: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
-        """Replace properties without legacy replay or callback mutation of the result.
+        """Replace a container's properties and return the new properties.
+
+        ``response_hook`` gets copies, so changing them does not change the result.
 
         :param Any container_link: Container resource link.
         :param Mapping[str, Any] container_definition: Replacement container properties.
@@ -281,20 +311,14 @@ class ContainerHelper:
                 request_options,
                 kwargs=operation_kwargs,
             ),
-            routing=OperationRouting(
-                OP_REPLACE_CONTAINER,
-                is_replace_container_rust_eligible(request_options, operation_kwargs),
-            ),
+            routing=container_change_routing(OP_REPLACE_CONTAINER, request_options, operation_kwargs),
             legacy_call=lambda: self._client_connection.ReplaceContainer(
                 container_link,
                 collection=container_definition,
                 options=request_options,
                 **operation_kwargs,
             ),
-            process_response=lambda response: process_backend_response(
-                response,
-                client_connection=self._client_connection,
-            ),
+            process_response=self._parse_response,
         )
         on_response = with_response_header_snapshot(response_hook, copy_body=True)
         if on_response is not None:

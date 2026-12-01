@@ -221,7 +221,9 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
 
     :ivar int RequestTimeout:
         Gets or sets the request timeout (time to wait for a response from a
-        network peer).
+        network peer). Changing this field raises ``TypeError`` when the client
+        is created. Set ``ConnectionPoolOptions.connection_timeout`` on a
+        ``CosmosRuntime`` instead.
     :ivar ConnectionMode:
         Gets or sets the connection mode used in the client. (Currently only
         Gateway is supported.)
@@ -232,8 +234,9 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         automatically discover the current write and read locations and direct
         the requests to the correct location taking into consideration of the
         user's preference(if provided) as PreferredLocations.
-        Retained for the legacy comparison backend only. Explicit assignment
-        is rejected when this policy is supplied to a Rust-backed client.
+        The SDK chooses regions from the account settings. Setting this field,
+        even to its default value, raises ``TypeError`` when the policy is
+        passed to a client.
     :ivar PreferredLocations:
         Gets or sets the preferred locations for geo-replicated database
         accounts. When EnableEndpointDiscovery is true and PreferredLocations is
@@ -256,12 +259,13 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
     :ivar boolean UseMultipleWriteLocations:
         Flag to enable writes on any locations (regions) for geo-replicated
         database accounts in the Azure Cosmos database service.
-        Retained for the legacy comparison backend only. Rust uses the
-        account's multi-write capability and rejects explicit assignment.
+        The SDK uses the account's multi-region write setting. Setting this
+        field, even to its default value, raises ``TypeError`` when the policy
+        is passed to a client.
     :ivar ConnectionRetryConfiguration:
-        Connection retry configuration for legacy async clients. Rust-backed async
-        clients reject non-None values; leave this field at None for driver-managed
-        retries. Synchronous clients construct their retry policy separately.
+        Leave this field at None; the SDK retries failed connections itself.
+        The async client raises ``TypeError`` when it is not None. The sync
+        client replaces it with its own value, so a value set here is not used.
     :vartype ConnectionRetryConfiguration:
         int or ~azure.cosmos.ConnectionRetryPolicy
     :ivar boolean ResponsePayloadOnWriteDisabled:
@@ -276,7 +280,7 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
     __defaultInferenceRequestTimeout: int = 5  # seconds
 
     # Class defaults distinguish an untouched policy from an explicit assignment,
-    # including one that repeats the legacy default.
+    # including one that sets the default value again.
     EnableEndpointDiscovery: bool = True
     UseMultipleWriteLocations: bool = False
 

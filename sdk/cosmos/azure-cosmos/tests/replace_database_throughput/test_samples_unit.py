@@ -45,7 +45,8 @@ def test_sample_prints_returned_capacity_and_deletes_owned_database_rust(sample_
 def test_sample_deletes_owned_database_after_replacement_failure_rust(sample_case, capsys):
     asynchronous, client, database, _ = sample_case
     database.replace_throughput.side_effect = exceptions.CosmosHttpResponseError(status_code=500, message="failed")
-    _sample(asynchronous, client)
+    with pytest.raises(exceptions.CosmosHttpResponseError, match="failed"):
+        _sample(asynchronous, client)
     assert "Error changing database throughput" in capsys.readouterr().out
     client.delete_database.assert_called_once_with("sales1")
 
@@ -53,7 +54,8 @@ def test_sample_deletes_owned_database_after_replacement_failure_rust(sample_cas
 def test_sample_does_not_delete_a_database_it_did_not_create_rust(sample_case, capsys):
     asynchronous, client, _, _ = sample_case
     client.create_database.side_effect = exceptions.CosmosResourceExistsError(status_code=409, message="exists")
-    _sample(asynchronous, client)
+    with pytest.raises(exceptions.CosmosResourceExistsError, match="exists"):
+        _sample(asynchronous, client)
     assert "Error changing database throughput" in capsys.readouterr().out
     client.delete_database.assert_not_called()
 

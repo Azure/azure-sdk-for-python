@@ -20,8 +20,8 @@
 //! runtimes run their work on one shared Tokio runtime.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use azure_core::http::headers::{HeaderName, HeaderValue};
@@ -30,6 +30,11 @@ use pyo3::exceptions::{PyAttributeError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use sha2::{Digest, Sha256};
 
+#[cfg(any(test, feature = "test-probes"))]
+use azure_data_cosmos_driver::fault_injection::{
+    CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionErrorType,
+    FaultInjectionResultBuilder, FaultInjectionRule, FaultInjectionRuleBuilder, FaultOperationType,
+};
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     models::AccountReference,
@@ -40,11 +45,6 @@ use azure_data_cosmos_driver::{
         ReadConsistencyStrategy, Region, ThrottlingRetryOptionsBuilder, UserAgentSuffix,
         Utf8DecodingMode,
     },
-};
-#[cfg(any(test, feature = "test-probes"))]
-use azure_data_cosmos_driver::fault_injection::{
-    CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionErrorType,
-    FaultInjectionResultBuilder, FaultInjectionRule, FaultInjectionRuleBuilder, FaultOperationType,
 };
 use tokio::runtime::Runtime as TokioRuntime;
 use tokio::sync::Mutex;
@@ -508,7 +508,11 @@ pub(crate) fn validate_runtime_configuration(config: Option<&Bound<'_, PyAny>>) 
                 "fault_injection_rules requires a wheel built with --features test-probes.",
             ));
         }
-        for name in ["connection_timeout_seconds", "read_timeout_seconds", "proxy_allowed"] {
+        for name in [
+            "connection_timeout_seconds",
+            "read_timeout_seconds",
+            "proxy_allowed",
+        ] {
             match config.getattr(name) {
                 Ok(value) if !value.is_none() => {
                     return Err(PyValueError::new_err(format!(
@@ -667,9 +671,10 @@ pub(crate) fn partition_failover_options() -> PyResult<PartitionFailoverOptions>
     PartitionFailoverOptionsBuilder::new()
         .with_partition_topology_cache_mode(PartitionTopologyCacheMode::Lazy)
         .build()
-        .map_err(|error| PyValueError::new_err(format!("invalid partition failover settings: {error}")))
+        .map_err(|error| {
+            PyValueError::new_err(format!("invalid partition failover settings: {error}"))
+        })
 }
-
 
 /// Convert the ClientSettings snapshot's preferred locations into driver Region values.
 /// Reject blank names; an empty input yields an empty list.
@@ -703,7 +708,7 @@ fn user_agent_suffix_from_settings(settings: &ClientSettings) -> PyResult<Option
     match UserAgentSuffix::try_new(suffix.as_str()) {
         Some(value) => Ok(Some(value)),
         None => Err(PyValueError::new_err(format!(
-            "user_agent_suffix {suffix:?} is not valid for the Rust backend: it \
+            "user_agent_suffix {suffix:?} is not valid: it \
              must be at most {} characters and contain only alphanumeric, '-', \
              '_', '.', or '~' characters.",
             UserAgentSuffix::MAX_LENGTH
@@ -712,23 +717,35 @@ fn user_agent_suffix_from_settings(settings: &ClientSettings) -> PyResult<Option
 }
 
 #[cfg(any(test, feature = "test-probes"))]
-fn fault_response_headers_from_config(rule: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, String>> {
+fn fault_response_headers_from_config(
+    rule: &Bound<'_, PyAny>,
+) -> PyResult<BTreeMap<String, String>> {
     let mut headers = BTreeMap::new();
     if let Some(value) = get_config_opt::<PyObject>(rule, "response_headers")? {
         for pair in value.bind(rule.py()).call_method0("items")?.iter()? {
             let (name, value) = pair?.extract::<(String, String)>()?;
             if name.is_empty()
-                || !name.bytes().all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&c))
-                || value.chars().any(|c| (c < ' ' && c != '\t') || c == '\u{7f}')
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&c))
+                || value
+                    .chars()
+                    .any(|c| (c < ' ' && c != '\t') || c == '\u{7f}')
             {
-                return Err(PyValueError::new_err("fault rule response_headers contains an invalid header"));
+                return Err(PyValueError::new_err(
+                    "fault rule response_headers contains an invalid header",
+                ));
             }
             let name = name.to_ascii_lowercase();
             if name == "x-ms-substatus" {
-                return Err(PyValueError::new_err("fault rule response_headers must use sub_status instead of x-ms-substatus"));
+                return Err(PyValueError::new_err(
+                    "fault rule response_headers must use sub_status instead of x-ms-substatus",
+                ));
             }
             if headers.insert(name, value).is_some() {
-                return Err(PyValueError::new_err("fault rule response_headers contains duplicate case-insensitive names"));
+                return Err(PyValueError::new_err(
+                    "fault rule response_headers contains duplicate case-insensitive names",
+                ));
             }
         }
     }
@@ -909,8 +926,8 @@ fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<Operat
                 }
                 None => {
                     return Err(PyValueError::new_err(format!(
-                        "consistency_level {level:?} is not supported on the Rust \
-                         backend; supported levels are Eventual, ConsistentPrefix, \
+                        "consistency_level {level:?} is not supported; supported levels \
+                         are Eventual, ConsistentPrefix, \
                          Session, BoundedStaleness, and Strong."
                     )));
                 }
@@ -921,7 +938,9 @@ fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<Operat
     Ok(builder.build())
 }
 
-fn client_headers_from_config(config: Option<&Bound<'_, PyAny>>) -> PyResult<BTreeMap<String, String>> {
+fn client_headers_from_config(
+    config: Option<&Bound<'_, PyAny>>,
+) -> PyResult<BTreeMap<String, String>> {
     let mut headers = BTreeMap::new();
     if let Some(config) = config {
         if let Some(value) = get_config_opt::<PyObject>(config, "headers")? {
@@ -1020,7 +1039,10 @@ fn release_driver_key(key: &str) -> PyResult<()> {
 
 #[cfg(any(test, feature = "test-probes"))]
 #[pyfunction]
-pub(crate) fn _debug_fault_injection_rule_hit_count(driver_handle: &DriverHandle, rule_id: &str) -> PyResult<u32> {
+pub(crate) fn _debug_fault_injection_rule_hit_count(
+    driver_handle: &DriverHandle,
+    rule_id: &str,
+) -> PyResult<u32> {
     let rule = driver_handle.fault_rule(rule_id)?;
     Ok(rule.hit_count())
 }
@@ -1055,12 +1077,21 @@ pub(crate) fn _debug_cached_account_regions(
     let runtime = require_runtime_context("inspect cached account regions")?;
     Ok(py.allow_threads(|| {
         runtime.tokio_rt.block_on(async {
-            driver.cached_account_regions_for_testing().await.map(|(writes, reads)| {
-                (
-                    writes.iter().map(|region| region.as_str().to_owned()).collect(),
-                    reads.iter().map(|region| region.as_str().to_owned()).collect(),
-                )
-            })
+            driver
+                .cached_account_regions_for_testing()
+                .await
+                .map(|(writes, reads)| {
+                    (
+                        writes
+                            .iter()
+                            .map(|region| region.as_str().to_owned())
+                            .collect(),
+                        reads
+                            .iter()
+                            .map(|region| region.as_str().to_owned())
+                            .collect(),
+                    )
+                })
         })
     }))
 }
@@ -1103,11 +1134,9 @@ fn driver_identity(
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_close, compose_cache_key, config_fingerprint_from_value,
-        get_config_opt, master_key_fingerprint,
-        operation_options_from_config, read_consistency_from_str,
-        token_credential_fingerprint, validate_auth_inputs,
-        AUTH_EXCLUSIVE_ERROR,
+        apply_close, compose_cache_key, config_fingerprint_from_value, get_config_opt,
+        master_key_fingerprint, operation_options_from_config, read_consistency_from_str,
+        token_credential_fingerprint, validate_auth_inputs, AUTH_EXCLUSIVE_ERROR,
         AUTH_REQUIRED_ERROR,
     };
 
@@ -1263,15 +1292,24 @@ def mutate():
     fn fault_wait_budget_config_preserves_fractional_seconds() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
-            let config = PyModule::import_bound(py, "types").unwrap()
-                .getattr("SimpleNamespace").unwrap().call0().unwrap();
+            let config = PyModule::import_bound(py, "types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
             config.setattr("throttling_max_retry_count", 5).unwrap();
             for (seconds, milliseconds) in [(2.5, 2500), (10.0, 10000)] {
-                config.setattr("throttling_max_retry_wait_time_seconds", seconds).unwrap();
+                config
+                    .setattr("throttling_max_retry_wait_time_seconds", seconds)
+                    .unwrap();
                 let options = operation_options_from_config(Some(&config)).unwrap();
                 let throttle = options.throttling_retry_options.unwrap();
                 assert_eq!(throttle.max_retry_count, Some(5));
-                assert_eq!(throttle.max_retry_wait_time, Some(Duration::from_millis(milliseconds)));
+                assert_eq!(
+                    throttle.max_retry_wait_time,
+                    Some(Duration::from_millis(milliseconds))
+                );
             }
         });
     }
@@ -1344,24 +1382,40 @@ invalid = [
 "#,
                 "fault_headers.py",
                 "fault_headers",
-            ).unwrap();
+            )
+            .unwrap();
             let config = module.getattr("config").unwrap();
             let rule = module.getattr("rule").unwrap();
             let first = config_fingerprint(Some(&config)).unwrap();
             let rules = fault_rules_from_config(&config).unwrap();
             let response = rules[0].result().custom_response().unwrap();
             assert_eq!(u16::from(response.status_code()), 429);
-            assert_eq!(response.headers().get_optional_str(&HeaderName::from_static("x-ms-retry-after-ms")), Some("1000"));
-            assert_eq!(response.headers().get_optional_str(&HeaderName::from_static("x-ms-substatus")), Some("17"));
+            assert_eq!(
+                response
+                    .headers()
+                    .get_optional_str(&HeaderName::from_static("x-ms-retry-after-ms")),
+                Some("1000")
+            );
+            assert_eq!(
+                response
+                    .headers()
+                    .get_optional_str(&HeaderName::from_static("x-ms-substatus")),
+                Some("17")
+            );
             assert!(rules[0].result().delay().is_none());
-            rule.setattr("response_headers", module.getattr("equivalent").unwrap()).unwrap();
+            rule.setattr("response_headers", module.getattr("equivalent").unwrap())
+                .unwrap();
             assert_eq!(first, config_fingerprint(Some(&config)).unwrap());
             let headers = rule.getattr("response_headers").unwrap();
             headers.set_item("x-ms-retry-after-ms", "2000").unwrap();
             assert_ne!(first, config_fingerprint(Some(&config)).unwrap());
             let changed = fault_rules_from_config(&config).unwrap();
             assert_eq!(
-                changed[0].result().custom_response().unwrap().headers()
+                changed[0]
+                    .result()
+                    .custom_response()
+                    .unwrap()
+                    .headers()
                     .get_optional_str(&HeaderName::from_static("x-ms-retry-after-ms")),
                 Some("2000"),
             );
@@ -1379,7 +1433,10 @@ invalid = [
                 "ResponseTimeoutAfterService",
             ] {
                 rule.setattr("error_type", error_type).unwrap();
-                assert!(fault_rules_from_config(&config).unwrap_err().to_string().contains("response_headers"));
+                assert!(fault_rules_from_config(&config)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("response_headers"));
             }
         });
     }
@@ -1388,7 +1445,9 @@ invalid = [
     fn fault_response_body_is_preserved_and_changes_driver_identity() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(py, r#"
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
 from types import SimpleNamespace
 rule = SimpleNamespace(
     id="topology", operation_type="MetadataReadDatabaseAccount",
@@ -1396,7 +1455,11 @@ rule = SimpleNamespace(
     delay_ms=0, probability=1.0, hit_limit=None, enabled=True,
     response_body=b'{"id":"first"}')
 config = SimpleNamespace(fault_injection_rules=(rule,))
-"#, "fault_body.py", "fault_body").unwrap();
+"#,
+                "fault_body.py",
+                "fault_body",
+            )
+            .unwrap();
             let config = module.getattr("config").unwrap();
             let rule = module.getattr("rule").unwrap();
             let before = super::config_fingerprint(Some(&config)).unwrap();
@@ -1405,7 +1468,11 @@ config = SimpleNamespace(fault_injection_rules=(rule,))
                 rules[0].result().custom_response().unwrap().body(),
                 br#"{"id":"first"}"#
             );
-            rule.setattr("response_body", pyo3::types::PyBytes::new_bound(py, br#"{"id":"second"}"#)).unwrap();
+            rule.setattr(
+                "response_body",
+                pyo3::types::PyBytes::new_bound(py, br#"{"id":"second"}"#),
+            )
+            .unwrap();
             assert_ne!(before, super::config_fingerprint(Some(&config)).unwrap());
             rule.setattr("status_code", py.None()).unwrap();
             rule.setattr("error_type", "ConnectionError").unwrap();
@@ -1425,16 +1492,24 @@ config = SimpleNamespace(fault_injection_rules=(rule,))
     fn client_headers_configure_driver_and_isolate_cached_clients() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
-            let config = py.import_bound("types").unwrap()
-                .getattr("SimpleNamespace").unwrap().call0().unwrap();
+            let config = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
             let headers = pyo3::types::PyDict::new_bound(py);
             headers.set_item("X-Application", "first").unwrap();
             config.setattr("headers", &headers).unwrap();
             let first = super::config_fingerprint(Some(&config)).unwrap();
             let options = operation_options_from_config(Some(&config)).unwrap();
-            assert_eq!(options.custom_headers.unwrap()[
-                &azure_core::http::headers::HeaderName::from_static("x-application")
-            ].as_str(), "first");
+            assert_eq!(
+                options.custom_headers.unwrap()
+                    [&azure_core::http::headers::HeaderName::from_static("x-application")]
+                    .as_str(),
+                "first"
+            );
             headers.clear();
             headers.set_item("x-application", "first").unwrap();
             assert_eq!(first, super::config_fingerprint(Some(&config)).unwrap());
@@ -1895,13 +1970,17 @@ config = SimpleNamespace(fault_injection_rules=(rule,))
             assert_ne!(before, connection_fingerprint);
             rule.setattr("error_type", "ResponseTimeout").unwrap();
             let rules = fault_rules_from_config(&config).unwrap();
-            assert_eq!(rules[0].result().error_type(), Some(FaultInjectionErrorType::ResponseTimeout));
+            assert_eq!(
+                rules[0].result().error_type(),
+                Some(FaultInjectionErrorType::ResponseTimeout)
+            );
             assert!(rules[0].result().custom_response().is_none());
             assert_eq!(rules[0].result().delay(), Some(Duration::from_secs(2)));
             let response_fingerprint = config_fingerprint(Some(&config)).unwrap();
             assert_ne!(before, response_fingerprint);
             assert_ne!(connection_fingerprint, response_fingerprint);
-            rule.setattr("error_type", "ResponseTimeoutAfterService").unwrap();
+            rule.setattr("error_type", "ResponseTimeoutAfterService")
+                .unwrap();
             let rules = fault_rules_from_config(&config).unwrap();
             assert_eq!(
                 rules[0].result().error_type(),
@@ -1909,13 +1988,21 @@ config = SimpleNamespace(fault_injection_rules=(rule,))
             );
             assert!(rules[0].result().custom_response().is_none());
             assert_eq!(rules[0].result().delay(), Some(Duration::from_secs(2)));
-            assert_ne!(response_fingerprint, config_fingerprint(Some(&config)).unwrap());
+            assert_ne!(
+                response_fingerprint,
+                config_fingerprint(Some(&config)).unwrap()
+            );
             rule.setattr("status_code", 503).unwrap();
             assert!(fault_rules_from_config(&config).is_err());
             rule.setattr("status_code", py.None()).unwrap();
-            rule.setattr("response_body", pyo3::types::PyBytes::new_bound(py, b"body")).unwrap();
+            rule.setattr(
+                "response_body",
+                pyo3::types::PyBytes::new_bound(py, b"body"),
+            )
+            .unwrap();
             assert!(fault_rules_from_config(&config).is_err());
-            rule.setattr("response_body", pyo3::types::PyBytes::new_bound(py, b"")).unwrap();
+            rule.setattr("response_body", pyo3::types::PyBytes::new_bound(py, b""))
+                .unwrap();
             rule.setattr("sub_status", 1).unwrap();
             assert!(fault_rules_from_config(&config).is_err());
             rule.setattr("sub_status", 0).unwrap();
@@ -1956,18 +2043,29 @@ variants = [
 "#,
                 "identity_test.py",
                 "identity_test",
-            ).unwrap();
+            )
+            .unwrap();
             let url = "https://identity.invalid";
             let baseline = module.getattr("baseline").unwrap();
             let identity = super::driver_identity(url, Some("key"), Some(&baseline), None).unwrap();
-            assert_eq!(identity, super::driver_identity(url, Some("key"), None, None).unwrap());
+            assert_eq!(
+                identity,
+                super::driver_identity(url, Some("key"), None, None).unwrap()
+            );
             for config in module.getattr("variants").unwrap().iter().unwrap() {
                 let config = config.unwrap();
-                assert_ne!(identity, super::driver_identity(url, Some("key"), Some(&config), None).unwrap());
+                assert_ne!(
+                    identity,
+                    super::driver_identity(url, Some("key"), Some(&config), None).unwrap()
+                );
             }
-            assert_ne!(identity, super::driver_identity(url, Some("different-key"), None, None).unwrap());
+            assert_ne!(
+                identity,
+                super::driver_identity(url, Some("different-key"), None, None).unwrap()
+            );
             let credential = module.getattr("credential").unwrap();
-            let token_identity = super::driver_identity(url, None, None, Some(&credential)).unwrap();
+            let token_identity =
+                super::driver_identity(url, None, None, Some(&credential)).unwrap();
             assert_ne!(identity, token_identity);
             assert_eq!(
                 token_identity,
@@ -2225,8 +2323,7 @@ class Config:
             workers.push(std::thread::spawn(move || {
                 barrier.wait();
                 let address = Python::with_gil(|_py| {
-                    super::runtime_context()
-                        .tokio_rt as *const tokio::runtime::Runtime as usize
+                    super::runtime_context().tokio_rt as *const tokio::runtime::Runtime as usize
                 });
                 sender.send(address).unwrap();
             }));
@@ -2546,31 +2643,40 @@ class Config:
 
     #[test]
     fn selected_runtime_scopes_driver_reuse_and_survives_python_owner_release() {
-        use std::sync::Arc;
-        use url::Url;
+        use crate::driver_runtime::RuntimeHandle;
         use azure_data_cosmos_driver::in_memory_emulator::{
             InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
         };
-        use crate::driver_runtime::RuntimeHandle;
+        use std::sync::Arc;
+        use url::Url;
 
         crate::test_support::prepare_python();
         let endpoint = Url::parse("https://runtime-ownership.emulator.local").unwrap();
-        let config = VirtualAccountConfig::new(vec![VirtualRegion::new(
-            "East US", endpoint.clone(),
-        )]).unwrap();
+        let config =
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                .unwrap();
         let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
         let executor = super::runtime_context().tokio_rt;
-        let first = executor.block_on(emulator.runtime_builder().build()).unwrap();
-        let second = executor.block_on(emulator.runtime_builder().build()).unwrap();
+        let first = executor
+            .block_on(emulator.runtime_builder().build())
+            .unwrap();
+        let second = executor
+            .block_on(emulator.runtime_builder().build())
+            .unwrap();
         let weak_first = Arc::downgrade(&first);
         Python::with_gil(|py| {
             let first = Py::new(py, RuntimeHandle::new(first)).unwrap();
             let second = Py::new(py, RuntimeHandle::new(second)).unwrap();
             let acquire = |runtime: &Py<RuntimeHandle>| {
                 super::acquire_driver_handle(
-                    py, endpoint.as_str(), Some("ZW11bGF0b3Ita2V5"), None, None,
+                    py,
+                    endpoint.as_str(),
+                    Some("ZW11bGF0b3Ita2V5"),
+                    None,
+                    None,
                     Some(runtime.borrow(py)),
-                ).unwrap()
+                )
+                .unwrap()
             };
             let a = acquire(&first);
             let b = acquire(&first);
@@ -2709,22 +2815,40 @@ second = Credential()
                 "timeout_config.py", "timeout_config").unwrap();
             let config = module.getattr("config").unwrap();
             let options = operation_options_from_config(Some(&config)).unwrap();
-            assert_eq!(options.end_to_end_latency_policy.as_ref().unwrap().timeout(), Duration::from_secs(30));
+            assert_eq!(
+                options
+                    .end_to_end_latency_policy
+                    .as_ref()
+                    .unwrap()
+                    .timeout(),
+                Duration::from_secs(30)
+            );
             let account = std::sync::Arc::new(options);
             let operation = OperationOptionsBuilder::new()
-                .with_end_to_end_latency_policy(super::EndToEndOperationLatencyPolicy::new(Duration::from_secs(2)))
+                .with_end_to_end_latency_policy(super::EndToEndOperationLatencyPolicy::new(
+                    Duration::from_secs(2),
+                ))
                 .build();
             for (request, expected) in [(None, 30), (Some(&operation), 2), (None, 30)] {
                 let view = OperationOptionsView::new(None, None, Some(account.clone()), request);
-                assert_eq!(view.end_to_end_latency_policy().unwrap().timeout(), Duration::from_secs(expected));
+                assert_eq!(
+                    view.end_to_end_latency_policy().unwrap().timeout(),
+                    Duration::from_secs(expected)
+                );
             }
-            let first_identity = super::driver_identity(
-                "https://timeout.invalid", Some("key"), Some(&config), None).unwrap();
+            let first_identity =
+                super::driver_identity("https://timeout.invalid", Some("key"), Some(&config), None)
+                    .unwrap();
             config.setattr("operation_timeout_seconds", 2).unwrap();
-            assert_ne!(first_identity, super::driver_identity(
-                "https://timeout.invalid", Some("key"), Some(&config), None).unwrap());
+            assert_ne!(
+                first_identity,
+                super::driver_identity("https://timeout.invalid", Some("key"), Some(&config), None)
+                    .unwrap()
+            );
             for invalid in [0.5, f64::NAN, f64::INFINITY] {
-                config.setattr("operation_timeout_seconds", invalid).unwrap();
+                config
+                    .setattr("operation_timeout_seconds", invalid)
+                    .unwrap();
                 assert!(operation_options_from_config(Some(&config)).is_err());
             }
         });
@@ -2732,7 +2856,9 @@ second = Credential()
 
     mod handle_ownership_tests {
         use crate::driver_runtime::RuntimeHandle;
-        use crate::runtime::{acquire_driver_handle, drivers, release_driver_handle, runtime_context};
+        use crate::runtime::{
+            acquire_driver_handle, drivers, release_driver_handle, runtime_context,
+        };
         use azure_data_cosmos_driver::in_memory_emulator::{
             InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
         };
@@ -2744,18 +2870,27 @@ second = Credential()
         fn handle_retains_original_driver_across_close_and_recreation() {
             crate::test_support::prepare_python();
             let endpoint = Url::parse("https://owning-handle.emulator.local").unwrap();
-            let config = VirtualAccountConfig::new(vec![
-                VirtualRegion::new("East US", endpoint.clone()),
-            ]).unwrap();
+            let config =
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())])
+                    .unwrap();
             let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
-            let runtime = runtime_context().tokio_rt
-                .block_on(emulator.runtime_builder().build()).unwrap();
+            let runtime = runtime_context()
+                .tokio_rt
+                .block_on(emulator.runtime_builder().build())
+                .unwrap();
             Python::with_gil(|py| {
                 let runtime = Py::new(py, RuntimeHandle::new(runtime)).unwrap();
-                let acquire = || acquire_driver_handle(
-                    py, endpoint.as_str(), Some("ZW11bGF0b3Ita2V5"), None, None,
-                    Some(runtime.borrow(py)),
-                ).unwrap();
+                let acquire = || {
+                    acquire_driver_handle(
+                        py,
+                        endpoint.as_str(),
+                        Some("ZW11bGF0b3Ita2V5"),
+                        None,
+                        None,
+                        Some(runtime.borrow(py)),
+                    )
+                    .unwrap()
+                };
                 let first = acquire();
                 let second = acquire();
                 let key = first.cache_key().to_owned();

@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Await metadata pages while retaining each iterator's own bookmark."""
+"""Page through database and container listings asynchronously."""
 
 from typing import Any, Awaitable, Callable, Optional
 
@@ -14,10 +14,12 @@ from ..._telemetry import trace_operation_async
 
 
 class AsyncMetadataFeedPageIterator(AsyncPageIterator):
-    """Await database or container pages using shared response rules.
+    """Return the pages of a database or container listing.
 
-    :param MetadataFeedConfig config: Operation-specific request preparation.
-    :param str continuation_token: Optional bookmark from an earlier page.
+    Pages are checked the same way as in the sync pager.
+
+    :param MetadataFeedConfig config: The listing that builds each page request.
+    :param str continuation_token: Optional continuation token from an earlier page.
     """
 
     def __init__(self, config: MetadataFeedConfig, continuation_token: Optional[str] = None) -> None:
@@ -28,7 +30,7 @@ class AsyncMetadataFeedPageIterator(AsyncPageIterator):
         return value
 
     async def __anext__(self) -> Any:
-        """Prevent overlapping fetches and mark failures, including cancellation.
+        """Fetch the next page. A failure, including cancellation, stops the pager.
 
         :return: The next page of rows.
         :rtype: Any
@@ -45,13 +47,13 @@ class AsyncMetadataFeedPageIterator(AsyncPageIterator):
             self.state.lock.release()
 
     async def _fetch(self, _token: Optional[str]) -> Any:
-        """Skip empty pages under one deadline and return the next rows and token.
+        """Fetch pages until one has rows or the listing ends.
 
-        The backend page is parsed before state.accept() calls the synchronous
-        response hook. Errors do not switch to the legacy path.
+        Empty pages are skipped. Each page is read before the response hook is
+        called, and the hook is called synchronously.
 
-        :param str _token: Unused azure-core token; the page state owns its bookmark.
-        :return: The next bookmark and rows.
+        :param str _token: Unused; the page state keeps the continuation token.
+        :return: The next continuation token and the rows.
         :rtype: tuple
         """
         state = self.state
@@ -71,7 +73,7 @@ class AsyncMetadataFeedPageIterator(AsyncPageIterator):
             try:
                 page = await pages.__anext__()
             except StopAsyncIteration as error:
-                raise BindingProtocolError(f"Rust backend returned no {state.config.operation} page.") from error
+                raise BindingProtocolError("No page was returned for this request.") from error
             finally:
                 await pages.aclose()
             return state.parse(page)

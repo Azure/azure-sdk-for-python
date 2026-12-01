@@ -273,6 +273,19 @@ def test_partition_scope_roundtrips(feed, key, wire):
     assert partition_key_header_text(feed.calls[-1][0]) == wire
 
 
+@pytest.mark.parametrize("channel,other", [
+    ("request_options", {}), ("feed_options", {}), ("feed_options", {"request_options": {}}),
+])
+def test_nested_partition_key_scopes_initial_and_resumed_pages_rust(feed, channel, other):
+    options = {"partitionKey": ["customer-17", 0]}
+    pages = feed.proxy.query_items_change_feed(**{channel: options}, **other).by_page()
+    feed.next_page(pages)
+    resumed = feed.proxy.query_items_change_feed(continuation=pages.continuation_token).by_page()
+    feed.next_page(resumed)
+    assert [partition_key_header_text(call[0]) for call in feed.calls] == ['["customer-17",0]'] * 2
+    assert options == {"partitionKey": ["customer-17", 0]}
+
+
 @pytest.mark.parametrize(
     "start", ["Now", "now", "Beginning", datetime(2025, 1, 2, tzinfo=timezone.utc)]
 )
@@ -318,6 +331,11 @@ def test_start_and_feed_range_roundtrip(feed, start):
         ({"availability_strategy": None}, TypeError),
         ({"request_options": {"availabilityStrategy": None}}, TypeError),
         ({"feed_options": {"availabilityStrategy": None}}, TypeError),
+        ({"request_options": {}, "feed_options": {"stream": True}}, TypeError),
+        ({"request_options": None, "feed_options": {"populateQueryMetrics": False}}, TypeError),
+        ({"partition_key": None, "feed_options": {"partitionKey": "A"}}, TypeError),
+        ({"request_options": {"partitionKey": "A"}, "feed_options": {"partitionKey": "B"}}, TypeError),
+        ({"response_hook": AsyncMock()}, TypeError),
         ({"continuation": "c1.query"}, ValueError),
         ({"continuation": "42"}, ValueError),
         ({"continuation": "cf1.invalid"}, ValueError),
@@ -423,7 +441,7 @@ def test_stream_is_rejected_before_io_rust(feed, source, value):
 def test_per_call_retry_options_are_rejected_before_io_rust(feed, source, option, value):
     kwargs = {option: value} if source == "keyword" else {source: {option: value}}
     original = deepcopy(kwargs)
-    with pytest.raises(TypeError, match=rf"per-call {option}.*omit this option.*driver-managed retries"):
+    with pytest.raises(TypeError, match=rf"per-call {option}.*omit this option; the SDK retries reads itself"):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
@@ -446,7 +464,7 @@ def test_per_call_retry_options_are_rejected_before_io_rust(feed, source, option
 def test_retry_on_methods_is_rejected_before_io_rust(feed, source, value):
     kwargs = {"retry_on_methods": value} if source == "keyword" else {source: {"retry_on_methods": value}}
     original = deepcopy(kwargs)
-    with pytest.raises(TypeError, match=r"per-call retry_on_methods.*omit this option.*driver-managed retries"):
+    with pytest.raises(TypeError, match=r"per-call retry_on_methods.*omit this option; the SDK retries reads itself"):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
@@ -709,7 +727,7 @@ def test_content_type_is_rejected_before_io_rust(feed, source, value):  # pylint
     original = deepcopy(kwargs)
     with pytest.raises(
         TypeError,
-        match=r"does not accept content_type.*omit this option.*Rust driver manages Content-Type",
+        match=r"does not accept content_type.*omit this option.*The SDK sets Content-Type itself",
     ):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
@@ -748,7 +766,7 @@ def test_access_condition_is_rejected_before_io_rust(feed, source, value):  # py
     original = deepcopy(kwargs)
     with pytest.raises(
         TypeError,
-        match=r"does not accept access_condition.*use continuation instead.*token returned by this Rust-backed API",
+        match=r"does not accept access_condition.*use continuation instead.*token returned by query_items_change_feed",
     ):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
@@ -913,6 +931,14 @@ def test_hook_failure_does_not_advance_public_bookmark_or_replay(feed):
     assert len(feed.calls) == 2
 
 
+def test_change_feed_uses_each_calls_remaining_timeout_rust(feed):
+    feed.init_delay = 2
+    for timeout in (19, 7):
+        pages = feed.proxy.query_items_change_feed(timeout=timeout).by_page()
+        feed.next_page(pages)
+    assert [timeout_seconds for _, _, timeout_seconds in feed.calls] == [17, 5]
+
+
 def test_deadline_is_page_local_and_failure_safe(feed):
     pages = feed.proxy.query_items_change_feed(timeout=2).by_page()
     feed.init_delay = 0.25
@@ -1014,14 +1040,17 @@ def test_continuation_settings_are_validated_at_call_rust(feed, source):
     assert not feed.calls
 
 
-@pytest.mark.parametrize("client_context", ["legacy", "missing"])
-def test_change_feed_requires_rust_without_legacy_execution(feed, client_context, monkeypatch):
+@pytest.mark.parametrize("client_context,error,message", [
+    ("legacy", ValueError, r"^query_items_change_feed is not supported with this client configuration\.$"),
+    ("missing", RuntimeError, "requires a container client"),
+])
+def test_change_feed_requires_rust_without_legacy_execution(feed, client_context, error, message, monkeypatch):
     backend = SimpleNamespace(name="core-python")
     feed.connection._backend = backend
     feed.proxy._client_context = CosmosClientContext(backend) if client_context == "legacy" else None
     metadata = MagicMock(side_effect=AssertionError("change feed must not load legacy metadata"))
     monkeypatch.setattr(feed.proxy, "_get_properties_with_options", metadata)
-    with pytest.raises(NotImplementedError, match="query_items_change_feed requires a client-owned Rust backend"):
+    with pytest.raises(error, match=message):
         feed.proxy.query_items_change_feed()
     metadata.assert_not_called()
     assert not feed.connection.mock_calls
@@ -1086,13 +1115,13 @@ def _legacy_checkpoint(mode, key):
 # ):  # pylint: disable=redefined-outer-name
 #     pages = feed.proxy.query_items_change_feed().by_page()
 #     feed.next_page(pages)
-#     with pytest.raises(ValueError, match="incompatible backend"):
+#     with pytest.raises(ValueError, match="different container"):
 #         legacy.proxy.query_items_change_feed(
 #             continuation=pages.continuation_token
 #         ).by_page()
 #     core_pages = legacy.proxy.query_items_change_feed().by_page()
 #     legacy.next_page(core_pages)
-#     with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+#     with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
 #         feed.proxy.query_items_change_feed(
 #             continuation=core_pages.continuation_token
 #         ).by_page()
@@ -1109,7 +1138,7 @@ def _legacy_checkpoint(mode, key):
 #     token = core_pages.continuation_token
 #     kwargs = {"continuation": token} if channel == "keyword" else {channel: {"continuation": token}}
 #     original = deepcopy(kwargs)
-#     with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+#     with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
 #         if channel == "by_page":
 #             feed.proxy.query_items_change_feed(partition_key=key).by_page(continuation_token=token)
 #         else:
@@ -1130,7 +1159,7 @@ def test_legacy_key_checkpoint_rejected_before_io_rust(
     token = base64.b64encode(json.dumps(_legacy_checkpoint(mode, key)).encode()).decode()
     kwargs = {"continuation": token} if channel == "keyword" else {channel: {"continuation": token}}
     original = deepcopy(kwargs)
-    with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+    with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
         if channel == "by_page":
             feed.proxy.query_items_change_feed(partition_key=key).by_page(continuation_token=token)
         else:
@@ -1157,7 +1186,7 @@ def test_legacy_v1_etag_rejected_even_with_complete_key_rust(
             },
         }).encode()).decode().rstrip("=")
     kwargs = {"continuation": token} if channel == "keyword" else {channel: {"continuation": token}}
-    with pytest.raises(ValueError, match="incompatible backend|Use a token returned by the Rust-backed change feed"):
+    with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
         if channel == "by_page":
             feed.proxy.query_items_change_feed(partition_key=None).by_page(continuation_token=token)
         else:
@@ -1176,7 +1205,7 @@ def test_legacy_v1_etag_rejected_even_with_complete_key_rust(
 #     saved = json.loads(base64.b64decode(pages.continuation_token))
 #     saved["continuation"]["continuation"] *= 2
 #     token = base64.b64encode(json.dumps(saved).encode()).decode()
-#     with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+#     with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
 #         feed.proxy.query_items_change_feed(continuation=token)
 #     assert feed.calls == []
 
@@ -1184,7 +1213,7 @@ def test_multiple_legacy_positions_remain_unsupported_rust(feed):
     saved = _legacy_checkpoint("LatestVersion", "customer")
     saved["continuation"]["continuation"] *= 2
     token = base64.b64encode(json.dumps(saved).encode()).decode()
-    with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+    with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
         feed.proxy.query_items_change_feed(continuation=token)
     assert feed.calls == []
 
@@ -1196,11 +1225,13 @@ def test_avad_delete_record_is_not_unwrapped(feed):
     assert feed.next_page(pages) == [record]
 
 
-def test_invalid_latest_envelope_poisoned_without_checkpoint(feed):
-    feed.pages[0] = ([{"id": "unstructured"}], "c1.a")
+@pytest.mark.parametrize("record", [{"id": "unstructured"}, {"current": []}], ids=["missing", "malformed"])
+def test_invalid_latest_envelope_poisoned_without_checkpoint(feed, record):
+    feed.pages[0] = ([record], "c1.a")
     pages = feed.proxy.query_items_change_feed().by_page()
-    with pytest.raises(ValueError, match="without current"):
+    with pytest.raises(ValueError) as failure:
         feed.next_page(pages)
+    assert str(failure.value) == "The change feed response did not contain a valid latest version of an item."
     assert pages.continuation_token is None
     with pytest.raises(RuntimeError, match="pager failed"):
         feed.next_page(pages)
@@ -1216,10 +1247,8 @@ def test_iteration_stop_hook_is_not_silent_exhaustion(feed):
     assert pages.continuation_token is None
 
 
-def test_async_cancellation_and_concurrent_fetch_are_failure_safe(feed):
-    if not feed.async_mode:
-        pytest.skip("async cancellation")
-
+@pytest.mark.parametrize("base_feed", [True], ids=["async"], indirect=True)
+def test_async_cancellation_and_concurrent_fetch_are_failure_safe_rust(feed):
     async def run():
         pages = feed.proxy.query_items_change_feed().by_page()
         await pages.__anext__()
@@ -1438,10 +1467,10 @@ def test_change_feed_samples_resume_from_pager(feed, scenario, monkeypatch):
 #     with pytest.warns(DeprecationWarning):
 #         pages = legacy.proxy.query_items_change_feed(partition_key_range_id="0").by_page()
 #     legacy.next_page(pages)
-#     with pytest.raises(ValueError, match="incompatible backend"):
+#     with pytest.raises(ValueError, match="different container"):
 #         feed.proxy.query_items_change_feed(continuation=pages.continuation_token)
 #     with pytest.warns(DeprecationWarning), pytest.raises(
-#         ValueError, match="Use a token returned by the Rust-backed change feed"
+#         ValueError, match="Use a token returned by query_items_change_feed"
 #     ):
 #         feed.proxy.query_items_change_feed(partition_key_range_id="0", continuation='"42"')
 #     assert not feed.calls
@@ -1454,10 +1483,10 @@ def test_legacy_range_id_checkpoint_is_not_restarted_on_rust(feed):
             "partition_key": None, "feed_range": None, "range_id": "0",
         },
     }).encode()).decode().rstrip("=")
-    with pytest.raises(ValueError, match="incompatible backend"):
+    with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed for this container"):
         feed.proxy.query_items_change_feed(continuation=token)
     with pytest.warns(DeprecationWarning), pytest.raises(
-        ValueError, match="Use a token returned by the Rust-backed change feed"
+        ValueError, match="Use a token returned by query_items_change_feed"
     ):
         feed.proxy.query_items_change_feed(partition_key_range_id="0", continuation='"42"')
     assert not feed.calls

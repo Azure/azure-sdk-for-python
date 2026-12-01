@@ -805,7 +805,7 @@ def test_invalid_throttle_status_on_time_out_is_reported_rust(status):
     """
     time_out = TimeoutError("operation time ran out")
     time_out.__dict__["_cosmos_timeout_throttle_status"] = status
-    with pytest.raises(BindingProtocolError, match="invalid timeout throttle status"):
+    with pytest.raises(BindingProtocolError, match=r"^The timeout included invalid throttling information\.$"):
         shared.operation_timeout_error(time_out)
 
 

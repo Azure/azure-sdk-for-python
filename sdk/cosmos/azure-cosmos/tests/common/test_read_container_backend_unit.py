@@ -165,7 +165,7 @@ def test_metadata_preload_accepts_internal_start_time_and_keeps_time_limit_rust(
         assert "operationstarttime" not in {name.lower() for name in wire_headers(prepared)}
 
 
-def test_expired_metadata_preload_time_limit_sends_no_request_rust(metadata_read_case):
+def test_expired_metadata_preload_time_limit_sends_no_request_rust(metadata_read_case, recwarn):
     """If the operation's time limit has already passed, loading container properties
     raises a timeout error without sending a request or caching anything.
     """
@@ -180,6 +180,7 @@ def test_expired_metadata_preload_time_limit_sends_no_request_rust(metadata_read
         if inspect.isawaitable(result):
             asyncio.run(result)
     _assert_no_request(case)
+    assert not any("was never awaited" in str(w.message) for w in recwarn)
 
 
 def test_sync_async_read_parameter_contracts_match_rust():
@@ -344,6 +345,16 @@ def test_supported_timeout_rust(read_case, timeout):
         case.connection.ReadContainer.assert_not_called()
 
 
+@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
+@pytest.mark.parametrize("source", ["request_options", "feed_options"])
+def test_read_preserves_options_after_rejecting_nested_timeout_rust(read_case, source):
+    options = {"timeout": 10}
+    with pytest.raises(TypeError, match="pass timeout directly"):
+        _read(read_case, **{source: options})
+    assert options == {"timeout": 10}
+    _assert_no_request(read_case)
+
+
 @pytest.mark.parametrize("kwargs", [
     {"timeout": 0.5}, {"timeout": False}, {"timeout": float("nan")},
     {"timeout": float("inf")}, {"timeout": "10"},
@@ -376,8 +387,11 @@ def test_unsupported_settings_fail_without_switching_request_path_rust(read_case
         _read(case, **kwargs)
         case.sender.execute.assert_not_called()
         return
-    with pytest.raises(TypeError, match="ContainerProxy.read"):
+    with pytest.raises(TypeError, match=r"ContainerProxy\.read") as caught:
         _read(case, **kwargs)
+    if "initial_headers" in kwargs:
+        assert "User-Agent" in str(caught.value)
+        assert "the SDK sets these headers" in str(caught.value)
     _assert_no_request(case)
 
 

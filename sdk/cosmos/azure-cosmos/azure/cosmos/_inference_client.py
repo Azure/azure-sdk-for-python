@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Client-owned settings and lazy initialization for the separate inference service."""
+"""Configure and share the semantic reranking service for a client."""
 
 from dataclasses import dataclass
 from threading import Lock
@@ -24,7 +24,7 @@ _CredentialT = TypeVar("_CredentialT", TokenCredential, AsyncTokenCredential)
 
 @dataclass(frozen=True)
 class InferenceClientSettings(Generic[_CredentialT]):
-    """Inference configuration prepared by CosmosClient, without a connection."""
+    """Credentials and request settings for semantic reranking."""
 
     aad_credentials: Optional[_CredentialT]
     request_timeout: float
@@ -33,9 +33,12 @@ class InferenceClientSettings(Generic[_CredentialT]):
     enable_diagnostics_logging: bool
 
 
-# This is an internal lazy service holder, not a public service client.
+# Internal helper, not a public service client, so the public-client pylint rules do not apply.
 class InferenceClient(Generic[_CredentialT, _ServiceT]):  # pylint: disable=client-accepts-api-version-keyword
-    """Share one lazily created inference service across a client's proxies."""
+    """Create the inference service the first time it is needed.
+
+    One service is shared by every database and container object of the same client.
+    """
 
     def __init__(  # pylint: disable=missing-client-constructor-parameter-credential,missing-client-constructor-parameter-kwargs
         self,
@@ -48,7 +51,13 @@ class InferenceClient(Generic[_CredentialT, _ServiceT]):  # pylint: disable=clie
         self._lock = Lock()
 
     def get_service(self) -> Optional[_ServiceT]:
-        """Create on first use; construction is synchronous for both service types."""
+        """Return the inference service, creating it on the first call.
+
+        :return: The service, or None when the client has no Microsoft Entra ID credential.
+        :rtype: object or None
+        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Status 400 if initialization
+            fails with a ValueError, for example when the service endpoint is not configured.
+        """
         if self._service is None and self._settings.aad_credentials:
             with self._lock:
                 if self._service is None:

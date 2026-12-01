@@ -3,13 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Build prepared item requests from body bytes, partition keys, and request options.
-
-These builders do not send requests. For a read, "order-42" and "customer-17"
-become the item id and typed partition-key input on PreparedRequest. For a
-write without an explicit partition key, the record asks the binding to
-extract the key from the body.
-"""
+"""Build single-item requests from serialized bodies, partition keys and request options."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -36,13 +30,22 @@ def _build_item_headers_and_settings(
     container_rid: Optional[str],
     no_response_on_write_default: bool = False,
 ) -> tuple[Dict[str, str], RequestSettings]:
+    """Turn request options into request headers and request settings.
+
+    :param Mapping[str, Any] request_options: Request options; copied, not changed.
+    :param str or None container_rid: Container resource ID to use instead of any caller-supplied ID.
+        None preserves the request options.
+    :param bool no_response_on_write_default: Client default for leaving the body out of write responses.
+    :return: The request headers and the request settings.
+    :rtype: tuple[dict[str, str], ~azure.cosmos._backend.request_settings.RequestSettings]
+    """
     options = dict(request_options)
     apply_no_response_on_write_default(options, no_response_on_write_default)
     if container_rid is not None:
         stamp_container_rid(options, container_rid)
     headers, settings = build_request_headers_and_settings(options)
     if container_rid is not None:
-        # The resolved container id wins over a customer-supplied header value.
+        # The container resource ID (rid) given here wins over one in the caller's headers.
         headers.pop("x-ms-cosmos-intended-collection-rid", None)
         settings = replace(settings, resource=replace(settings.resource, container_rid=container_rid))
     return headers, settings
@@ -59,16 +62,16 @@ def build_create_item_request(
     no_response_on_write_default: bool = False,
     extract_partition_key: bool = False,
 ) -> PreparedRequest:
-    """Build a prepared request with an explicit key or a binding extraction instruction.
+    """Build a create request with an explicit partition key, or one read from the document.
 
     :keyword str container_link: Parent container resource link.
     :keyword SerializedDocument document: Serialized document and its resolved ID.
     :keyword Any partition_key_value: Public key to normalize when extraction is disabled.
-    :keyword str or None container_rid: Resolved container RID overriding caller headers when supplied.
+    :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
     :keyword Mapping[str, Any] request_options: Internal options copied before header and settings translation.
     :keyword Any indexing_directive: Optional indexing directive overriding the request options.
     :keyword bool no_response_on_write_default: Client default for suppressing write response bodies.
-    :keyword bool extract_partition_key: Whether the binding should extract the key from the document.
+    :keyword bool extract_partition_key: Whether the SDK reads the partition key from the document.
     :return: The prepared creation request.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
@@ -102,21 +105,19 @@ def build_delete_item_request(
     :keyword str container_link: Parent container resource link.
     :keyword str or None item_id: Explicit target ID when no resource address is supplied.
     :keyword Any partition_key_value: Public key to normalize for the request.
-    :keyword str or None container_rid: Resolved container RID overriding caller headers when supplied.
+    :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
     :keyword Mapping[str, Any] request_options: Internal options to translate into headers and settings.
     :keyword str or None item_self_link: Returned item resource address retained for routing.
     :return: The prepared deletion request.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
-    headers, settings = _build_item_headers_and_settings(request_options, container_rid)
-    return PreparedRequest(
-        op=OP_DELETE_ITEM,
+    return _build_target_request(
+        OP_DELETE_ITEM,
         container_link=container_link,
-        body_bytes=b"",
-        partition_key=normalize_partition_key(partition_key_value),
-        headers=headers,
-        settings=settings,
         item_id=item_id,
+        partition_key_value=partition_key_value,
+        container_rid=container_rid,
+        request_options=request_options,
         item_self_link=item_self_link,
     )
 
@@ -135,15 +136,48 @@ def build_read_item_request(
     :keyword str container_link: Parent container resource link.
     :keyword str or None item_id: Explicit target ID when no resource address is supplied.
     :keyword Any partition_key_value: Public key to normalize for the request.
-    :keyword str or None container_rid: Resolved container RID overriding caller headers when supplied.
+    :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
     :keyword Mapping[str, Any] request_options: Internal options to translate into headers and settings.
     :keyword str or None item_self_link: Returned item resource address retained for routing.
     :return: The prepared read request.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
+    return _build_target_request(
+        OP_READ_ITEM,
+        container_link=container_link,
+        item_id=item_id,
+        partition_key_value=partition_key_value,
+        container_rid=container_rid,
+        request_options=request_options,
+        item_self_link=item_self_link,
+    )
+
+
+def _build_target_request(
+    op: str,
+    *,
+    container_link: str,
+    item_id: Optional[str],
+    partition_key_value: Any,
+    container_rid: Optional[str],
+    request_options: Mapping[str, Any],
+    item_self_link: Optional[str],
+) -> PreparedRequest:
+    """Build a request with no body that targets one item (read or delete).
+
+    :param str op: Backend operation identifier.
+    :keyword str container_link: Parent container resource link.
+    :keyword str or None item_id: Explicit target ID when no resource address is supplied.
+    :keyword Any partition_key_value: Public key to normalize for the request.
+    :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
+    :keyword Mapping[str, Any] request_options: Internal options to translate into headers and settings.
+    :keyword str or None item_self_link: Returned item resource address retained for routing.
+    :return: The prepared request.
+    :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
+    """
     headers, settings = _build_item_headers_and_settings(request_options, container_rid)
     return PreparedRequest(
-        op=OP_READ_ITEM,
+        op=op,
         container_link=container_link,
         body_bytes=b"",
         partition_key=normalize_partition_key(partition_key_value),
@@ -172,11 +206,11 @@ def _build_write_prepared(
     :keyword str container_link: Parent container resource link.
     :keyword bytes body_bytes: Already serialized request body.
     :keyword Any partition_key_value: Public key to normalize when extraction is disabled.
-    :keyword str or None container_rid: Resolved container RID overriding caller headers when supplied.
+    :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
     :keyword Mapping[str, Any] request_options: Internal options to translate into headers and settings.
     :keyword str or None item_id: Target or document ID carried by the request.
     :keyword bool no_response_on_write_default: Client default for suppressing write response bodies.
-    :keyword bool extract_partition_key: Whether the binding should extract the key from the body.
+    :keyword bool extract_partition_key: Whether the SDK reads the partition key from the body when the request runs.
     :return: The prepared write request.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
@@ -211,10 +245,10 @@ def build_upsert_item_request(
     :keyword str container_link: Parent container resource link.
     :keyword SerializedDocument document: Serialized document and its target ID.
     :keyword Any partition_key_value: Public key to normalize when extraction is disabled.
-    :keyword str or None container_rid: Resolved container RID overriding caller headers when supplied.
+    :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
     :keyword Mapping[str, Any] request_options: Internal options to translate into headers and settings.
     :keyword bool no_response_on_write_default: Client default for suppressing write response bodies.
-    :keyword bool extract_partition_key: Whether the binding should extract the key from the document.
+    :keyword bool extract_partition_key: Whether the SDK reads the partition key from the document.
     :return: The prepared upsert request.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
@@ -246,10 +280,10 @@ def build_replace_item_request(
     :keyword SerializedDocument document: Serialized replacement body.
     :keyword str item_id: Explicit target ID, independent of the replacement body's ID.
     :keyword Any partition_key_value: Public key to normalize when extraction is disabled.
-    :keyword str or None container_rid: Resolved container RID overriding caller headers when supplied.
+    :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
     :keyword Mapping[str, Any] request_options: Internal options to translate into headers and settings.
     :keyword bool no_response_on_write_default: Client default for suppressing write response bodies.
-    :keyword bool extract_partition_key: Whether the binding should extract the key from the document.
+    :keyword bool extract_partition_key: Whether the SDK reads the partition key from the document.
     :keyword str or None item_self_link: Returned item resource address retained for routing.
     :return: The prepared replacement request.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
@@ -281,7 +315,7 @@ def build_patch_item_request(
     :keyword str or None item_id: Explicit target ID when no resource address is supplied.
     :keyword bytes body_bytes: Serialized patch operations and optional condition.
     :keyword Any partition_key_value: Public key to normalize for the request.
-    :keyword str or None container_rid: Resolved container RID overriding caller headers when supplied.
+    :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
     :keyword Mapping[str, Any] request_options: Internal options to translate into headers and settings.
     :keyword bool no_response_on_write_default: Client default for suppressing write response bodies.
     :keyword str or None item_self_link: Returned item resource address retained for routing.

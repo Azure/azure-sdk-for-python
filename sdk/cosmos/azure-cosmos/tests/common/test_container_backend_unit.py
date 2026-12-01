@@ -78,8 +78,7 @@ from azure.cosmos._cosmos_responses import CosmosDict
 from azure.cosmos._helpers._request_container import (
     build_create_container_prepared,
     build_read_container_prepared,
-    is_create_container_rust_eligible,
-    is_read_container_rust_eligible,
+    container_change_routing,
 )
 from azure.cosmos._helpers._container_operations import ContainerHelper
 from azure.cosmos._helpers._client_context import (
@@ -1150,10 +1149,13 @@ def test_container_create_rejects_unsupported_options_before_sending_rust(contai
     hook = MagicMock()
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
-        else (TypeError, "create_container.*legacy Python")
+        else (TypeError, r"create_container\(\)")
     )
-    with pytest.raises(error, match=message):
+    with pytest.raises(error, match=message) as caught:
         _call_container_create(case, "c1", PartitionKey(path="/pk"), response_hook=hook, **kwargs)
+    if "initial_headers" in kwargs:
+        assert next(iter(kwargs["initial_headers"])) in str(caught.value)
+        assert "the SDK sets these headers" in str(caught.value)
     case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     hook.assert_not_called()
@@ -1567,15 +1569,17 @@ def test_container_get_or_create_sends_headers_from_option_dicts_rust(
         if top_level_headers is not None:
             expected = top_level_headers
     kwargs_before = deepcopy(kwargs)
-    create_options_check = MagicMock(wraps=is_create_container_rust_eligible)
+    from azure.cosmos._helpers._request_container import _container_change_options_error
+
+    create_options_check = MagicMock(wraps=_container_change_options_error)
     monkeypatch.setattr(
-        "azure.cosmos._helpers._request_container.is_create_container_rust_eligible",
+        "azure.cosmos._helpers._request_container._container_change_options_error",
         create_options_check,
     )
     assert _call_get_or_create(case, **kwargs).id == "c1"
     assert kwargs == kwargs_before
-    create_options_check.assert_called_once()
-    assert create_options_check.call_args.args[0]["initialHeaders"] == expected
+    assert create_options_check.call_count == (2 if case.missing else 1)
+    assert create_options_check.call_args_list[0].args[0]["initialHeaders"] == expected
     operations = [call.args[0] for call in case.sender.execute.call_args_list]
     assert [op.op for op in operations] == (
         [OP_READ_CONTAINER, OP_CREATE_CONTAINER]
@@ -1628,7 +1632,7 @@ def test_container_get_or_create_rejects_retry_write_before_read_rust(
         side_effect=AssertionError("unexpected source-container lookup")
     )
     with pytest.raises(
-        TypeError, match="create_container_if_not_exists.*retry_write.*Rust driver"
+        TypeError, match="create_container_if_not_exists.*retry_write.*write failures"
     ):
         _call_get_or_create(
             case,
@@ -1708,8 +1712,11 @@ def test_container_get_or_create_checks_create_options_before_read_rust(containe
         (ValueError, "timeout must be") if "timeout" in kwargs
         else (TypeError, "create_container_if_not_exists")
     )
-    with pytest.raises(error, match=message):
+    with pytest.raises(error, match=message) as caught:
         _call_get_or_create(case, response_hook=hook, **kwargs)
+    if "initial_headers" in kwargs:
+        assert "User-Agent" in str(caught.value)
+        assert "the SDK sets these headers" in str(caught.value)
     case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
@@ -2210,10 +2217,10 @@ def test_container_get_or_create_read_preparation_does_not_change_caller_options
     kwargs = {"request_options": {"initialHeaders": {"x-company-trace": "setup"}},
               "match_condition": MatchConditions.IfMissing, "etag": "unused", "timeout": 10}
     kwargs_before = deepcopy(kwargs)
-    read_options, remaining_kwargs, supported, _deadline = prepare_container_get_or_create_read(
+    read_options, remaining_kwargs, routing, _deadline = prepare_container_get_or_create_read(
         kwargs, initial_headers=None, offer_throughput=400
     )
-    assert supported
+    assert routing.supported
     assert kwargs == kwargs_before
     assert read_options["accessCondition"] == {"type": "IfNoneMatch", "condition": "*"}
     assert "offerThroughput" not in read_options
@@ -2400,7 +2407,7 @@ def test_create_container_is_supported_with_standard_options_rust():
     """A create with only standard options, such as throughput and a timeout, is
     supported.
     """
-    assert is_create_container_rust_eligible({"offerThroughput": 400}, {"timeout": 3.5}) is True
+    assert container_change_routing(OP_CREATE_CONTAINER, {"offerThroughput": 400}, {"timeout": 3.5}).supported
 
 
 def test_create_container_is_not_supported_with_an_intended_container_internal_id_rust():
@@ -2410,7 +2417,7 @@ def test_create_container_is_not_supported_with_an_intended_container_internal_i
     For other requests the SDK sends that value in the
     ``x-ms-cosmos-intended-collection-rid`` header.
     """
-    assert is_create_container_rust_eligible({Constants.ContainerRID: "rid1"}, {}) is False
+    assert not container_change_routing(OP_CREATE_CONTAINER, {Constants.ContainerRID: "rid1"}, {}).supported
 
 
 # --- create_container through the helper ---------------------------------
@@ -2669,7 +2676,7 @@ def test_read_container_request_drops_the_session_token_rust():
 def test_read_container_is_supported_with_no_extra_options_rust():
     """A read with no extra options is supported.
     """
-    assert is_read_container_rust_eligible({}, {}) is True
+    assert ContainerHelper._read_routing(None, {}, {}).supported
 
 
 @pytest.mark.parametrize(
@@ -2680,7 +2687,7 @@ def test_read_container_is_supported_when_statistics_are_requested_rust(option):
     """A read that asks for partition key range statistics or quota information is
     supported.
     """
-    assert is_read_container_rust_eligible({option: True}, {}) is True
+    assert ContainerHelper._read_routing(None, {option: True}, {}).supported
 
 
 def test_sync_read_container_helper_uses_the_sender_and_calls_the_hook_once_rust():

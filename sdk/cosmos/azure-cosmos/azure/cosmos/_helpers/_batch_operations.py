@@ -20,7 +20,7 @@ from .._constants import _Constants as Constants
 from .._cosmos_responses import CosmosList
 from .._operation_deadline import remaining_timeout
 from ..exceptions import CosmosBatchOperationError
-from ._item_operations import normalize_item_partition_key, validate_rust_item_options
+from ._item_operations import normalize_item_partition_key, validate_item_options
 from ._item_prep import prepare_item_deadline
 from ._partition_key import normalize_partition_key
 from ._request_settings import build_request_headers_and_settings, compose_item_options
@@ -31,7 +31,7 @@ from ._wire_encoding import serialize_body_to_bytes
 def prepare_batch(
     proxy: Any, operations: Any, partition_key: Any, kwargs: dict[str, Any]
 ) -> tuple[PreparedRequest, Optional[float], Any]:
-    """Snapshot input and establish a budget before native metadata resolution.
+    """Copy the inputs, start the time limit, and build the batch request.
 
     :param Any proxy: Container proxy owning the execution context and resource link.
     :param Any operations: Batch operation tuples copied and converted to service operation dictionaries.
@@ -45,22 +45,29 @@ def prepare_batch(
     hook = kwargs.get("response_hook")
     if hook is not None and not callable(hook):
         raise TypeError("execute_item_batch response_hook must be callable.")
+    # The public method already warned that etag and match_condition are ignored.
     kwargs.pop("etag", None)
     kwargs.pop("match_condition", None)
+    # Accept feed_options as another name for request_options; the time limit
+    # below reads its timeout from request_options.
     if "request_options" not in kwargs:
         kwargs["request_options"] = kwargs.get("feed_options")
     deadline = prepare_item_deadline(kwargs, OP_EXECUTE_ITEM_BATCH, started)
     options = compose_item_options(kwargs)
-    validate_rust_item_options({"kwargs": kwargs}, options)
+    validate_item_options({"kwargs": kwargs}, options)
     # Batch preparation is part of the proxy implementation and shares its internal defaults.
     context = proxy._client_context  # pylint: disable=protected-access
     context.defaults.apply_to_options(options)
     headers, settings = build_request_headers_and_settings(options)
     body = _format_batch_operations(deepcopy(operations))
-    # Match legacy: read/delete-only batches carry no item body and stay escaped.
+    # Compact UTF-8 applies only to item bodies. A batch with only reads and
+    # deletes has none, so it stays ASCII-escaped, as earlier versions always were.
     compact_utf8 = context.defaults.enable_compact_utf8_item_writes and any(
         isinstance(operation, dict) and "resourceBody" in operation for operation in body
     )
+    # As for single-item operations, the SDK does not look up whether the
+    # container uses a system partition key, so NonePartitionKeyValue becomes
+    # the undefined key.
     prepared = PreparedRequest(
         op=OP_EXECUTE_ITEM_BATCH,
         container_link=proxy.container_link,
@@ -116,7 +123,8 @@ def complete_batch(
         causes = [i for i in failed if statuses[i] != 424]
         if not causes:
             raise BindingProtocolError(
-                "Transactional batch failed without a causal operation status."
+                "The transactional batch response marks every failed operation as 424 "
+                "(failed dependency), so the failing operation is unknown."
             )
         index = causes[-1]
         status = statuses[index]
@@ -136,6 +144,16 @@ def complete_batch(
 
 
 def execute_batch(proxy: Any, operations: Any, partition_key: Any, kwargs: dict[str, Any]) -> CosmosList:
+    """Run a transactional batch and return the result of each operation.
+
+    :param Any proxy: Container proxy that runs the batch.
+    :param Any operations: Batch operation tuples.
+    :param Any partition_key: Partition key shared by every operation.
+    :param dict[str, Any] kwargs: The caller's execute_item_batch keywords.
+    :return: The result of each operation, with response headers.
+    :rtype: ~azure.cosmos.CosmosList
+    :raises CosmosBatchOperationError: An operation in the batch failed.
+    """
     prepared, deadline, hook = prepare_batch(proxy, operations, partition_key, kwargs)
     # The proxy delegates execution to its already-selected internal adapter.
     return proxy._client_context.adapter.run_operation(  # pylint: disable=protected-access
@@ -149,6 +167,16 @@ def execute_batch(proxy: Any, operations: Any, partition_key: Any, kwargs: dict[
 async def execute_batch_async(
     proxy: Any, operations: Any, partition_key: Any, kwargs: dict[str, Any]
 ) -> CosmosList:
+    """Run a transactional batch asynchronously and return each operation's result.
+
+    :param Any proxy: Async container proxy that runs the batch.
+    :param Any operations: Batch operation tuples.
+    :param Any partition_key: Partition key shared by every operation.
+    :param dict[str, Any] kwargs: The caller's execute_item_batch keywords.
+    :return: The result of each operation, with response headers.
+    :rtype: ~azure.cosmos.CosmosList
+    :raises CosmosBatchOperationError: An operation in the batch failed.
+    """
     prepared, deadline, hook = prepare_batch(proxy, operations, partition_key, kwargs)
     # The proxy delegates execution to its already-selected internal adapter.
     return await proxy._client_context.adapter.run_operation(  # pylint: disable=protected-access

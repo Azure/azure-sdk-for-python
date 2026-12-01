@@ -43,12 +43,17 @@ def test_only_approved_five_methods_and_17_cases_retired_rust():
     assert len(create_split_ranges()) == 13
     assert len(RETIRED_SESSION_TOKEN_SOURCES) - 1 + len(create_split_ranges()) == 17
     assert not set(RETIRED_SESSION_TOKEN_SOURCES).intersection(RETIRED_THROUGHPUT_SOURCES)
+    timeout_replacement = "tests/query_items_change_feed/test_public_feed.py::test_change_feed_read_timeout_replacement_rust"
     assert RETIRED_TEST_SOURCES == {
         **RETIRED_THROUGHPUT_SOURCES, **RETIRED_SESSION_TOKEN_SOURCES, **RETIRED_QUERY_SOURCES,
         **RETIRED_CONNECTION_STRING_SOURCES, **RENAMED_TEST_SOURCES,
+        ("tests/test_read_timeout_propagation.py::TestReadTimeoutPropagation"
+         ".test_per_call_read_timeout_propagates_to_change_feed"): timeout_replacement,
+        ("tests/test_read_timeout_propagation_async.py::TestReadTimeoutPropagationAsync"
+         ".test_per_call_read_timeout_propagates_to_change_feed_async"): timeout_replacement,
     }
     assert len(RETIRED_TEST_SOURCES) == (
-        38 + len(RETIRED_QUERY_SOURCES) + len(RETIRED_CONNECTION_STRING_SOURCES) + len(RENAMED_TEST_SOURCES)
+        40 + len(RETIRED_QUERY_SOURCES) + len(RETIRED_CONNECTION_STRING_SOURCES) + len(RENAMED_TEST_SOURCES)
     )
     assert not (ROOT / "tests" / "test_session_token_helpers.py").exists()
 

@@ -12,31 +12,28 @@ urlFragment: cosmos-db-samples
 
 The following are code samples that show common scenario operations with the Azure Cosmos DB SQL API client library. Note that the samples use the terms 'Document' and 'Item' interchangably.
 
-These samples target the Rust-backed SDK. Stored-procedure management and
-execution, trigger management and invocation, and UDF definition management
-are not exposed by either the synchronous or asynchronous client. Samples
-for those operations have been retired, not left waiting for Rust parity.
+Neither the synchronous nor the asynchronous client can create, change, or
+run stored procedures or triggers.
 
-`query_items` can still call an already-deployed UDF in its SQL expression.
-Deploying the function is separate from querying items; this exception does
-not restore `ContainerProxy.scripts` or UDF-management methods.
+Use another tool to create or change a user-defined function (UDF). Once the
+UDF exists in the container, either client can call it in a `query_items`
+query, for example `SELECT udf.reviewBand(c.total) FROM c`.
 
 Authentication samples use an account key or Microsoft Entra ID (AAD).
-Resource-token authentication and Cosmos user/permission management are
-removed from both clients; selecting the legacy backend does not restore
-them. Entra identities and role assignments are separate from Cosmos users
-and resource permissions, so the AAD samples remain.
+Resource tokens, and Cosmos DB users and permissions, are not supported by
+either client. Entra ID identities and role assignments are separate from
+Cosmos DB users and permissions, so the AAD samples remain.
 
 * [client_from_connection_string.py](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/client_from_connection_string.py) and
   [client_from_connection_string_async.py](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/client_from_connection_string_async.py) -
   Create a client from a connection string, read an existing order, and close
-  the client using `with` or `async with`. These examples target the Rust-default
-  SDK and do not select a backend.
+  the client using `with` or `async with`.
 
-* `runtime_configuration.py` - Explicitly initialize and share a custom Rust
-  runtime, configure connection and HTTP-request timeouts, and apply a separate
-  overall timeout. Run with `--async` for asynchronous initialization. Other
-  samples normally omit `runtime` and use the default process singleton.
+* `runtime_configuration.py` - Create a runtime with custom connection and
+  HTTP request time limits, share it between two clients, and give each client
+  its own default time limit for whole operations. Run with `--async` to create
+  the runtime without blocking the event loop. Other samples do not pass
+  `runtime` and use the default runtime.
 
 * [examples.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/examples.py) - Examples of common tasks:
     * Create Database
@@ -73,7 +70,7 @@ and resource permissions, so the AAD samples remain.
     * Consuming change feed scoped to a feed range
     * Parallel change feed processing using feed ranges
 
-* [multi-master operations](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/MultiMasterOperations) - Example demonstrating multi-master operations.
+* [Multi-region writes](MultiMasterOperations/Program.py) - Use a dedicated test database on an account with at least two write regions. The sample writes from each region and reads the item to check the outcome of the container's last-writer-wins policy. It does not read or delete conflict records; those APIs are deferred for preview.
 
 * [tracing-open-telemetry](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/tracing_open_telemetry.py) - Example demonstrating how to use OpenTelemetry tracing with our SDK.
 

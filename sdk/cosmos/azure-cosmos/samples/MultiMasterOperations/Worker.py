@@ -68,6 +68,7 @@ class Worker(object):
                 raise
             except exceptions.CosmosHttpResponseError as e:
                 print("Error occurred while deleting document from %s" % self.client.client_connection.WriteEndpoint)
+                raise
 
             doc = next(it, None)
         print("Deleted all documents from region %s" % self.client.client_connection.WriteEndpoint)

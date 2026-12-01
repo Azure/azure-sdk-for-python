@@ -155,8 +155,9 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
     async def test_query_iterable_functionality_async_rust(self):
         # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_query_iterable_functionality_async
 
-        collection = await self.key_database_for_test.create_container("query-iterable-container-async",
-                                                                   PartitionKey(path="/pk"))
+        owned = await self.key_database_for_test.create_container("query-iterable-container-async",
+                                                                  PartitionKey(path="/pk"))
+        collection = self.database_for_test.get_container_client(owned.id)
         doc1 = await collection.upsert_item(body={'id': 'doc1', 'prop1': 'value1'})
         self.assertDictEqual(doc1, {})
         doc1 = await collection.upsert_item(body={'id': 'doc1', 'prop1': 'value1'}, no_response=True)

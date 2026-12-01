@@ -75,6 +75,8 @@ def execute_item_batch(database, container):
     # For error handling, use try/ except with CosmosBatchOperationError and use the information in the
     # error returned for your application debugging, making it easy to pinpoint the failing operation
     except exceptions.CosmosBatchOperationError as e:
+        if e.status_code != 412:
+            raise
         error_operation_index = e.error_index
         error_operation_response = e.operation_responses[error_operation_index]
         error_operation = batch_operations[error_operation_index]
@@ -82,7 +84,8 @@ def execute_item_batch(database, container):
         print("\nAn error occurred in the batch operation. All operations have been rolled back.\n")
 
     
-    # Each JSON Lines document must have account_number="Account1"; the file must fit one batch.
+    # Each line of the file must be one JSON item with account_number "Account1".
+    # The whole file is sent as one batch, so it must stay within the batch size limits.
     # import json
     # with open("file_name.txt", "r", encoding="utf-8") as data_file:
     #     operations = [("upsert", (json.loads(line),)) for line in data_file]
@@ -112,27 +115,20 @@ def get_sales_order(item_id):
 
 
 def run_sample():
-    client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY})
-    try:
-        # setup database for this sample
-        db = client.create_database_if_not_exists(id=DATABASE_ID)
-        # setup container for this sample
-        container = db.create_container_if_not_exists(id=CONTAINER_ID,
-                                                        partition_key=PartitionKey(path='/account_number'))
-        execute_item_batch(db, container)
-
-        # cleanup database after sample
+    with cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        db = client.create_database(id=DATABASE_ID)
         try:
-            client.delete_database(db)
+            # setup container for this sample
+            container = db.create_container_if_not_exists(id=CONTAINER_ID,
+                                                            partition_key=PartitionKey(path='/account_number'))
+            execute_item_batch(db, container)
+        finally:
+            try:
+                client.delete_database(db)
+            except exceptions.CosmosResourceNotFoundError:
+                pass
 
-        except exceptions.CosmosResourceNotFoundError:
-            pass
-
-    except exceptions.CosmosHttpResponseError as e:
-        print('\nrun_sample has caught an error. {0}'.format(e.message))
-
-    finally:
-        print("\nrun_sample done")
+    print("\nrun_sample done")
 
 
 if __name__ == '__main__':

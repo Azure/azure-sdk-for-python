@@ -15,8 +15,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-def load_change_feed_sample(asynchronous, monkeypatch):
-    """Import ``samples/change_feed_management.py``, or its async version, and return it.
+def load_change_feed_sample(asynchronous, monkeypatch, name="change_feed_management"):
+    """Import the named sync or async change-feed sample and return it.
 
     The placeholder settings are only used while the sample is imported and
     are removed afterwards. The sample's ``if __name__ == "__main__"`` block
@@ -28,7 +28,7 @@ def load_change_feed_sample(asynchronous, monkeypatch):
         sample.read_change_feed_with_continuation(container)
     """
     suffix = "_async" if asynchronous else ""
-    path = Path(__file__).resolve().parents[2] / "samples" / f"change_feed_management{suffix}.py"
+    path = Path(__file__).resolve().parents[2] / "samples" / f"{name}{suffix}.py"
     spec = importlib.util.spec_from_file_location(f"change_feed_sample{suffix}", path)
     sample = importlib.util.module_from_spec(spec)
     with monkeypatch.context() as context:

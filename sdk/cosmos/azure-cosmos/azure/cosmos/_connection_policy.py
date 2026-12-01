@@ -3,13 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Share connection-policy preparation between synchronous and async clients.
-
-A customer app can reuse one ConnectionPolicy for several clients. Copy the
-settings that client construction changes so creating one client does not
-change the policy supplied to another. Resolve supported fields into client
-keyword arguments without turning every default into an explicit setting.
-"""
+"""Validate and combine connection settings without changing the caller's policy."""
 from __future__ import annotations
 
 from copy import copy
@@ -19,69 +13,71 @@ from .documents import ConnectionPolicy
 from ._backend.capabilities import reject_removed_options
 
 
-def reject_rust_connection_policy_options(kwargs: Mapping[str, Any], *, is_async: bool = False) -> None:
-    """Reject client retry, hedging and routing controls that Rust cannot honor.
+def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async: bool = False) -> None:
+    """Reject client retry, hedging and routing settings that the SDK does not support.
 
     :param kwargs: Resolved client construction options.
     :type kwargs: Mapping[str, Any]
-    :keyword bool is_async: Whether to check the asynchronous client's configuration routes.
+    :keyword bool is_async: Whether the options are for the async client.
+    :raises TypeError: An unsupported setting was supplied.
     """
     if "connection_retry_policy" in kwargs:
         raise TypeError(
-            "connection_retry_policy is not supported by Rust-backed clients; omit this keyword. "
-            "Custom Python retry policies do not execute for Rust requests."
+            "connection_retry_policy is not supported by this SDK; omit this keyword. "
+            "The SDK retries failed connections itself and does not run custom retry policies."
         )
     for keyword in ("retry_connect", "retry_read"):
         if keyword in kwargs:
             raise TypeError(
-                f"{keyword} is not supported by Rust-backed clients; omit this keyword. "
-                "The Rust driver does not expose an equivalent connection/read retry-count control."
+                f"{keyword} is not supported by this SDK; omit this keyword. "
+                "The SDK has no connection or read retry count setting."
             )
     for keyword in ("retry_mode", "retry_backoff_factor"):
         if keyword in kwargs:
             raise TypeError(
-                f"{keyword} is not supported by Rust-backed clients; omit this keyword. "
-                "The Rust driver does not expose an equivalent connection-retry delay control."
+                f"{keyword} is not supported by this SDK; omit this keyword. "
+                "The SDK has no connection-retry delay setting."
             )
-    # Legacy Python applied these two to both throttle and connection retries.
-    # Rust has no connection-retry control, so accepting them would apply only half.
+    # Earlier SDK versions applied these two to both throttle retries and connection
+    # retries. This SDK has no connection-retry setting, so accepting them would apply only half.
     for keyword, replacement in (
         ("retry_total", "retry_throttle_total"),
         ("retry_backoff_max", "throttle_retry_wait_threshold_seconds"),
     ):
         if keyword in kwargs:
             raise TypeError(
-                f"{keyword} is not supported by Rust-backed clients; omit this keyword. "
+                f"{keyword} is not supported by this SDK; omit this keyword. "
                 f"Use {replacement} to configure throttle (429) retries."
             )
     for keyword in ("retry_status", "retry_on_status_codes"):
         if keyword in kwargs:
             raise TypeError(
-                f"{keyword} is not supported by Rust-backed clients; omit this keyword. "
-                "The Rust driver chooses which status codes to retry."
+                f"{keyword} is not supported by this SDK; omit this keyword. "
+                "The SDK chooses which status codes to retry."
             )
     if "retry_write" in kwargs:
         raise TypeError(
-            "retry_write is not supported by Rust-backed clients; omit this keyword. "
-            "The Rust driver chooses which write failures to retry."
+            "retry_write is not supported by this SDK; omit this keyword. "
+            "The SDK chooses which write failures to retry."
         )
     hedging_keyword = "availability_strategy_max_concurrency" if is_async else "availability_strategy_executor"
     if hedging_keyword in kwargs:
         raise TypeError(
-            f"{hedging_keyword} is not supported by Rust-backed clients; omit this keyword. "
-            "The Rust driver manages regional requests without this Python execution control."
+            f"{hedging_keyword} is not supported by this SDK; omit this keyword. "
+            "The SDK manages requests to other regions itself."
         )
     policy = kwargs.get("connection_policy")
+    # Only the async client reads ConnectionRetryConfiguration from the policy; the sync client replaces it.
     if is_async and policy is not None and policy.ConnectionRetryConfiguration is not None:
         raise TypeError(
-            "connection_policy.ConnectionRetryConfiguration is not supported by Rust-backed async clients; "
-            "leave this field at None. Python connection retry configurations do not control Rust requests."
+            "connection_policy.ConnectionRetryConfiguration is not supported by the async client; "
+            "leave this field at None. The SDK retries failed connections itself."
         )
     if "retry_fixed_interval" in kwargs or (
         policy is not None and policy.RetryOptions.FixedRetryIntervalInMilliseconds is not None
     ):
         raise TypeError(
-            "Fixed throttle retry intervals are not supported by Rust-backed clients; "
+            "Fixed throttle retry intervals are not supported by this SDK; "
             "omit retry_fixed_interval and leave "
             "connection_policy.RetryOptions.FixedRetryIntervalInMilliseconds unset."
         )
@@ -91,8 +87,8 @@ def reject_rust_connection_policy_options(kwargs: Mapping[str, Any], *, is_async
     ):
         if keyword in kwargs:
             raise TypeError(
-                f"{keyword} is not supported by Rust-backed clients; "
-                "the Rust driver manages endpoint discovery and routing from account settings."
+                f"{keyword} is not supported by this SDK; "
+                "the SDK chooses regions from the account settings."
             )
         if policy is not None and (
             attribute in vars(policy)
@@ -103,23 +99,22 @@ def reject_rust_connection_policy_options(kwargs: Mapping[str, Any], *, is_async
             )
         ):
             raise TypeError(
-                f"connection_policy.{attribute} is not supported by Rust-backed clients; "
-                "leave this field unset and let the Rust driver manage routing."
+                f"connection_policy.{attribute} is not supported by this SDK; "
+                "leave this field unset; the SDK chooses regions from the account settings."
             )
 
 
 def copy_connection_policy(policy: Optional[ConnectionPolicy]) -> ConnectionPolicy:
     """Copy the policy and the fields changed during client construction.
 
-    For example, appending a preferred region to the copy does not change the
-    original PreferredLocations list. Values nested inside the copied fields
-    remain shared.
-    None creates a new ConnectionPolicy with default settings.
+    The region lists and retry options are shallow copies: changes to these
+    fields do not affect the original policy, but nested values remain shared.
 
     :param policy: Customer-supplied policy, or None to use default settings.
     :type policy: ~azure.cosmos.documents.ConnectionPolicy or None
     :return: Policy with independent copies of the fields changed by client construction.
     :rtype: ~azure.cosmos.documents.ConnectionPolicy
+    :raises TypeError: policy is not a ConnectionPolicy or None, or uses a removed option.
     """
     if policy is None:
         return ConnectionPolicy()
@@ -138,8 +133,7 @@ def resolve_retry_option(
 ) -> Any:
     """Choose the throttle setting, then the generic retry setting, then the default.
 
-    Only None means unspecified. For example, retry_throttle_total=0 wins over
-    retry_total=9; zero must not be replaced with a default retry count.
+    A value of zero is an explicit setting, not a request for the default.
 
     :param kwargs: Client options containing the candidate retry settings.
     :type kwargs: Mapping[str, Any]
@@ -159,18 +153,15 @@ def resolve_retry_option(
 def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any]:
     """Combine client keywords with supported ConnectionPolicy fields.
 
-    For example, a supplied preferred_locations entry takes precedence over
-    policy.PreferredLocations. Retry settings instead
-    treat None as unspecified. Unchanged policy defaults are not copied into
-    the keyword arguments.
-
-    Connection timeouts are handled separately by the legacy connection-policy
-    builder; Rust clients require runtime-level connection settings.
+    Region keywords take precedence over policy values, even when set to None.
+    Retry keywords treat None as unspecified. Only nondefault policy values
+    are added to the result.
 
     :param kwargs: Client options, including an optional connection_policy.
     :type kwargs: Mapping[str, Any]
     :return: Copied options with supported policy values merged without mutating the input.
     :rtype: dict[str, Any]
+    :raises TypeError: connection_policy is not a ConnectionPolicy or None, or a removed option is used.
     """
     reject_removed_options(kwargs)
     resolved = dict(kwargs)

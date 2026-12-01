@@ -10,27 +10,24 @@ class MultiMasterScenario(object):
         self.account_endpoint = Configurations.ENDPOINT
         self.account_key = Configurations.ACCOUNT_KEY
 
-        self.regions = Configurations.REGIONS.split(';')
+        self.regions = [region.strip() for region in Configurations.REGIONS.split(';') if region.strip()]
+        if len(set(region.lower() for region in self.regions)) != len(self.regions) or len(self.regions) < 2:
+            raise ValueError("Configure at least two distinct write regions for this sample.")
 
         self.database_name = Configurations.DATABASE_NAME
-        self.manual_collection_name = Configurations.MANUAL_COLLECTION_NAME
         self.lww_collection_name = Configurations.LWW_COLLECTION_NAME
         self.basic_collection_name = Configurations.BASIC_COLLECTION_NAME
 
         self.workers = []
-        self.conflict_worker = ConflictWorker(self.database_name, self.basic_collection_name, self.manual_collection_name, self.lww_collection_name)
+        self.conflict_worker = ConflictWorker(self.database_name, self.basic_collection_name, self.lww_collection_name)
         self.pool = ThreadPool(processes = len(self.regions))
 
         for region in self.regions:
-            connection_policy = documents.ConnectionPolicy()
-            connection_policy.UseMultipleWriteLocations = True
-            connection_policy.PreferredLocations = [region]
-
             client = CosmosClient(
                 url=self.account_endpoint,
                 credential=self.account_key,
                 consistency_level=documents.ConsistencyLevel.Session,
-                connection_policy=connection_policy)
+                preferred_locations=[region])
 
             self.workers.append(Worker(client, self.database_name, self.basic_collection_name))
 
@@ -73,14 +70,6 @@ class MultiMasterScenario(object):
 
         self.workers[0].delete_all_async()
 
-        print("####################################################")
-
-    def run_manual_conflict_async(self):
-        print("\n####################################################")
-        print("Manual Conflict Resolution")
-        print("####################################################")
-
-        self.conflict_worker.run_manual_conflict_async()
         print("####################################################")
 
     def run_LWW_async(self):

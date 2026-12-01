@@ -41,7 +41,7 @@ from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._backend.operations import OP_FEED_RANGE_FROM_PARTITION_KEY
 from azure.cosmos._feed_ranges_rust_routing import (
     build_partition_key_range_request,
-    build_read_feed_ranges_prepared_request,
+    build_read_feed_ranges_request,
     can_use_rust_partition_key_range,
     can_use_rust_read_feed_ranges,
     parse_partition_key_range_payload,
@@ -311,7 +311,7 @@ def test_read_feed_ranges_rejects_non_boolean_refresh_before_execution_rust(asyn
 @pytest.mark.parametrize("value", [None, 0, 1, "false", [], {}])
 def test_read_feed_ranges_builder_does_not_coerce_refresh_rust(value):
     with pytest.raises(TypeError, match="force_refresh.*bool"):
-        build_read_feed_ranges_prepared_request(container_link="dbs/sales/colls/orders", force_refresh=value)
+        build_read_feed_ranges_request(container_link="dbs/sales/colls/orders", force_refresh=value)
 
 
 @pytest.mark.parametrize("async_client", [False, True])

@@ -326,6 +326,7 @@ def test_delete_rejects_wrong_arguments_and_keeps_signature_rust(delete_case, ar
         {"initial_headers": {"User-Agent": "override"}},
         {"initial_headers": {"x-ms-version": "override"}},
         {"request_options": {"timeout": 10}},
+        {"feed_options": {"timeout": 10}},
         {"request_options": {Constants.ContainerRID: "unexpected"}},
     ],
 )
@@ -346,10 +347,17 @@ def test_delete_rejects_unsupported_settings_before_sending_rust(
     error, message = (
         (ValueError, "timeout must be")
         if "timeout" in kwargs
-        else (TypeError, "delete_container.*legacy Python")
+        else (TypeError, "delete_container")
     )
-    with pytest.raises(error, match=message):
+    with pytest.raises(error, match=message) as caught:
         _call_container_delete(delete_case, "c1", response_hook=hook, **kwargs)
+    supplied_options = kwargs.get("request_options", kwargs.get("feed_options", {}))
+    if "timeout" in supplied_options:
+        assert supplied_options == {"timeout": 10}
+        assert "pass timeout directly as a keyword argument" in str(caught.value)
+    if "initial_headers" in kwargs:
+        assert next(iter(kwargs["initial_headers"])) in str(caught.value)
+        assert "the SDK sets these headers" in str(caught.value)
     _assert_no_request_sent(delete_case)
     hook.assert_not_called()
 
@@ -379,7 +387,7 @@ def test_delete_rejects_retry_write_before_sending_rust(delete_case, kwargs):
     """
     original = deepcopy(kwargs)
     hook = MagicMock()
-    with pytest.raises(TypeError, match="delete_container.*retry_write.*Rust driver"):
+    with pytest.raises(TypeError, match="delete_container.*retry_write.*write failures"):
         _call_container_delete(delete_case, "c1", response_hook=hook, **kwargs)
     assert kwargs == original
     _assert_no_request_sent(delete_case)

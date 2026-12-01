@@ -455,8 +455,9 @@ def test_database_listing_invalid_response_is_an_error_and_not_retried(listing_t
     """
     setup = listing_telemetry
     setup.transform = lambda _value: ("invalid-response",)
-    with pytest.raises(BindingProtocolError, match="attempt envelope"):
+    with pytest.raises(BindingProtocolError) as failure:
         setup.next(setup.create_iterable().by_page())
+    assert str(failure.value) == "The operation returned a response in an unexpected format."
     assert len(setup.calls) == len(setup.seen) == len(fetch_spans(recording)) == 1
     assert setup.seen[0].outcome == "error" and setup.seen[0].diagnostics is None
 

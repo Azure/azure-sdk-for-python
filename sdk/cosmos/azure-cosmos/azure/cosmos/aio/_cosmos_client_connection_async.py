@@ -2024,8 +2024,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             else:
                 if is_rust_backend(page_backend):
                     raise NotImplementedError(
-                        f"Legacy read feeds for {resource_type!r} are not supported on Rust; "
-                        "the request will not be sent through legacy Python."
+                        f"The SDK does not support this feed request for {resource_type!r}."
                     )
                 return await _run_legacy_read_feed()
 

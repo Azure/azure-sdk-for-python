@@ -50,19 +50,20 @@ mod request_boundary_benchmark;
 use azure_data_cosmos_driver::models::CosmosOperation;
 
 use crate::wire::{
-    execute_item_operation_async, execute_item_operation_sync, settings::extract_settings,
-    extract_body_bytes, extract_item_operation_inputs, extract_create_item_id,
-    extract_database_prepared_inputs, extract_read_feed_ranges_force_refresh,
-    extract_required_item_id, run_create_database_operation, run_create_database_operation_async,
+    execute_item_operation_async, execute_item_operation_sync, extract_body_bytes,
+    extract_create_item_id, extract_database_prepared_inputs, extract_item_operation_inputs,
+    extract_read_feed_ranges_force_refresh, extract_required_item_id,
+    run_create_database_operation, run_create_database_operation_async,
     run_delete_database_operation, run_delete_database_operation_async,
     run_feed_range_from_partition_key_operation, run_feed_range_from_partition_key_operation_async,
+    run_get_throughput_operation, run_get_throughput_operation_async,
     run_is_feed_range_subset_operation, run_is_feed_range_subset_operation_async,
     run_list_databases_operation, run_list_databases_operation_async,
     run_query_databases_operation, run_query_databases_operation_async, run_query_operation,
-    run_query_operation_async,
-    run_read_database_operation, run_read_database_operation_async, run_read_feed_ranges_operation,
-    run_read_feed_ranges_operation_async, run_get_throughput_operation, run_get_throughput_operation_async,
-    run_replace_throughput_operation, run_replace_throughput_operation_async, RequestHeadersAndOptions,
+    run_query_operation_async, run_read_database_operation, run_read_database_operation_async,
+    run_read_feed_ranges_operation, run_read_feed_ranges_operation_async,
+    run_replace_throughput_operation, run_replace_throughput_operation_async,
+    settings::extract_settings, RequestHeadersAndOptions,
 };
 
 const REPLACE_ITEM_ID_REQUIRED: &str = "replace_item: PreparedRequest.item_id is required (the id of the document to overwrite, resolved from the `item` argument)";
@@ -116,7 +117,10 @@ struct OfferReplaceInputs {
 
 /// Check that the request uses protocol version 3 and that
 /// `PreparedRequest.op` equals `expected`. Every operation calls this first.
-pub(crate) fn validate_prepared_operation(prepared: &Bound<'_, PyAny>, expected: &str) -> PyResult<()> {
+pub(crate) fn validate_prepared_operation(
+    prepared: &Bound<'_, PyAny>,
+    expected: &str,
+) -> PyResult<()> {
     crate::wire::settings::validate_request_protocol(prepared)?;
     if prepared.getattr("op")?.extract::<String>()? != expected {
         return Err(PyValueError::new_err(format!(
@@ -139,7 +143,9 @@ fn extract_item_inputs(
     if matches!(partition_key, BindingPartitionKey::Extract) {
         return Err(PyValueError::new_err(partition_key_error));
     }
-    let target = items::item_target(prepared, || extract_required_item_id(prepared, item_id_error))?;
+    let target = items::item_target(prepared, || {
+        extract_required_item_id(prepared, item_id_error)
+    })?;
     Ok(ItemInputs {
         container_link,
         partition_key,
@@ -272,5 +278,7 @@ pub(crate) use items::{
     create_item, create_item_async, delete_item, delete_item_async, patch_item, patch_item_async,
     read_item, read_item_async, replace_item, replace_item_async, upsert_item, upsert_item_async,
 };
-pub(crate) use offers::{get_throughput, get_throughput_async, replace_throughput, replace_throughput_async};
+pub(crate) use offers::{
+    get_throughput, get_throughput_async, replace_throughput, replace_throughput_async,
+};
 pub(crate) use query::{query_items, query_items_async};

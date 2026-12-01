@@ -3,12 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Poll a change feed through the client's Rust backend.
+"""Read changes one page at a time.
 
-Each ChangeFeedPageIterator has its own progress. On the Rust path it retains
-a feed cursor; the cf1. continuation token also records the feed settings for
-a later compatible request. An empty final poll finishes this iteration, not the
-container's ability to produce future changes.
+A ``cf1.`` token records the container, feed settings and inner continuation
+token. Resume with that token to poll for changes after the iterator ends.
 """
 
 from __future__ import annotations
@@ -21,7 +19,7 @@ import warnings
 from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from azure.core.paging import PageIterator
 from azure.core.utils import CaseInsensitiveDict
@@ -30,7 +28,6 @@ from .._backend.constants import is_rust_backend
 from .._backend.contracts import PreparedPageRequest, BackendPage
 from .._backend.operations import OP_QUERY_ITEMS_CHANGE_FEED
 from .._cosmos_responses import CosmosItemPaged
-from .._query_rust_routing import page_to_backend_response
 from .._telemetry import trace_operation
 from ..partition_key import (
     NonePartitionKeyValue,
@@ -45,9 +42,9 @@ from ._partition_key import (
 )
 from .._backend.partition_key_input import BindingPartitionKey
 from ._feed_paging import FeedConfig, FeedPageState, normalize_feed_range
-from ._response_parse import process_backend_response
+from ._response_parse import page_to_backend_response, process_backend_response, validate_response_hook_is_synchronous
 
-_PREFIX = "cf1."
+_TOKEN_PREFIX = "cf1."
 _SETTINGS = (
     "mode",
     "start_time",
@@ -59,6 +56,14 @@ _SETTINGS = (
 
 
 def _decode_continuation_payload(token: str, *, urlsafe: bool = False) -> dict[str, Any]:
+    """Decode the base64 JSON part of a saved continuation token.
+
+    :param str token: The token text after its prefix. Missing base64 padding is allowed.
+    :keyword bool urlsafe: True when the text uses the URL-safe base64 alphabet.
+    :return: The decoded JSON object.
+    :rtype: dict[str, Any]
+    :raises ValueError: The text is not base64 JSON, or the JSON is not an object.
+    """
     try:
         value = json.loads(
             base64.b64decode(
@@ -75,6 +80,29 @@ def _decode_continuation_payload(token: str, *, urlsafe: bool = False) -> dict[s
 
 
 def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
+    """Check the change-feed keywords and return them in one standard form.
+
+    The checks are:
+
+    1. ``mode`` is LatestVersion (the default) or AllVersionsAndDeletes.
+    2. When ``is_start_from_beginning`` is ``True``, omit ``start_time``. When it is ``False``,
+       ``start_time`` still applies.
+    3. The start is "Now" (the default), "Beginning" or a datetime. A datetime is stored in UTC.
+    4. At most one of ``partition_key``, ``feed_range`` and ``partition_key_range_id`` is given.
+       ``partition_key=None`` counts: it selects items whose partition key is null.
+    5. AllVersionsAndDeletes starts from "Now" and does not use ``partition_key_range_id``.
+    6. ``partition_key_range_id`` is a nonempty string.
+    7. ``partition_key`` has one to three components. Use JSON scalar values; floats must be finite.
+       Pass ``partition_key=None`` for a JSON null key or ``partition_key=NonePartitionKeyValue``
+       for a missing key.
+
+    :param dict[str, Any] values: The change-feed keywords, by keyword name.
+    :return: A dictionary with ``mode``, ``start``, ``partition_key`` and ``feed_range``,
+        plus ``range_id`` when ``partition_key_range_id`` was given.
+    :rtype: dict[str, Any]
+    :raises ValueError: A value is not valid or two keywords conflict.
+    :raises TypeError: ``is_start_from_beginning`` is not a bool.
+    """
     mode = values.get("mode")
     if mode is None:
         mode = "LatestVersion"
@@ -102,7 +130,7 @@ def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
     if len(scopes) > 1:
         raise ValueError("partition_key, feed_range and partition_key_range_id are exclusive.")
     if mode == "AllVersionsAndDeletes" and (start != "Now" or "partition_key_range_id" in scopes):
-        raise ValueError("A fresh AllVersionsAndDeletes feed requires Now and a logical scope or feed_range.")
+        raise ValueError("AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id.")
     result: dict[str, Any] = {
         "mode": mode,
         "start": start,
@@ -136,52 +164,185 @@ def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _validate_change_feed_options(options: Mapping[str, Any], kwargs: Mapping[str, Any]) -> None:
+    """Reject options that change feed does not support, checking them in a fixed order.
+
+    :param options: The request options, using their internal names.
+    :type options: Mapping[str, Any]
+    :param kwargs: The keywords left after the options were read.
+    :type kwargs: Mapping[str, Any]
+    :return: None.
+    :rtype: None
+    :raises TypeError: The call passed an option that change feed does not support.
+    """
+    if "disableRUPerMinuteUsage" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept disable_ru_per_minute_usage "
+            "(disableRUPerMinuteUsage); omit this option. "
+            "The SDK does not support per-request RU-per-minute usage control."
+        )
+    if "offerEnableRUPerMinuteThroughput" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept offer_enable_ru_per_minute_throughput "
+            "(offerEnableRUPerMinuteThroughput); omit this option. "
+            "Change-feed reads do not configure container throughput."
+        )
+    if "retry_write" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept retry_write; omit this option. "
+            "It applies to writes, not change-feed reads. The SDK retries reads itself."
+        )
+    if "responsePayloadOnWriteDisabled" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept no_response (responsePayloadOnWriteDisabled); "
+            "omit this option. It applies to write responses, not change-feed reads."
+        )
+    if "queryVersion" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept query_version (queryVersion); "
+            "omit this option. Change feed does not use a SQL query version."
+        )
+    if "supportedQueryFeatures" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept supported_query_features (supportedQueryFeatures); "
+            "omit this option. Change feed does not use a SQL query plan."
+        )
+    if "isQueryPlanRequest" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept is_query_plan_request (isQueryPlanRequest); "
+            "omit this option. Change feed does not use a SQL query plan."
+        )
+    if "contentType" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept content_type (contentType); "
+            "omit this option. The SDK sets Content-Type itself."
+        )
+    if "accessCondition" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept access_condition (accessCondition); "
+            "omit this option. To resume, use continuation instead, "
+            "with a token returned by query_items_change_feed."
+        )
+    if "proxy" in kwargs or "proxy" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept per-call proxy; omit this option. "
+            "Set the proxy through environment variables and allow it "
+            "with ConnectionPoolOptions.proxy_allowed on the client's CosmosRuntime."
+        )
+    if "stream" in kwargs or "stream" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept stream; response bodies are always buffered. "
+            "Omit this option; paging still works."
+        )
+    for name in (
+        "retry_total", "retry_connect", "retry_read", "retry_status",
+        "retry_backoff_factor", "retry_backoff_max", "retry_on_methods",
+    ):
+        if name in kwargs or name in options:
+            raise TypeError(
+                f"query_items_change_feed() does not accept per-call {name}; "
+                "omit this option; the SDK retries reads itself."
+            )
+    if "connection_timeout" in kwargs or "connection_timeout" in options:
+        raise TypeError(
+            "query_items_change_feed() does not accept per-call connection_timeout; "
+            "configure ConnectionPoolOptions.connection_timeout on the client's CosmosRuntime instead."
+        )
+
+
 class ChangeFeedConfig(FeedConfig):
+    """Settings for one ``query_items_change_feed`` call.
+
+    The keywords and any continuation token are checked when the call is made,
+    so a wrong argument fails before any request is sent.
+    """
+
     def __init__(self, proxy: Any, kwargs: dict[str, Any]) -> None:
         context = proxy._client_context
-        if context is None or not is_rust_backend(context.adapter):
-            raise NotImplementedError(
-                "query_items_change_feed requires a client-owned Rust backend; no legacy fallback."
+        if context is None:
+            raise RuntimeError(
+                "query_items_change_feed requires a container client created from a CosmosClient."
             )
+        if not is_rust_backend(context.adapter):
+            raise ValueError("query_items_change_feed is not supported with this client configuration.")
+        validate_response_hook_is_synchronous(kwargs.get("response_hook"), OP_QUERY_ITEMS_CHANGE_FEED)
+        # A scope must not disappear when request_options takes precedence over feed_options.
+        for name in ("request_options", "feed_options"):
+            options = kwargs.get(name)
+            if options is None:
+                continue
+            if not isinstance(options, Mapping):
+                raise TypeError(f"query_items_change_feed {name} must be a mapping or None.")
+            if "partitionKey" in options:
+                if "partition_key" in kwargs:
+                    raise TypeError(
+                        "query_items_change_feed partition key supplied more than once; use partition_key once."
+                    )
+                options = dict(options)
+                kwargs["partition_key"] = options.pop("partitionKey")
+                kwargs[name] = options
+        shadowed = kwargs.get("feed_options") if "request_options" in kwargs else None
         self.requested = {key: deepcopy(kwargs.pop(key)) for key in _SETTINGS if key in kwargs}
         for key, replacement in (
             ("partition_key_range_id", "feed_range"),
             ("is_start_from_beginning", "start_time"),
         ):
             if key in self.requested:
+                # Level 5 is the customer app's call. Between it and this line are
+                # query_items_change_feed in the helper, the container method and the
+                # tracing decorator on that method.
                 warnings.warn(
                     f"'{key}' is deprecated; use '{replacement}'.",
                     DeprecationWarning,
-                    stacklevel=4,
+                    stacklevel=5,
                 )
         super().__init__(
             proxy, kwargs, operation=OP_QUERY_ITEMS_CHANGE_FEED,
             backend=context.adapter,
         )
+        if shadowed:
+            _validate_change_feed_options(shadowed, {})
+            self._validate_option_mapping({}, shadowed, supports_cache_staleness=False)
+        # Check the settings and any token now, so a wrong argument fails before
+        # any request. The page state resolves them again when paging starts.
         self.resolve(self.options.get("continuation"))
 
+    def _validate_options(self, kwargs: dict[str, Any], supports_cache_staleness: bool) -> None:
+        """Run the change-feed checks first, then the checks shared by all feeds.
+
+        :param dict[str, Any] kwargs: The keywords left after the options were read.
+        :param bool supports_cache_staleness: Whether this feed accepts max_integrated_cache_staleness_in_ms.
+        :return: None.
+        :rtype: None
+        """
+        _validate_change_feed_options(self.options, kwargs)
+        super()._validate_options(kwargs, supports_cache_staleness)
+
     def resolve(self, token: Optional[str]) -> tuple[dict[str, Any], Optional[str]]:
-        """Return normalized feed settings and the continuation passed to the backend.
+        """Return the feed settings and the inner token to send.
 
-        Without a token, normalize the requested settings. A wrapper checkpoint
-        restores its saved settings and inner token after backend/container checks.
-        Legacy, invalid or incompatible tokens raise ValueError.
+        Without a token, check the requested keywords. With a token created by this
+        SDK for this container, restore its saved settings; keywords passed with the
+        token are ignored. Any other token raises ValueError.
 
-        :param str or None token: Wrapper checkpoint to resume, or None for a fresh feed.
-        :return: Normalized feed settings and the opaque inner continuation token.
+        :param str or None token: A continuation token to resume from, or None for a new feed.
+        :return: The checked feed settings and the inner token, or None for a new feed.
         :rtype: tuple[dict[str, Any], str or None]
         """
         if token is None:
             return _normalize_change_feed_settings(self.requested), None
         if not isinstance(token, str) or not token:
             raise ValueError("change-feed continuation must be a nonempty string or None.")
-        if token.startswith(_PREFIX):
-            saved = _decode_continuation_payload(token[len(_PREFIX) :], urlsafe=True)
+        if token.startswith(_TOKEN_PREFIX):
+            saved = _decode_continuation_payload(token[len(_TOKEN_PREFIX) :], urlsafe=True)
             if (
                 saved.get("backend") != "rust"
                 or saved.get("container") != self.proxy.container_link
             ):
-                raise ValueError("change-feed continuation belongs to an incompatible backend or container.")
+                raise ValueError(
+                    "This continuation token cannot be used here. "
+                    "Use a token returned by query_items_change_feed for this container."
+                )
             settings, inner = saved.get("settings"), saved.get("token")
             if not isinstance(settings, dict) or not isinstance(inner, str) or not inner:
                 raise ValueError("Invalid change-feed continuation.")
@@ -190,8 +351,8 @@ class ChangeFeedConfig(FeedConfig):
                 or set(settings) - {"mode", "start", "partition_key", "feed_range", "range_id"}
             ):
                 raise ValueError("Invalid change-feed continuation settings.")
-            # Validate the Python wrapper's continuation format without decoding
-            # the inner continuation token.
+            # Check the saved settings by rebuilding the original keywords. The
+            # inner token is passed on without being decoded.
             values: dict[str, Any] = {
                 "mode": settings.get("mode"),
                 "start_time": settings.get("start"),
@@ -218,19 +379,24 @@ class ChangeFeedConfig(FeedConfig):
                 values["partition_key_range_id"] = settings["range_id"]
             normalized = _normalize_change_feed_settings(values)
             if not inner.startswith(("c1.", "c2.")):
-                raise ValueError("change-feed continuation belongs to an incompatible backend.")
+                raise ValueError("Invalid change-feed continuation.")
             return normalized, inner
         if token.startswith(("c1.", "c2.")):
-            raise ValueError("change-feed continuation belongs to an incompatible backend or operation.")
+            raise ValueError(
+                "This continuation token cannot be used directly. "
+                "Use a token returned by query_items_change_feed."
+            )
         raise ValueError(
-            "This continuation token is not supported. Use a token returned by the Rust-backed change feed."
+            "This continuation token is not supported. Use a token returned by query_items_change_feed."
         )
 
 
 class ChangeFeedPageState(FeedPageState):
-    """Retain the feed settings, inner continuation token, and polling progress."""
+    """Keep the feed settings, the inner token and the polling progress of one page iterator."""
 
     config: ChangeFeedConfig
+    PAGER_NAME = "change-feed"
+    FAILED_MESSAGE = "change-feed pager failed; start a new change feed with the last delivered continuation token."
 
     def __init__(
         self,
@@ -240,6 +406,8 @@ class ChangeFeedPageState(FeedPageState):
     ) -> None:
         super().__init__(config, headers, token)
         self.settings, self.inner_token = config.resolve(token)
+        # For a new feed that starts at a given time, an empty first response is not
+        # returned to the caller; the SDK fetches once more within the same page.
         self.initial_time_poll = self.inner_token is None and self.settings["start"] not in ("Now", "Beginning")
         self.poll_again = False
 
@@ -252,36 +420,50 @@ class ChangeFeedPageState(FeedPageState):
         )
 
     def encode_continuation_token(self, inner: str) -> str:
-        """Wrap the inner continuation token with the selected path and feed settings.
+        """Encode the feed settings and inner continuation token for the current container.
 
-        :param str inner: Opaque continuation returned by the Rust change-feed backend.
-        :return: A cf1 checkpoint recording the container, backend, and normalized feed settings.
+        :param str inner: The continuation token from the page response.
+        :return: "cf1." followed by URL-safe base64 JSON holding the container link,
+            the feed settings and the inner token.
         :rtype: str
         """
         persisted_settings = dict(self.settings)
         key = persisted_settings["partition_key"]
         if isinstance(key, BindingPartitionKey):
             persisted_settings["partition_key"] = serialize_partition_key_for_continuation(key)
+        # "backend": "rust" is part of the saved token format. resolve() checks it,
+        # so changing it would break tokens that customers have saved.
         payload = {
             "backend": "rust",
             "container": self.config.proxy.container_link,
             "settings": persisted_settings,
             "token": inner,
         }
-        return _PREFIX + base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode(
-            "ascii"
-        ).rstrip("=")
+        encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        return _TOKEN_PREFIX + base64.urlsafe_b64encode(encoded).decode("ascii").rstrip("=")
 
     def parse(self, page: BackendPage) -> list[dict[str, Any]]:
+        """Turn one response into rows and save the new continuation token.
+
+        LatestVersion returns each record's current item. AllVersionsAndDeletes
+        returns the full change records. An empty item list is valid. An HTTP 304
+        (no new changes) also gives no rows.
+
+        :param BackendPage page: The change-feed page to parse.
+        :return: The rows of this response.
+        :rtype: list[dict[str, Any]]
+        :raises ValueError: The continuation token is missing, the item list is malformed,
+            or a record is invalid.
+        """
         result = process_backend_response(page_to_backend_response(page), response_state=self.config.response_state)
         if not page.continuation:
-            raise ValueError("Rust change feed returned no durable continuation.")
+            raise ValueError("The change-feed response did not include a continuation token.")
         rows = [] if page.status_code == 304 else result.get("Documents")
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-            raise ValueError("change feed received an invalid Documents response envelope.")
+            raise ValueError("The change feed response did not contain a valid list of items.")
         if self.settings["mode"] == "LatestVersion":
             if any(not isinstance(row.get("current"), dict) for row in rows):
-                raise ValueError("LatestVersion change feed received a record without current.")
+                raise ValueError("The change feed response did not contain a valid latest version of an item.")
             rows = [row["current"] for row in rows]
         self.capture(result.get_response_headers(), result)
         self.inner_token = page.continuation
@@ -297,6 +479,7 @@ class ChangeFeedPageState(FeedPageState):
         if self.responses and "etag" not in self.captured:
             self.accumulated.headers.pop("etag", None)
         result = super().finish(rows, deadline, notify_hook=notify_hook)
+        # An empty page means the feed has caught up, so it ends this iterator.
         self.done = not rows
         if self.done:
             self.cursor = None
@@ -314,21 +497,22 @@ def _fetch_rust_page(
     deadline: Optional[float],
     **_tracing_kwargs: Any,
 ) -> Optional[tuple[Optional[str], list[dict[str, Any]]]]:
-    """Record one poll; finish the public page only after its final fetch.
+    """Fetch one response and return its page.
 
-    Additional ``_tracing_kwargs`` are consumed by the operation's telemetry decorator.
+    Returns None when the response was the empty first response of a time-based
+    feed, so the caller fetches again.
 
-    :param ChangeFeedConfig config: Prepared feed configuration and execution backend.
-    :param ChangeFeedPageState state: Iterator progress updated by parsing and response completion.
-    :param float or None deadline: Shared monotonic deadline for the exposed page.
-    :return: Continuation and rows, or None when a bootstrap poll requires another fetch.
+    :param ChangeFeedConfig config: The settings of this change-feed call.
+    :param ChangeFeedPageState state: The progress of this page iterator.
+    :param float or None deadline: The time limit for the whole page, as a monotonic clock value.
+    :return: The continuation token and rows of the page, or None to fetch again.
     :rtype: tuple[str or None, list[dict]] or None
     """
     pages = config.backend.execute_pages(state.prepared_page(deadline), deadline=deadline)
     try:
         page = next(pages)
     except StopIteration as error:
-        raise RuntimeError("Rust backend returned no change-feed page.") from error
+        raise RuntimeError("The change feed ended before the expected page was returned.") from error
     finally:
         pages.close()
     rows = state.parse(page)
@@ -336,6 +520,13 @@ def _fetch_rust_page(
 
 
 class ChangeFeedPageIterator(PageIterator):
+    """Page iterator for ``query_items_change_feed``.
+
+    Only one page fetch can run at a time. After a retryable setup error, try again
+    with the same iterator. If the iterator is no longer usable, start a new one
+    from the last continuation token you received.
+    """
+
     def __init__(
         self,
         config: ChangeFeedConfig,
@@ -357,12 +548,7 @@ class ChangeFeedPageIterator(PageIterator):
         state = self.state
         if state.done:
             raise StopIteration
-        if state.failed:
-            raise RuntimeError("change-feed pager failed; resume a new pager from the last delivered bookmark.")
-        # A blocking context manager would wait rather than reject concurrent pager use.
-        # The finally block releases this explicitly acquired lock.
-        if not state.lock.acquire(blocking=False):  # pylint: disable=consider-using-with
-            raise RuntimeError("Concurrent use of a change-feed pager is not supported.")
+        state.acquire_fetch_lock()
         try:
             config, deadline = state.config, state.config.deadline()
             state.begin()
@@ -378,6 +564,13 @@ class ChangeFeedPageIterator(PageIterator):
 
 
 def query_items_change_feed(proxy: Any, kwargs: dict[str, Any]) -> CosmosItemPaged:
+    """Return a change-feed pager. No request is sent until the first page is read.
+
+    :param Any proxy: The container proxy.
+    :param dict[str, Any] kwargs: The change-feed keywords; this function removes the ones it uses.
+    :return: A change-feed pager.
+    :rtype: ~azure.core.paging.ItemPaged
+    """
     config = ChangeFeedConfig(proxy, kwargs)
     headers = CaseInsensitiveDict()
     return CosmosItemPaged(

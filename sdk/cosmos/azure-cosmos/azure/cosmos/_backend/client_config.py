@@ -3,38 +3,9 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Prepare client configuration for the binding, without executing requests.
+"""Validate and snapshot client settings without acquiring a driver.
 
-A customer app wants its orders client to prefer West US and allow two seconds
-for an operation, including retries. Synchronous and asynchronous clients must interpret
-those choices consistently. This module gives both Python wrappers one place to
-check selected client-construction options and prepare settings they can retain.
-
-The configuration follows this path::
-
-    Customer app supplies preferred_locations=["West US"], timeout=2
-        -> Python wrapper factory passes the relevant options to build_client_config
-        -> builder returns checked PreparedClientConfig settings
-        -> Python wrapper retains those settings
-        -> binding later uses them when acquiring a driver handle
-
-PreparedClientConfig is a read-only record, not a running client or a driver
-handle. Its region sequences become tuples so later customer app edits to the
-original lists cannot change the prepared settings. The builder returns None
-when no configuration record is needed.
-
-This module does not prepare the endpoint or credential, acquire a driver
-handle, initialize CosmosDriverRuntime, or send requests to the service backend.
-It prepares client-level settings, not the options for an individual order read.
-
-Connection settings instead belong to ConnectionPoolOptions on a CosmosRuntime
-passed to the client with runtime=. Rust-backed clients reject connection_timeout
-as a client keyword.
-
-During Python wrapper construction, the binding rejects retired client-level
-network fields in the prepared configuration. It does not initialize a runtime,
-reserve settings, or compare them with an existing runtime. The same rejection
-also runs when driver acquisition converts the prepared configuration.
+Connection-pool settings belong to the runtime, not the client configuration.
 """
 from __future__ import annotations
 
@@ -46,7 +17,7 @@ from numbers import Real
 from typing import Any, Optional, Sequence, Tuple
 
 from .._availability_strategy_config import (
-    CrossRegionHedgingStrategy, DEFAULT_THRESHOLD_MS, reject_rust_threshold_steps,
+    CrossRegionHedgingStrategy, DEFAULT_THRESHOLD_MS, reject_threshold_steps,
 )
 from ..documents import ConsistencyLevel
 from .constants import FAULT_INJECTION_ENV_VAR
@@ -54,7 +25,7 @@ from .contracts import PreparedClientConfig, PreparedFaultInjectionRule
 from ._immutable import freeze_headers
 from .request_settings import reject_trigger_header
 
-# Python names are preserved here; the binding maps them to read strategies.
+# The public consistency names; azure.cosmos._rust maps them to read settings.
 _ALL_CONSISTENCY_LEVELS = (
     ConsistencyLevel.Strong,
     ConsistencyLevel.BoundedStaleness,
@@ -63,7 +34,7 @@ _ALL_CONSISTENCY_LEVELS = (
     ConsistencyLevel.ConsistentPrefix,
 )
 
-_RUST_FAULT_OPERATION_TYPES = frozenset(
+_FAULT_OPERATION_TYPES = frozenset(
     (
         "All",
         "ReadItem",
@@ -81,7 +52,7 @@ _RUST_FAULT_OPERATION_TYPES = frozenset(
         "MetadataPartitionKeyRanges",
     )
 )
-_RUST_FAULT_RULE_FIELDS = frozenset(field.name for field in fields(PreparedFaultInjectionRule))
+_FAULT_RULE_FIELDS = frozenset(field.name for field in fields(PreparedFaultInjectionRule))
 
 
 def _normalize_locations(
@@ -134,32 +105,19 @@ def build_client_config(
     fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = None,
     headers: Optional[Mapping[str, str]] = None,
 ) -> Optional[PreparedClientConfig]:
-    """Build the prepared client settings retained by either Python wrapper.
+    """Return immutable client settings, or None when defaults suffice.
 
-    Preserve the difference between an explicit value and None. For example,
-    throttling_max_retry_count=0 disables throttle retries; None uses the driver default.
-    Region names become tuples, internal test rules become read-only records,
-    and an empty User-Agent suffix becomes None.
-
-    Preferred regions, retries, and the overall operation budget configure a
-    CosmosDriver object. Network settings instead belong to the selected
-    CosmosRuntime and are not carried in this record. Native validation still
-    rejects retired fields supplied by old callers.
-
-    Return None when all options leave nothing to carry in a configuration
-    record. This does not mean every setting uses an unmodified driver default:
-    an absent hedging threshold makes the binding select a disabled client
-    strategy for sending additional requests while one is pending. Driver
-    environment overrides still apply. Other unspecified options retain their
-    applicable driver, account, or shared connection settings.
+    Preserve explicit zero retry limits and copy region lists, headers, and fault rules so later
+    caller edits do not affect the client.
 
     :param preferred_locations: Ordered preferred region names, or None.
     :type preferred_locations: typing.Sequence[str] or None
     :keyword excluded_locations: Region names to exclude, or None.
     :paramtype excluded_locations: typing.Sequence[str] or None
-    :keyword throttling_max_retry_count: Maximum throttle retries, or None for the driver default.
+    :keyword throttling_max_retry_count: Maximum throttle retries, or None for the default.
     :paramtype throttling_max_retry_count: int or None
-    :keyword throttling_max_retry_wait_time_seconds: Ordinary throttle retry waiting threshold, or None.
+    :keyword throttling_max_retry_wait_time_seconds: Threshold in seconds for total wait time across HTTP 429 retries,
+        or None to leave it unset. The SDK may wait longer for one final retry.
     :paramtype throttling_max_retry_wait_time_seconds: float or None
     :keyword availability_strategy: Cross-region hedging configuration or enablement flag.
     :paramtype availability_strategy: typing.Any
@@ -169,7 +127,7 @@ def build_client_config(
     :paramtype consistency_level: str or None
     :keyword utf8_decoding_mode: Strict or Lossy response decoding, or None for the default.
     :paramtype utf8_decoding_mode: str or None
-    :keyword operation_timeout_seconds: Default overall operation budget in seconds, or None.
+    :keyword operation_timeout_seconds: Default time limit in seconds for each operation, or None.
     :paramtype operation_timeout_seconds: float or None
     :keyword fault_injection_rules: Internal test-only fault rule mappings, or None.
     :paramtype fault_injection_rules: typing.Sequence[typing.Mapping[str, typing.Any]] or None
@@ -185,7 +143,7 @@ def build_client_config(
         )
 
         if not is_supported_operation_timeout(operation_timeout_seconds):
-            raise ValueError("timeout must be finite, non-boolean seconds >= 1 and < 2**64.")
+            raise ValueError("timeout must be finite, non-boolean seconds >= 1 and < 2**64 after conversion to float.")
     excluded = _normalize_locations(excluded_locations, "excluded_locations")
     if throttling_max_retry_count is not None and (
         isinstance(throttling_max_retry_count, bool)
@@ -193,18 +151,18 @@ def build_client_config(
         or not 0 <= throttling_max_retry_count <= 2**32 - 1
     ):
         raise ValueError(
-            "retry_throttle_total (or its retry_total alias) must be an integer between 0 and 2**32 - 1."
+            "retry_throttle_total must be an integer between 0 and 2**32 - 1."
         )
     if throttling_max_retry_wait_time_seconds is not None and (
         isinstance(throttling_max_retry_wait_time_seconds, bool)
         or not isinstance(throttling_max_retry_wait_time_seconds, Real)
         or not 0 <= throttling_max_retry_wait_time_seconds < 2**64
-        # Converting an integer to the binding's float can round it up to 2**64.
+        # Converting a large integer to float can round it up to 2**64.
         or float(throttling_max_retry_wait_time_seconds) >= 2**64
     ):
         raise ValueError(
-            "throttle_retry_wait_threshold_seconds (or its retry_backoff_max alias) "
-            "must be finite nonnegative seconds below 2**64."
+            "throttle_retry_wait_threshold_seconds "
+            "must be finite nonnegative seconds below 2**64 after conversion to float."
         )
     hedging_threshold_ms = _resolve_hedging(availability_strategy)
     # An empty label should not add anything to the User-Agent header.
@@ -288,7 +246,7 @@ def _prepare_fault_response(
     normalized_headers: dict[str, str] = {}
     for name, value in response_headers.items():
         if (
-            # Exact strings exclude subclasses with behavior outside the native protocol.
+            # Only exact str names and values are accepted; str subclasses are rejected.
             type(name) is not str or type(value) is not str or not name  # pylint: disable=unidiomatic-typecheck
             or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~"
                    for char in name)
@@ -317,33 +275,16 @@ def _prepare_fault_response(
 def _prepare_fault_injection_rules(
     rules: Optional[Sequence[Mapping[str, Any]]],
 ) -> tuple[PreparedFaultInjectionRule, ...]:
-    """Prepare internal test instructions for simulated request failures or delays.
+    """Validate test fault rules and return immutable copies.
 
-    For example, a rule can select an order read and specify a failure status
-    and a delay in milliseconds. This helper checks and copies that instruction;
-    it does not send the read or inject the failure itself.
-    ConnectionError and ResponseTimeout instead inject transport failures
-    without fabricating an HTTP response or expiring the operation budget.
-    ResponseTimeoutAfterService discards a successful service response; a write
-    may already have committed. Its optional delay runs after that response.
-    response_headers supplies synthetic HTTP headers, such as
-    x-ms-retry-after-ms, rather than delaying the response itself. Header names
-    are case-insensitive; use sub_status instead of an x-ms-substatus header.
+    None disables fault injection. Any other input, even an empty sequence, requires
+    COSMOS_ENABLE_FAULT_INJECTION=1 and a test-probes build. Rule IDs must be unique; use
+    fault-operation names rather than SDK method names. The All selector can also affect account
+    setup.
 
-    Reject unknown fields, duplicate rule IDs, unsupported operation types,
-    and invalid field values. Operation types use Rust driver test-rule names
-    such as "ReadItem", not Python wrapper operation names such as "read_item".
-    The explicit "All" selector leaves the driver's operation filter unset.
-    Other rule filters still apply. It can affect account initialization, so
-    tests can start with enabled=False and enable their owned rule afterward.
-
-    Return a tuple of read-only PreparedFaultInjectionRule records with omitted
-    optional fields filled in. None produces no rules without requiring the switch.
-    The supplied mappings are not modified or retained as mutable rule data.
-    Any non-None input, including an empty sequence, raises TypeError unless
-    the test-only COSMOS_ENABLE_FAULT_INJECTION switch is "1".
-    A test-probes build is also required for any non-None input.
-    With both enabled, an empty sequence produces no rules.
+    Transport faults do not imply an HTTP response. ResponseTimeoutAfterService discards a
+    successful response, so a write may already have committed. Synthetic retry headers do not
+    add a delay; use sub_status rather than a substatus header.
 
     :param rules: Internal fault-rule mappings, or None to leave fault injection disabled.
     :type rules: typing.Sequence[typing.Mapping[str, typing.Any]] or None
@@ -372,7 +313,7 @@ def _prepare_fault_injection_rules(
             raise ValueError(
                 "_fault_injection_rules[{}] must be a mapping.".format(index)
             )
-        unknown_fields = rule.keys() - _RUST_FAULT_RULE_FIELDS
+        unknown_fields = rule.keys() - _FAULT_RULE_FIELDS
         if unknown_fields:
             raise ValueError(
                 "_fault_injection_rules[{}] contains unsupported fields: {}.".format(
@@ -389,10 +330,10 @@ def _prepare_fault_injection_rules(
         seen_ids.add(rule_id)
 
         operation_type = rule.get("operation_type")
-        if not isinstance(operation_type, str) or operation_type not in _RUST_FAULT_OPERATION_TYPES:
+        if not isinstance(operation_type, str) or operation_type not in _FAULT_OPERATION_TYPES:
             raise ValueError(
                 "_fault_injection_rules[{}].operation_type must be one of {}; got {!r}.".format(
-                    index, sorted(_RUST_FAULT_OPERATION_TYPES), operation_type
+                    index, sorted(_FAULT_OPERATION_TYPES), operation_type
                 )
             )
 
@@ -483,12 +424,7 @@ def _prepare_fault_injection_rules(
 
 
 def _resolve_consistency_level(consistency_level: Optional[str]) -> Optional[str]:
-    """Validate a Python consistency name for the binding's read strategy.
-
-    The binding maps ConsistentPrefix to Eventual, BoundedStaleness to
-    LatestCommitted, and Strong to GlobalStrong. Eventual and Session map
-    directly. These read choices do not change account settings or writes.
-    An absent or empty value leaves the account default unchanged.
+    """Validate the requested read consistency level, using the account default for an empty value.
 
     :param consistency_level: Python consistency name, or None.
     :type consistency_level: str or None
@@ -508,33 +444,22 @@ def _resolve_consistency_level(consistency_level: Optional[str]) -> Optional[str
 
 
 def _resolve_hedging(availability_strategy: Any) -> Optional[int]:
-    """Prepare the initial cross-region hedging delay in milliseconds.
+    """Return the initial cross-region hedging delay in milliseconds, or None to disable hedging.
 
-    Sending another request while the first is still pending is called hedging.
-    For an eligible order read, a threshold of 20 means another region may be
-    tried after 20 milliseconds; it is not a promised completion time.
-    This helper returns the threshold, not a running request or a timer.
-
-    True uses DEFAULT_THRESHOLD_MS. A dictionary is checked by the existing
-    CrossRegionHedgingStrategy validator and supplies threshold_ms.
-
-    Other values, including None, False and unrecognized inputs, return None.
-    When preparing client settings, the binding uses that absence to select a
-    disabled client strategy, subject to driver environment overrides.
-    Explicit threshold_steps_ms is rejected: the Rust driver does not support
-    progressively adding more regions.
+    True selects the default; a configuration dictionary supplies the threshold. An explicit
+    threshold_steps_ms is unsupported.
 
     :param availability_strategy: Hedging configuration, enablement flag, or another value.
     :type availability_strategy: typing.Any
     :return: Initial hedging threshold in milliseconds, or None when disabled or unrecognized.
     :rtype: int or None
     """
-    reject_rust_threshold_steps(availability_strategy)
+    reject_threshold_steps(availability_strategy)
     if availability_strategy is True:
         return DEFAULT_THRESHOLD_MS
     if isinstance(availability_strategy, dict):
         # Reuse the existing validator so an invalid threshold_ms raises the same
-        # ValueError it would on the legacy path.
+        # ValueError as the rest of the SDK.
         return CrossRegionHedgingStrategy(availability_strategy).threshold_ms
     # None, False, or an unrecognized input supplies no threshold.
     return None

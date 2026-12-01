@@ -34,6 +34,12 @@ from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyVa
 from common.test_connection_free_items_unit import FakeSender, AsyncFakeSender
 
 
+@pytest.mark.parametrize("proxy", [ContainerProxy, AsyncContainerProxy])
+@pytest.mark.parametrize("method", ["list_conflicts", "query_conflicts", "get_conflict", "delete_conflict"])
+def test_deferred_conflict_methods_absent_from_preview_rust(proxy, method):
+    assert not hasattr(proxy, method)
+
+
 def finish(result):
     """Run the result to completion if it can be awaited, otherwise return it."""
     return asyncio.run(result) if inspect.isawaitable(result) else result
@@ -494,7 +500,7 @@ def test_permission_token_expiry_is_not_a_request_option_rust(option):
     """The resource token expiry option is rejected as an unknown request option, in
     both snake_case and camelCase.
     """
-    with pytest.raises(TypeError, match="Unknown Rust request option"):
+    with pytest.raises(TypeError, match="Unknown request option"):
         build_request_headers_and_settings({option: 60})
 
 

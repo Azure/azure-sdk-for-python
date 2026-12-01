@@ -86,7 +86,7 @@ b = container.read_item(item="item_with_null_pk", partition_key=pk.NullPartition
 
 ---
 ## Queries with None Caveat
-For `query_items` and `query_conflicts`:
+For `query_items`:
 - Passing `partition_key=None` signals a **cross-partition** query. It does **not** filter to items whose key is null.
 - To restrict to items whose partition key value is JSON null, you must pass `partition_key=pk.NullPartitionKeyValue`.
 

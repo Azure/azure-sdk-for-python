@@ -3,19 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Hold the Python wrapper's inputs to and results from the Python/Rust binding.
+"""Request and response records shared by the client adapters.
 
-Both client types use PreparedRequest for binding inputs and BackendResponse
-for converted binding results. Page fetches start with PreparedPageRequest,
-which the Python wrapper converts to PreparedRequest, and return BackendPage.
-PreparedClientConfig holds per-client settings. Absolute deadlines and
-legacy-path functions are passed separately.
-
-Fields cannot be reassigned after construction. Request headers and nested
-query values are also copied into read-only objects, so caller edits cannot
-change a pending request. Response headers can still be edited. A feed cursor
-also changes as more pages are fetched; freezing its containing record does not
-freeze the cursor's progress.
+Request headers and query data are immutable snapshots. Response headers and cursor progress
+remain mutable. Pass the absolute deadline separately from the request.
 """
 
 from __future__ import annotations
@@ -34,11 +25,10 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ContainerMetadata:
-    """Container ID and partition-key definition returned by the binding.
+    """A container's service-assigned resource ID and partition-key definition.
 
-    No paths and partition_key_kind=None mean no partition-key definition was
-    supplied. system_key=None means the flag is unknown, not False. This object
-    has no service response headers and does not cache container properties.
+    Empty paths and no kind indicate an absent definition. A system-key flag of None means
+    unknown, not False.
     """
 
     rid: str
@@ -49,7 +39,7 @@ class ContainerMetadata:
 
 @dataclass(frozen=True)
 class ReadManyItem:
-    """One immutable ID and full partition key passed to the binding."""
+    """An item ID and its full partition key for a read-many request."""
 
     protocol_version: ClassVar[int] = 3
 
@@ -65,14 +55,7 @@ class ReadManyItem:
 
 @dataclass(frozen=True)
 class PreparedRequest:
-    """Prepared inputs for an operation or page binding function.
-
-    The binding may still validate values or fetch container properties before
-    sending the request. This is not an HTTP request already sent to the service.
-
-    The legacy path uses a separate function with the original call
-    arguments; those cannot always be reconstructed from this object.
-    """
+    """Inputs for one operation or page fetch, which may still require a metadata lookup."""
 
     protocol_version: ClassVar[int] = 3
 
@@ -96,19 +79,20 @@ class PreparedRequest:
     #: Named operation settings, separate from raw header overrides.
     settings: RequestSettings = field(default_factory=RequestSettings)
 
-    #: Target identifier used by the binding function, such as an item
-    #: id or a database name. Create and upsert also carry the id already read out
-    #: of the body when it is a non-empty string, which saves the binding
-    #: parsing the JSON a second time. For create and upsert, the binding reads
-    #: the id from the body when this field is None or empty.
+    #: Target name, such as an item id or a database name. For create and upsert,
+    #: this also holds the id already read from the body when it is a non-empty
+    #: string, so the body is not parsed again. When it is None or empty, the id
+    #: is read from the body.
     item_id: Optional[str] = None
 
     #: Limits on which partition keys a retained item query may search,
     #: separate from the SQL and parameters sent in the JSON body.
     query_scope: Optional[QueryScope] = None
 
-    #: Returned resource address for a dictionary read, replacement or patch. It selects
-    #: the original resource, not a recreated item with the same user ID.
+    #: The item's _self link from an earlier response, used by dictionary reads,
+    #: replacements and patches. A link built from the resource ID selects the
+    #: original item, not a new item with the same id. A link built from names
+    #: can match a new item with the same name.
     item_self_link: Optional[str] = None
     read_many_items: tuple[ReadManyItem, ...] = ()
 
@@ -135,7 +119,7 @@ class PreparedRequest:
 
 
 @dataclass(frozen=True)
-# The native fault-injection protocol consumes this flat record.
+# azure.cosmos._rust reads these fields directly; keep them flat.
 class PreparedFaultInjectionRule(_ValidatedSettings):  # pylint: disable=too-many-instance-attributes
     """Test settings for making selected requests fail or wait.
 
@@ -144,7 +128,7 @@ class PreparedFaultInjectionRule(_ValidatedSettings):  # pylint: disable=too-man
     """
 
     id: str
-    #: Driver test-rule label, such as "ReadItem"; "All" leaves the operation filter unset.
+    #: Operation label for the rule, such as "ReadItem"; "All" applies the rule to every operation.
     operation_type: str
     status_code: Optional[int] = None
     sub_status: int = 0
@@ -176,7 +160,7 @@ class PreparedFaultInjectionRule(_ValidatedSettings):  # pylint: disable=too-man
 
 
 @dataclass(frozen=True)
-# Field names and layout form the native driver-acquisition contract.
+# azure.cosmos._rust reads these field names when it creates the client; do not rename them.
 class PreparedClientConfig(_ValidatedSettings):  # pylint: disable=too-many-instance-attributes
     """The client's checked settings, kept for all of its operations.
 
@@ -190,7 +174,7 @@ class PreparedClientConfig(_ValidatedSettings):  # pylint: disable=too-many-inst
     """
 
     #: Regions in the customer's preferred order, such as ("West US", "East US").
-    #: An empty tuple leaves the order to the driver.
+    #: An empty tuple sets no preferred order.
     preferred_locations: tuple[str, ...] = ()
 
     #: Regions excluded from this client's operations, such as ("Central US",).
@@ -198,36 +182,35 @@ class PreparedClientConfig(_ValidatedSettings):  # pylint: disable=too-many-inst
     excluded_locations: tuple[str, ...] = ()
 
     #: Maximum retries after HTTP 429, when the service asks the client to slow
-    #: down. Comes from retry_throttle_total or retry_total. None uses the driver default.
+    #: down. Comes from retry_throttle_total or retry_total. None uses the default.
     throttling_max_retry_count: Optional[int] = None
 
-    #: Threshold in seconds for ordinary HTTP 429 retry waiting, not a cap on final-retry waiting.
-    #: Comes from throttle_retry_wait_threshold_seconds or retry_backoff_max. None uses the driver default.
+    #: Most total time, in seconds, to wait across retries after HTTP 429. After
+    #: that, the SDK returns the 429 error. Comes from
+    #: throttle_retry_wait_threshold_seconds or retry_backoff_max. None uses the default.
     throttling_max_retry_wait_time_seconds: Optional[float] = None
 
-    #: Delay before the driver may send another request to a different region
-    #: while the first is still pending. This is called cross-region hedging.
-    #: None disables it, including when the whole config is absent. The Python
-    #: threshold_steps_ms setting is rejected because the driver has one threshold.
+    #: Delay before the SDK may send the same request to another region while
+    #: the first one is still waiting. This is called cross-region hedging.
+    #: None turns it off. The threshold_steps_ms option is not supported; only
+    #: one threshold can be set.
     hedging_threshold_ms: Optional[int] = None
 
     #: Optional label added to the User-Agent header, such as "orders-westus".
-    #: The builder turns an empty string into None. The binding checks the
-    #: driver's limit of 25 characters: letters, digits, "-", "_", ".", or "~".
+    #: The builder turns an empty string into None. The SDK checks its length
+    #: and that it has only letters, digits, "-", "_", ".", or "~".
     user_agent_suffix: Optional[str] = None
 
-    #: Requested Python read consistency name. The binding maps ConsistentPrefix
-    #: to Eventual, BoundedStaleness to LatestCommitted, and Strong to GlobalStrong;
-    #: Eventual and Session map directly. None keeps the account default.
+    #: Read consistency for reads: Eventual, ConsistentPrefix, Session,
+    #: BoundedStaleness, or Strong. None keeps the account default.
     #: This does not change account settings or write consistency.
     consistency_level: Optional[str] = None
     utf8_decoding_mode: Optional[str] = None
 
-    #: Default overall operation budget; per-call settings override it.
+    #: Default time limit for each operation; per-call settings override it.
     operation_timeout_seconds: Optional[float] = None
 
-    #: Internal test rules for failures and delays. Different rules prevent two
-    #: clients from sharing the same driver.
+    #: Test rules for failures and delays. Clients with different rules use separate drivers.
     fault_injection_rules: tuple[PreparedFaultInjectionRule, ...] = ()
 
     #: Application-header defaults, copied independently of the caller's mapping.
@@ -256,7 +239,7 @@ class PreparedClientConfig(_ValidatedSettings):  # pylint: disable=too-many-inst
         if any(not isinstance(rule, PreparedFaultInjectionRule) for rule in self.fault_injection_rules):
             self._invalid_type("fault_injection_rules")
         if not isinstance(self.headers, Mapping) or any(
-            # Header subclasses are not accepted by the immutable native protocol.
+            # Only exact str keys and values are accepted; subclasses are rejected.
             # pylint: disable-next=unidiomatic-typecheck
             type(key) is not str or type(value) is not str for key, value in self.headers.items()
         ):
@@ -267,11 +250,7 @@ class PreparedClientConfig(_ValidatedSettings):  # pylint: disable=too-many-inst
 
 @dataclass(frozen=True)
 class BackendResponse:
-    """Python wrapper representation of a binding response tuple.
-
-    A supplied legacy-path function can return its public result directly,
-    without creating this object.
-    """
+    """A backend response with status, headers, body bytes, and optional diagnostics."""
 
     #: HTTP status code.
     status_code: int
@@ -279,14 +258,14 @@ class BackendResponse:
     #: Cosmos sub-status code (``x-ms-substatus``); ``0`` if absent.
     sub_status: int = 0
 
-    #: Headers supplied by the binding, not necessarily the original service
-    #: header map. Headers discarded by the driver cannot be recovered here.
+    #: Response headers returned by azure.cosmos._rust. Some service headers
+    #: may not be included.
     headers: Optional[CaseInsensitiveDict] = None
 
     #: Raw response body bytes. May be empty for 204 / no-content.
     body: bytes = b""
 
-    #: Driver request diagnostics. Response helpers expose a supplied value as
+    #: Request diagnostics. Response helpers expose a supplied value as
     #: text in the public diagnostics header.
     diagnostics: Any = None
 
@@ -325,13 +304,11 @@ class QueryScope:
 
 
 @dataclass(frozen=True)
-# This record retains the complete native page protocol, including cursor state.
+# Holds every input for one page fetch, including the feed cursor.
 class PreparedPageRequest:  # pylint: disable=too-many-instance-attributes
-    """Inputs for fetching one page of query, listing, or change-feed results.
+    """Inputs for one query, listing, or change-feed page.
 
-    The driver may still validate the request, decide how to run the query,
-    or fetch container properties. Returning pages does not promise immediate
-    results: some queries need to collect results before returning the first page.
+    Some queries must collect results before returning their first page.
     """
 
     protocol_version: ClassVar[int] = 3
@@ -341,7 +318,7 @@ class PreparedPageRequest:  # pylint: disable=too-many-instance-attributes
 
     #: e.g. ``"dbs/{db}/colls/{coll}"`` -- the resource being queried. Empty for
     #: paged operations that cover a whole account (``list_databases``) and so
-    #: have no container; the binding ignores the field for those.
+    #: have no container; the field is ignored for those.
     container_link: str
 
     #: Query text (``"SELECT * FROM c WHERE c.k = @k"``), or ``None`` for the
@@ -365,10 +342,10 @@ class PreparedPageRequest:  # pylint: disable=too-many-instance-attributes
 
     #: Actual HTTP request headers only.
     headers: Mapping[str, str] = field(default_factory=dict)
-    #: Operation settings passed to the binding with the page request.
+    #: Operation settings sent with the page request.
     settings: RequestSettings = field(default_factory=RequestSettings)
 
-    #: Feed cursor retained by this Python page iterator. None selects stateless
+    #: Feed cursor kept by this page iterator. None selects stateless
     #: paging; a continuation token may still be supplied.
     cursor: Optional[_ItemFeedCursor] = None
     #: Change-feed settings: which changes to read, where to start, and which
@@ -393,7 +370,7 @@ class PreparedPageRequest:  # pylint: disable=too-many-instance-attributes
             value = getattr(self, name)
             if value is not None and not isinstance(value, str):
                 raise TypeError(f"PreparedPageRequest.{name} must be a string or None")
-        # Reject bool and integer subclasses for the native page-size field.
+        # Only an exact int is accepted; bool and int subclasses are rejected.
         # pylint: disable-next=unidiomatic-typecheck
         if self.max_item_count is not None and type(self.max_item_count) is not int:
             raise TypeError("PreparedPageRequest.max_item_count must be an integer or None")
@@ -420,12 +397,7 @@ class PreparedPageRequest:  # pylint: disable=too-many-instance-attributes
 
 @dataclass(frozen=True)
 class BackendPage:
-    """One backend page response, with information for the next fetch.
-
-    Used for queries, listings, and change feeds, not only SQL query results.
-    Keep the body as bytes so Python wrapper response helpers can parse the rows
-    and turn service failures into the same exceptions used for other operations.
-    """
+    """A page's response bytes and the information needed to continue iteration."""
 
     #: HTTP status code for the page fetch.
     status_code: int
@@ -437,15 +409,15 @@ class BackendPage:
     #: Cosmos sub-status code (``x-ms-substatus``); ``0`` if absent.
     sub_status: int = 0
 
-    #: Headers supplied by the binding for this page. This is not a guarantee
-    #: that all original service headers are present.
+    #: Response headers returned for this page. Some service headers may not
+    #: be included.
     headers: Optional[CaseInsensitiveDict] = None
 
     #: Raw response body bytes. The response parser turns this into the result
     #: type for the resource, and turns failures into errors.
     body: bytes = b""
 
-    #: Driver request diagnostics, exposed by response helpers as header text.
+    #: Request diagnostics, exposed by response helpers as header text.
     diagnostics: Any = None
     #: Retained item queries can have more results without a continuation token.
     #: None means this field does not decide completion for this page path.

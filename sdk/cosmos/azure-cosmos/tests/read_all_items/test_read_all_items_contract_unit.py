@@ -165,8 +165,10 @@ def test_first_page_fetch_starts_when_page_iterator_advances_rust(feed):
 def test_missing_rust_context_never_consults_connection_rust(feed, context):
     feed.proxy.client_connection = ForbiddenConnection()
     feed.proxy._client_context = context
-    with pytest.raises(NotImplementedError, match="client-owned Rust"):
+    expected = RuntimeError if context is None else ValueError
+    with pytest.raises(expected, match="created from a CosmosClient") as caught:
         feed.proxy.read_all_items()
+    assert type(caught.value) is expected
     assert not feed.calls
 
 
@@ -228,8 +230,12 @@ def test_setup_transport_retry_and_terminal_timeouts_rust(feed, error):
 def test_stale_cursor_contract_fails_before_fetch_rust(feed):
     feed.compiled_module._ItemFeedCursor.side_effect = object
     pages = feed.proxy.read_all_items().by_page()
-    with pytest.raises(RuntimeError, match="can_retry_setup.*rebuild"):
+    with pytest.raises(RuntimeError) as error:
         feed.next_page(pages)
+    assert str(error.value) == (
+        "The installed azure-cosmos package is missing a component needed to read item pages. "
+        "Reinstall the package and try again."
+    )
     assert not feed.calls and pages.state.cursor is None
 
 
@@ -259,10 +265,10 @@ def test_all_continuations_are_rejected_without_fetch_rust(feed, token, location
 
 def test_bookmark_property_is_explicitly_unsupported_rust(feed):
     pages = feed.proxy.read_all_items().by_page()
-    with pytest.raises(NotImplementedError, match="cannot be bookmarked"):
+    with pytest.raises(ValueError, match="cannot be resumed"):
         _ = pages.continuation_token
     feed.next_page(pages)
-    with pytest.raises(NotImplementedError, match="cannot be bookmarked"):
+    with pytest.raises(ValueError, match="cannot be resumed"):
         _ = pages.continuation_token
     assert feed.next_page(pages) == [{"id": "b"}]
 
@@ -273,6 +279,8 @@ def test_bookmark_property_is_explicitly_unsupported_rust(feed):
     ({"populate_query_metrics": True}, TypeError),
     ({"max_item_count": 0}, ValueError), ({"max_item_count": -2}, ValueError),
     ({"max_item_count": True}, ValueError), ({"max_item_count": 1.5}, ValueError),
+    ({"max_item_count": 2**32}, ValueError),
+    ({"feed_options": {"maxItemCount": 2**64}}, ValueError),
     ({"max_integrated_cache_staleness_in_ms": False}, ValueError),
     ({"max_integrated_cache_staleness_in_ms": -1}, ValueError),
     ({"timeout": float("nan")}, ValueError), ({"timeout": 0}, ValueError),
@@ -280,20 +288,55 @@ def test_bookmark_property_is_explicitly_unsupported_rust(feed):
     ({"availability_strategy": False}, TypeError),
     ({"request_options": {"availabilityStrategy": None}}, TypeError),
     ({"feed_options": {"availabilityStrategy": None}}, TypeError),
-    ({"feed_range": {}}, NotImplementedError),
+    ({"feed_range": {}}, TypeError),
     ({"unknown_option": None}, TypeError),
-    ({"connection_timeout": 2}, NotImplementedError),
-    ({"request_options": {"partitionKeyRangeId": "0"}}, NotImplementedError),
-    ({"initial_headers": {"authorization": "override"}}, NotImplementedError),
+    ({"connection_timeout": 2}, TypeError),
+    ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
+    ({"initial_headers": {"authorization": "override"}}, TypeError),
+    ({"initial_headers": {"X-MS-DocumentDB-PopulateQueryMetrics": "true"}}, TypeError),
+    ({"request_options": {"initialHeaders": {"If-Match": "old"}}}, TypeError),
     ({"read_timeout": 25}, TypeError),
     ({"read_timeout": None}, TypeError),
     ({"raw_response_hook": None}, TypeError),
+    ({"request_options": {"initialHeaders": {"User-Agent": "bad"}}, "initial_headers": {"x-app": "ok"}}, TypeError),
+    ({"feed_options": {"availabilityStrategy": False}, "request_options": {}}, TypeError),
+    ({"feed_options": {"continuation": "saved"}, "request_options": {}}, ValueError),
     ({"request_options": {"read_timeout": 25}}, TypeError),
 ])
 def test_invalid_or_unsupported_options_do_not_dispatch_rust(feed, kwargs, error):
     with pytest.raises(error):
         feed.proxy.read_all_items(**kwargs)
     assert not feed.calls
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"feed_options": {"partitionKey": "a"}}, {"request_options": {"partitionKey": None}}, {"partition_key": "a"},
+    {"feed_options": {"partitionKey": "a"}, "request_options": {}},
+])
+def test_scoped_read_requires_query_rust(feed, kwargs):
+    with pytest.raises(TypeError, match="use query_items with partition_key"):
+        feed.proxy.read_all_items(**kwargs)
+    feed.backend._ensure_driver_handle.assert_not_called()
+
+
+def test_async_hook_rejected_before_iteration_rust(feed):
+    hook = AsyncMock()
+    with pytest.raises(TypeError, match="read_all_items response_hook must be synchronous"):
+        feed.proxy.read_all_items(response_hook=hook)
+    hook.assert_not_called()
+    assert not feed.calls
+
+
+def test_reused_hook_history_rust(feed):
+    class Capture(list):
+        def __call__(self, _headers, body):
+            self.extend(row["id"] for row in body["Documents"])
+
+    hook = Capture(["previous"])
+    pager = feed.proxy.read_all_items(response_hook=hook)
+    assert hook == []
+    feed.collect(pager)
+    assert hook == ["a", "b"]
 
 
 @pytest.mark.parametrize("operation", ["read_all_items", "query_items_change_feed"])
@@ -320,7 +363,7 @@ def test_positional_settings_rejected_rust(feed):
         feed.proxy.read_all_items(1)
 
 
-@pytest.mark.parametrize("count", [None, -1, 1, 100])
+@pytest.mark.parametrize("count", [None, -1, 1, 100, 2**32 - 1])
 def test_page_size_is_not_total_limit_rust(feed, count):
     assert len(feed.collect(feed.proxy.read_all_items(max_item_count=count))) == 2
 
@@ -412,10 +455,8 @@ def test_empty_container_notifies_once_and_releases_cursor_rust(feed):
     assert "x-ms-continuation" not in pager.get_response_headers()
 
 
+@pytest.mark.parametrize("feed", [True], ids=["async"], indirect=True)
 def test_async_cancellation_drains_work_and_prevents_replay_rust(feed):
-    if not feed.async_mode:
-        pytest.skip("async cancellation")
-
     async def scenario():
         started, dropped = asyncio.Event(), asyncio.Event()
 

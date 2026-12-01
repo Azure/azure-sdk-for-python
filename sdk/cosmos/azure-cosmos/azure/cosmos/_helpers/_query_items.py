@@ -3,13 +3,8 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Prepare item queries and fetch pages with a retained feed cursor.
-
-QueryConfig serializes the query body once. Each QueryPageIterator retains
-its own feed cursor and progress. Continuation tokens pass through unchanged:
-service tokens for complete partition keys, driver tokens for broader scopes.
-SDK-produced inclusive point ranges are normalized to the binding's
-min-inclusive, max-exclusive bounds without changing the caller's dictionary.
+"""Query items one page at a time. Each iterator tracks its own cursor and exposes
+continuation only for pages it has delivered.
 """
 
 from __future__ import annotations
@@ -38,7 +33,7 @@ from .._query_advisor import get_query_advice_info
 from .._telemetry import trace_operation
 from ..exceptions import _cross_partition_disabled_error
 from ._partition_key import query_partition_key_components
-from ._feed_paging import FeedPageState, RustFeedConfig, normalize_feed_range
+from ._feed_paging import ClientFeedConfig, FeedPageState, normalize_feed_range
 from ._read_items import partition_key_components
 from ._wire_encoding import serialize_body_to_bytes
 from ._request_settings import normalize_query_specification
@@ -52,7 +47,8 @@ _QUERY_OPTIONS = {
 
 
 def uses_rust(proxy: Any) -> bool:
-    # Internal proxy routing reads the existing context or legacy connection selection.
+    """Return whether the container uses the Rust backend."""
+    # A proxy without a client context uses the selection stored on its connection.
     context = proxy._client_context  # pylint: disable=protected-access
     backend = (
         context.adapter if context is not None
@@ -62,12 +58,7 @@ def uses_rust(proxy: Any) -> bool:
 
 
 def reject_rust_continuation_token(kwargs: dict[str, Any]) -> None:
-    """Reject Rust-path continuation formats before a legacy query can use them.
-
-    :param dict[str, Any] kwargs: Call keywords or nested options containing the continuation.
-    :return: None.
-    :rtype: None
-    """
+    """Reject query and change-feed token formats that the legacy query path cannot use."""
     options = kwargs.get("request_options", kwargs.get("feed_options", {})) or {}
     token = kwargs.get("continuation", options.get("continuation"))
     if isinstance(token, str) and token.startswith(("q1.", "c1.", "c2.", "cf1.")):
@@ -75,16 +66,24 @@ def reject_rust_continuation_token(kwargs: dict[str, Any]) -> None:
 
 
 def validate_query_continuation(token: Optional[str]) -> None:
+    """Check a continuation token passed to query_items.
+
+    :param str or None token: The token, or None to start from the beginning.
+    :return: None.
+    :rtype: None
+    :raises ValueError: The token is not a string, or it starts with "q1." or "cf1."
+        (a change-feed token or a format this SDK no longer uses).
+    """
     if token is not None and (not isinstance(token, str) or token.startswith(("q1.", "cf1."))):
-        raise ValueError("query_items requires a service or driver query continuation token.")
+        raise ValueError("query_items cannot use this continuation token; pass a token returned by query_items.")
 
 
 if TYPE_CHECKING:
     from azure.cosmos._rust import _ItemFeedCursor
 
 
-class QueryConfig(RustFeedConfig):
-    """Keep prepared query inputs separate from each page iterator's progress."""
+class QueryConfig(ClientFeedConfig):
+    """The checked inputs of one query_items call, shared by all of its page iterators."""
 
     def __init__(self, proxy: Any, kwargs: dict[str, Any]) -> None:
         self.query, self.parameters = normalize_query_specification(
@@ -161,14 +160,23 @@ class QueryConfig(RustFeedConfig):
         self.query_body = serialize_body_to_bytes(payload, allow_nan=False)
         self.parameters = freeze_json(self.parameters)
         validate_query_continuation(self.options.get("continuation"))
-        # Parse each limit only after the binding identifies the applicable plan.
+        # Keep both limits as text. azure.cosmos._rust reads each one only when the query
+        # plan needs it, so a bad value fails only for queries that use it.
         self.hybrid_search_max_items = os.environ.get(
             Constants.HS_MAX_ITEMS_CONFIG, str(Constants.HS_MAX_ITEMS_CONFIG_DEFAULT)
         )
         self.vector_search_max_items = os.environ.get(Constants.MAX_ITEM_BUFFER_VS_CONFIG)
 
-    # Query preparation shares the adapter's internal client-wide hedging configuration.
     def _prepare_query_settings(self) -> None:
+        """Finish the availability strategy and page size, and reject reserved headers.
+
+        availability_strategy=True uses the client's threshold. An x-ms-max-item-count
+        header in initial_headers sets the page size only when max_item_count is not set.
+
+        :return: None.
+        :rtype: None
+        :raises NotImplementedError: initial_headers sets a query routing, paging or planning header.
+        """
         strategy = self.options.get("availabilityStrategy")
         if strategy is not None:
             if not isinstance(strategy, (bool, dict)):
@@ -179,7 +187,7 @@ class QueryConfig(RustFeedConfig):
                     strategy = {"threshold_ms": threshold}
             self.options["availabilityStrategy"] = _validate_request_hedging_strategy(strategy)
         initial = self.options.get("initialHeaders") or {}
-        # Like legacy, a raw page-size header applies only when max_item_count is unset.
+        # The last x-ms-max-item-count header wins; it is removed from the headers either way.
         raw_counts = [name for name in initial if name.lower() == "x-ms-max-item-count"]
         if raw_counts:
             raw_count = initial[raw_counts[-1]]
@@ -204,7 +212,10 @@ class QueryConfig(RustFeedConfig):
             }
             for name in initial
         ):
-            raise NotImplementedError("Query scope, paging and planning headers cannot be overridden; no fallback.")
+            raise NotImplementedError(
+                "query_items cannot set query routing, paging or planning headers in initial_headers; "
+                "the SDK sets these headers itself."
+            )
 
     def prepared(
         self,
@@ -212,6 +223,14 @@ class QueryConfig(RustFeedConfig):
         cursor: Optional[_ItemFeedCursor],
         deadline: Optional[float],
     ) -> PreparedPageRequest:
+        """Build the request for one query page, with the query, its scope and search limits.
+
+        :param str or None token: The continuation token for the next page, or None.
+        :param _ItemFeedCursor or None cursor: The cursor created by this page iterator.
+        :param float or None deadline: The time (monotonic clock) by which the page fetch must finish.
+        :return: The request for the page.
+        :rtype: ~azure.cosmos._backend.contracts.PreparedPageRequest
+        """
         prepared = super().prepared(token, cursor, deadline)
         return replace(
             prepared,
@@ -234,15 +253,16 @@ class QueryConfig(RustFeedConfig):
 
 
 class QueryPageState(FeedPageState):
-    """Track pending progress separately from the last delivered continuation token.
+    """Track a query iterator's position and last delivered continuation token.
 
-    A fetch may advance self.token through empty pages. Only accept() publishes
-    that progress as last_delivered_continuation_token after the response hooks
-    succeed. Each exposed response, including empty ones, notifies the hook
-    separately. The feed cursor remains a separate binding object.
+    Empty responses can advance the cursor without delivering rows. Publish a
+    new continuation token only after the response hook succeeds and the page
+    is ready to return.
     """
 
     config: QueryConfig
+    PAGER_NAME = "query"
+    FAILED_MESSAGE = "Query pager failed; start a new query with the last delivered continuation token."
 
     def __init__(self, config: QueryConfig, headers: CaseInsensitiveDict, token: Optional[str]) -> None:
         validate_query_continuation(token)
@@ -253,6 +273,13 @@ class QueryPageState(FeedPageState):
         self.last_delivered_continuation_token = token
 
     def capture(self, headers: Any, body: Any) -> None:
+        """Decode the index metrics and query advice headers, then record the response.
+
+        :param Any headers: The response headers.
+        :param Any body: The response body.
+        :return: None.
+        :rtype: None
+        """
         headers = CaseInsensitiveDict(headers)
         for name, decode in (
             (
@@ -267,9 +294,16 @@ class QueryPageState(FeedPageState):
         self.response_pending = True
 
     def parse(self, page: BackendPage) -> list[Any]:
+        """Turn one query page into rows and save whether more pages follow.
+
+        :param BackendPage page: The page response to parse.
+        :return: The rows of the page.
+        :rtype: list[Any]
+        :raises RuntimeError: The page does not say whether more pages follow.
+        """
         self.response_pending = False
         if page.has_more is None:
-            raise RuntimeError("Rust query page omitted retained cursor progress.")
+            raise RuntimeError("The query response did not indicate whether more pages are available.")
         self.more = page.has_more
         self.resumable = self.resumable and page.continuation_supported
         headers = CaseInsensitiveDict(page.headers or {})
@@ -284,6 +318,13 @@ class QueryPageState(FeedPageState):
         return not self.more
 
     def accept(self, rows: list[Any], deadline: Optional[float]) -> list[Any]:
+        """Deliver the rows and save the token of this page as the last delivered one.
+
+        :param list[Any] rows: The rows being delivered.
+        :param float or None deadline: The time (monotonic clock) by which the fetch must finish.
+        :return: The rows.
+        :rtype: list[Any]
+        """
         self.finish(rows, deadline, notify_hook=False)
         self.last_delivered_continuation_token = self.token
         if self.config.response_state is not None and self.responses:
@@ -293,6 +334,14 @@ class QueryPageState(FeedPageState):
     def finish_response(
         self, rows: list[Any], previous: Optional[str], deadline: Optional[float]
     ) -> Optional[list[Any]]:
+        """Call the response hook for this response, then deliver the rows if they are ready.
+
+        :param list[Any] rows: The rows of the page just fetched.
+        :param str or None previous: The continuation token before this fetch.
+        :param float or None deadline: The time (monotonic clock) by which the fetch must finish.
+        :return: The rows to deliver, or None when the page was empty and another fetch is needed.
+        :rtype: list[Any] or None
+        """
         deliver = self.should_deliver(rows, previous)
         remaining_timeout(deadline)
         if self.response_pending:
@@ -301,18 +350,21 @@ class QueryPageState(FeedPageState):
         return self.accept(rows, deadline) if deliver else None
 
     def invalidate(self, error: BaseException) -> None:
+        """Attach the last delivered token to an AzureError without a token, then update iterator state."""
         if isinstance(error, AzureError) and not error.continuation_token:
             error.continuation_token = self.last_delivered_continuation_token
         super().invalidate(error)
 
-    def acquire_fetch_lock(self) -> None:
-        if self.failed:
-            raise RuntimeError("Query pager failed; create a new pager from the last delivered bookmark.")
-        # The iterator releases this nonblocking lock in its finally block after the entire fetch.
-        if not self.lock.acquire(blocking=False):  # pylint: disable=consider-using-with
-            raise RuntimeError("Concurrent use of a query pager is not supported.")
-
     def should_deliver(self, rows: list[Any], previous: Optional[str]) -> bool:
+        """Return True when the page has rows or the query has ended.
+
+        :param list[Any] rows: The rows of the page just fetched.
+        :param str or None previous: The continuation token before this fetch.
+        :return: Whether to deliver the rows now.
+        :rtype: bool
+        :raises RuntimeError: A resumable query has more results, but an empty page
+            returned the same continuation token.
+        """
         if rows or not self.more:
             return True
         if self.resumable and previous == self.token:
@@ -331,13 +383,13 @@ def _fetch_rust_page(
     deadline: Optional[float],
     **_tracing_kwargs: Any,
 ) -> Optional[list[Any]]:
-    """Record one internal fetch, accepting the public page only when ready.
+    """Fetch one query page.
 
-    :param QueryConfig config: Prepared query configuration and execution backend.
-    :param QueryPageState state: Iterator progress updated by parsing and response completion.
-    :param float or None deadline: Shared monotonic deadline for the exposed page.
-    Additional ``_tracing_kwargs`` are consumed by the operation's telemetry decorator.
-    :return: Accepted page rows, or None when another internal page must be fetched.
+    :param QueryConfig config: The checked query inputs.
+    :param QueryPageState state: The iterator's progress; it is updated with the page.
+    :param float or None deadline: The time (monotonic clock) by which the page must be delivered.
+    The tracing decorator reads the other keywords (``_tracing_kwargs``).
+    :return: The rows to deliver, or None when the page was empty and another fetch is needed.
     :rtype: list[Any] or None
     """
     previous = state.token
@@ -348,7 +400,7 @@ def _fetch_rust_page(
     try:
         page = next(pages)
     except StopIteration as error:
-        raise RuntimeError("Rust backend returned no query page.") from error
+        raise RuntimeError("The query ended before the expected page was returned.") from error
     finally:
         pages.close()
     rows = state.parse(page)
@@ -356,7 +408,10 @@ def _fetch_rust_page(
 
 
 class QueryPageIterator(Iterator[Iterator[Any]]):
-    """Fetch query pages, using has_more rather than token availability to finish."""
+    """Yield query pages until the response reports no more results.
+
+    A missing continuation token does not by itself end the query.
+    """
 
     def __init__(
         self,
@@ -369,8 +424,16 @@ class QueryPageIterator(Iterator[Iterator[Any]]):
 
     @property
     def continuation_token(self) -> Optional[str]:
+        """Return the continuation token of the last delivered page.
+
+        :return: The token, or None when no page has been delivered and the call had no token.
+        :rtype: str or None
+        :raises NotImplementedError: This query cannot be resumed from a token.
+        """
         if not self.state.resumable:
-            raise NotImplementedError("The driver cannot bookmark this query shape; continue using this iterator.")
+            raise NotImplementedError(
+                "This query cannot be resumed from a continuation token; continue using this iterator."
+            )
         return self.state.last_delivered_continuation_token
 
     def __next__(self) -> Any:
@@ -403,6 +466,13 @@ class QueryPageIterator(Iterator[Iterator[Any]]):
 
 
 def query_items(proxy: Any, kwargs: dict[str, Any]) -> CosmosItemPaged:
+    """Check the query inputs and return a pager; pages are fetched during iteration.
+
+    :param Any proxy: The container proxy to query.
+    :param dict[str, Any] kwargs: The caller's query_items keywords.
+    :return: A pager over the query results.
+    :rtype: ~azure.cosmos.CosmosItemPaged
+    """
     config = QueryConfig(proxy, kwargs)
     headers = CaseInsensitiveDict()
     return CosmosItemPaged(config, headers, page_iterator_class=QueryPageIterator, response_headers=headers)

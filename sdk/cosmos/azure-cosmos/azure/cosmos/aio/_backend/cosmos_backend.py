@@ -3,17 +3,9 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Define how the asynchronous Python wrapper executes prepared requests.
+"""Asynchronous backend interface for prepared operations and page fetches.
 
-Migrated helpers call execute or execute_pages directly. Remaining migration
-helpers use run_operation or run_page_operation, supplying a request builder,
-function to process the response, OperationRouting, and optional legacy-path function.
-OperationRouting selects an execution path, not a region or replica.
-
-Prepared requests produce backend responses; prepared page requests produce
-backend pages. The invocation's absolute deadline is supplied separately.
-Python page iterators create feed cursors through create_item_feed_cursor;
-that synchronous binding constructor does not acquire a driver handle.
+Unsupported operations and failures propagate without fallback to another backend.
 """
 
 from __future__ import annotations
@@ -40,19 +32,10 @@ if TYPE_CHECKING:
 
 
 class AsyncCosmosBackend(abc.ABC):
-    """Shared Python interface for asynchronous request execution.
+    """Interface for asynchronous execution of requests and pages."""
 
-    AsyncBindingAdapter implements execute and execute_pages through the binding.
-    AsyncLegacyBackend instead awaits supplied legacy-path functions through
-    run_operation and run_page_operation; it does not consume prepared requests.
-
-    Those two methods validate support before execution and never fall back to
-    legacy Python. Only the separately selected legacy backend awaits legacy
-    calls; unsupported requests and failures on Rust propagate to the caller.
-    """
-
-    #: Python backend identifier used for execution-path routing. Subclasses set this from
-    #: ``BACKEND_NAME_RUST`` etc.
+    #: Backend name, such as "rust"; is_rust_backend reads it. Subclasses
+    #: set it from the constants module.
     name: str = "abstract"
 
     async def initialize(self) -> None:
@@ -62,30 +45,22 @@ class AsyncCosmosBackend(abc.ABC):
         """
 
     async def close(self) -> None:
-        """Release resources owned by this Python backend.
-
-        Implementations with no owned resources can keep this empty default.
-        """
+        """Release the adapter's resources. The default does nothing."""
 
     @abc.abstractmethod
     async def execute(
         self, prepared: PreparedRequest, *, deadline: Optional[float] = None
     ) -> BackendResponse:
-        """Execute a prepared request and return a backend response.
+        """Execute a prepared request asynchronously and return a response for the caller to parse.
 
-        AsyncBindingAdapter selects a binding function using prepared.op, calls it,
-        and awaits its result. The returned BackendResponse still needs body
-        parsing by the caller, including for an empty successful body.
+        A successful empty body is valid; a missing response is not. A supplied deadline is an
+        absolute monotonic time, not a duration.
 
-        deadline is an absolute reading of time.monotonic(), not a new duration.
-        For example, a deadline of 105 with the clock now at 102 leaves three
-        seconds for the binding call. AsyncLegacyBackend rejects this method.
-
-        :param prepared: Operation inputs to send through the binding.
+        :param prepared: Operation inputs to send.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedRequest
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
-        :return: Binding response before public result processing.
+        :return: Response before public result processing.
         :rtype: ~azure.cosmos._backend.contracts.BackendResponse
         """
         ...
@@ -93,9 +68,7 @@ class AsyncCosmosBackend(abc.ABC):
     async def get_container_metadata(
         self, container_link: str, *, deadline: Optional[float] = None, op: Optional[str] = None
     ) -> ContainerMetadata:
-        """Get the container id and partition-key definition, or raise if unsupported.
-
-        ``op`` names the operation that needs the lookup, such as ``"read_items"``.
+        """Get the container resource ID and partition-key definition for the requesting operation.
 
         :param container_link: Container resource address.
         :type container_link: str
@@ -103,7 +76,7 @@ class AsyncCosmosBackend(abc.ABC):
         :paramtype deadline: float or None
         :keyword op: Operation requiring metadata, or None when not associated with an operation.
         :paramtype op: str or None
-        :return: Container identity and partition-key definition; the base implementation raises.
+        :return: Container resource ID and partition-key definition; the base implementation raises.
         :rtype: ~azure.cosmos._backend.contracts.ContainerMetadata
         """
         raise NotImplementedError("This backend does not provide container metadata")
@@ -117,15 +90,15 @@ class AsyncCosmosBackend(abc.ABC):
         legacy_call: Optional[Callable[[], Awaitable[Any]]] = None,  # pylint: disable=unused-argument
         deadline: Optional[float] = None,
     ) -> Any:
-        """Validate support, await Rust execution, and process its response.
+        """Check routing support, execute the prepared request, and process its response.
 
         :keyword routing: Operation capability to validate before building the request.
         :paramtype routing: ~azure.cosmos._backend.capabilities.OperationRouting
         :keyword build_request: Synchronous factory for the prepared operation.
         :paramtype build_request: typing.Callable[[], azure.cosmos._backend.contracts.PreparedRequest]
-        :keyword process_response: Synchronous callback converting the binding response.
+        :keyword process_response: Synchronous callback converting the response.
         :paramtype process_response: typing.Callable
-        :keyword legacy_call: Legacy override hook retained for interface compatibility; unused on Rust.
+        :keyword legacy_call: Used only by the test-only LegacyBackend; ignored here.
         :paramtype legacy_call: typing.Callable or None
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
@@ -150,7 +123,7 @@ class AsyncCosmosBackend(abc.ABC):
         legacy_call: Optional[Callable[[], Awaitable[Any]]] = None,  # pylint: disable=unused-argument
         deadline: Optional[float] = None,
     ) -> Any:
-        """Validate support and fetch one Rust page without legacy fallback.
+        """Check routing and page support, then fetch and process one page.
 
         :keyword routing: Operation capability to validate before preparing the page.
         :paramtype routing: ~azure.cosmos._backend.capabilities.OperationRouting
@@ -158,7 +131,7 @@ class AsyncCosmosBackend(abc.ABC):
         :paramtype build_request: typing.Callable[[], azure.cosmos._backend.contracts.PreparedPageRequest]
         :keyword process_response: Synchronous callback converting the fetched page.
         :paramtype process_response: typing.Callable
-        :keyword legacy_call: Legacy override hook retained for interface compatibility; unused on Rust.
+        :keyword legacy_call: Used only by the test-only LegacyBackend; ignored here.
         :paramtype legacy_call: typing.Callable or None
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
@@ -188,15 +161,8 @@ class AsyncCosmosBackend(abc.ABC):
     def execute_pages(
         self, prepared: PreparedPageRequest, *, deadline: Optional[float] = None
     ) -> AsyncIterator[BackendPage]:
-        """Return the asynchronous iterator used to fetch a backend page.
-
-        AsyncBindingAdapter yields one BackendPage per call. Advancing its async
-        generator performs the fetch; constructing that generator does not.
-        The operation name and presence of a feed cursor select stateless or
-        retained paging. A supplied deadline contributes its remaining seconds.
-
-        This base implementation raises. AsyncLegacyBackend uses its supplied
-        legacy-path page function instead.
+        """Yield one backend page per async fetch, using the supplied cursor and remaining time if
+        present.
 
         :param prepared: Inputs for one page fetch.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
@@ -208,10 +174,8 @@ class AsyncCosmosBackend(abc.ABC):
         raise NotImplementedError("execute_pages is not implemented by this backend.")
 
     def validate_page_request(self, prepared: PreparedPageRequest) -> None:
-        """Provide a page-preflight hook before driver acquisition or page fetching.
-
-        This base method performs no check. AsyncBindingAdapter checks that the
-        operation and cursor mode have the required async binding function.
+        """Check page support before acquiring a driver or fetching results. The default does
+        nothing.
 
         :param prepared: Page request to validate.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
@@ -220,9 +184,7 @@ class AsyncCosmosBackend(abc.ABC):
     def create_item_feed_cursor(self) -> _ItemFeedCursor:
         """Create a feed cursor synchronously, without driver acquisition or page fetching.
 
-        :return: Empty native feed cursor; the base implementation raises.
+        :return: Empty feed cursor; the base implementation raises.
         :rtype: ~azure.cosmos._rust._ItemFeedCursor
         """
-        raise NotImplementedError(
-            "This backend does not provide native item-feed cursors"
-        )
+        raise NotImplementedError("This client does not support reading item pages.")

@@ -20,8 +20,8 @@ PACKAGE = ROOT.parents[1]
 
 # These AST-body fingerprints freeze all inputs, loops, assertions and calls,
 # not whitespace or source comments. The first nine methods and six helpers
-# are unchanged copies. Split bodies differ only in owned fixture references
-# and the explicit legacy-routing-cache gate. Do not regenerate these hashes
+# are unchanged copies. The split tests use pager bookmarks and keep the
+# post-split change-feed assertion in its own test. Do not regenerate these hashes
 # merely to make a weakened or missing assertion pass.
 METHOD_BODIES = {
     "sync/test_session_token_helpers_owned.py": {
@@ -41,11 +41,15 @@ METHOD_BODIES = {
     },
     "sync/test_latest_session_token_real_split.py": {
         "test_change_feed_session_token_and_read_items_after_split":
-            "74f4116ae518f90be4da47e6c4ac4b2b73af3fa9562d1d99b47d6e86fa5a39c3",
+            "33a5b1ab449fc391e82b3421ef54c6de0ac85bdec4c0a503a3b18ba06f43b603",
+        "test_change_feed_resumes_after_split":
+            "ac56a8354a98bfce842e369019b6d7a7b98c1a02853bd1a8800800a38d493db5",
     },
     "aio/test_latest_session_token_real_split_async.py": {
         "test_change_feed_session_token_and_read_items_after_split_async":
-            "40b6f378ccfa6f72749cacf4f64f394f2de9e63f680eae7f56217e71bf38096a",
+            "7fd7973524e08085320aae182daadf85a02997d40a34278012c91b61d9d8c6e7",
+        "test_change_feed_resumes_after_split_async":
+            "e09c84ae3648cf43e53a17db364e86821cb37fdf3f9cd094a77ca05dc24138a0",
     },
 }
 HELPER_BODIES = {
@@ -69,7 +73,7 @@ LEGACY_MARKERS = {
     "aio/test_latest_session_token_real_split_async.py": {"cosmosSplit", "cosmosAADSplit", "timeout"},
 }
 # These only shape how a test runs, not which lane picks it up.
-_NON_LANE_MARKERS = {"parametrize", "skipif", "usefixtures"}
+_NON_LANE_MARKERS = {"parametrize", "skip", "skipif", "usefixtures"}
 
 
 def _body_hash(node):
@@ -96,9 +100,9 @@ def _lane_markers(tree):
 def test_retained_manifest_covers_every_copied_file_and_case_rust():
     paths = {path.relative_to(ROOT).as_posix() for path in ROOT.glob("*/test_*.py")}
     assert paths == set(METHOD_BODIES) == set(LEGACY_MARKERS)
-    assert sum(len(methods) for methods in METHOD_BODIES.values()) == 11
+    assert sum(len(methods) for methods in METHOD_BODIES.values()) == 13
     assert len(create_split_ranges()) == 13
-    assert 11 - 1 + len(create_split_ranges()) == 23
+    assert 13 - 1 + len(create_split_ranges()) == 25
     for surface in ("sync", "aio"):
         assert (ROOT / surface / "__init__.py").is_file()
 
@@ -172,8 +176,12 @@ import pytest
 class Counts:
     def pytest_collection_finish(self, session):
         if sys.argv[1] == "collection":
-            assert len(session.items) == 23, len(session.items)
-            print("OWNERSHIP: 23 copied cases; legacy reads/imports blocked")
+            assert len(session.items) == 25, len(session.items)
+            skipped = [item.originalname for item in session.items if item.get_closest_marker("skip")]
+            assert sorted(skipped) == [
+                "test_change_feed_resumes_after_split_async_rust", "test_change_feed_resumes_after_split_rust",
+            ], skipped
+            print("OWNERSHIP: 25 cases; legacy reads/imports blocked")
 
 options = ["--noconftest", "--import-mode=importlib", "-p", "no:cacheprovider", "-q"]
 root = Path("tests") / "get_latest_session_token"

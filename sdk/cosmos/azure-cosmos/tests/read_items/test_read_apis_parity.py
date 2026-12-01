@@ -2,7 +2,7 @@
 # Licensed under the MIT License.
 """Compare both public read APIs with an isolated pre-migration Python SDK.
 
-Set COSMOS_LEGACY_SOURCE to a source-only baseline containing azure/cosmos.
+Run with --include-legacy-tests and set COSMOS_LEGACY_SOURCE to an isolated main source tree containing azure/cosmos.
 Each implementation runs in its own interpreter against the same owned data.
 Continuation tokens and removed scheduling options are intentional differences,
 not part of this shared-contract comparison.
@@ -81,7 +81,7 @@ async def probe_read_items_ru(database, backend, asynchronous, *, case_names=Non
                 result = await result if asynchronous else result
             assert [row["id"] for row in result] == expected
             headers = dict(result.get_response_headers())
-            assert hooks == [(headers, list(result))]
+            assert hooks == ([(headers, list(result))] if pairs else [])
             if pairs:
                 charge = float(headers["x-ms-request-charge"])
                 assert math.isfinite(charge) and charge > 0

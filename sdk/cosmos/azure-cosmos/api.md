@@ -65,16 +65,6 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> None: ...
 
-        @distributed_trace
-        def delete_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
         @trace_operation(binding_operation='delete_item')
         def delete_item(
                 self, 
@@ -113,16 +103,6 @@ namespace azure.cosmos
 
         def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
 
-        @distributed_trace
-        def get_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
         def get_latest_session_token(
                 self, 
                 feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]], 
@@ -144,15 +124,6 @@ namespace azure.cosmos
             ) -> bool: ...
 
         @distributed_trace
-        def list_conflicts(
-                self, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
         def patch_item(
                 self, 
                 item: Union[str, dict[str, Any]], 
@@ -172,19 +143,6 @@ namespace azure.cosmos
                 throughput_bucket: Optional[int] = ..., 
                 **kwargs: Any
             ) -> CosmosDict: ...
-
-        @distributed_trace
-        def query_conflicts(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, object]]] = None, 
-                enable_cross_partition_query: Optional[bool] = None, 
-                partition_key: Optional[PartitionKeyType] = None, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
 
         @overload
         def query_items(
@@ -960,16 +918,6 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> None: ...
 
-        @distributed_trace_async
-        async def delete_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Callable[[dict[str, str], None], None] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
         @trace_operation_async(binding_operation='delete_item')
         async def delete_item(
                 self, 
@@ -1007,16 +955,6 @@ namespace azure.cosmos.aio
 
         async def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
 
-        @distributed_trace_async
-        async def get_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
         async def get_latest_session_token(
                 self, 
                 feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]], 
@@ -1036,15 +974,6 @@ namespace azure.cosmos.aio
                 parent_feed_range: dict[str, Any], 
                 child_feed_range: dict[str, Any]
             ) -> bool: ...
-
-        @distributed_trace
-        def list_conflicts(
-                self, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
 
         @distributed_trace_async
         async def patch_item(
@@ -1066,18 +995,6 @@ namespace azure.cosmos.aio
                 throughput_bucket: Optional[int] = ..., 
                 **kwargs: Any
             ) -> CosmosDict: ...
-
-        @distributed_trace
-        def query_conflicts(
-                self, 
-                query: str, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                parameters: Optional[list[dict[str, object]]] = ..., 
-                partition_key: Optional[PartitionKeyType] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
 
         @overload
         def query_items(
@@ -1755,16 +1672,6 @@ namespace azure.cosmos.container
                 **kwargs: Any
             ) -> None: ...
 
-        @distributed_trace
-        def delete_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
         @trace_operation(binding_operation='delete_item')
         def delete_item(
                 self, 
@@ -1803,16 +1710,6 @@ namespace azure.cosmos.container
 
         def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
 
-        @distributed_trace
-        def get_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
         def get_latest_session_token(
                 self, 
                 feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]], 
@@ -1834,15 +1731,6 @@ namespace azure.cosmos.container
             ) -> bool: ...
 
         @distributed_trace
-        def list_conflicts(
-                self, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
         def patch_item(
                 self, 
                 item: Union[str, dict[str, Any]], 
@@ -1862,19 +1750,6 @@ namespace azure.cosmos.container
                 throughput_bucket: Optional[int] = ..., 
                 **kwargs: Any
             ) -> CosmosDict: ...
-
-        @distributed_trace
-        def query_conflicts(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, object]]] = None, 
-                enable_cross_partition_query: Optional[bool] = None, 
-                partition_key: Optional[PartitionKeyType] = None, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
 
         @overload
         def query_items(

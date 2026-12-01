@@ -1,15 +1,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Parse backend responses, publish response headers, and invoke response hooks.
-
-parse_backend_response only builds the result. process_backend_response can
-also update client-owned headers and call a hook. Neither performs a binding
-call; a parsing or callback failure is not permission for legacy fallback.
-"""
+"""Parse responses, record response headers and invoke response hooks."""
 
 from __future__ import annotations
 import inspect
 import json
+import math
 from copy import deepcopy
 from dataclasses import replace
 from functools import partial
@@ -97,7 +93,7 @@ def process_create_response(
     *,
     client_connection: Any,
 ) -> CosmosDict:
-    """A not-modified read response is not a successful creation.
+    """Parse a container-creation response; HTTP 304 is treated as an error.
 
     :param BackendResponse response: Creation response to validate and parse.
     :keyword Any client_connection: Connection whose last response headers are updated.
@@ -115,7 +111,7 @@ def process_database_read_response(
     client_connection: Any,
     response_hook: Optional[Callable[[Mapping[str, Any], Any], None]] = None,
 ) -> CosmosDict:
-    """Preserve the legacy database-read hook's None body on a 304 response.
+    """Parse a database-read response. On HTTP 304 the hook receives None as the body.
 
     :param BackendResponse response: Database read response to parse.
     :keyword Any client_connection: Connection whose last response headers are updated.
@@ -142,7 +138,7 @@ def process_delete_response(
     response_state: Optional[ClientLastResponseHeaders] = None,
     response_hook: Optional[Callable[[Mapping[str, Any], None], None]] = None,
 ) -> None:
-    """Parse errors and headers while preserving the no-body deletion contract.
+    """Check a delete response, record its headers, and call the hook with None as the body.
 
     :param BackendResponse response: Deletion response to validate and parse.
     :keyword Any client_connection: Optional connection whose last response headers are updated.
@@ -165,22 +161,21 @@ def process_backend_response(
 ) -> CosmosDict:
     """Translate a ``BackendResponse`` into a ``CosmosDict``.
 
-    :param response: The ``BackendResponse``. The bytes are assumed to
-        contain JSON (or be empty). Invalid JSON/encoding errors propagate
-        from ``json.loads``.
+    :param response: A response with UTF-8 JSON or an empty body. Invalid
+        encoding and malformed JSON in a successful response raise errors.
     :type response: BackendResponse
     :keyword client_connection: When supplied, its
         ``last_response_headers`` attribute is updated with the parsed
-        headers. ``None`` skips updating a connection; production callers can
-        supply ``response_state`` instead or leave client header state unchanged.
+        headers. ``None`` skips updating a connection.
     :type client_connection: Optional[Any]
-    :keyword response_state: Narrow client-owned header state for connection-free
-        callers. The connection argument remains for unmigrated families.
+    :keyword response_state: When supplied, its ``last_response_headers``
+        attribute is updated with the parsed headers. Callers that have no
+        client connection object pass this instead.
     :type response_state: Optional[ClientLastResponseHeaders]
     :keyword response_hook: Optional callable invoked once after parsing and
-        result construction with ``(headers, parsed_body)``. Its exceptions
-        propagate. Headers are copied independently for the hook and client
-        diagnostic state; body isolation is the caller's responsibility.
+        result construction with ``(headers, parsed_body)``. Exceptions it
+        raises reach the caller. The hook and the client each get their own
+        copy of the headers; the body is not copied.
     :type response_hook: Optional[Callable[[Mapping[str, Any], Any], None]]
     :returns: A ``CosmosDict`` whose content is the parsed JSON (or
         ``{}`` for an accepted empty response) with response headers available
@@ -249,7 +244,8 @@ def parse_response_body(response: BackendResponse) -> Any:
         # This also handles an empty 304 body without synthesizing an ETag.
         parsed: Any = {}
     else:
-        # Lossy recovery, when selected, has already run in the Rust driver.
+        # When utf8_decoding_mode asks for lossy decoding, invalid UTF-8 bytes
+        # were already replaced before this point.
         parsed = json.loads(response.body.decode("utf-8"))
 
     return parsed
@@ -270,15 +266,7 @@ def _copy_response_headers(headers: Mapping[str, Any]) -> CaseInsensitiveDict:
 
 
 def apply_request_charge_format(headers: CaseInsensitiveDict) -> None:
-    """Ensure the request-charge header is a string in the wire format.
-
-    No-op when the header is absent or already a string. The Rust path
-    may surface the charge as a numeric type; for example, 1 becomes "1.0".
-
-    :param CaseInsensitiveDict headers: Header mapping updated in place.
-    :return: None.
-    :rtype: None
-    """
+    """Format a numeric request charge as header text. Leave strings and missing charges unchanged."""
     raw = headers.get(_REQUEST_CHARGE_HEADER)
     if raw is None or isinstance(raw, str):
         return
@@ -306,7 +294,7 @@ def complete_item_response(
     response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]],
     deadline: Optional[float],
 ) -> CosmosDict:
-    """Invoke a success hook outside retries with independent nested snapshots.
+    """Check the time limit, then call the hook once with copies of the headers and body.
 
     :param CosmosDict result: Parsed item result returned unchanged.
     :param callable or None response_hook: Callback receiving isolated header and body snapshots.
@@ -323,3 +311,31 @@ def complete_item_response(
         )
         response_hook(CaseInsensitiveDict(headers), body)
     return result
+
+
+class ResponseHeaderAccumulator:
+    """Combine the response headers of several pages into one set.
+
+    Request charges "1.0" and "2.0" become "3.0". Diagnostic strings are joined;
+    other headers keep their latest value. Empty pages still add their headers.
+    """
+
+    def __init__(self) -> None:
+        self.headers = CaseInsensitiveDict()
+        self.charge = 0.0
+        self.diagnostics: list[str] = []
+
+    def __call__(self, headers: Mapping, _: Any) -> None:
+        headers = CaseInsensitiveDict(headers)
+        charge = headers.get("x-ms-request-charge")
+        if charge is not None:
+            self.charge += float(charge)
+            if not math.isfinite(self.charge):
+                raise ValueError("The service returned a non-finite request charge.")
+        diagnostic = headers.get("x-ms-cosmos-sdk-diagnostics")
+        if diagnostic is not None:
+            self.diagnostics.append(diagnostic)
+        self.headers.update(headers)
+        self.headers["x-ms-request-charge"] = str(self.charge)
+        if self.diagnostics:
+            self.headers["x-ms-cosmos-sdk-diagnostics"] = "; ".join(self.diagnostics)

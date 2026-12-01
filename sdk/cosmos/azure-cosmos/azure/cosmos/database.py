@@ -19,24 +19,14 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Provide DatabaseProxy, the Python wrapper object for one database.
+"""Work with a database and its containers without opening a separate client.
 
-The customer app obtains this object through
-client.get_database_client("sales"). Here, proxy means a Python object
-representing a service resource, not a network proxy.
-
-The object lets the customer app select containers and perform database
-operations. For example::
+Getting a database or container client does not check whether the resource exists::
 
     database = client.get_database_client("sales")
     orders = database.get_container_client("orders")
 
-These calls create local Python objects without reading, creating, or
-checking the resources in the service backend. The returned objects
-retain the existing client context for later operations.
-
-An operation such as database.read() requests the database's properties
-from the service backend; obtaining the DatabaseProxy does not.
+Call ``database.read()`` to request the database properties.
 """
 
 from typing import TYPE_CHECKING, Any, Union, Optional, Mapping, Callable, overload, Literal
@@ -47,7 +37,6 @@ import azure
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.paging import ItemPaged
 
-from ._backend.capabilities import OperationRouting
 from ._telemetry import BindingAlternatives, delegate_operation, trace_operation
 from ._cosmos_client_connection import CosmosClientConnection
 from ._base import build_options, _set_throughput_options, _build_properties_cache
@@ -69,15 +58,11 @@ from ._helpers._request_container import (
     parse_container_create_args,
     preflight_create_container,
     prepare_container_get_or_create_read,
-    validate_container_create_kwargs,
     validate_container_retry_write_kwargs,
 )
 from ._helpers._request_settings import validate_operation_timeout
 from ._helpers._database_operations import DatabaseHelper
-from ._helpers._request_database import (
-    validate_database_read_kwargs,
-    validate_obsolete_resource_options,
-)
+from ._helpers._request_database import validate_obsolete_resource_options
 from ._helpers._database_throughput import (
     get_database_throughput,
     replace_database_throughput,
@@ -193,9 +178,9 @@ class DatabaseProxy(object):
             ``IfModified`` with an ETag for cache validation; a 304 returns an empty
             dict. ``If-Match`` is forwarded but is not an enforced guard on this GET.
         :paramtype match_condition: ~azure.core.MatchConditions
-        :keyword float timeout: Operation timeout in seconds. On Rust, must be a finite
-            numeric duration of at least one second within its duration range.
-            ``None`` leaves the override unset.
+        :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds
+            from 1 up to, but not including, 2**64; booleans are not accepted. ``None`` uses
+            the client's default timeout, if one is set.
         :returns: A dict representing the database properties.
         :rtype: ~azure.cosmos.CosmosDict
         :raises TypeError: An obsolete or unsupported argument or header override was supplied.
@@ -203,7 +188,7 @@ class DatabaseProxy(object):
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the given database couldn't be retrieved.
         """
         prepare_operation_kwargs(self, kwargs, headers=initial_headers)
-        validate_database_read_kwargs(kwargs)
+        validate_obsolete_resource_options(kwargs, "DatabaseProxy.read")
 
         # build_options mutates its options dictionary; keep caller inputs reusable.
         for name in ("request_options", "feed_options"):
@@ -414,13 +399,12 @@ class DatabaseProxy(object):
             the returned properties or cached partition key. The callback must be
             synchronous; invalid callbacks are rejected before creation or a GSI source lookup.
         :paramtype response_hook: Callable[[Mapping[str, Any], CosmosDict], None]
-        :keyword float timeout: Operation timeout in seconds. Rust supports finite,
-            non-boolean numeric durations of at least one second within its duration
-            range; ``None`` leaves the override unset. GSI source lookup, creation,
-            and any required properties read share the same timeout budget.
+        :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds from 1 up to,
+            but not including, 2**64; booleans are not accepted. ``None`` uses the client's
+            default timeout, if one is set. GSI source lookup, creation, and any required
+            properties read share the same timeout.
         :raises TypeError: An obsolete or unsupported setting, header override,
             invalid response hook, or extra positional setting was supplied.
-            Unsupported calls do not fall back to legacy Python.
         :raises ValueError: The operation timeout is invalid.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL. Please
@@ -594,11 +578,10 @@ class DatabaseProxy(object):
         ``session_token`` and ``populate_query_metrics`` are rejected even when
         ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
         entries in ``request_options`` or ``feed_options``.
-        On the Rust-backed SDK, non-``None`` ``retry_write`` values, including
-        ``0`` and ``False``, raise ``TypeError`` before the first read, whether
-        top-level or nested in either options dictionary. Omit it or use ``None``.
-        Unsupported options raise ``TypeError`` before the first request rather
-        than falling back to legacy Python.
+        A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
+        raises ``TypeError`` before the first read, whether passed as a keyword or
+        inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any GSI
         source-container read. For example, a three-second read with ``timeout=10``
         leaves at most seven seconds. A timeout does not undo creation already
@@ -627,7 +610,7 @@ class DatabaseProxy(object):
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Callable response_hook: A synchronous callable invoked once with response headers and properties,
             or None. Non-callable values and declared async hooks raise TypeError before any request.
-        :keyword float timeout: Shared operation budget in seconds, or None for no per-call override.
+        :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
             Must be finite, non-boolean, at least one, and less than 2**64.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
@@ -696,11 +679,10 @@ class DatabaseProxy(object):
         ``session_token`` and ``populate_query_metrics`` are rejected even when
         ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
         entries in ``request_options`` or ``feed_options``.
-        On the Rust-backed SDK, non-``None`` ``retry_write`` values, including
-        ``0`` and ``False``, raise ``TypeError`` before the first read, whether
-        top-level or nested in either options dictionary. Omit it or use ``None``.
-        Unsupported options raise ``TypeError`` before the first request rather
-        than falling back to legacy Python.
+        A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
+        raises ``TypeError`` before the first read, whether passed as a keyword or
+        inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any GSI
         source-container read. For example, a three-second read with ``timeout=10``
         leaves at most seven seconds. A timeout does not undo creation already
@@ -729,7 +711,7 @@ class DatabaseProxy(object):
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Callable response_hook: A synchronous callable invoked once with response headers and properties,
             or None. Non-callable values and declared async hooks raise TypeError before any request.
-        :keyword float timeout: Shared operation budget in seconds, or None for no per-call override.
+        :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
             Must be finite, non-boolean, at least one, and less than 2**64.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
@@ -784,11 +766,10 @@ class DatabaseProxy(object):
         ``session_token`` and ``populate_query_metrics`` are rejected even when
         ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
         entries in ``request_options`` or ``feed_options``.
-        On the Rust-backed SDK, non-``None`` ``retry_write`` values, including
-        ``0`` and ``False``, raise ``TypeError`` before the first read, whether
-        top-level or nested in either options dictionary. Omit it or use ``None``.
-        Unsupported options raise ``TypeError`` before the first request rather
-        than falling back to legacy Python.
+        A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
+        raises ``TypeError`` before the first read, whether passed as a keyword or
+        inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any GSI
         source-container read. For example, a three-second read with ``timeout=10``
         leaves at most seven seconds. A timeout does not undo creation already
@@ -818,7 +799,7 @@ class DatabaseProxy(object):
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Callable response_hook: A synchronous callable invoked once with response headers and properties,
             or None. Non-callable values and declared async hooks raise TypeError before any request.
-        :keyword float timeout: Shared operation budget in seconds, or None for no per-call override.
+        :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
             Must be finite, non-boolean, at least one, and less than 2**64.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
@@ -881,7 +862,7 @@ class DatabaseProxy(object):
         validate_response_hook_is_synchronous(response_hook, "create_container_if_not_exists")
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
-        read_options, read_kwargs, rust_eligible, deadline = prepare_container_get_or_create_read(
+        read_options, read_kwargs, routing, deadline = prepare_container_get_or_create_read(
             kwargs, initial_headers=initial_headers, offer_throughput=offer_throughput
         )
         container_proxy = self.get_container_client(id)
@@ -893,11 +874,7 @@ class DatabaseProxy(object):
                 container_proxy.container_link,
                 read_options,
                 kwargs=read_kwargs,
-                routing=OperationRouting(
-                    "read_container",
-                    rust_eligible,
-                    capability="create_container_if_not_exists",
-                ),
+                routing=routing,
                 deadline=deadline,
             )
 
@@ -965,10 +942,9 @@ class DatabaseProxy(object):
         container may be positional. ``session_token`` and ``populate_query_metrics``
         are rejected, including their ``sessionToken`` and ``populateQueryMetrics``
         entries in ``request_options`` or ``feed_options``.
-        Unsupported Rust settings raise ``TypeError`` without legacy fallback.
-        On Rust, omit ``retry_write`` or pass ``None``; other values are rejected
-        at the top level and in either options dictionary because this API
-        cannot override the SDK's write-retry behavior.
+        Unsupported settings raise ``TypeError``. ``retry_write`` must be omitted or
+        ``None``, both as a keyword and inside ``request_options`` or ``feed_options``,
+        because the SDK decides itself when to retry a write.
 
         Non-callable and declared async response hooks are rejected before a
         request. A valid hook runs once after success with copied headers and
@@ -982,8 +958,8 @@ class DatabaseProxy(object):
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
         :keyword ~azure.core.MatchConditions match_condition: The match condition to use upon the etag.
-        :keyword float timeout: Operation timeout in seconds. On Rust, one budget covers any
-            required container lookup and deletion. Accepts None or finite, non-boolean numeric
+        :keyword float timeout: Operation timeout in seconds. One timeout covers any container
+            lookup the SDK needs and the deletion. Accepts None or finite, non-boolean numeric
             seconds greater than or equal to one and less than 2**64. Expiry does not undo deletion.
         :keyword response_hook: A synchronous callable invoked with copied response headers and None.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
@@ -1003,7 +979,7 @@ class DatabaseProxy(object):
         if response_hook is not None and not callable(response_hook):
             raise TypeError("delete_container response_hook must be callable or None.")
         validate_response_hook_is_synchronous(response_hook, "delete_container")
-        request_options = build_options(kwargs)
+        request_options = build_options(kwargs, copy_options=True)
         kwargs.pop("etag", None)
         collection_link = self._get_container_link(container)
         ContainerHelper(self.client_connection, get_selected_backend(self.client_connection)).delete_container(
@@ -1088,9 +1064,9 @@ class DatabaseProxy(object):
         """List the containers in the database.
 
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
-        :keyword float timeout: Timeout budget in seconds per page fetch by default, not for draining
-            the whole iterator. Rust supports finite numeric durations of at least one second
-            within its duration range; ``None`` leaves the override unset.
+        :keyword float timeout: Time limit in seconds for each page fetch by default, not for reading
+            the whole iterator. Must be a finite number of seconds from 1 up to, but not including, 2**64;
+            booleans are not accepted. ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword response_hook: A synchronous callable invoked after each successfully fetched page,
             with that page's response headers and the same results iterator returned by this method.
@@ -1111,13 +1087,14 @@ class DatabaseProxy(object):
         and non-callable or asynchronous hooks raise ``TypeError``. Use a synchronous
         ``def`` function for the hook. Page size must be ``None``, ``-1``, or a positive
         integer below ``2**63``; booleans are not accepted.
-        Unsupported Rust page options raise during iteration instead of using legacy Python.
+        Other unsupported options raise ``TypeError`` when a page is fetched, before its
+        request is sent.
 
         Each page iterator owns its continuation token. Another operation, including
-        one called by the response hook, cannot change that bookmark. A final empty
+        one called by the response hook, cannot change it. A final empty
         page clears it. Empty service pages share the current page-fetch deadline.
         After a failed fetch or hook, resume a new pager from the last fully processed
-        page's bookmark. Hook iteration-stop exceptions become ``RuntimeError``;
+        page's continuation token. Hook iteration-stop exceptions become ``RuntimeError``;
         other hook failures propagate without replaying the request.
 
         .. admonition:: Example:
@@ -1162,9 +1139,9 @@ class DatabaseProxy(object):
         :keyword parameters: Optional query parameters, each with ``name`` and ``value`` keys.
         :paramtype parameters: list[dict[str, Any]]
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
-        :keyword float timeout: Timeout budget in seconds per page fetch by default. Rust supports
-            finite numeric durations of at least one second within its duration range;
-            ``None`` leaves the override unset.
+        :keyword float timeout: Time limit in seconds for each page fetch by default. Must be a
+            finite number of seconds from 1 up to, but not including, 2**64; booleans are not
+            accepted. ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword response_hook: A synchronous callable invoked after each successfully fetched page,
             with that page's response headers and the same results iterator returned by this method.
@@ -1184,7 +1161,7 @@ class DatabaseProxy(object):
         are checked even when one overrides the other. For example,
         ``request_options={"sessionToken": None}`` is rejected before any request.
         A ``connection_timeout`` or reserved-header override raises ``TypeError``
-        during iteration, before sending a request. The SDK never switches to legacy Python.
+        when a page is fetched, before its request is sent.
 
         Settings are copied at construction, but query dictionaries and parameters remain
         live until each page fetch. For example, changing a parameter from ``"orders"`` to
@@ -1195,9 +1172,9 @@ class DatabaseProxy(object):
         Page size must be ``None``,
         ``-1``, or a positive integer below ``2**63``; booleans are not accepted.
         Requests still begin only when the results are consumed. Each page iterator owns
-        its bookmark; other operations cannot overwrite it. A final empty page clears
-        the bookmark. After a failed fetch or hook, resume a new pager from the last
-        fully processed page's bookmark. Hook iteration-stop exceptions become
+        its continuation token; other operations cannot overwrite it. A final empty page
+        clears the token. After a failed fetch or hook, resume a new pager from the last
+        fully processed page's continuation token. Hook iteration-stop exceptions become
         ``RuntimeError``; other hook failures propagate without replaying the request.
         """
         prepare_operation_kwargs(self, kwargs, headers=initial_headers)
@@ -1355,7 +1332,7 @@ class DatabaseProxy(object):
         required arguments raise ``TypeError``. ``session_token`` and ``populate_query_metrics``
         are rejected even when set to ``None`` or ``False``.
         Conditional ``etag`` and ``match_condition`` settings remain supported.
-        Unsupported Rust options fail without legacy fallback.
+        Unsupported options raise ``TypeError``.
 
         :param Any args: args
         :param container: The ID (name), dict representing the properties or
@@ -1376,9 +1353,10 @@ class DatabaseProxy(object):
         :keyword response_hook: A synchronous callable receiving independent snapshots of
             ``(headers, properties)`` once after a successful replacement.
         :paramtype response_hook: Callable[[Mapping[str, Any], dict[str, Any]], None]
-        :keyword float timeout: Supported Rust timeout in seconds for metadata resolution and
-            replacement together. A finite numeric duration of at least one second within
-            Rust's duration range is supported; ``None`` leaves the override unset.
+        :keyword float timeout: Operation timeout in seconds. One timeout covers the container
+            lookup and the replacement. Must be a finite number of seconds from 1 up to, but not
+            including, 2**64; booleans are not accepted. ``None`` uses the client's default
+            timeout, if one is set.
         :keyword dict[str, Any] full_text_policy: **provisional** The full text policy for the container.
             Used to denote the default language to be used for all full text indexes, or to individually
             assign a language to each full text index path.
@@ -1408,7 +1386,7 @@ class DatabaseProxy(object):
         container, partition_key = parse_container_create_args(
             args, kwargs, method_name="replace_container", target_parameter="container",
         )
-        validate_container_create_kwargs(kwargs, method_name="replace_container")
+        validate_obsolete_resource_options(kwargs, "replace_container")
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
         conflict_resolution_policy = kwargs.pop('conflict_resolution_policy', None)
@@ -1423,7 +1401,7 @@ class DatabaseProxy(object):
         response_hook = kwargs.pop("response_hook", None)
         if initial_headers is not None:
             kwargs['initial_headers'] = initial_headers
-        request_options = build_options(kwargs)
+        request_options = build_options(kwargs, copy_options=True)
         kwargs.pop("etag", None)
 
         container_id = str(self._get_container_id(container))
@@ -1475,20 +1453,22 @@ class DatabaseProxy(object):
             **kwargs: Any) -> ThroughputProperties:
         """Read the manual or autoscale throughput shared by this database.
 
-        The Rust path does not fall back to legacy Python. A single timeout
-        budget covers uncached database properties and the complete offer query.
+        One timeout covers reading the database properties, if they are not already
+        cached, and reading all of the database's throughput records (offers).
 
         :keyword response_hook: Called once after success with copied response
             headers and a list of offer dictionaries. Mutations do not change the result.
         :paramtype response_hook: Callable[[Mapping[str, Any], list[dict[str, Any]]], None]
-        :keyword float timeout: Overall operation budget in seconds, including
+        :keyword float timeout: Time limit in seconds for the whole operation, including
             metadata and all offer pages. None inherits the client default.
-            Rust requires a finite duration of at least one second.
+            Must be a finite number of seconds from 1 up to, but not including, 2**64.
         :returns: The database's configured manual or autoscale throughput.
         :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError:
             The database does not exist or has no shared throughput.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The throughput could not be retrieved.
-        :raises NotImplementedError: An input cannot be honored on the Rust path.
+        :raises ValueError: The timeout is not valid.
+        :raises NotImplementedError: An availability strategy is set, a header the SDK sets
+            itself is overridden, or an unsupported keyword is passed.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
         prepare_operation_kwargs(self, kwargs)
@@ -1521,7 +1501,7 @@ class DatabaseProxy(object):
     ) -> ThroughputProperties:
         """Replace the manual or autoscale throughput shared by this database.
 
-        One operation budget covers metadata, offer lookup and replacement.
+        One time limit covers the lookups and the replacement.
 
         :param throughput: Manual RU/s as an integer, or manual/autoscale settings.
         :type throughput: Union[int, ~azure.cosmos.ThroughputProperties]

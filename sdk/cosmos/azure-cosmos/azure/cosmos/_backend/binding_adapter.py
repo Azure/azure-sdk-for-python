@@ -51,6 +51,7 @@ from ._binding_adapter_shared import (
     is_credential_error,
     operation_timeout_error,
     page_binding_call_errors,
+    page_operation_is_traced,
     release_driver_handle_quietly,
     validate_page_request,
 )
@@ -62,7 +63,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# Load once during normal use. Tests can replace this reference with a fake binding.
+# Load once during normal use. Tests can replace this reference with a fake module.
 _rust_module: Optional[Any] = None
 try:
     from azure.cosmos import _rust  # type: ignore[attr-defined]
@@ -73,34 +74,23 @@ except ImportError:
         "ImportError if the compiled part of the SDK (azure.cosmos._rust) cannot be loaded."
     )
 
-# Save binding exception classes for conversion to public Python exceptions.
+# Save the exception classes from azure.cosmos._rust that are turned into public exceptions.
 _DRIVER_TRANSPORT_ERROR = driver_transport_error_type(_rust_module)
 _DRIVER_RESPONSE_ERROR = _binding_error_type(_rust_module, "_DriverResponseError")
 _UNSUPPORTED_QUERY_ERROR = driver_unsupported_query_error_type(_rust_module)
 _REQUEST_CONTRACT_ERROR = binding_settings_contract_error(_rust_module) if _rust_module is not None else None
 
 
-# Look up functions per call so tests can install a stand-in binding.
+# Look up functions per call so tests can install a stand-in module.
 def _binding_function_for_op(op: str) -> Optional[Any]:
-    """Find the binding function that runs one operation.
+    """Look up the native function for a non-page operation.
 
-    ``op`` is the SDK's name for the operation. It usually matches
-    the public method the customer called, including ``get_throughput`` and
-    ``replace_throughput``. ``OP_TO_BINDING_FUNCTION_NAME`` holds the mapping, and
-    ``BindingAdapter.execute`` is the only caller.
-
-    ``None`` means the binding is absent, its export is missing, or the
-    operation has no mapping. For example, ``query_items`` has no mapping here
-    because feeds go through ``execute_pages``. ``execute`` distinguishes an
-    installation problem from an operation this entry point does not support.
-
-    A match only means azure.cosmos._rust has a function with that name. This
-    does not get a driver handle, check arguments, or mean the service backend
-    supports the operation.
+    Return None if the extension, mapping, or export is missing. This lookup does not acquire a
+    driver or validate the export.
 
     :param op: The SDK's operation name, from the prepared request.
     :type op: str
-    :returns: The matching binding function, or ``None``.
+    :returns: The matching azure.cosmos._rust function, or ``None``.
     :rtype: typing.Callable or None
     """
     binding_function_name = OP_TO_BINDING_FUNCTION_NAME.get(op)
@@ -110,27 +100,13 @@ def _binding_function_for_op(op: str) -> Optional[Any]:
 
 
 def _binding_function_by_name(binding_function_name: Optional[str]) -> Optional[Any]:
-    """Find a binding function the caller has already named.
+    """Look up a native export by its resolved name.
 
-    An operation name and a binding function name are usually the same word,
-    which is what makes them easy to confuse: operation ``"read_item"`` is run
-    by binding function ``"read_item"``. They come apart for feeds, where one
-    operation can be served by two different binding functions::
+    Return None for a missing name, extension, or export.
 
-        op "query_items", pager made no cursor -> binding function "query_items"
-        op "query_items", pager made a cursor  -> binding function "fetch_page_with_cursor"
-
-    Only the caller knows whether it made a cursor, so the caller resolves the
-    name with ``get_page_binding_function_name`` and passes the result here. That is
-    the entire reason this exists next to :func:`_binding_function_for_op`,
-    which takes an operation name and resolves the mapping itself.
-
-    ``get_page_binding_function_name`` returns ``None`` when no function matches
-    the operation and cursor mode; that ``None`` is passed straight through.
-
-    :param binding_function_name: A binding function name, or ``None`` if none applies.
+    :param binding_function_name: A function name, or ``None`` if none applies.
     :type binding_function_name: str or None
-    :returns: The matching binding function, or ``None``.
+    :returns: The matching azure.cosmos._rust function, or ``None``.
     :rtype: typing.Callable or None
     """
     if binding_function_name is None or _rust_module is None:
@@ -193,10 +169,9 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         if _REQUEST_CONTRACT_ERROR is not None:
             raise RuntimeError(_REQUEST_CONTRACT_ERROR)
         if _rust_module is None:
-            raise NotImplementedError(
-                "BindingAdapter: the compiled azure.cosmos._rust "
-                "module is not present in this environment. Build it with "
-                "`maturin develop` from the repo root."
+            raise ImportError(
+                "A component needed to connect the client is unavailable. "
+                "Reinstall the azure-cosmos package for your platform and Python version."
             )
         remaining_timeout(deadline)
         with self._driver_handle_lock:
@@ -215,18 +190,10 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         return driver_handle
 
     def close(self) -> None:
-        """Release this client's resources without closing another client's driver.
+        """Release this adapter's bridge and driver handle at most once.
 
-        When two clients have acquired the same driver::
-
-            A holds H_A and B holds H_B for driver D1
-            close A -> release H_A's cache acquisition; B still holds H_B
-            close A again -> no second acquisition release
-
-        Mark this BindingAdapter closed and remove its handle before cleanup. Release
-        its SDK-owned async credential bridge, if present, but not the customer's
-        credential. Driver release is still attempted if credential cleanup raises.
-        An operation already in progress can also retain the driver.
+        The caller owns the credential. Other clients and in-flight operations can keep using the
+        driver.
         """
         with self._driver_handle_lock:
             self._closing = True
@@ -258,24 +225,14 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
     def execute(
         self, prepared: PreparedRequest, *, deadline: Optional[float] = None
     ) -> BackendResponse:
-        """Send one prepared operation and return a BackendResponse.
+        """Execute one prepared request and return the response with its body as bytes.
 
-        An illustrative read of order-42 follows this path::
+        Check function availability before acquiring a driver. Pass only the remaining time and
+        propagate failures without retrying through another backend.
 
-            PreparedRequest(op="read_item", ...)
-                -> select _rust.read_item before acquiring a driver
-                -> call with the driver handle and prepared request
-                -> (status, sub_status, headers, body_bytes, diagnostics)
-                -> BackendResponse
-
-        The body remains bytes; Python response helpers produce the customer's
-        item. If the deadline has 1.5 seconds left, pass timeout_seconds=1.5,
-        not a fresh operation budget. Errors from azure.cosmos._rust are turned
-        into Python exceptions; the operation is not retried here.
-
-        :param prepared: Operation inputs to send through the binding.
+        :param prepared: Operation inputs to send.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedRequest
-        :keyword deadline: Absolute monotonic deadline, or None to derive a budget from settings.
+        :keyword deadline: Absolute monotonic deadline, or None to compute one from the request settings.
         :paramtype deadline: float or None
         :return: Normalized backend response with unparsed body bytes.
         :rtype: ~azure.cosmos._backend.contracts.BackendResponse
@@ -322,7 +279,7 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         )
         raw_response = self._call_operation(binding_function, driver_handle, prepared, deadline, contribution)
         if raw_response is None:
-            raise BindingProtocolError(f"The binding returned no response for {prepared.op!r}")
+            raise BindingProtocolError("No response was returned for this request.")
         if contribution is not None:
             raw_response = contribution.response(raw_response)
         response = build_backend_response(*raw_response)
@@ -337,7 +294,7 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         deadline: Optional[float],
         contribution: Any,
     ) -> Any:
-        """Call the selected binding export and translate operation failures.
+        """Call the native function and translate operation failures.
 
         :param binding_function: Callable export selected and validated before driver acquisition.
         :type binding_function: typing.Callable
@@ -349,7 +306,7 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         :type deadline: float or None
         :param contribution: Operation diagnostics recorder, or None when tracing is inactive.
         :type contribution: typing.Any
-        :return: Raw binding response tuple, before response normalization.
+        :return: Response tuple from azure.cosmos._rust, before conversion.
         :rtype: typing.Any
         """
         # A transport error does not prove the service backend did no work.
@@ -381,8 +338,8 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
             log_error_diagnostics(self, error, prepared.op)
             raise error from exc
         except Exception as exc:
-            # Match the binding contract: only validation errors and binding-marked
-            # credential errors carry attempt diagnostics.
+            # Only ValueError and errors that azure.cosmos._rust marks as credential
+            # errors carry attempt diagnostics.
             if contribution is not None and (isinstance(exc, ValueError) or is_credential_error(exc)):
                 contribution.error(exc)
             raise
@@ -391,21 +348,9 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
     def get_container_metadata(
         self, container_link: str, *, deadline: Optional[float] = None, op: Optional[str] = None
     ) -> ContainerMetadata:
-        """Obtain container properties needed to prepare an item operation.
+        """Get the container's service-assigned resource ID and partition-key definition.
 
-        For a customer app's orders container, an illustrative result is::
-
-            "dbs/checkout/colls/orders"
-                -> _rust.get_container_metadata(handle, container_link)
-                -> (rid, ("/customerId",), "Hash", False)
-                -> ContainerMetadata
-
-        rid is the service-assigned container ID, not the name "orders".
-        The driver may fetch missing properties rather than use cached ones.
-        This returns properties, not order rows or a BackendResponse.
-        ``op`` names the operation that needs the lookup, such as
-        ``"read_items"``. When that call is traced, a failed lookup's
-        diagnostics are recorded as that call's binding result.
+        Attribute lookup failures to the requesting operation when it is being traced.
 
         :param container_link: Container resource address.
         :type container_link: str
@@ -418,14 +363,15 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         """
         deadline = self._request_deadline(deadline)
         if _rust_module is None:
-            raise NotImplementedError(
-                "BindingAdapter.get_container_metadata: the compiled "
-                "azure.cosmos._rust module is not present in this environment."
+            raise ImportError(
+                "A component needed to read container properties is unavailable. "
+                "Reinstall the azure-cosmos package for your platform and Python version."
             )
         binding_function = getattr(_rust_module, "get_container_metadata", None)
-        if binding_function is None:
-            raise NotImplementedError(
-                "The installed azure.cosmos._rust module does not provide get_container_metadata."
+        if not callable(binding_function):
+            raise RuntimeError(
+                "The installed azure-cosmos package cannot read container properties. "
+                "Reinstall the package and try again."
             )
         operation = get_operation(self, op) if op is not None else None
         try:
@@ -460,8 +406,8 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
             log_error_diagnostics(self, error)
             raise error from exc
         except Exception as exc:
-            # Match the binding contract: only validation errors and binding-marked
-            # credential errors carry attempt diagnostics.
+            # Only ValueError and errors that azure.cosmos._rust marks as credential
+            # errors carry attempt diagnostics.
             if isinstance(exc, ValueError) or is_credential_error(exc):
                 record_failed_lookup(operation, exc)
             raise
@@ -470,22 +416,13 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
     def execute_pages(
         self, prepared: PreparedPageRequest, *, deadline: Optional[float] = None
     ) -> Iterator[BackendPage]:
-        """Yield one page when the caller iterates this generator.
+        """Fetch and yield one page when iteration begins.
 
-        For an orders query using feed cursor C::
-
-            PreparedPageRequest(op="query_items", cursor=C, ...)
-                -> build the binding request
-                -> _rust.fetch_page_with_cursor(handle, request, C, ...)
-                -> one BackendPage with body and continuation metadata
-
-        Without a feed cursor, select the stateless page binding function.
-        Calling this method creates a generator; iteration performs the fetch.
-        The caller owns subsequent page fetches, not a loop inside this method.
+        Use the request's cursor if present. The caller initiates subsequent fetches.
 
         :param prepared: Inputs and optional retained cursor for one page fetch.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
-        :keyword deadline: Absolute monotonic deadline, or None to derive a budget from settings.
+        :keyword deadline: Absolute monotonic deadline, or None to compute one from the request settings.
         :paramtype deadline: float or None
         :return: Iterator yielding one backend page.
         :rtype: typing.Iterator[azure.cosmos._backend.contracts.BackendPage]
@@ -497,16 +434,10 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         )
         binding_function = _binding_function_by_name(binding_function_name)
         if binding_function is None:
-            raise BindingProtocolError("Validated page binding function is no longer available")
-        operation = (
-            get_operation(self, prepared.op)
-            if prepared.op in ("list_databases", "query_databases", "list_containers", "query_containers")
-            or (
-                prepared.op in ("read_items", "read_all_items", "query_items", "query_items_change_feed")
-                and prepared.cursor is not None
+            raise BindingProtocolError(
+                "The SDK could not fetch the requested page because a required component was unavailable."
             )
-            else None
-        )
+        operation = get_operation(self, prepared.op) if page_operation_is_traced(prepared) else None
         contribution = operation.begin_contribution() if operation is not None else None
         try:
             driver_handle = self._ensure_driver_handle(deadline=deadline)
@@ -541,8 +472,8 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
                     contribution.error(exc)
                 raise
             except Exception as exc:
-                # Match the binding contract: only validation errors and binding-marked
-                # credential errors carry attempt diagnostics.
+                # Only ValueError and errors that azure.cosmos._rust marks as credential
+                # errors carry attempt diagnostics.
                 if contribution is not None and (isinstance(exc, ValueError) or is_credential_error(exc)):
                     contribution.error(exc)
                 raise
@@ -553,11 +484,8 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         yield build_backend_page(prepared, response)
 
     def validate_page_request(self, prepared: PreparedPageRequest) -> None:
-        """Check page support before acquiring a driver or fetching results.
-
-        Orders query with feed cursor -> require fetch_page_with_cursor.
-        Orders query without feed cursor -> require query_items.
-        Missing support raises here instead of after driver acquisition.
+        """Check support for the operation and cursor mode before acquiring a driver or fetching
+        data.
 
         :param prepared: Page request whose operation and cursor mode require validation.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
@@ -565,11 +493,7 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         validate_page_request(prepared, _rust_module, _binding_function_by_name, "BindingAdapter")
 
     def create_item_feed_cursor(self) -> _ItemFeedCursor:
-        """Create an empty feed cursor retained by one page iterator.
-
-        Create feed cursor C -> first page uses C -> later pages reuse C.
-        This calls the binding's cursor constructor synchronously, but does not
-        acquire a driver handle or fetch a page. One page iterator retains C.
+        """Create an empty cursor for one iterator without acquiring a driver or fetching a page.
 
         :return: New empty item-feed cursor.
         :rtype: ~azure.cosmos._rust._ItemFeedCursor
@@ -580,7 +504,8 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
             )
         if not hasattr(_rust_module, "_ItemFeedCursor"):
             raise RuntimeError(
-                "The compiled binding lacks _ItemFeedCursor; rebuild it from the current source."
+                "The installed azure-cosmos package is missing a component needed to read item pages. "
+                "Reinstall the package and try again."
             )
         # This private function from azure.cosmos._rust creates the item-feed cursor.
         return _rust_module._ItemFeedCursor()  # pylint: disable=protected-access

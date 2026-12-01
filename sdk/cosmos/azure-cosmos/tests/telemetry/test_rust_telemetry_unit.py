@@ -452,7 +452,7 @@ def test_invalid_detail_reports_without_changing_the_write_rust(create, recordin
             assert asyncio.run(create.container.create_item(ORDER)) == ORDER
     assert len(create.calls) == 1
     assert not attempt_spans(recording)
-    assert "rejected an invalid diagnostics payload" in caplog.text
+    assert "could not read the request diagnostics" in caplog.text
     assert "PRIVATE" not in caplog.text
 
 
@@ -473,7 +473,15 @@ def test_recoverable_envelope_preserves_the_response_rust(create, recording, cap
     assert result == ORDER
     assert len(create.calls) == 1
     assert not attempt_spans(recording)
-    assert "response is preserved" in caplog.text
+    expected_warning = (
+        "No diagnostics were available for this response. The response is unchanged."
+        if shape in ("four", "five")
+        else "The SDK could not read diagnostics for this response. The response is unchanged."
+    )
+    assert any(
+        record.levelno == logging.WARNING and record.getMessage() == expected_warning
+        for record in caplog.records
+    )
     assert "PRIVATE" not in caplog.text
 
 
@@ -520,7 +528,7 @@ def test_instrumentation_exception_does_not_replace_write_result_rust(
 
     def get_tracer(instrumenting_module_name, *args, **kwargs):
         tracer = original_get_tracer(instrumenting_module_name, *args, **kwargs)
-        if instrumenting_module_name != "azure.cosmos.rust":
+        if instrumenting_module_name != "azure.cosmos":
             return tracer
         if failure == "tracer":
             fail()
@@ -1151,7 +1159,7 @@ def test_instrumentation_does_not_swallow_cancellation_rust(create, monkeypatch)
     original_get = trace.get_tracer
 
     def get_tracer(instrumenting_module_name, *args, **kwargs):
-        if instrumenting_module_name == "azure.cosmos.rust":
+        if instrumenting_module_name == "azure.cosmos":
             raise asyncio.CancelledError()
         return original_get(instrumenting_module_name, *args, **kwargs)
 
@@ -1259,7 +1267,7 @@ def test_bad_read_diagnostics_preserve_outcome_rust(create, recording, caplog, s
                 asyncio.run(traced_read(create))
     assert len(create.calls) == 1
     assert not attempt_spans(recording)
-    assert "rejected an invalid diagnostics payload" in caplog.text
+    assert "could not read the request diagnostics" in caplog.text
     assert "PRIVATE" not in caplog.text
     assert telemetry._OPERATION.get() is None
 
@@ -1770,7 +1778,7 @@ def test_telemetry_reporting_failure_preserves_public_outcome_rust(
         assert telemetry._REPORTING_FAILURES > before
         assert telemetry._OPERATION.get() is None
         stderr = capfd.readouterr().err
-        assert "Rust telemetry reporting failed" in stderr
+        assert "Cosmos telemetry reporting failed" in stderr
         assert "PRIVATE" not in stderr
     finally:
         logger.removeHandler(handler)
@@ -1855,7 +1863,7 @@ def test_aggregation_counts_once_keeps_all_detail_and_rejects_late_delivery_rust
     assert operation.attributes["azure.cosmosdb.operation.request_count"] == 12
     assert operation.attributes["azure.cosmosdb.operation.retained_request_count"] == 4
     assert len(attempt_spans(recording)) == 4
-    assert "duplicate or late" in caplog.text
+    assert "duplicate, late" in caplog.text
     assert state.closed and state.collector.diagnostics is None
     assert not state.handlers
     with pytest.raises(FrozenInstanceError):
@@ -2097,7 +2105,7 @@ def test_contribution_cannot_be_completed_by_an_unrelated_collector_rust(caplog)
     assert other.diagnostics is None
     contribution.response(contribution_response(5))
     assert owner.close()[1].request_count == 5
-    assert "different owner" in caplog.text
+    assert "different operation" in caplog.text
 
 
 def test_completion_reporting_failure_preserves_original_response_hook_error_rust(sync_create, monkeypatch, capfd):
@@ -4832,7 +4840,7 @@ def test_binding_alternatives_shared_prefix_is_bounded_and_not_speculative_rust(
                 assert telemetry.get_operation(harness.backend, operation) is None
         _, diagnostics = state.collector.close()
         assert not diagnostics.complete and diagnostics.request_count == 5 * len(path)
-        assert diagnostics.incomplete_reasons == ("unexpected_binding_operation",)
+        assert diagnostics.incomplete_reasons == ("unexpected_internal_call",)
         assert telemetry.get_operation(harness.backend, "a") is None
 
 
@@ -5250,7 +5258,7 @@ def test_invalid_completeness_rejects_payload_rust(value, caplog):
     payload["complete"] = value
     collector.reserve().response((response, payload))
     assert collector.close()[1] is None
-    assert "invalid diagnostics payload" in caplog.text
+    assert "could not read the request diagnostics" in caplog.text
 
 
 @pytest.mark.parametrize("partial_first", [False, True])
@@ -5275,7 +5283,7 @@ def test_rejected_duplicate_cannot_invalidate_an_accepted_contribution_rust(capl
     _, diagnostics = collector.close()
     assert diagnostics.complete and diagnostics.incomplete_reasons == ()
     assert diagnostics.request_count == 2
-    assert "duplicate or late" in caplog.text
+    assert "duplicate, late" in caplog.text
 
 
 @pytest.mark.parametrize("missing", ["complete", "incomplete_reasons"])
@@ -5285,7 +5293,7 @@ def test_diagnostic_coverage_must_be_explicit_rust(missing, caplog):
     payload.pop(missing)
     collector.reserve().response((response, payload))
     assert collector.close()[1] is None
-    assert "invalid diagnostics payload" in caplog.text
+    assert "could not read the request diagnostics" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -5305,7 +5313,7 @@ def test_diagnostic_coverage_rejects_inconsistent_reasons_rust(complete, reasons
     payload.update(complete=complete, incomplete_reasons=reasons)
     collector.reserve().response((response, payload))
     assert collector.close()[1] is None
-    assert "invalid diagnostics payload" in caplog.text
+    assert "could not read the request diagnostics" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -5317,7 +5325,7 @@ def test_diagnostic_coverage_rejects_inconsistent_reasons_rust(complete, reasons
     ],
 )
 @pytest.mark.parametrize("unexpected_first", [False, True])
-def test_unmatched_owned_work_invalidates_coverage_without_consuming_steps_rust(expected, unexpected_first):
+def test_unmatched_owned_work_invalidates_coverage_without_consuming_steps_rust(expected, unexpected_first, caplog):
     backend = object()
     seen = []
     state = telemetry._Operation(
@@ -5342,7 +5350,15 @@ def test_unmatched_owned_work_invalidates_coverage_without_consuming_steps_rust(
         telemetry._OPERATION.reset(token)
     assert seen[0].diagnostics.request_count == 2
     assert not seen[0].diagnostics.complete
-    assert seen[0].diagnostics.incomplete_reasons == ("unexpected_binding_operation",)
+    assert seen[0].diagnostics.incomplete_reasons == ("unexpected_internal_call",)
+    assert any(
+        record.levelno == logging.WARNING
+        and record.getMessage() == (
+            "The SDK could not match the diagnostics to the expected operation. "
+            "Totals for this operation are not recorded."
+        )
+        for record in caplog.records
+    )
 
 
 @pytest.mark.parametrize(
@@ -7298,7 +7314,7 @@ def test_composed_collector_rejects_excess_and_duplicate_results_rust(caplog):
     assert first and diagnostics.request_count == 15 and len(diagnostics.attempts) == 6
     assert not diagnostics.complete
     assert diagnostics.incomplete_reasons == ("excess_contribution",)
-    assert "duplicate or late" in caplog.text and "excess" in caplog.text
+    assert "duplicate, late" in caplog.text and "Additional diagnostics were ignored" in caplog.text
 
 
 @pytest.mark.parametrize(

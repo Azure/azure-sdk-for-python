@@ -615,7 +615,7 @@ def test_nonresumable_queries_enumerate_but_bookmark_access_raises_rust(query):
     query.resumable = False
     pages = query.proxy.query_items("SELECT DISTINCT VALUE c.value FROM c").by_page()
     assert query.next_page(pages)[0]["id"] == "a"
-    with pytest.raises(NotImplementedError, match="bookmark"):
+    with pytest.raises(NotImplementedError, match="cannot be resumed"):
         _ = pages.continuation_token
     assert query.next_page(pages) == [7, None, ["value"], "text"]
     with pytest.raises((StopIteration, StopAsyncIteration)):
@@ -1328,7 +1328,7 @@ def test_query_requires_rust_without_legacy_execution_rust(query, client_context
     )
     metadata = MagicMock(side_effect=AssertionError("query_items must not load legacy metadata"))
     monkeypatch.setattr(query.proxy, "_get_properties_with_options", metadata)
-    with pytest.raises(NotImplementedError, match="query_items requires a client-owned Rust backend"):
+    with pytest.raises(NotImplementedError, match="query_items requires a container client"):
         query.proxy.query_items("SELECT * FROM c")
     metadata.assert_not_called()
     assert not query.connection.mock_calls

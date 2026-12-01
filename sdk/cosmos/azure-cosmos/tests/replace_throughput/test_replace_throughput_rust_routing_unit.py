@@ -95,7 +95,7 @@ def test_replace_preparation_never_uses_core_python_transport_rust(monkeypatch, 
     original = deepcopy((_OFFER, options))
     kwargs = dict(
         client_connection=SimpleNamespace(default_headers={"Authorization": "SDK default"}),
-        container_link=resource_link,
+        resource_link=resource_link,
         offer=_OFFER,
         options=options,
     )

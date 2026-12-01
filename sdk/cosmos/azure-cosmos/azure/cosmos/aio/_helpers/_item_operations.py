@@ -3,17 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Prepare item requests and await the selected Python backend.
+"""Run single-item operations asynchronously.
 
-Preparation uses the same functions as azure.cosmos._helpers._item_operations:
-normalize arguments, reject unsupported options, and build a prepared request.
-For example, an order read becomes PreparedRequest before this helper awaits
-AsyncBindingAdapter.execute and parses the returned BackendResponse.
-
-Patch also completes the customer result here. With a supplied deadline,
-run_with_deadline runs that work in a Python task and waits for the task to
-finish handling cancellation on timeout. It cannot interrupt a running
-synchronous response hook or undo work already performed by the service backend.
+A patch deadline covers the request and response handling. Cancellation
+cannot interrupt a running synchronous hook or undo a completed write.
 """
 from __future__ import annotations
 
@@ -21,20 +14,19 @@ from typing import Any, Dict, Optional
 
 from ..._helpers._client_context import ClientOperationDefaults, ClientLastResponseHeaders
 from ..._helpers._item_operations import (
-    normalize_item_arguments, validate_rust_item_options,
-    build_item_request,
+    normalize_item_arguments, validate_item_options,
+    build_item_request, finish_item_response,
 )
-from ..._helpers._response_parse import process_backend_response, complete_item_response, process_delete_response
-from ..._operation_deadline import remaining_timeout, run_with_deadline
+from ..._operation_deadline import run_with_deadline
 from .._backend.cosmos_backend import AsyncCosmosBackend
 
 
 class AsyncItemHelper:
     """Runs one awaited item operation, from caller arguments to result.
 
-    Holds the same inputs as ItemHelper: the selected Python backend,
-    client defaults, and optional state for the latest response headers. It does not retain
-    the legacy connection or fall back to the legacy path.
+    Holds the same things as ItemHelper: the client's backend, the client-wide
+    defaults, and an optional place to record the headers of the most recent
+    response.
     """
 
     def __init__(
@@ -54,15 +46,10 @@ class AsyncItemHelper:
     ) -> Any:
         """Build a prepared request, await execution, and process the backend response.
 
-        Patch uses run_with_deadline around execution, parsing, and result
-        completion. complete_item_response checks the remaining time before
-        calling the synchronous response hook. Without a deadline, that work
-        is awaited directly rather than placed in a separate task.
-
-        Create and read leave response-hook invocation to their public methods.
-        Replace and upsert invoke the hook through process_backend_response here.
-        Delete uses process_delete_response to record headers, invoke the hook
-        with a None body, and return None.
+        finish_item_response turns the response into the result, the same way
+        as for sync calls. For patch, run_with_deadline wraps the send and
+        finish_item_response together. Without a deadline, that work is
+        awaited directly rather than placed in a separate task.
 
         :param str op: Single-item operation identifier.
         :param dict[str, Any] arguments: Target, body, and caller request options to normalize.
@@ -74,28 +61,20 @@ class AsyncItemHelper:
             op, arguments, compact_utf8=self._defaults.enable_compact_utf8_item_writes,
             deadline=deadline,
         )
-        validate_rust_item_options(args, options, operation=op)
+        validate_item_options(args, options, operation=op)
         self._defaults.apply_to_options(options)
         prepared = build_item_request(op, args, options, self._defaults)
+        response_hook = args["kwargs"].get("response_hook")
         if op == "patch_item":
-            # With a deadline, track execution and response completion together.
-            # Synchronous parsing and hooks cannot be interrupted by the timer.
+            # With a deadline, time the send and the response handling together.
+            # The timer cannot interrupt synchronous parsing or the hook.
             async def execute_patch() -> Any:
                 response = await self._backend.execute(prepared, deadline=args["deadline"])
-                parsed = process_backend_response(response, response_state=self._response_state)
-                return complete_item_response(parsed, args["kwargs"].get("response_hook"), args["deadline"])
+                return finish_item_response(op, response, self._response_state, response_hook, args["deadline"])
 
             return await run_with_deadline(execute_patch, args["deadline"])
         response = await self._backend.execute(prepared, deadline=args["deadline"])
-        if op == "replace_item":
-            remaining_timeout(args["deadline"])
-        if op == "delete_item":
-            return process_delete_response(
-                response, response_state=self._response_state, response_hook=args["kwargs"].get("response_hook")
-            )
-        return process_backend_response(
-            response, response_state=self._response_state, response_hook=args["kwargs"].get("response_hook")
-        )
+        return finish_item_response(op, response, self._response_state, response_hook, args["deadline"])
 
     async def create_item(self, *, deadline: Optional[float], **kwargs: Any) -> Any:
         """Create an item, failing if that id and partition key already exist.

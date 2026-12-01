@@ -1,12 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Check Python wrapper request settings before calling the binding.
+"""Immutable settings for item, query, and resource requests.
 
-Separate objects hold item, query, and resource settings. They cannot be edited
-after construction. For example, max_item_count must be an integer or None,
-not a Boolean. Individual settings also apply the range checks defined below;
-this module does not decide whether an option applies to a particular API.
-Checks are explicit; request construction does not resolve type annotations.
+Validate field types and ranges here; operation-specific checks belong to the caller.
 """
 from __future__ import annotations
 
@@ -18,11 +14,14 @@ from .partition_key_input import BindingPartitionKey
 
 def validate_utf8_decoding_mode(value: Optional[str]) -> None:
     if value is not None:
-        # Native settings accept exact built-ins, not custom subclasses.
+        # Only an exact str is accepted; subclasses are rejected.
         if type(value) is not str:  # pylint: disable=unidiomatic-typecheck
             raise TypeError("utf8_decoding_mode must be a string or None.")
         if value not in ("Strict", "Lossy"):
             raise ValueError("utf8_decoding_mode must be 'Strict' or 'Lossy'.")
+
+
+_TRIGGER_ERROR = "{} is not supported: triggers are excluded from this SDK."
 
 
 def reject_trigger_header(name: str) -> None:
@@ -30,7 +29,12 @@ def reject_trigger_header(name: str) -> None:
         "x-ms-documentdb-pre-trigger-include",
         "x-ms-documentdb-post-trigger-include",
     ):
-        raise TypeError(f"{name} is not supported by the Rust-backed APIs; triggers are excluded.")
+        raise TypeError(_TRIGGER_ERROR.format(name))
+
+
+def reject_trigger_option(name: Any) -> None:
+    if name in ("preTriggerInclude", "postTriggerInclude", "pre_trigger_include", "post_trigger_include"):
+        raise TypeError(_TRIGGER_ERROR.format(name))
 
 
 @dataclass(frozen=True)
@@ -39,14 +43,14 @@ class _ValidatedSettings:
         raise TypeError(f"{type(self).__name__}.{name} has an invalid value type")
 
     def _check_type(self, name: str, value: Any, expected: type, *, optional: bool = True) -> None:
-        # Reject bool-as-int and subclasses with behavior outside the native protocol.
+        # Only the exact type is accepted, so bool is not taken as int and subclasses are rejected.
         # pylint: disable-next=unidiomatic-typecheck
         if (value is not None or not optional) and type(value) is not expected:
             self._invalid_type(name)
 
     def _check_strings(self, name: str, value: Any) -> None:
         if value is not None and (
-            # String subclasses are not part of the native settings protocol.
+            # Only exact str items are accepted; subclasses are rejected.
             # pylint: disable-next=unidiomatic-typecheck
             not isinstance(value, tuple) or any(type(item) is not str for item in value)
         ):
@@ -90,7 +94,7 @@ class ItemSettings(_ValidatedSettings):
 
 
 @dataclass(frozen=True)
-# This flat immutable record mirrors fields consumed directly by the native binding.
+# azure.cosmos._rust reads these fields directly; do not rename them.
 class QuerySettings(_ValidatedSettings):  # pylint: disable=too-many-instance-attributes
     max_item_count: Optional[int] = None
     continuation: Optional[str] = None
@@ -159,13 +163,9 @@ class ResourceSettings(_ValidatedSettings):
 
 
 @dataclass(frozen=True)
-# Keep the native request protocol's field layout stable.
+# azure.cosmos._rust reads these fields directly; do not rename them.
 class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-attributes
-    """Typed request options, including the configured driver timeout.
-
-    ``timeout_seconds`` is the effective requested timeout, not the remaining
-    budget. The adapter passes the remaining time separately to the binding.
-    """
+    """Typed request settings with the requested timeout, not the time remaining."""
 
     protocol_version: ClassVar[int] = 3
     priority: Optional[Literal["High", "Low"]] = None
@@ -185,7 +185,7 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
 
     def __post_init__(self) -> None:
         if self.priority is not None:
-            # Exact strings exclude subclasses from the native protocol.
+            # Only an exact str is accepted; subclasses are rejected.
             if type(self.priority) is not str:  # pylint: disable=unidiomatic-typecheck
                 raise TypeError("priority must be a string or None.")
             if self.priority not in ("High", "Low"):
@@ -215,7 +215,7 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
 
 
 def _request_settings_schema() -> dict[str, tuple[str, ...]]:
-    """List setting fields so Python and the compiled binding can be compared.
+    """Return the field names used to check compatibility with the native extension.
 
     :return: Mapping from settings class names to ordered dataclass field names.
     :rtype: dict[str, tuple[str, ...]]
@@ -229,21 +229,22 @@ def _request_settings_schema() -> dict[str, tuple[str, ...]]:
 
 
 def binding_settings_contract_error(binding: Any) -> Optional[str]:
-    """Return an error message if the binding expects different setting fields.
+    """Return an error message for a missing or incompatible native settings schema, otherwise None.
 
-    The Python wrapper saves this result and raises it before driver acquisition.
-    This function does not itself raise the returned compatibility error.
-
-    :param binding: Native module expected to export the request-settings schema.
+    :param binding: Compiled module to check.
     :type binding: typing.Any
     :return: Compatibility error message, or None if the schemas agree.
     :rtype: str or None
     """
+    message = (
+        "The installed azure-cosmos package could not verify support for request settings. "
+        "Reinstall the package and try again."
+    )
     exported = getattr(binding, "_request_settings_schema", None)
     if exported is None:
-        return "Incompatible native request protocol: rebuild azure.cosmos._rust for typed settings."
+        return message
     actual = exported()
     expected = _request_settings_schema()
     if actual.keys() != expected.keys() or any(set(actual[name]) != set(fields) for name, fields in expected.items()):
-        return "Python/native request settings schemas differ; rebuild azure.cosmos._rust."
+        return message
     return None

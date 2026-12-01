@@ -176,20 +176,18 @@ class TestReadItems(unittest.TestCase):
         read_items = self.container.read_items(items=items_to_read)
         headers = read_items.get_response_headers()
         self.assertEqual(len(read_items), 0)
-        self.assertIn('x-ms-request-charge', headers)
-        self.assertNotIn('x-ms-continuation', headers)
+        self.assertListEqual(list(headers.keys()), ['x-ms-request-charge'])
         self.assertGreater(float(headers.get('x-ms-request-charge')), 0)
 
     def test_headers_being_returned_on_success_rust(self):
-        """Success exposes the total charge and available metadata, without a continuation."""
+        """Success exposes only the total request charge."""
         # Source: tests/test_read_items.py::TestReadItems.test_headers_being_returned_on_success
         items_to_read, item_ids = self._create_records_for_read_items(self.container, 5)
         read_items = self.container.read_items(items=items_to_read)
         headers = read_items.get_response_headers()
         self.assertEqual(len(read_items), len(item_ids))
         self.assertIsNotNone(headers)
-        self.assertIn('x-ms-request-charge', headers)
-        self.assertNotIn('x-ms-continuation', headers)
+        self.assertListEqual(list(headers.keys()), ['x-ms-request-charge'])
         self.assertGreater(float(headers.get('x-ms-request-charge')), 0)
 
     def test_read_items_order_using_zip_comparison_rust(self):

@@ -3322,53 +3322,55 @@ for comparison evidence.
 
 #### Why does the customer call this API?
 
-Alpha Bank needs several known orders for one screen. Its customer app has
-each order's ID and partition key, so it requests those pairs together:
+Alpha Bank needs several orders for one screen. In its `sales/orders`
+container, two customers can each have an `order-42`. The app knows each
+order's ID and `customerId`, so it requests the pairs together:
 
 ```python
-items = container.read_items([
-    ("order-42", "tenant-a"),
-    ("order-42", "tenant-b"),
-    ("order-42", "tenant-a"),
-    ("missing", "tenant-a"),
+items = orders.read_items([
+    ("order-42", "customer-17"),
+    ("order-42", "customer-28"),
+    ("order-42", "customer-17"),
+    ("missing", "customer-17"),
 ])
 ```
 
-Assume the two distinct orders exist and `"missing"` does not. The result is
-tenant A's order, tenant B's order, then tenant A's order again. These are three
-entries: the partition key is part of identity, and repeated input pairs
-remain repeated results.
+**Proposed API changes; approval is not recorded**
 
-#### Which public contract is retained?
+- **Result order and duplicates.** If both `order-42` items exist and `"missing"`
+  does not, V5 returns customer 17's order, customer 28's order, then a separate
+  copy of customer 17's order. Legacy could collapse repeated pairs or return
+  items with the same ID in a different order. V5 preserves the requested order
+  using both the ID and the full partition key.
+- **Concurrency options.** Remove `max_concurrency` from sync and async calls,
+  and `executor` from sync calls. V5 rejects either keyword with `TypeError`,
+  even when set to `None`.
+- **Incomplete hierarchical partition keys.** V5 raises `ValueError` if any
+  requested pair is missing a key component. For a single pair with an
+  incomplete key, legacy raised `CosmosHttpResponseError` (HTTP 400); an app
+  that catches that exception for this input must now handle `ValueError`.
+  For a batch containing one complete key and one incomplete key, legacy
+  already raised `ValueError`.
+- **Response hooks and timeouts.** Use a [synchronous hook](#create-item-callback-validation)
+  on both clients. The [independent hook copies](#database-create-callback-snapshots)
+  rule now applies to the returned `CosmosList`; an app that used its hook to
+  edit the returned orders must edit `items` after the call instead. The
+  [single timeout budget](#create-item-operation-timeout) covers the entire
+  list, not each order separately.
+- **Unsupported options.** The [explicit-error rule](#unsupported-settings-no-longer-silently-change-the-selected-backend)
+  and [custom-header restrictions](#create-item-custom-headers) apply. Unlike
+  [`read_item`](#containerproxyread_item), `read_items` does not accept an ETag
+  condition such as `If-Match`. Remove it rather than moving it into headers.
 
-The synchronous call returns a `CosmosList`, a list with response headers.
-The async customer app awaits `read_items` to obtain the same result shape.
-Only `items` is positional; options remain keyword-only.
+**What stays the same.** Both clients return a `CosmosList` (await the async
+call). Missing items are omitted, so match results by ID and partition key,
+not by position. A failed call raises an exception rather than returning a
+partial list. `items.get_response_headers()` contains only the combined
+`x-ms-request-charge` when available; there is no continuation token.
 
-| Input or event | Customer-visible result |
-|---|---|
-| Existing pairs | Items in input-relative order, matched by ID and full typed partition key |
-| Repeated pair | One independent result object per occurrence |
-| Missing item | Omitted; do not zip the result with the original input |
-| Empty input | Empty list and headers, no network calls; supplied success hook still runs once |
-| Invalid ID, key shape or setting | Explicit error, including for empty input where applicable |
-| Incomplete hierarchical partition key | Rejected once container metadata establishes the required width |
-| Execution failure | Error rather than a partial list |
-
-A supplied success hook runs once with independent headers and a deep copy
-of the result. Hook changes cannot modify the returned orders; callback errors
-propagate without replay. `None` disables the hook. Available driver-page
-charges are combined, and the result does not expose a continuation header.
-This is not complete accounting for metadata requests or failed attempts.
-
-One supported `timeout` covers input preparation, metadata and every result
-page. It is not renewed per group. Async cancellation cleans up the in-flight
-fetch. There is no Python thread pool or customer-owned executor in this path.
-
-#### What changes in the new major version?
-
-Remove `executor` and `max_concurrency` from calls. Supplying either raises
-`TypeError`, even when its value is `None`.
+An empty request returns an empty list with no headers, sends no request,
+and does not call `response_hook`. If the app requests at least one pair
+and none exist, it also gets an empty list, but its hook runs once on success.
 
 **Method signature for sync and async clients**
 
@@ -3400,100 +3402,61 @@ async def read_items(
 
 #### Why does the customer call this API?
 
-Alpha Bank exports every order without knowing the IDs or partition keys in
-advance. The customer app consumes pages rather than collecting the whole
-container in memory:
+Alpha Bank's nightly export needs every order in `sales/orders`. Unlike
+[`read_items`](#containerproxyread_items), the app does not need to know the
+order IDs or partition keys:
 
 ```python
-pages = container.read_all_items(max_item_count=2, timeout=5).by_page()
+pages = orders.read_all_items(max_item_count=2, timeout=5).by_page()
 for page in pages:
-    for item in page:
-        process(item)
+    for order in page:
+        archive(order)
 ```
 
-`process` is customer-app code. The same iterator keeps the in-memory progress
-across physical partitions. Creating it sends no requests; fetching starts
-when the customer app iterates. The binding calls Rust `read_many` for the
-whole-container range, not a binding-generated select-all query or legacy
-Python fallback.
+`archive` is the app's function. If the container holds five orders, the loop
+archives all five: `max_item_count=2` is a page-size hint, not a limit on the
+export. Reading starts when the app iterates. On the async client, use
+`async for` for both loops; do not `await` the call to `read_all_items`.
 
-Per-call `availability_strategy` overrides are not supported. For example,
-`read_all_items(availability_strategy=False)` raises `TypeError` before
-iteration. Omit the keyword or pass `None`. Supplying `availabilityStrategy`
-inside `request_options` or `feed_options` is also rejected, including `None`.
+**Reading just one partition.** In legacy, `read_all_items(feed_options={"partitionKey": "customer-17"})`
+returned only that customer's orders. V5 rejects this option with `TypeError`
+rather than returning other customers' orders. Use
+`orders.query_items("SELECT * FROM c", partition_key="customer-17")` instead.
 
-#### Why is there no saved continuation token?
+**Saving progress.** V5 intentionally removes read-all continuation tokens
+(bookmarks for the next page). Reading `pages.continuation_token` or passing
+any non-`None` token, including `""`, raises `ValueError`. A new read-all
+iterator starts at the beginning. If the export must resume tomorrow, use
+`orders.query_items("SELECT * FROM c").by_page()` from the start. Save that
+query's token after archiving a whole page and pass it to
+`.by_page(continuation_token=saved_token)` on the same query and container.
+An old read-all token cannot be converted.
 
-**User decision confirmed November 12, 2026:** remove continuation-token
-support from synchronous and asynchronous `read_all_items`; use `query_items`
-for resumable enumeration. This is not a request to restore read-all tokens.
+**Options on both clients**
 
-**Intentional compatibility change:** `read_all_items` is not resumable with
-a new iterator. Every non-`None` continuation input is rejected, including
-empty strings and tokens from any earlier implementation. Accessing
-`pages.continuation_token` raises `NotImplementedError`.
-
-The Rust team explained that unified read-many can use point reads, making
-continuation support overly complicated. The accepted direction is to use
-queries for saved progress, not to promise a future read-all token fix.
-
-For an export that must resume later, use an ordinary select-all query:
-
-```python
-pages = container.query_items("SELECT * FROM c", max_item_count=2).by_page()
-for page in pages:
-    for item in page:
-        process(item)
-    save_checkpoint(pages.continuation_token)
-```
-
-`save_checkpoint` stores the token after the whole page is processed. Resume
-the same query with `.by_page(continuation_token=saved_checkpoint)` against
-the same container with equivalent settings. This does not convert an old
-read-all token or promise a snapshot while items change.
-
-#### Which paging contract remains?
-
-| Setting or event | Customer-visible behavior |
+| What the app supplies | V5 contract |
 |---|---|
-| `max_item_count` | Page-size hint, not a total result limit; positive integer, `-1` or `None` |
-| Cache staleness | Nonnegative integer or `None`; booleans are invalid, as for page size |
-| Query metrics | Rejected by presence, including `False` or `None` |
-| Per-call availability override | Unsupported; leave it unset to use client configuration |
-| `timeout=5` | One five-second budget per public fetch, including metadata, planning and skipped empty pages |
-| Customer app spends 30 seconds processing a page | Does not consume the next page's fetch budget |
-| Concurrent fetches on one iterator | Rejected |
-| New enumeration | Starts from the beginning; no automatic resume |
+| Positional page size or `populate_query_metrics` | Follow the [container-list argument migration](#container-list-arguments): name `max_item_count` and remove the metrics option, even if set to `False` or `None`. Only legacy sync accepted positional arguments. |
+| `max_item_count` or `max_integrated_cache_staleness_in_ms` | Use a positive integer, `-1`, or `None` for page size. Above 4,294,967,295 the SDK raises `ValueError` immediately; the service can still reject smaller hints during iteration. For cache staleness, use a nonnegative integer or `None`. Neither setting accepts booleans. |
+| `availability_strategy` | Legacy accepted per-call overrides. In V5, omit the keyword or pass `None`; even `False` raises `TypeError`. Remove `availabilityStrategy` from option dictionaries rather than setting it to `None`. |
+| Unsupported options or their header equivalents | The [explicit-error rule](#unsupported-settings-no-longer-silently-change-the-selected-backend) and [custom-header restrictions](#create-item-custom-headers) apply. Moving a rejected option into `initial_headers` does not enable it. |
 
-Each scan keeps its own response headers and cursor. The hook runs once per
-fetched public page, including an empty-container response, with independent
-headers and a deep copy of the `Documents` envelope. For example, the body
-can be `{"Documents": [{"id": "order-42"}]}`. Hook changes do not affect the
-returned items. `None` disables the hook; false-valued callables still run.
+**Timeout and failure.** Unlike [`read_items`](#containerproxyread_items),
+`timeout=5` gives each page fetch five seconds, not the whole export. Time
+spent archiving one page does not reduce the next page's budget. Fetch one
+page at a time; overlapping fetches on one iterator are rejected. A service
+or SDK error before the read starts can be retried on the same iterator
+unless it was a timeout. After a read fails in progress, times out, is
+cancelled, or its hook raises, discard the iterator.
 
-Hook errors propagate without another fetch. Exceptions normally used to end
-iteration become `RuntimeError`, preventing a failed hook from making an
-incomplete export appear complete. Exhaustion without another service
-response does not invent a callback or request charge. Available charges
-include skipped internal empty pages, not complete metadata/failed-attempt
-accounting.
-
-Execution failure, timeout, cancellation or hook failure makes the iterator
-unusable; restarting read-all starts from the beginning. Setup may be retried
-only when the binding confirms execution has not started and the failure is
-an SDK/service error other than a timeout. Cancellation remains terminal.
-
-#### What is verified, and what remains open?
-
-Rust-only paging, token rejection, failure handling and sync/async result
-comparisons are verified for the recorded migration cases.
-Native tests also cover 100, 101 and 150 simulated physical partitions and a
-split while using the same iterator. There is no retained 100-partition cap
-in this binding path. These tests are not cloud-account performance evidence.
-
-Complete throttle retry totals remain open. No claim of equal RU
-cost, request count or latency is made. This entry records the implemented
-migration decision, not formal API-board approval.
+**Response hook.** Both clients accept a [synchronous hook](#create-item-callback-validation).
+It receives **two** arguments, `headers` and the page body, for example
+`{"Documents": [{"id": "order-42"}]}`. It runs once per returned page and
+once for an empty container. The [independent-copy rule](#database-create-callback-snapshots)
+and the [page-hook failure rules](#database-list-response-hooks) apply.
+Legacy sync could fail when given an ordinary hook; V5 calls it. As before,
+both clients call `clear()` before iteration if the reusable hook evaluates
+to `True` and provides that method.
 
 <a id="30---query-execution-defaults-and-unordered-distinct-compatibility"></a>
 <a id="30---requiring-a-finite-window-for-unordered-distinct"></a>
@@ -3678,226 +3641,75 @@ mean its assertions executed.
 
 ### `ContainerProxy.query_items_change_feed`
 
-**Why the customer calls this API**
-
-The customer wants to process order changes without repeatedly reading every
-order. A **change feed** provides changes from a saved position in a selected
-part of the container. This API lets the customer fetch those changes and
-save a continuation token, a bookmark used by a later poll.
-
-For example, one poll delivers changes to `order-42` and `order-43`; the next
-finds no more changes currently available. That empty poll can still supply
-an updated bookmark. The review must make it possible to save that position
-without treating an empty result as proof that no future changes will occur.
-
-**Why the Python/binding behavior needs correction**
-
-The customer needs a reliable position from which to poll again. Previously,
-an empty poll could end iteration before exposing that bookmark. Separate
-polls also relied on shared response state, and preparing a poll could change
-the customer's options. The Rust driver was not connected to this public API.
-
-The integration now keeps each poll's options, results, and bookmark separate.
-An empty page exposes the updated position instead of hiding it. Those
-corrections are distinct from the still-unresolved restriction on reading
-across multiple storage partitions described below.
-
-**Why migration needs an explicit decision**
-
-Legacy Python change-feed token compatibility is not required on the Rust path,
-following the Rust-team confirmation recorded in Gap 39. LR-24 removes the
-complete-key importer from the Python wrapper and binding. V4 tokens now
-raise `ValueError` on V5, including complete-key bookmarks and raw ETags
-passed as continuations. Rust-issued bookmarks and retained legacy execution
-keep their own resume behavior; rejection never silently restarts the feed.
-Legacy range/prefix checkpoints cannot be imported, and Rust bookmarks
-cannot resume on legacy Python. Separately, the current Rust-backed API rejects
-some scopes that legacy Python can poll. That polling restriction remains
-an open issue; the token-compatibility decision does not resolve it.
-
-**Argument changes and compatibility limits:** All arguments are keyword-only.
-The older `is_start_from_beginning` and `partition_key_range_id` keywords remain
-with deprecation warnings. For `LatestVersion`, both backends accept a physical
-partition ID. The Rust binding resolves that ID to its range boundaries and
-uses the driver's range-based change feed; its own bookmarks restore the ID
-and reading position. Legacy per-range checkpoints still cannot migrate to Rust
-(closed as not required in Gap 39), and this does not add split/merge recovery.
-An unknown or retired ID
-raises `ValueError` on Rust rather than selecting the whole container.
-Page size accepts a positive integer, `-1`, or `None`, not a boolean.
-
-Rust-backed change-feed calls do not accept `max_integrated_cache_staleness_in_ms`.
-Supplying it, including `None` or zero, raises `TypeError` before iteration.
-The same rule applies to `maxIntegratedCacheStaleness` inside `request_options`
-or `feed_options`. Omit this option; it remains accepted by item queries and
-read-all calls.
-
-Rust-backed change-feed calls also reject `availability_strategy` with
-`TypeError` before iteration, including `None`, `False`, `True`, and strategy
-dictionaries. The same applies to `availabilityStrategy` inside
-`request_options` or `feed_options`. Omit the option; legacy acceptance is
-unchanged.
-
-Alpha Bank must also remove per-call controls that this Rust-backed API cannot
-honor. For example, `stream=True` does not enable incremental response-body
-reading: the SDK buffers each response, while page iteration remains available.
-The following options raise `TypeError` at pager creation, even when supplied
-as `None` or a false value:
-
-| Rejected option | What the customer app should do instead |
-|---|---|
-| `content_type` (`contentType` in options) | Omit it; the Rust driver manages Content-Type. |
-| `access_condition` (`accessCondition` in options) | Resume with the saved SDK bookmark through `continuation`, not a conditional-request setting. |
-| Per-call `proxy` | Configure the proxy through environment variables and permit it with `ConnectionPoolOptions.proxy_allowed` on the client's `CosmosRuntime`. |
-| `stream` | Omit it; consume the buffered results through item or page iteration. |
-| `retry_total`, `retry_connect`, `retry_read`, `retry_status`, `retry_backoff_factor`, `retry_backoff_max`, `retry_on_methods` | Omit these per-call overrides; retries remain driver-managed. |
-| Per-call `connection_timeout` | Configure `ConnectionPoolOptions.connection_timeout` on the client's `CosmosRuntime`. Use `timeout` for the separate page-fetch budget. |
-
-These checks also cover the corresponding entries in `request_options` and
-`feed_options`. They do not remove the retained legacy path's handling of these
-options or change the custom-header rules described below.
-
-The customer must select only one scope: a partition key, a feed range, or
-a physical-partition ID. An explicit null partition key still selects
-orders with that key; it is not the same as omitting the setting.
-The SDK copies the customer's options and fetches container information only
-when iteration needs it.
-
-Local argument checks run when the customer app calls `query_items_change_feed`,
-on both backends and both clients. For example, `mode="invalid"` raises
-`ValueError` at that call, not when the app later starts reading.
-
-**Bookmark contract:** A valid continuation supplied at creation determines
-the resumed mode, start and scope before those settings are validated.
-A continuation supplied later through `by_page()` still restores its saved
-settings, but the initial API call must first have valid arguments.
-Rust bookmarks begin with `cf1.` and must be saved and passed back
-unchanged. V4 tokens, raw ETags and legacy-backend envelopes are rejected
-with `ValueError` on the Rust-backed path. A complete partition key does not
-enable import. This is the intentional cross-major compatibility boundary
-recorded in Gap 39, not an outstanding request for a driver import API.
-Item-query tokens cannot be substituted. `read_all_items`
-provides no saved bookmark.
-Invalid tokens raise an error rather than silently restarting the feed.
-
-**Polling/response contract:** `by_page()` returns one empty caught-up page
-with its updated checkpoint, then ends that iteration. Ordinary item
-iteration yields no item for that page. Create a new result iterator with the saved
-checkpoint to poll again. Checkpoint only after processing a complete page,
-including an empty page. Each public page has isolated headers and one
-success-hook invocation. A valid callback runs even if the object evaluates
-to `False`; the SDK does not clear customer-owned callback state. Hook errors
-reach the customer without repeating requests. Errors used to end iteration
-become `RuntimeError` so a failing callback cannot make polling appear complete.
-After execution starts, a failed result iterator cannot be reused.
-Certain service failures during setup can be retried on the same iterator
-only when the binding confirms execution has not started. Timeout and
-cancellation remain terminal even during setup.
-Concurrent fetches on one result iterator are rejected.
-
-**Custom request headers:** Alpha Bank can supply
-`initial_headers={"X-Alpha-Run": "nightly"}` without a change-feed-specific
-header denylist. The wrapper validates and copies the input; the binding
-passes custom headers to the driver, whose generated values take precedence
-on conflicts. Use named SDK arguments for Cosmos settings rather than raw
-protocol-header overrides. Gateway V2 may ignore Cosmos-specific custom
-headers, so acceptance is not a delivery guarantee. The SDK continuation
-token remains separate from any customer-supplied `x-ms-continuation`
-header. Trigger-header exclusions and other APIs' validation are unchanged.
-
-**ETag and checkpoint are separate:** Alpha Bank may record an available
-service change-feed ETag, such as the illustrative `T1`, for diagnostics.
-The response hook and iterable's `get_response_headers()` preserve that
-value under `etag`; they no longer replace it with the SDK checkpoint.
-Save `pages.continuation_token` after processing the page and pass that
-token to a new iterator to resume. The existing `x-ms-continuation` header
-view carries the same SDK token. This applies to sync/async data and empty
-pages on both backends. A missing ETag is not manufactured, and item `_etag`
-properties are unchanged. V4 customer code that saved a checkpoint from
-`headers["etag"]` must switch to the page iterator's continuation API.
-
-**Timeout contract:** One explicit supported timeout budget per public page,
-including metadata, routing, retries and internal polls. Customer processing
-between pages is excluded. Async cancellation waits for outstanding work to stop;
-the first-use acquisition wait is bounded
-without cancelling the shared worker. Available response charges are aggregated, not represented as
-complete accounting for all metadata or driver-internal work.
-
-**Current capability restriction:** The binding rejects scopes spanning multiple
-physical partitions, including after observed split recovery. It must not treat
-one child's empty response as whole-scope completion
-when other children may still have changes; the driver can continue polling
-those children. Legacy Python supports cross-partition polling in both feed modes.
-There is no automatic fallback. Lifting the guard requires a scope-wide polling
-contract and integration verification; rejection is not an approved exclusion.
-Fixing this restriction does not by itself establish support for every
-request control or preserve every original service response header.
-
-**Unresolved behavior and verification:** The `start_time` boundary question
-remains parked. The observed legacy/Rust difference does not yet establish
-which changes the service backend is intended to include at that boundary.
-This review does not claim time-boundary parity.
-
-The November 17, 2026 all-versions-and-deletes rerun could not verify the
-create/delete/resume scenarios: the service backend still reported that the
-capability was not enabled on the test account. All four functional combinations
-(legacy/Rust, sync/async) skipped; their local argument-validation scenarios
-passed. Those passes do not verify all-versions delivery or bookmark resume.
-Functional verification remains blocked until the account accepts that mode.
-
-**Customer migration:** Use named arguments. Legacy bookmarks are not
-interchangeable with the Rust-backed API's bookmarks. An ongoing feed cannot
-be migrated simply by "finishing" a poll: changes can arrive afterward.
-Selecting a fresh `Now` can leave changes after the old bookmark unread;
-selecting `Beginning` is not an equivalent resume and is unavailable for a
-fresh all-versions-and-deletes feed. Legacy-token compatibility is excluded
-under the decision in Gap 39, not replaced by an automatic restart or
-token-conversion contract. The customer must deliberately choose how to
-transition an ongoing reader.
-
-Multi-partition polling and other blocked request controls remain release
-gaps, not a reason to offer a legacy backend switch. Within a supported
-Rust-backed reader, persist the bookmark
-from the caught-up empty page and create a new iterator for the next poll.
-This is a draft for board review, not recorded board approval.
-
-**Illustration - an empty poll can carry the checkpoint you need:**
-
-| Poll result | Public page | Customer action |
-|---|---|---|
-| Two changes were found | Two items and a new bookmark | Process both, then save the bookmark |
-| No more changes are currently available | One empty page with an updated bookmark | Save that bookmark too; this iteration then ends |
-| Poll again later | Create a new result iterator with the saved bookmark | Resume checking from that position |
+Alpha Bank wants to update its order dashboard when an order changes, without
+rereading every order. In `sales/orders`, partitioned by `/customerId`, the app
+can read changes for `customer-17` one page at a time:
 
 ```python
-pages = container.query_items_change_feed(
-    continuation=saved_checkpoint
+orders = client.get_database_client("sales").get_container_client("orders")
+pages = orders.query_items_change_feed(
+    partition_key="customer-17", start_time="Beginning"
 ).by_page()
 for page in pages:
-    for change in page:
-        process(change)
-    save_checkpoint(pages.continuation_token)  # Runs for an empty page too.
+    for order in page:
+        update_dashboard(order)
+    save_bookmark(pages.continuation_token)
 ```
 
-The example assumes a supported scope and a checkpoint from the same backend.
-Ordinary item iteration has no item to yield for the empty page, which is why
-page iteration matters when saving the caught-up position. "Caught up" means
-there are no currently available changes in the polled scope, not that future
-changes cannot occur. A supplied valid bookmark already identifies its mode,
-starting position and scope; it is not combined with a new unrelated start.
+`update_dashboard` and `save_bookmark` are app functions. If a page contains
+`order-42` with status `approved`, the app updates the dashboard **before**
+saving its position. When there are no more changes now, the app receives one
+empty page with an updated bookmark, saves it, and exits the loop. Item-only
+iteration yields no item for that page. On the async client, use `async for`
+for both loops; do not `await` the call that creates the feed.
 
-Rust uses `cf1.` change-feed bookmarks. Ordinary item queries use their own
-continuation tokens; `read_all_items` exposes no saved bookmark. Save a
-change-feed bookmark only after processing its complete page, as shown above.
-Do not transfer tokens between operations or assume cross-backend compatibility.
+**Resuming after a poll or restart.** Pass the saved bookmark unchanged to
+`orders.query_items_change_feed(continuation=saved_bookmark)`. It restores the
+mode, scope, and reading position; the app need not repeat them. Alternatively,
+pass it to `.by_page(continuation_token=saved_bookmark)` on a valid new feed.
+If the app stops halfway through a page, resuming from the last saved bookmark
+can deliver that page again.
 
-**Why the current Rust restriction matters:** suppose a scope covers storage
-partitions A and B. A has no changes, but B has two. If the driver declares
-"caught up" after checking only A, the application can miss B's available work.
-The current Rust path rejects such multi-partition scopes instead of returning
-that misleading result. Defining completion across the whole requested scope
-requires driver and binding work; it is not an approved removal of
-cross-partition polling.
+**Migrating a V4 reader ([Gap 39](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-39)).** V5 cannot resume from a V4 bookmark, a raw ETag,
+or an item-query token: it raises `ValueError` rather than silently restarting.
+Do not save `headers["etag"]` as the bookmark. When present, it is the service's
+change-feed ETag; `pages.continuation_token` is the SDK bookmark, also exposed
+as `x-ms-continuation` in page headers. For an ongoing reader, plan the switch:
+starting from `Now` can miss changes since the last V4 poll; starting from
+`Beginning`, where supported, can replay changes already processed.
+
+**Selecting what to read**
+
+| What the app selects | Public contract |
+|---|---|
+| Feed mode and start | `LatestVersion` (default) gives the latest changed items, not deletes or every intermediate version. Start at `Now` (default), `Beginning`, or a datetime. Do not rely on identical V4/V5 inclusion of writes at the exact timestamp boundary. `AllVersionsAndDeletes` returns change records, including deletes, on an eligible account; a fresh feed in that mode must start at `Now`. |
+| Partition key | Prefer `partition_key="customer-17"`. A single `partitionKey` in `request_options` or `feed_options` selects the same scope, even when the other dictionary is empty. Supplying the key twice raises `TypeError`. Unlike V4, which could return other keys' items for `None`, `False`, `0`, or `""`, V5 reads only the supplied key. Omit the key to request the whole container. |
+| Feed range or physical partition ID | Select at most one of `partition_key`, `feed_range`, or `partition_key_range_id`. The ID is deprecated and works only with `LatestVersion`; prefer `feed_range`. An unknown or retired ID raises `ValueError`. If the selected scope spans multiple physical partitions, including after a split, fetching a page raises `ValueError` in either mode. The SDK does not switch back to V4. |
+
+**Calling and handling the feed**
+
+- Use keyword arguments. Replace deprecated `is_start_from_beginning=True`
+  with `start_time="Beginning"`. Invalid local arguments, such as an unknown
+  mode, fail at the call; reading begins during iteration. `max_item_count`
+  is a page-size hint: use a positive integer, `-1`, or `None`, not a boolean.
+- The [per-page timeout and iterator failure rules for `read_all_items`](#containerproxyread_all_items)
+  apply. After a terminal failure, start a new poll from the **last saved**
+  bookmark, not from `Now`.
+- The [synchronous callback requirement](#create-item-callback-validation),
+  [independent snapshots](#database-create-callback-snapshots), and
+  [page-hook failure rules](#database-list-response-hooks) apply. The feed
+  calls `response_hook(headers, body)` once per returned page, including the
+  final empty page. Unlike V4, it does not clear a reusable hook at startup.
+- Omit per-call `proxy`, `stream`, and retry overrides as in the
+  [item request-option rules](#create-item-other-changes). Change feed also
+  rejects `availability_strategy`, `max_integrated_cache_staleness_in_ms`,
+  `connection_timeout`, `content_type`, and `access_condition` with `TypeError`,
+  even for `None` or `False`. Both option dictionaries are checked. Use
+  `timeout` for a page deadline and `continuation` to resume, not a conditional
+  request header.
+- `initial_headers={"X-Alpha-Run": "nightly"}` can tag a poll. Use named SDK
+  arguments for scope and progress: a raw header cannot override the SDK's
+  own value, and `x-ms-continuation` in a request header is not a bookmark input.
 
 <a id="29---replacing-an-existing-order"></a>
 <a id="containerproxyreplace_item"></a>
@@ -4567,44 +4379,14 @@ The `Permission` and `PermissionMode` types and `resource_token_expiry_seconds` 
 
 ## Conflicts
 
-The scope decision remains open for these four APIs. Retaining them requires equivalent conflict-feed behavior; omission requires a customer migration for unresolved conflicts. Container-policy configuration is not a substitute.
-
 <a id="containerproxylist_conflicts"></a>
-
-### `ContainerProxy.list_conflicts`
-
-**Scope decision pending.** Lists unresolved conflict records for customer
-inspection. Configuring a container's conflict policy through a management API
-does not replace reading this feed.
-
 <a id="containerproxyquery_conflicts"></a>
-
-### `ContainerProxy.query_conflicts`
-
-**Scope decision pending.** Filters unresolved conflict records with a query.
-Container deployment and management listing are not equivalent replacements.
-
 <a id="containerproxyget_conflict"></a>
-
-### `ContainerProxy.get_conflict`
-
-**Scope decision pending.** Reads a conflict record identified by its record ID,
-not the order's ID. Reading the record does not merge competing item versions.
-
-```python
-conflict = container.get_conflict(
-    conflict="conflict-1", partition_key="customer-42"
-)
-print(conflict["operationType"])
-```
-
 <a id="containerproxydelete_conflict"></a>
 
-### `ContainerProxy.delete_conflict`
+**Deferred for preview, not retired.** The synchronous and asynchronous `ContainerProxy` do not expose `list_conflicts`, `query_conflicts`, `get_conflict`, or `delete_conflict`. For example, looking up `orders.list_conflicts` raises `AttributeError` before a request is made.
 
-**Scope decision pending.** Deletes a conflict record, not the conflicting item.
-The application must apply its chosen outcome to the item before removing the
-record and recover safely if it stops between those separate operations.
+If your app handles unresolved conflict records, keep that workflow on an SDK version that exposes these methods. Setting the container’s conflict-resolution policy controls how the service resolves competing writes; neither that setting nor the management API lets the app read or delete a conflict record.
 
 <a id="23---omitting-stored-procedures-without-confusing-management-and-execution"></a>
 

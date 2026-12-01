@@ -113,7 +113,7 @@ async def test_native_collection_paging_keys_and_read_all_live_cursor_rust(nativ
             first = [row async for row in await pages.__anext__()]
         else:
             first = list(next(pages))
-        with pytest.raises(NotImplementedError, match="cannot be bookmarked"):
+        with pytest.raises(ValueError, match="cannot be resumed"):
             _ = pages.continuation_token
         if asynchronous:
             rest = [row async for group in pages async for row in group]
@@ -272,8 +272,12 @@ async def test_native_read_many_cancellation_releases_cursor_rust(native_databas
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["fetch_page_with_cursor", "fetch_page_with_cursor_async"])
-@pytest.mark.parametrize("invalid", ["prefix", "continuation", "untyped"])
-async def test_compiled_read_many_rejects_invalid_selection_rust(native_database, method, invalid):
+@pytest.mark.parametrize("invalid,error,message", [
+    pytest.param("prefix", ValueError, "read_items requires every component of the container's partition key", id="prefix"),
+    pytest.param("continuation", ValueError, "read_items does not support continuation tokens", id="continuation"),
+    pytest.param("untyped", TypeError, r"azure\.cosmos\._rust does not match this version of the SDK", id="untyped"),
+])
+async def test_compiled_read_many_rejects_invalid_selection_rust(native_database, method, invalid, error, message):
     container = native_database.get_container_client("hpk")
     handle = container._client_context.adapter._ensure_driver_handle()
     key = BindingPartitionKey("components", ("t",) if invalid == "prefix" else ("t", "u"))
@@ -285,7 +289,9 @@ async def test_compiled_read_many_rejects_invalid_selection_rust(native_database
     )
     if invalid == "untyped":
         object.__setattr__(request, "read_many_items", ({"item_id": "a", "partition_key": key},))
-    with pytest.raises((ValueError, TypeError, AttributeError)):
-        result = getattr(_rust, method)(handle, request, _rust._ItemFeedCursor())
+    fetch = getattr(_rust, method)
+    cursor = _rust._ItemFeedCursor()
+    with pytest.raises(error, match=message):
+        result = fetch(handle, request, cursor)
         if inspect.isawaitable(result):
             await result

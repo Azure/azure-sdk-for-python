@@ -1065,6 +1065,9 @@ def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage_
     assert "--max-parallel=1" in emulator["pwsh"]
     assert emulator["env"]["COSMOS_REQUIRE_TEST_PROBES"] == "1"
     assert emulator["env"]["MATURIN_PEP517_ARGS"] == "--features test-probes"
+    shared_env = emulator["env"].copy()
+    assert shared_env.pop("COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS") == "1"
+    assert faults["env"] == shared_env
     assert emulator["condition"] == "succeededOrFailed()"
     for step, publish, folder in (
         (emulator, functional_publish, "emulator-functional"),
@@ -1075,7 +1078,6 @@ def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage_
         assert script.index("Remove-Item") < script.index("dispatch_checks.py") < script.index("Copy-Item")
         assert "$PSNativeCommandUseErrorActionPreference = $false" in script
         assert "--max-parallel=1" in script
-        assert step["env"] == emulator["env"]
         assert step["condition"] == "succeededOrFailed()"
         assert f"/{folder}/test-junit-*.xml" in publish["inputs"]["testResultsFiles"]
         assert publish["inputs"]["failTaskOnFailedTests"] is True
@@ -1144,7 +1146,7 @@ def test_pipeline_telemetry_installs_dependencies_and_runs_offline_rust():
     template = (repository / "sdk/cosmos/templates/telemetry-tests.yml").read_text()
     parsed = yaml.safe_load(template)
     script, publish = parsed["steps"]
-    assert "-r dev_requirements.txt -r samples/requirements-telemetry.txt" in script["pwsh"]
+    assert "-r dev_requirements.txt -r tests/telemetry/requirements-telemetry.txt" in script["pwsh"]
     assert "run_rust_ci.py telemetry" in script["pwsh"]
     assert "--require-installed-wheel" in script["pwsh"]
     assert "Tee-Object" in script["pwsh"] and "live.txt" in script["pwsh"]

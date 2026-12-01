@@ -18,26 +18,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""Prepare page requests and process backend pages during migration.
-
-This module checks whether legacy/internal page inputs can use the Rust path,
-builds PreparedPageRequest objects, and processes BackendPage results. The
-caller chooses the permitted execution path before fetching. These helpers
-do not select service-backend regions or replicas.
-
-For example, listing containers under "dbs/checkout/colls" produces a prepared
-page request with container_link="dbs/checkout" and no SQL query. The Python
-backend later converts it to PreparedRequest for the binding call. A returned
-backend page is parsed into a Python body and response headers.
-
-Public Rust item queries, read-all operations, and change feed use their own
-page iterators with retained feed cursors. They do not use the item-query and
-read-all eligibility checks here, although they reuse response conversion.
-Database and container feeds also use this module's builders and checks.
-
-Eligibility checks are migration support, not a reason to discard request
-validation when legacy execution is retired.
-"""
+"""Prepare database, container, and internal item-query page requests and process the results."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -72,28 +53,18 @@ from ._helpers._response_parse import page_to_backend_response, process_backend_
 from ._query_advisor import get_query_advice_info
 from .partition_key import _build_partition_key_from_properties
 
-# Telemetry keywords are consumed by the Python page recorder, not the driver.
-# Other unrecognized keywords make metadata feeds ineligible for the Rust path.
-_MASTER_FEED_ALLOWED_INTERNAL_KWARGS = frozenset(
+# Keywords the SDK uses for logging, tracing and timing. They are not request
+# options, so they are allowed. Any other keyword makes the check return False.
+_FEED_ALLOWED_KWARGS = frozenset(
     {
         Constants.OperationStartTime,
         "logger",
         "logging_enable",
         "tracing_options",
         "tracing_attributes",
+        Constants.Kwargs.TIMEOUT,
     }
 )
-_DATABASE_FEED_ALLOWED_INTERNAL_KWARGS = _MASTER_FEED_ALLOWED_INTERNAL_KWARGS | {
-    Constants.Kwargs.TIMEOUT,
-}
-
-
-
-
-
-
-
-
 
 
 def can_use_rust_backend_for_query_page(
@@ -167,84 +138,43 @@ def can_use_rust_backend_for_query_page(
     return not partition_key_obj._is_prefix_partition_key(partition_key_value)  # pylint: disable=protected-access
 
 
-def _master_feed_page_is_rust_eligible(
+def _feed_options_supported(
     *,
     options: Mapping[str, Any],
     kwargs: Mapping[str, Any],
     is_query_plan: bool,
     resource_type: str,
     expected_resource_type: str,
-    allow_timeout: bool = False,
 ) -> bool:
-    """Share option checks for listing or querying databases and containers.
+    """Check the options shared by database and container listings and queries.
 
-    The caller supplies the expected resource type. When allow_timeout is True,
-    the timeout must be supported and agree between options and keyword arguments.
-    Otherwise any non-None timeout is rejected.
+    A timeout keyword must match the timeout in the options. Query plans,
+    change feeds, hedging, unknown keywords, and overrides of SDK-managed
+    headers are not supported here.
 
-    Other checks prevent unsupported options and overrides of headers owned by
-    the Rust driver from being silently dropped.
-
-    :keyword options: Internal request options to validate.
+    :keyword options: Internal request options to check.
     :paramtype options: Mapping[str, Any]
-    :keyword kwargs: Additional request arguments to validate.
+    :keyword kwargs: Additional request arguments to check.
     :paramtype kwargs: Mapping[str, Any]
     :keyword bool is_query_plan: Whether this is a query-plan request.
     :keyword str resource_type: Actual resource type.
-    :keyword str expected_resource_type: Resource type supported by the caller.
-    :keyword bool allow_timeout: Whether supported, consistent timeout values are permitted.
-    :return: Whether the request passes the metadata-feed compatibility checks.
+    :keyword str expected_resource_type: Resource type the caller supports.
+    :return: Whether the request passes the shared feed checks for the expected resource type.
     :rtype: bool
     """
     if is_query_plan or resource_type != expected_resource_type or options.get("changeFeedState") is not None:
         return False
-    allowed_kwargs = _MASTER_FEED_ALLOWED_INTERNAL_KWARGS
-    if allow_timeout:
-        timeout = options.get(Constants.Kwargs.TIMEOUT)
-        if not is_supported_operation_timeout(timeout):
-            return False
-        # The builder carries the option value. Do not accept a timeout supplied
-        # only through internal kwargs or conflicting with the forwarded value.
-        if Constants.Kwargs.TIMEOUT in kwargs and kwargs[Constants.Kwargs.TIMEOUT] != timeout:
-            return False
-        allowed_kwargs = _DATABASE_FEED_ALLOWED_INTERNAL_KWARGS
-    elif (
-        options.get(Constants.Kwargs.TIMEOUT) is not None
-        or kwargs.get(Constants.Kwargs.TIMEOUT) is not None
-    ):
+    timeout = options.get(Constants.Kwargs.TIMEOUT)
+    if not is_supported_operation_timeout(timeout):
+        return False
+    # The builder sends the option value. Do not accept a timeout supplied
+    # only as a keyword, or one that differs from the option.
+    if Constants.Kwargs.TIMEOUT in kwargs and kwargs[Constants.Kwargs.TIMEOUT] != timeout:
         return False
     return not (
         Constants.Kwargs.AVAILABILITY_STRATEGY in options
-        or set(kwargs).difference(allowed_kwargs)
+        or set(kwargs).difference(_FEED_ALLOWED_KWARGS)
         or overrides_driver_owned_header(options)
-    )
-
-
-def _container_feed_page_is_rust_eligible(
-    *,
-    options: Mapping[str, Any],
-    kwargs: Mapping[str, Any],
-    is_query_plan: bool,
-    resource_type: str,
-) -> bool:
-    """Apply the shared checks to a container page, allowing an operation timeout.
-
-    :keyword options: Internal request options.
-    :paramtype options: Mapping[str, Any]
-    :keyword kwargs: Additional request arguments.
-    :paramtype kwargs: Mapping[str, Any]
-    :keyword bool is_query_plan: Whether this is a query-plan request.
-    :keyword str resource_type: Requested resource type.
-    :return: Whether a container page can use the Rust path.
-    :rtype: bool
-    """
-    return _master_feed_page_is_rust_eligible(
-        options=options,
-        kwargs=kwargs,
-        is_query_plan=is_query_plan,
-        resource_type=resource_type,
-        expected_resource_type=http_constants.ResourceType.Collection,
-        allow_timeout=True,
     )
 
 
@@ -265,18 +195,17 @@ def can_use_rust_list_containers(
     :paramtype kwargs: Mapping[str, Any]
     :keyword bool is_query_plan: Whether this is a query-plan request.
     :keyword str resource_type: Requested resource type.
-    :return: Whether the path and options are supported by the Rust listing path.
+    :return: Whether the path identifies a container feed and the request passes the shared feed checks.
     :rtype: bool
     """
     if not _database_link_from_colls_path(path):
         return False
-    return _master_feed_page_is_rust_eligible(
+    return _feed_options_supported(
         options=options,
         kwargs=kwargs,
         is_query_plan=is_query_plan,
         resource_type=resource_type,
         expected_resource_type=http_constants.ResourceType.Collection,
-        allow_timeout=True,
     )
 
 
@@ -292,7 +221,7 @@ def can_use_rust_query_containers(
     """Check the query dictionary, database path, and container-page options.
 
     :keyword str path: Container-feed path under a database.
-    :keyword query_payload: Query dictionary, legacy SQL text, or None.
+    :keyword query_payload: Query dictionary, plain-text query, or None.
     :paramtype query_payload: str or dict[str, Any] or None
     :keyword options: Internal query options.
     :paramtype options: Mapping[str, Any]
@@ -300,22 +229,20 @@ def can_use_rust_query_containers(
     :paramtype kwargs: Mapping[str, Any]
     :keyword bool is_query_plan: Whether this is a query-plan request.
     :keyword str resource_type: Requested resource type.
-    :return: Whether the Rust path supports the query shape, path, and options.
+    :return: Whether a query dictionary and container-feed path were supplied and the request passes the feed checks.
     :rtype: bool
     """
-    if query_payload is None:
-        return False
-    # Legacy SqlQuery mode uses a plain-text body. This Rust path expects the
-    # query dictionary used for application/query+json instead.
+    # A plain-text query string is not supported here; only the query dictionary is.
     if not isinstance(query_payload, dict):
         return False
     if not _database_link_from_colls_path(path):
         return False
-    return _container_feed_page_is_rust_eligible(
+    return _feed_options_supported(
         options=options,
         kwargs=kwargs,
         is_query_plan=is_query_plan,
         resource_type=resource_type,
+        expected_resource_type=http_constants.ResourceType.Collection,
     )
 
 
@@ -326,7 +253,7 @@ def can_use_rust_list_databases(
     is_query_plan: bool,
     resource_type: str,
 ) -> bool:
-    """Apply the shared checks to a list_databases page.
+    """Check whether the request can list a page of databases.
 
     :keyword options: Internal listing options.
     :paramtype options: Mapping[str, Any]
@@ -334,16 +261,15 @@ def can_use_rust_list_databases(
     :paramtype kwargs: Mapping[str, Any]
     :keyword bool is_query_plan: Whether this is a query-plan request.
     :keyword str resource_type: Requested resource type.
-    :return: Whether the Rust path supports the database-listing options.
+    :return: Whether the request passes the database feed checks.
     :rtype: bool
     """
-    return _master_feed_page_is_rust_eligible(
+    return _feed_options_supported(
         options=options,
         kwargs=kwargs,
         is_query_plan=is_query_plan,
         resource_type=resource_type,
         expected_resource_type=http_constants.ResourceType.Database,
-        allow_timeout=True,
     )
 
 
@@ -357,7 +283,7 @@ def can_use_rust_query_databases(
 ) -> bool:
     """Check the query dictionary and options for a query_databases page.
 
-    :keyword query_payload: Query dictionary, legacy SQL text, or None.
+    :keyword query_payload: Query dictionary, plain-text query, or None.
     :paramtype query_payload: str or dict[str, Any] or None
     :keyword options: Internal query options.
     :paramtype options: Mapping[str, Any]
@@ -365,22 +291,18 @@ def can_use_rust_query_databases(
     :paramtype kwargs: Mapping[str, Any]
     :keyword bool is_query_plan: Whether this is a query-plan request.
     :keyword str resource_type: Requested resource type.
-    :return: Whether the Rust path supports the database query shape and options.
+    :return: Whether the query is a dictionary and the request passes the database feed checks.
     :rtype: bool
     """
-    if query_payload is None or is_query_plan:
-        return False
-    # A string here belongs to legacy SqlQuery mode's plain-text body, not the
-    # query dictionary expected by this Rust path.
+    # A plain-text query string is not supported here; only the query dictionary is.
     if not isinstance(query_payload, dict):
         return False
-    return _master_feed_page_is_rust_eligible(
+    return _feed_options_supported(
         options=options,
         kwargs=kwargs,
         is_query_plan=is_query_plan,
         resource_type=resource_type,
         expected_resource_type=http_constants.ResourceType.Database,
-        allow_timeout=True,
     )
 
 
@@ -395,11 +317,6 @@ def _build_prepared_page_request(
 ) -> PreparedPageRequest:
     """Build a prepared page request from client headers and request options.
 
-    For example, maxItemCount=100 becomes max_item_count=100, not a second
-    page-size header. Continuation and partition-key values likewise move to
-    their dedicated fields. The Python backend converts this record to a
-    prepared request before calling the binding.
-
     :keyword str op: Backend operation identifier.
     :keyword str container_link: Resource link, or an empty string for account-level feeds.
     :keyword str resource_type: Resource type used when preparing headers and settings.
@@ -411,6 +328,9 @@ def _build_prepared_page_request(
     :paramtype query_payload: str or Mapping[str, Any] or None
     :return: Prepared page request with dedicated paging, query, and partition-key fields.
     :rtype: ~azure.cosmos._backend.contracts.PreparedPageRequest
+    :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: For a database or container
+        feed, the operation time limit has already passed.
+    :raises ValueError: The page-size header is not an integer.
     """
     if resource_type in ("dbs", "colls"):
         timeout = options.get(Constants.Kwargs.TIMEOUT)
@@ -627,14 +547,14 @@ def build_query_containers_page(
 
 
 @dataclass(frozen=True)
-class ParsedRustPage:
-    """Python record containing a body decoded from BackendPage and processed response headers."""
+class ParsedPage:
+    """A decoded page body and its processed response headers."""
 
     body: dict[str, Any]
     headers: CaseInsensitiveDict
 
 
-def finalize_rust_page_response(
+def _finalize_page_response(
     *,
     client_connection: Any,
     req_headers: Mapping[str, Any],
@@ -646,14 +566,9 @@ def finalize_rust_page_response(
 ) -> CaseInsensitiveDict:
     """Update session state and response headers, then call the response hook.
 
-    Shared by item, database, and container pages. Decode index metrics and
-    query advice only when their headers are present; keep other headers,
-    including diagnostics. Copy headers into the connection and any supplied
-    response_headers dictionary. internal_headers_capture records the headers
-    before those conversions.
-
-    The response hook receives its own header copy but the same parsed body.
-    A hook error is raised to the caller, not used to select legacy fallback.
+    Decode index metrics and query advice when present. The hook receives a
+    copy of the processed headers and the original parsed body. Errors from
+    the hook propagate to the caller.
 
     :keyword client_connection: Connection whose session and last-response state are updated.
     :paramtype client_connection: Any
@@ -675,7 +590,7 @@ def finalize_rust_page_response(
     if internal_headers_capture is not None:
         internal_headers_capture.clear()
         internal_headers_capture.update(last_response_headers)
-    # The internal connection owns session updates for both execution backends.
+    # The connection updates its session tokens from these headers.
     client_connection._UpdateSessionIfRequired(  # pylint: disable=protected-access
         req_headers, parsed, last_response_headers
     )
@@ -706,11 +621,8 @@ def process_query_page(  # pylint: disable=too-many-arguments
     internal_headers_capture: Optional[dict[str, Any]],
     response_headers: Optional[CaseInsensitiveDict],
     response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]],
-) -> ParsedRustPage:
-    """Decode a backend page and perform the shared session, header, and hook updates.
-
-    Return the parsed body and processed headers together. The result is Python
-    data, not a Rust driver page or a feed cursor.
+) -> ParsedPage:
+    """Decode a returned page, then update session tokens and headers and call the response hook.
 
     :keyword page: Backend page containing response bytes and headers.
     :paramtype page: ~azure.cosmos._backend.contracts.BackendPage
@@ -725,7 +637,7 @@ def process_query_page(  # pylint: disable=too-many-arguments
     :keyword response_hook: Optional callback receiving headers and the decoded body.
     :paramtype response_hook: Callable or None
     :return: Decoded body and processed headers.
-    :rtype: ~azure.cosmos._query_rust_routing.ParsedRustPage
+    :rtype: ~azure.cosmos._query_rust_routing.ParsedPage
     """
     parsed_response = cast(
         CosmosDict,
@@ -738,7 +650,7 @@ def process_query_page(  # pylint: disable=too-many-arguments
     parsed = cast(dict[str, Any], parsed_response)
     last_response_headers = parsed_response.get_response_headers()
     client_connection.last_response_headers = deepcopy(last_response_headers)
-    last_response_headers = finalize_rust_page_response(
+    last_response_headers = _finalize_page_response(
         client_connection=client_connection,
         req_headers=req_headers,
         parsed=parsed,
@@ -747,4 +659,4 @@ def process_query_page(  # pylint: disable=too-many-arguments
         response_headers=response_headers,
         response_hook=response_hook,
     )
-    return ParsedRustPage(body=parsed, headers=last_response_headers)
+    return ParsedPage(body=parsed, headers=last_response_headers)

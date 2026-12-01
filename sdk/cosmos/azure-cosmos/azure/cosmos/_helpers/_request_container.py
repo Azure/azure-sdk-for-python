@@ -3,29 +3,20 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Build prepared requests for container operations without sending them.
-
-Covers container creation, reading, replacement, and deletion, plus eligibility checks.
-
-A container lives inside a database, so these builders reuse the database
-module: the create path needs the parent database id out of the link, and the
-eligibility checks defer to the database rules, because a container call carries
-the same supported per-call arguments. Request headers and typed settings are
-prepared together; the binding and Rust driver perform metadata resolution.
-"""
+"""Build container requests and check which options each operation supports."""
 from __future__ import annotations
 
 import time
 from typing import Any, Mapping, Optional, Union
 
 from .._backend.contracts import PreparedRequest
-from .._backend.capabilities import OperationRouting
+from .._backend.capabilities import GET_OR_CREATE_CONTAINER, OperationRouting
 from .._backend.operations import OP_CREATE_CONTAINER, OP_READ_CONTAINER, OP_DELETE_CONTAINER, OP_REPLACE_CONTAINER
 from .._backend.partition_key_input import BindingPartitionKey
 from .._base import _validate_resource, build_options, _set_throughput_options
 from .._constants import _Constants as Constants
 from ..offer import ThroughputProperties
-from ._request_database import _database_id_from_link, is_read_database_rust_eligible
+from ._request_database import _database_id_from_link, resource_request_options_error
 from ._request_settings import OPTION_HEADER_NAMES, account_request_settings, build_customer_headers
 from ._wire_encoding import serialize_body_to_bytes
 
@@ -37,7 +28,11 @@ def parse_container_create_args(
     method_name: str = "create_container",
     target_parameter: str = "id",
 ) -> tuple[Any, Any]:
-    """Bind a container target/id and partition key without expanding the public signature.
+    """Return the container target and partition key.
+
+    Callers may pass both by position or by keyword. The errors match the ones
+    Python raises for a normal function: too many positional arguments, a value
+    given twice, or a missing argument.
 
     :param tuple args: Positional target and partition key supplied by the caller.
     :param dict kwargs: Keyword arguments; bound required arguments are removed.
@@ -66,25 +61,13 @@ def parse_container_create_args(
     )
 
 
-def validate_container_create_kwargs(
-    kwargs: dict[str, Any], *, method_name: str = "create_container"
-) -> None:
-    """Reject obsolete options on container operations.
-
-    :param dict kwargs: Creation keywords to inspect without consuming them.
-    :keyword str method_name: Operation name used in the error.
-    :return: None.
-    :rtype: None
-    """
-    for option in ("session_token", "populate_query_metrics"):
-        if option in kwargs:
-            raise TypeError("{}() does not support the '{}' keyword argument".format(method_name, option))
-
-
 def validate_container_retry_write_kwargs(
     kwargs: Mapping[str, Any], operation: str
 ) -> None:
-    """Reject Rust write-retry overrides before reading or deleting a container.
+    """Reject a ``retry_write`` value other than None.
+
+    The value is looked for as a keyword and inside ``request_options`` and
+    ``feed_options``. The SDK decides itself when to retry a write.
 
     :param Mapping[str, Any] kwargs: Call keywords, including nested request or feed options.
     :param str operation: Operation name used in the error.
@@ -98,7 +81,7 @@ def validate_container_retry_write_kwargs(
         ):
             raise TypeError(
                 f"{operation}() does not support retry_write; "
-                "omit this option or pass None. The Rust driver manages write retries."
+                "omit this option or pass None. The SDK chooses which write failures to retry."
             )
 
 
@@ -107,19 +90,22 @@ def prepare_container_get_or_create_read(
     *,
     initial_headers: Optional[dict[str, str]],
     offer_throughput: Optional[Union[int, ThroughputProperties]],
-) -> tuple[dict[str, Any], dict[str, Any], bool, Optional[float]]:
-    """Preflight both legs and give supported calls one read-and-create deadline.
+) -> tuple[dict[str, Any], dict[str, Any], OperationRouting, Optional[float]]:
+    """Prepare the read and the create of ``create_container_if_not_exists``.
 
-    :param Mapping[str, Any] kwargs: Caller options copied separately for the read and creation.
+    The read and the create each get their own copy of the options, so neither
+    changes the other or the caller's dictionaries. One deadline covers both.
+
+    :param Mapping[str, Any] kwargs: Caller options copied separately for the read and the create.
     :keyword dict[str, str] or None initial_headers: Header overrides applied to both operations.
     :keyword int or azure.cosmos.ThroughputProperties or None offer_throughput: Creation throughput.
-    :return: Read options, remaining read keywords, Rust eligibility, and the monotonic deadline.
-    :rtype: tuple[dict, dict, bool, float or None]
+    :return: Read options, remaining read keywords, routing for the combined operation, and its deadline.
+    :rtype: tuple[dict, dict, OperationRouting, float or None]
     """
     started = time.monotonic()
     read_kwargs = dict(kwargs)
     create_kwargs = dict(kwargs)
-    # build_options stamps/mutates supplied options; keep each leg and the caller isolated.
+    # build_options changes the dictionaries it is given, so each step gets its own copy.
     for working_kwargs in (read_kwargs, create_kwargs):
         for name in ("request_options", "feed_options"):
             if name in working_kwargs:
@@ -141,20 +127,27 @@ def prepare_container_get_or_create_read(
     read_kwargs.pop("etag", None)
     create_kwargs.pop("etag", None)
     _set_throughput_options(offer=offer_throughput, request_options=create_options)
-    rust_eligible = (
-        is_read_container_rust_eligible(read_options, read_kwargs)
-        and is_create_container_rust_eligible(create_options, create_kwargs)
+    error = resource_request_options_error(read_options, read_kwargs) or _container_change_options_error(
+        create_options, create_kwargs
+    )
+    routing = OperationRouting(
+        OP_READ_CONTAINER, error is None, capability=GET_OR_CREATE_CONTAINER,
+        unsupported_message=f"{GET_OR_CREATE_CONTAINER}() {error}" if error is not None else None,
     )
     timeout = read_kwargs.get("timeout")
-    # Unsupported inputs keep the existing preflight error, not a conversion error.
-    deadline = started + float(timeout) if rust_eligible and timeout is not None else None
-    return read_options, read_kwargs, rust_eligible, deadline
+    # No deadline is set when an option is not supported; the call then fails
+    # with the unsupported-option error before any request is sent.
+    deadline = started + float(timeout) if routing.supported and timeout is not None else None
+    return read_options, read_kwargs, routing, deadline
 
 
 def container_creation_read_options(
     request_options: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Preserve read settings without replaying creation conditions or provisioning.
+    """Return the create options without the settings that only apply to a create.
+
+    Used for the read that fetches the container properties when the create
+    response had no body.
 
     :param Mapping[str, Any] request_options: Creation options, left unchanged.
     :return: Options with creation-only settings and headers removed.
@@ -206,6 +199,7 @@ def build_create_container_prepared(
     """
     _validate_resource(container_definition)
     create_options = dict(request_options)
+    # A container is account metadata, so no session token is sent, as in earlier SDK versions.
     create_options.pop("sessionToken", None)
     headers, settings = account_request_settings(create_options, kwargs)
     return PreparedRequest(
@@ -225,49 +219,30 @@ def preflight_create_container(
     request_options: Mapping[str, Any],
     kwargs: Mapping[str, Any],
 ) -> PreparedRequest:
-    """Prepare creation before a GSI source lookup, without sending a request.
+    """Check the options and build the create request before any request is sent.
+
+    The SDK calls this before it looks up the source container of a global
+    secondary index, so an unsupported option fails before that lookup.
 
     :param Any database_link: Parent database link in ``dbs/{id}`` form.
     :param Mapping[str, Any] container_definition: Container properties to validate and serialize.
-    :param Mapping[str, Any] request_options: Internal creation options checked for Rust support.
-    :param Mapping[str, Any] kwargs: Remaining operation keywords checked for Rust support.
-    :return: The prepared creation request after eligibility validation.
+    :param Mapping[str, Any] request_options: Internal creation options to check.
+    :param Mapping[str, Any] kwargs: Remaining operation keywords to check.
+    :return: The create request, after the option check passed.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
-    OperationRouting(
-        OP_CREATE_CONTAINER, is_create_container_rust_eligible(request_options, kwargs)
-    ).require_rust_support()
+    container_change_routing(OP_CREATE_CONTAINER, request_options, kwargs).require_rust_support()
     return build_create_container_prepared(database_link, container_definition, request_options, kwargs=kwargs)
 
 
-def _is_container_mutation_rust_eligible(
+def _container_change_options_error(
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
-) -> bool:
-    """Reject an explicit RID and apply the shared database-request eligibility checks.
-
-    :param Mapping[str, Any] request_options: Internal options to check, including a possible container RID.
-    :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
-    :return: Whether the options can be represented by the Rust request.
-    :rtype: bool
-    """
+) -> Optional[str]:
+    """Return the reason a container create, replace or delete cannot use the options."""
     if request_options.get(Constants.ContainerRID) is not None:
-        return False
-    return is_read_database_rust_eligible(request_options, operation_kwargs)
-
-
-def is_create_container_rust_eligible(
-    request_options: Mapping[str, Any],
-    operation_kwargs: Mapping[str, Any],
-) -> bool:
-    """Apply the shared container-mutation option checks to creation.
-
-    :param Mapping[str, Any] request_options: Internal creation options to check.
-    :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
-    :return: Whether the creation options can be represented by Rust.
-    :rtype: bool
-    """
-    return _is_container_mutation_rust_eligible(request_options, operation_kwargs)
+        return "does not accept a container resource ID in the request options."
+    return resource_request_options_error(request_options, operation_kwargs)
 
 
 def build_read_container_prepared(
@@ -286,6 +261,7 @@ def build_read_container_prepared(
     """
     read_options = dict(request_options)
     validate_container_retry_write_kwargs(read_options, "ContainerProxy.read")
+    # A container is account metadata, so no session token is sent, as in earlier SDK versions.
     read_options.pop("sessionToken", None)
     headers, settings = account_request_settings(read_options, kwargs)
     return PreparedRequest(
@@ -314,27 +290,13 @@ def _normalized_container_link(container_link: Any) -> str:
     return normalized
 
 
-def is_read_container_rust_eligible(
-    request_options: Mapping[str, Any],
-    operation_kwargs: Mapping[str, Any],
-) -> bool:
-    """Apply the shared database-request eligibility checks to a container read.
-
-    :param Mapping[str, Any] request_options: Internal read options to check.
-    :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
-    :return: Whether the read options can be represented by Rust.
-    :rtype: bool
-    """
-    return is_read_database_rust_eligible(request_options, operation_kwargs)
-
-
 def build_delete_container_prepared(
     container_link: Any,
     request_options: Mapping[str, Any],
     *,
     kwargs: Optional[Mapping[str, Any]] = None,
 ) -> PreparedRequest:
-    """Build a named container's delete request without resolving service metadata.
+    """Build the request that deletes a container.
 
     :param Any container_link: Container link in ``dbs/{db}/colls/{container}`` form.
     :param Mapping[str, Any] request_options: Internal delete options to translate.
@@ -343,6 +305,7 @@ def build_delete_container_prepared(
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
     delete_options = dict(request_options)
+    # A container is account metadata, so no session token is sent, as in earlier SDK versions.
     delete_options.pop("sessionToken", None)
     headers, settings = account_request_settings(delete_options, kwargs)
     return PreparedRequest(
@@ -355,18 +318,17 @@ def build_delete_container_prepared(
     )
 
 
-def is_delete_container_rust_eligible(
+def container_change_routing(
+    operation: str,
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
-) -> bool:
-    """Apply the shared container-mutation option checks to deletion.
-
-    :param Mapping[str, Any] request_options: Internal delete options to check.
-    :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
-    :return: Whether the deletion options can be represented by Rust.
-    :rtype: bool
-    """
-    return _is_container_mutation_rust_eligible(request_options, operation_kwargs)
+) -> OperationRouting:
+    """Keep the reason the operation cannot use the supplied container options."""
+    error = _container_change_options_error(request_options, operation_kwargs)
+    return OperationRouting(
+        operation, error is None,
+        unsupported_message=f"{operation}() {error}" if error is not None else None,
+    )
 
 
 def build_replace_container_prepared(
@@ -376,7 +338,7 @@ def build_replace_container_prepared(
     *,
     kwargs: Optional[Mapping[str, Any]] = None,
 ) -> PreparedRequest:
-    """Build a replacement request with body bytes; do not send or resolve metadata.
+    """Build the request that replaces a container's properties.
 
     :param Any container_link: Container link in ``dbs/{db}/colls/{container}`` form.
     :param Mapping[str, Any] container_definition: Replacement properties to validate and serialize.
@@ -387,6 +349,7 @@ def build_replace_container_prepared(
     """
     _validate_resource(container_definition)
     replace_options = dict(request_options)
+    # A container is account metadata, so no session token is sent, as in earlier SDK versions.
     replace_options.pop("sessionToken", None)
     headers, settings = account_request_settings(replace_options, kwargs)
     return PreparedRequest(
@@ -397,17 +360,3 @@ def build_replace_container_prepared(
         headers=headers,
         settings=settings,
     )
-
-
-def is_replace_container_rust_eligible(
-    request_options: Mapping[str, Any],
-    operation_kwargs: Mapping[str, Any],
-) -> bool:
-    """Apply the shared container-mutation option checks to replacement.
-
-    :param Mapping[str, Any] request_options: Internal replacement options to check.
-    :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
-    :return: Whether the replacement options can be represented by Rust.
-    :rtype: bool
-    """
-    return _is_container_mutation_rust_eligible(request_options, operation_kwargs)

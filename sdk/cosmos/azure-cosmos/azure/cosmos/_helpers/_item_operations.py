@@ -3,29 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Prepare item operations, execute them through BindingAdapter, and parse responses.
-
-This file covers the six single-item operations: create, read, replace,
-upsert, patch, and delete. Preparation is local work. ItemHelper then calls
-the synchronous Python backend and waits for its backend response; the binding
-and Rust driver perform the service operation.
-
-A call moves through four steps, in this order:
-
-1. Tidy up the caller's keyword arguments and split them into the values a
-   request needs and the options that shape it.
-2. Reject anything the Rust path cannot honor, naming what to remove.
-3. Build the request object for this particular operation.
-4. Pass the prepared request to BindingAdapter, then parse its backend response.
-
-Which path a client uses was settled earlier, up in the container class.
-By the time this helper exists the choice is made, so nothing here inspects
-it, and there is no fallback to the legacy path from this file.
-
-The async version in azure/cosmos/aio/_helpers/_item_operations.py makes the
-same decisions in the same order, and imports steps 1 to 3 from here rather
-than repeating them.
-"""
+"""Validate arguments, prepare requests and handle responses for single-item operations."""
 from __future__ import annotations
 
 import warnings
@@ -41,7 +19,7 @@ from ..partition_key import (
 from . import _request_item
 from ._client_context import ClientOperationDefaults, ClientLastResponseHeaders
 from ._request_settings import (
-    compose_item_options, is_supported_operation_timeout,
+    compose_item_options, validate_operation_timeout,
     overrides_driver_owned_header,
 )
 from ._item_prep import (
@@ -63,9 +41,9 @@ def normalize_item_arguments(
 ) -> tuple[Dict[str, Any], Dict[str, Any]]:
     """Split the caller's keyword arguments into request values and options.
 
-    This does not fetch container metadata. The container's internal id and,
-    when extraction is requested, a write's partition key are resolved on the
-    Rust path after the prepared request reaches the binding.
+    This does not look up the container. The container's resource ID (rid),
+    and the partition key of a create, upsert or replace that has none, are
+    found when the request runs.
 
     :param str op: Single-item operation identifier.
     :param dict[str, Any] arguments: Caller arguments copied before normalization.
@@ -131,41 +109,42 @@ def normalize_item_arguments(
     return args, options
 
 
-def validate_rust_item_options(
+def validate_item_options(
     args: Dict[str, Any], options: Dict[str, Any], *, operation: Optional[str] = None,
 ) -> None:
-    """Reject options this path cannot honor, before anything is sent.
+    """Reject options the SDK cannot honor, before anything is sent.
 
-    Failing here is the point. The alternatives would be to send the request
-    with the option silently dropped, or to divert to the legacy path,
-    and both leave the caller believing something happened that did not. The
-    error names the option so it can be removed.
+    Unsupported controls raise TypeError for create and read, and
+    NotImplementedError for other operations. An invalid timeout raises
+    ValueError regardless of the operation.
 
     :param dict[str, Any] args: Normalized request values containing remaining call keywords.
     :param dict[str, Any] options: Internal request options checked for unsupported controls.
-    :keyword str or None operation: Item operation whose unsupported-input contract applies.
+    :keyword str or None operation: Item operation name used in the error and to pick the error type,
+        or None for a batch.
     :return: None.
     :rtype: None
     """
     error_type = TypeError if operation in ("create_item", "read_item") else NotImplementedError
+    name = f"{operation}()" if operation else "This operation"
     for key in ("connection_timeout", "retry_write"):
         if args["kwargs"].get(key) is not None or options.get(key) is not None:
-            raise error_type(f"The Rust item backend does not support per-call {key}")
+            raise error_type(f"{name} does not support per-call {key}.")
     if operation == "create_item":
-        for name in ("availabilityStrategy", "availability_strategy"):
-            strategy = options.get(name)
+        for option_name in ("availabilityStrategy", "availability_strategy"):
+            strategy = options.get(option_name)
             if strategy is not None and strategy is not False:
                 raise TypeError(
                     "create_item() does not support write hedging through availability_strategy; "
                     "omit it or pass None or False."
                 )
     timeout = args["kwargs"].get("timeout", options.get("timeout"))
-    if not is_supported_operation_timeout(timeout):
-        raise ValueError("Item timeout must be None or a finite number of seconds >= 1 and < 2**64.")
+    validate_operation_timeout(timeout, "Item")
     if overrides_driver_owned_header(options):
-        if operation in ("create_item", "read_item"):
-            raise TypeError(f"{operation}() cannot override driver-owned initial_headers.")
-        raise NotImplementedError("The Rust item backend cannot override driver-owned initial headers")
+        raise error_type(
+            f"{name} cannot set accept, cache-control, user-agent or x-ms-version in "
+            "initial_headers; the SDK sets these headers itself."
+        )
 
 
 def normalize_item_partition_key(value: Any, system_key: bool) -> Any:
@@ -207,9 +186,10 @@ def build_item_request(
     :return: The prepared item request without performing I/O.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
-    # Nothing here knows whether the container uses a system key, and finding
-    # out would mean a lookup before the request is even built. Pass False and
-    # keep the long-standing behaviour for the explicit stand-in values.
+    # The SDK does not look up whether the container uses a system partition
+    # key; that would need a lookup before the request is built. So False is
+    # passed, and NonePartitionKeyValue always becomes the undefined key.
+    # Earlier versions of the SDK sent an empty key for system-key containers.
     partition_key = normalize_item_partition_key(options.get("partitionKey", _Empty()), False)
     common = {
         "container_link": args["container_link"],
@@ -254,13 +234,48 @@ def build_item_request(
     )
 
 
+def finish_item_response(
+    op: str,
+    response: BackendResponse,
+    response_state: Optional[ClientLastResponseHeaders],
+    response_hook: Any,
+    deadline: Optional[float],
+) -> Any:
+    """Parse the item response and invoke the operation's response hook, if supplied.
+
+    The sync and async item helpers both use this.
+
+    - Patch: parse the response, check the time limit, then call the hook
+      with copies of the headers and body.
+    - Replace: check the time limit, then parse the response and call the hook.
+    - Delete: record the headers, call the hook with None as the body, and
+      return None.
+    - Create, read and upsert: parse the response and call the hook. Create
+      and read pass no hook here; their public methods call it.
+
+    :param str op: Single-item operation identifier.
+    :param BackendResponse response: Backend response to check and parse.
+    :param ClientLastResponseHeaders or None response_state: Where to record the response headers, or None.
+    :param callable or None response_hook: Synchronous callback, or None.
+    :param float or None deadline: Monotonic deadline checked for patch and replace.
+    :return: Parsed item properties, or None for deletion.
+    :rtype: ~azure.cosmos.CosmosDict or None
+    """
+    if op == "patch_item":
+        parsed = process_backend_response(response, response_state=response_state)
+        return complete_item_response(parsed, response_hook, deadline)
+    if op == "replace_item":
+        remaining_timeout(deadline)
+    if op == "delete_item":
+        return process_delete_response(response, response_state=response_state, response_hook=response_hook)
+    return process_backend_response(response, response_state=response_state, response_hook=response_hook)
+
+
 class ItemHelper:
     """Runs one item operation, from caller arguments to finished result.
 
-    Holds three things: the selected Python backend, the
-    client-wide defaults, and somewhere to record the headers from the most
-    recent backend response. It does not hold the legacy connection, which is why
-    there is no way to reach the legacy path from here.
+    Holds the client's backend, the client-wide defaults, and an optional
+    place to record the headers of the most recent response.
     """
 
     def __init__(
@@ -274,33 +289,6 @@ class ItemHelper:
         self._backend = backend
         self._defaults = defaults if defaults is not None else ClientOperationDefaults()
         self._response_state = response_state
-
-    def _process_response(
-        self, response: BackendResponse, op: str, response_hook: Any, deadline: Optional[float] = None
-    ) -> Any:
-        """Turn a backend response into the value the customer app receives.
-
-        Create and read leave response-hook invocation to their public methods.
-        Replace and upsert invoke the hook through process_backend_response here.
-        Patch uses complete_item_response here to check the deadline and invoke
-        the hook. Delete records headers, invokes the hook with a None body,
-        and returns None.
-
-        :param BackendResponse response: Backend response to validate and parse.
-        :param str op: Operation identifier determining response completion.
-        :param callable or None response_hook: Synchronous callback invoked by response processing when supplied.
-        :param float or None deadline: Monotonic deadline checked for patch and replacement completion.
-        :return: Parsed item properties, or None for deletion.
-        :rtype: ~azure.cosmos.CosmosDict or None
-        """
-        if op == "patch_item":
-            parsed = process_backend_response(response, response_state=self._response_state)
-            return complete_item_response(parsed, response_hook, deadline)
-        if op == "replace_item":
-            remaining_timeout(deadline)
-        if op == "delete_item":
-            return process_delete_response(response, response_state=self._response_state, response_hook=response_hook)
-        return process_backend_response(response, response_state=self._response_state, response_hook=response_hook)
 
     def _run(
         self, op: str, arguments: Dict[str, Any], *, deadline: Optional[float] = None
@@ -317,22 +305,19 @@ class ItemHelper:
             op, arguments, compact_utf8=self._defaults.enable_compact_utf8_item_writes,
             deadline=deadline,
         )
-        validate_rust_item_options(args, options, operation=op)
+        validate_item_options(args, options, operation=op)
         self._defaults.apply_to_options(options)
         prepared = build_item_request(op, args, options, self._defaults)
         response = self._backend.execute(prepared, deadline=args["deadline"])
-        return self._process_response(
-            response, op, args["kwargs"].get("response_hook"), args["deadline"]
+        return finish_item_response(
+            op, response, self._response_state, args["kwargs"].get("response_hook"), args["deadline"]
         )
 
     def create_item(self, *, deadline: Optional[float], **kwargs: Any) -> Any:
-        """Create an item, failing if the id already exists.
+        """Create an item, failing if that id and partition key already exist.
 
-        The time limit arrives as its own argument because the public method
-        started the clock before calling in, and that original start time is
-        what the limit is measured against.
-
-        ``kwargs`` contains the container link, document body, and creation options to normalize.
+        Use the deadline set by the caller so that request preparation counts
+        toward the timeout.
 
         :keyword float or None deadline: Monotonic creation deadline established by the public method.
         :return: Created item properties with response headers.
@@ -361,7 +346,7 @@ class ItemHelper:
         return self._run("delete_item", kwargs)
 
     def upsert_item(self, **kwargs: Any) -> Any:
-        """Create an item, or replace it if one with that id is already there.
+        """Create an item, or replace the item with the same id and partition key.
 
         ``kwargs`` contains the container link, document body, and upsert options.
 
@@ -371,7 +356,7 @@ class ItemHelper:
         return self._run("upsert_item", kwargs)
 
     def replace_item(self, **kwargs: Any) -> Any:
-        """Replace the item with this id, failing if it is not there.
+        """Replace the item with this id and partition key, failing if it is absent.
 
         ``kwargs`` contains the container link, item target, replacement body, and request options.
 

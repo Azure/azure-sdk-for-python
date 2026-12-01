@@ -198,7 +198,7 @@ def test_offer_read_preparation_never_uses_core_python_transport_rust(monkeypatc
     }
     original = deepcopy((defaults, options, _OFFER_QUERY))
     connection = SimpleNamespace(default_headers=defaults)
-    kwargs = dict(client_connection=connection, container_link=resource_link, offer_query=_OFFER_QUERY, options=options)
+    kwargs = dict(client_connection=connection, resource_link=resource_link, offer_query=_OFFER_QUERY, options=options)
     prepared = build_get_throughput_from_connection(**kwargs)
     forbidden.assert_not_called()
     assert (defaults, options, _OFFER_QUERY) == original
@@ -255,19 +255,17 @@ def test_offer_builder_rejects_invalid_initial_headers_rust(initial_headers):
         )
 
 
-@pytest.mark.parametrize("payload", [{}, {"Offers": {}}, {"Offers": ["invalid"]}])
-def test_offer_parser_rejects_malformed_payload_rust(payload):
-    """A payload without a usable list of offers is rejected, not guessed at.
-
-    Three shapes: no ``Offers`` key at all, ``Offers`` holding a dict instead
-    of a list, and a list holding something that is not an offer.
-
-    Each raises a ``ValueError`` naming the get_throughput payload. Throughput
-    numbers come from here, so a parser that returns empty or partial results
-    for a malformed response would report the wrong throughput rather than
-    admit it could not read the answer.
-    """
-    with pytest.raises(ValueError, match="get_throughput Rust payload"):
+@pytest.mark.parametrize(
+    "payload, message",
+    [
+        ({}, "did not contain a valid list of offers"),
+        ({"Offers": {}}, "did not contain a valid list of offers"),
+        ({"Offers": ["invalid"]}, "invalid offer at index 0"),
+    ],
+)
+def test_offer_parser_rejects_malformed_payload_rust(payload, message):
+    """Distinguish a missing or invalid list from an invalid offer in the list."""
+    with pytest.raises(ValueError, match=message):
         parse_get_throughput_payload(payload)
 
 

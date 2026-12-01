@@ -3,7 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Associate Rust request diagnostics with their public SDK operation."""
+"""Collect diagnostics for public operations and report them to tracing and logging.
+
+Missing or invalid diagnostics must not change the operation's result.
+"""
 
 from __future__ import annotations
 
@@ -42,36 +45,41 @@ _T = TypeVar("_T")
 _Outcome = Literal["success", "error", "cancelled"]
 _REPORTING_FAILURES = 0
 _REPORT_LOCK = Lock()
+_UNREADABLE_ERROR_DIAGNOSTICS = "Cosmos telemetry could not read error diagnostics; operation error is unchanged"
 
 
 @dataclass(frozen=True)
 class BindingAlternatives:
-    """Bounded sequences narrowed by each executed binding step, without phantom steps."""
+    """Alternative sequences of backend calls that may contribute to one operation."""
 
     paths: tuple[tuple[str, ...], ...]
 
     def __post_init__(self) -> None:
         if not self.paths or any(not path for path in self.paths):
-            raise ValueError("Binding alternatives require nonempty paths")
+            raise ValueError("Each call order needs at least one step")
         if len(set(self.paths)) != len(self.paths):
-            raise ValueError("Binding alternatives require distinct paths")
+            raise ValueError("Call orders must be different")
 
 
 @dataclass(frozen=True)
 class RepeatedBinding:
-    """One binding operation that a call runs once per page, for an unknown number of pages."""
+    """A backend operation that may contribute diagnostics once per page."""
 
     operation: str
 
     def __post_init__(self) -> None:
         if not self.operation:
-            raise ValueError("A repeated binding requires an operation name")
+            raise ValueError("A repeated call needs an operation name")
 
 
+# The azure.cosmos._rust calls a public method makes: one function name, an ordered
+# tuple of names, several possible orders, or one name repeated once per page.
 _BindingOperation = str | tuple[str, ...] | BindingAlternatives | RepeatedBinding
 
 
 def _report(message: str, level: int = logging.WARNING) -> None:
+    # Log a telemetry problem. If logging itself fails, count the failure and
+    # write the message to stderr instead.
     global _REPORTING_FAILURES  # pylint: disable=global-statement
     try:
         _LOGGER.log(level, message)
@@ -80,7 +88,7 @@ def _report(message: str, level: int = logging.WARNING) -> None:
             _REPORTING_FAILURES += 1
         try:
             if sys.__stderr__ is not None:
-                sys.__stderr__.write(f"Rust telemetry reporting failed: {message}\n")
+                sys.__stderr__.write(f"Cosmos telemetry reporting failed: {message}\n")
         except Exception:  # pylint: disable=broad-except
             # The counter remains observable even when both reporting channels fail.
             pass
@@ -88,6 +96,12 @@ def _report(message: str, level: int = logging.WARNING) -> None:
 
 @dataclass(frozen=True)
 class _Attempt:  # pylint: disable=too-many-instance-attributes
+    """Diagnostics for one request attempt, including a retry or hedge.
+
+    Times are nanoseconds since the Unix epoch. A recorded status, such as a timeout, does not
+    prove that the service responded.
+    """
+
     start_ns: int
     end_ns: Optional[int]
     driver_status_code: int
@@ -101,10 +115,9 @@ class _Attempt:  # pylint: disable=too-many-instance-attributes
     operation_name: Optional[str] = None
 
 
-
 @dataclass(frozen=True)
 class _Summary:  # pylint: disable=too-many-instance-attributes
-    """Operation-level driver facts, mirroring the Rust SDK's operation span."""
+    """The operation's final status and cumulative request and region statistics."""
 
     status_code: Optional[int] = None
     sub_status_code: Optional[int] = None
@@ -149,6 +162,12 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
 
 @dataclass(frozen=True)
 class _Diagnostics:
+    """Diagnostics collected for one operation.
+
+    The request count includes reported attempts whose details were not retained. If the totals
+    are incomplete, incomplete_reasons explains why.
+    """
+
     request_count: int
     attempts: tuple[_Attempt, ...]
     complete: bool
@@ -168,7 +187,7 @@ class OperationCompletion:
 
 @dataclass(frozen=True)
 class CompletionHandler:
-    """Internal recording registration; not a customer configuration surface."""
+    """Internal handler for operation completion."""
 
     record: Callable[[OperationCompletion], None]
     collect_attempts: bool = False
@@ -186,6 +205,13 @@ class RecordingOptions:
 
     @classmethod
     def snapshot(cls, kwargs: Mapping[str, Any]) -> RecordingOptions:
+        """Copy the recording keywords of a call. Tracing options and attributes are deep-copied.
+
+        :param kwargs: The keyword arguments of the call.
+        :type kwargs: Mapping[str, Any]
+        :return: The copied recording options.
+        :rtype: RecordingOptions
+        """
         return cls(
             MappingProxyType(
                 {
@@ -203,12 +229,29 @@ class RecordingOptions:
 
     @classmethod
     def take(cls, kwargs: dict[str, Any]) -> RecordingOptions:
+        """Copy the recording keywords of a call and remove them from ``kwargs``.
+
+        :param kwargs: The keyword arguments of the call; changed in place.
+        :type kwargs: dict[str, Any]
+        :return: The copied recording options.
+        :rtype: RecordingOptions
+        """
         snapshot = cls.snapshot(kwargs)
         for key in snapshot.kwargs:
             kwargs.pop(key)
         return snapshot
 
     def attributes(self, defaults: Mapping[str, Any]) -> Mapping[str, Any]:
+        """Return the span attributes for this call.
+
+        Per-call ``tracing_attributes`` are used, or ``defaults`` when the call gives
+        none. ``tracing_options["attributes"]`` are added on top and win on conflict.
+
+        :param defaults: The client's tracing attributes.
+        :type defaults: Mapping[str, Any]
+        :return: The combined attributes.
+        :rtype: Mapping[str, Any]
+        """
         selected = self.kwargs["tracing_attributes"] if "tracing_attributes" in self.kwargs else deepcopy(defaults)
         return {
             **selected,
@@ -218,7 +261,7 @@ class RecordingOptions:
 
 @dataclass
 class _AttemptSpanRecorder:
-    """Provider-specific activation and emission; the collector only sees callbacks."""
+    """Attach spans for retained, completed request attempts to the operation span."""
 
     caller: SpanContext
     attributes: Mapping[str, Any]
@@ -227,6 +270,11 @@ class _AttemptSpanRecorder:
     collection: Optional[str] = None
 
     def start(self) -> bool:
+        """Find the operation span created for this call.
+
+        :return: True when a recording span other than the caller's span is active.
+        :rtype: bool
+        """
         try:
             from opentelemetry import trace  # pylint: disable=import-outside-toplevel
 
@@ -235,10 +283,15 @@ class _AttemptSpanRecorder:
                 self.parent = parent
                 return True
         except Exception:  # pylint: disable=broad-except
-            _report("Rust telemetry could not capture the operation span; attempt recording is skipped")
+            _report("Cosmos telemetry could not capture the operation span; attempt recording is skipped")
         return False
 
     def record(self, completion: OperationCompletion) -> None:
+        """Emit spans for the operation's retained, completed attempts at most once.
+
+        :param completion: The completed operation.
+        :type completion: OperationCompletion
+        """
         parent, self.parent = self.parent, None
         if parent is not None:
             emit_attempts(
@@ -253,6 +306,12 @@ class _AttemptSpanRecorder:
 
 @dataclass
 class _DiagnosticCollector:
+    """Collect backend diagnostics for one operation.
+
+    Each contributing call reserves a slot. A limit of None allows one slot, not an unlimited
+    number.
+    """
+
     contribution_limit: Optional[int] = None
     closed: bool = False
     diagnostics: Optional[_Diagnostics] = None
@@ -269,7 +328,7 @@ class _DiagnosticCollector:
             _integer(self.contribution_limit)
 
     def reserve(self) -> Optional[_Contribution]:
-        """Reserve one independent binding result; repeated delivery is rejected.
+        """Reserve a diagnostics slot if the operation is open and below its limit.
 
         :return: A single-use contribution, or None when collection is rejected.
         :rtype: _Contribution or None
@@ -287,10 +346,14 @@ class _DiagnosticCollector:
             # its own reason instead of counting it as a missing result.
             if not self.closed:
                 self.incomplete_reasons.add("excess_contribution")
-        _report("Rust telemetry rejected a closed, excess, or unbounded additional contribution")
+        _report("Additional diagnostics were ignored because the operation ended or reached its recording limit.")
         return None
 
     def mark_incomplete(self, reason: str) -> None:
+        """Mark the totals incomplete for ``reason``, unless the operation has ended.
+
+        :param str reason: The incomplete reason to record.
+        """
         with self._lock:
             if not self.closed:
                 self.incomplete_reasons.add(reason)
@@ -302,6 +365,15 @@ class _DiagnosticCollector:
         *,
         incomplete_reason: Optional[str] = None,
     ) -> None:
+        """Add the diagnostics of one reserved slot. A slot is filled once.
+
+        :param contribution: The reserved slot.
+        :type contribution: _Contribution
+        :param diagnostics: The diagnostics, or None when none are available.
+        :type diagnostics: _Diagnostics or None
+        :keyword incomplete_reason: Why the diagnostics are missing or partial, if they are.
+        :paramtype incomplete_reason: str or None
+        """
         with self._lock:
             if self.closed or contribution.owner is not self or contribution.consumed:
                 rejected = True
@@ -332,9 +404,16 @@ class _DiagnosticCollector:
                         summary=summary,
                     )
         if rejected:
-            _report("Rust telemetry rejected a duplicate or late diagnostic contribution, or a different owner")
+            _report("The SDK ignored diagnostics that were duplicate, late, or from a different operation.")
 
     def close(self) -> tuple[bool, Optional[_Diagnostics]]:
+        """End collection and return the combined diagnostics.
+
+        Totals are marked incomplete when a reserved slot was never filled.
+
+        :return: Whether this was the first close, and the diagnostics (None if none arrived).
+        :rtype: tuple[bool, _Diagnostics or None]
+        """
         with self._lock:
             if self.closed:
                 return False, None
@@ -358,6 +437,8 @@ class _DiagnosticCollector:
 
 @dataclass
 class _Operation:  # pylint: disable=too-many-instance-attributes
+    """Expected backend calls, handlers, and diagnostics for one public operation."""
+
     operation: str
     backend: object
     task: object
@@ -373,7 +454,7 @@ class _Operation:  # pylint: disable=too-many-instance-attributes
         if isinstance(self.binding_operation, BindingAlternatives):
             self.collector.contribution_limit = max(len(path) for path in self.binding_operation.paths)
         elif isinstance(self.binding_operation, tuple):
-            # A composed call retains each step's native-bounded detail, at most once per step.
+            # A call made of several steps keeps each step's diagnostics, at most once per step.
             self.collector.contribution_limit = len(self.binding_operation)
 
     @property
@@ -381,11 +462,17 @@ class _Operation:  # pylint: disable=too-many-instance-attributes
         return self.collector.closed
 
     def owns_execution(self) -> bool:
+        """Return whether this thread and task own the operation or have been authorized to
+        contribute.
+
+        :return: Whether the current execution belongs to this operation.
+        :rtype: bool
+        """
         task = _current_task()
         return self.thread == get_ident() and (self.task is task or task in self.delegated_tasks)
 
     def begin_contribution(self) -> Optional[_Contribution]:
-        """Reserve one independently completed binding result.
+        """Reserve a diagnostics slot for one backend call.
 
         :return: A single-use contribution, or None when collection is rejected.
         :rtype: _Contribution or None
@@ -393,18 +480,21 @@ class _Operation:  # pylint: disable=too-many-instance-attributes
         return self.collector.reserve()
 
     def start(self) -> None:
+        """Start the handlers and the timer. A handler that fails to start is dropped."""
         active = []
         for handler in self.handlers:
             try:
                 if handler.start is None or handler.start():
                     active.append(handler)
             except Exception:  # pylint: disable=broad-except
-                _report("Rust telemetry completion handler could not start; operation result is unchanged")
+                _report("Cosmos telemetry completion handler could not start; operation result is unchanged")
         self.handlers = tuple(active)
         self.started_ns = perf_counter_ns()
 
     def finish(self, outcome: _Outcome = "success") -> None:
-        """Freeze completion once, before invoking independently isolated handlers.
+        """Complete the operation once and pass the result to each handler.
+
+        A handler that fails does not stop the others.
 
         :param outcome: Public method outcome, including response hook failures.
         :type outcome: str
@@ -421,11 +511,13 @@ class _Operation:  # pylint: disable=too-many-instance-attributes
             try:
                 handler.record(completion)
             except Exception:  # pylint: disable=broad-except
-                _report("Rust telemetry completion handler failed; operation result is unchanged")
+                _report("Cosmos telemetry completion handler failed; operation result is unchanged")
 
 
 @dataclass
 class _Contribution:
+    """One reserved result slot, filled once from a response, an error or a setup error."""
+
     owner: _DiagnosticCollector
     consumed: bool = False
 
@@ -434,8 +526,6 @@ class _Contribution:
         incomplete_reason = None
         if payload is not None:
             try:
-                if not isinstance(payload, dict):
-                    raise ValueError("Missing attempt schema version")
                 total, _, attempts = _decode_payload(payload)
                 complete = payload["complete"]
                 reasons = payload["incomplete_reasons"]
@@ -455,15 +545,16 @@ class _Contribution:
                 )
             except Exception:  # pylint: disable=broad-except
                 incomplete_reason = "invalid_diagnostics"
-                _report("Rust telemetry rejected an invalid diagnostics payload; operation result is unchanged")
+                _report("The SDK could not read the request diagnostics. The operation result is unchanged.")
         else:
             incomplete_reason = "diagnostics_unavailable"
         self.owner.accept(self, diagnostics, incomplete_reason=incomplete_reason)
 
     def response(self, result: object) -> tuple[Any, ...]:
-        """Keep normal response conversion separate from optional diagnostics.
+        """Record the diagnostics in a result and return its response tuple.
 
-        :param result: Binding response with optional request diagnostics.
+        :param result: The result of an azure.cosmos._rust call: a response tuple,
+            either alone or paired with its diagnostics.
         :type result: object
         :return: The unchanged response tuple.
         :rtype: tuple
@@ -474,37 +565,37 @@ class _Contribution:
                 self._complete(result[1])
             else:
                 self._complete(None)
-                _report("Rust attempt envelope has invalid detail; response is preserved")
+                _report("The SDK could not read diagnostics for this response. The response is unchanged.")
             return response
         if isinstance(result, tuple) and len(result) in (4, 5):
             self._complete(None)
-            _report("Rust attempt envelope is missing; response is preserved")
+            _report("No diagnostics were available for this response. The response is unchanged.")
             return result
-        raise BindingProtocolError("The binding returned an invalid attempt envelope")
+        raise BindingProtocolError("The operation returned a response in an unexpected format.")
 
     def error(self, error: BaseException) -> None:
-        """Retain available diagnostics without replacing the original error.
+        """Record the diagnostics attached to an error; the error itself is not changed.
 
-        :param error: The original binding exception.
+        :param error: The error raised by the azure.cosmos._rust call.
         :type error: BaseException
         """
         try:
             payload = getattr(error, "_cosmos_attempt_payload", None)
         except Exception:  # pylint: disable=broad-except
             payload = None
-            _report("Rust telemetry could not read error diagnostics; operation error is unchanged")
+            _report(_UNREADABLE_ERROR_DIAGNOSTICS)
         self._complete(payload)
 
     def setup_error(self, error: BaseException) -> None:
-        """Retain a driver-setup failure's diagnostics for one call only.
+        """Record the diagnostics of a failed client setup for one call only.
 
-        Calls that wait for the same driver setup receive the same error
-        object, so only the first call takes the attempt payload. Later calls
-        record ``diagnostics_unavailable`` instead of counting the setup
-        requests again. The payload is on the error, or on its cause when the
-        adapter converted a binding error.
+        Calls that wait for the same setup receive the same error object, so
+        only the first call takes the diagnostics. Later calls record
+        ``diagnostics_unavailable`` so the setup requests are not counted
+        twice. The diagnostics are on the error, or on its cause when the SDK
+        converted the error.
 
-        :param error: The error raised while acquiring the driver.
+        :param error: The error raised during client setup.
         :type error: BaseException
         """
         payload = None
@@ -517,22 +608,20 @@ class _Contribution:
                         break
         except Exception:  # pylint: disable=broad-except
             payload = None
-            _report("Rust telemetry could not read error diagnostics; operation error is unchanged")
+            _report(_UNREADABLE_ERROR_DIAGNOSTICS)
         self._complete(payload)
 
 
 def record_failed_lookup(operation: Optional[_Operation], error: BaseException, *, setup: bool = False) -> None:
-    """Record a failed container lookup or driver setup as the call's binding result.
+    """Attribute a failed metadata lookup or driver setup to the current operation.
 
-    Reserve the result only on failure. After a successful lookup, the binding
-    call that follows delivers the result. After a failed lookup, that binding
-    call never runs.
+    Successful lookups reserve no slot; the subsequent operation contributes its own diagnostics.
 
     :param operation: The call's operation state, or None when not recording.
     :type operation: _Operation or None
     :param error: The error raised by the lookup.
     :type error: BaseException
-    :keyword bool setup: Whether the error came from acquiring the driver.
+    :keyword bool setup: Whether the error came from client setup.
     """
     if operation is None:
         return
@@ -562,12 +651,12 @@ _DELEGATED_CALL: ContextVar[Optional[_DelegatedCall]] = ContextVar("cosmos_deleg
 
 @contextmanager
 def delegate_operation(owner: object, operation: str) -> Iterator[None]:
-    """Authorize one internal public-method call to complete with its outer operation.
+    """Let one matching nested method call contribute to the current operation.
 
-    Ordinary nested public calls still own independent state. This single-use
-    authorization is scoped to the specified owner, method and executing task.
+    Delegation is scoped to the receiver, method, and current execution; unrelated calls record
+    independently.
 
-    :param owner: The proxy making the internal call.
+    :param owner: The object whose method is called internally.
     :type owner: object
     :param operation: The public method invoked internally.
     :type operation: str
@@ -617,15 +706,13 @@ def _current_task() -> object:
 def bind_operation_task(
     operation: Callable[[], Awaitable[_T]],
 ) -> Callable[[], Awaitable[_T]]:
-    """Authorize one SDK-owned worker, captured before creating its task.
+    """Authorize one SDK-created task to contribute to the current operation.
 
-    Ordinary context inheritance does not authorize child tasks. Only this
-    worker joins the current operation, until its execution unwinds. This also
-    works when a task factory starts the worker eagerly.
+    Wrap the operation before creating the task. Copying the context alone does not grant access.
 
-    :param operation: Work that the SDK will execute in its deadline task.
+    :param operation: Work that the SDK runs in its time-limit task.
     :type operation: callable
-    :return: A single-use worker with scoped diagnostic ownership.
+    :return: A function that can join the current call once.
     :rtype: callable
     """
     state = _OPERATION.get()
@@ -662,6 +749,7 @@ def _new_operation(
     binding_operation: Optional[_BindingOperation] = None,
     args: tuple[Any, ...] = (),
 ) -> Optional[_Operation]:
+    # Return None when nothing records this call: no tracing, handlers or logging.
     context = getattr(owner, "_client_context", None)
     handlers = getattr(context, "telemetry_handlers", ())
     logging_defaults = getattr(context, "diagnostic_logging", None) or DiagnosticLogging()
@@ -698,14 +786,14 @@ def _new_operation(
         from opentelemetry import trace  # pylint: disable=import-outside-toplevel
     except ImportError:
         _report(
-            "OpenTelemetry is unavailable; Rust attempt recording is disabled",
+            "OpenTelemetry is not installed; request spans are not recorded",
             logging.DEBUG,
         )
         return state
     try:
         attributes = RecordingOptions.snapshot(kwargs).attributes(getattr(context, "tracing_attributes", {}))
     except Exception:  # pylint: disable=broad-except
-        _report("Rust telemetry could not snapshot tracing attributes; attempt recording is skipped")
+        _report("The SDK could not read tracing attributes. Request attempts will not be traced.")
         return state
     try:
         recorder = _AttemptSpanRecorder(trace.get_current_span().get_span_context(), attributes)
@@ -714,7 +802,7 @@ def _new_operation(
             state = _Operation(operation, backend, _current_task(), get_ident(), binding_operation)
         state.handlers += (CompletionHandler(recorder.record, collect_attempts=True, start=recorder.start),)
     except Exception:  # pylint: disable=broad-except
-        _report("Rust telemetry could not capture the caller span; attempt recording is skipped")
+        _report("Cosmos telemetry could not capture the caller span; attempt recording is skipped")
     return state
 
 
@@ -783,17 +871,15 @@ def trace_operation(
     operation_name: Optional[str] = None,
     name_of_span: Optional[str] = None,
 ) -> Callable[[Callable[_P, _T]], Callable[_P, _T]]:
-    """Reuse Azure Core's span through method or deferred-callback completion.
+    """Trace a synchronous public method and collect diagnostics for its expected backend calls.
 
-    :keyword binding_operation: One binding operation, or the ordered steps of a bounded
-        composed call. A tuple allows a prefix of that sequence, not arbitrary repeated calls.
-        BindingAlternatives narrows permitted paths with each actual binding call.
-        RepeatedBinding allows one operation once per page, for any number of pages.
-        An empty tuple records local execution without accepting binding contributions.
+    :keyword binding_operation: Expected calls: one name, an ordered sequence (which may stop early),
+        alternative sequences, or one name repeated per page. An empty tuple records only duration
+        and outcome and keeps error messages off the span.
     :paramtype binding_operation: str or tuple[str, ...] or BindingAlternatives or RepeatedBinding
-    :keyword str operation_name: Completion identity for a deferred callback; defaults to the method name.
-    :keyword str name_of_span: Explicit span name for deferred execution; defaults to the qualified method name.
-    :return: A decorator with operation-scoped diagnostic collection.
+    :keyword str operation_name: The operation name in completion records; defaults to the method name.
+    :keyword str name_of_span: The span name; defaults to the qualified method name.
+    :return: A decorator that traces the method and collects its diagnostics.
     :rtype: callable
     """
 
@@ -835,17 +921,15 @@ def trace_operation_async(
     operation_name: Optional[str] = None,
     name_of_span: Optional[str] = None,
 ) -> Callable[[Callable[_P, Awaitable[_T]]], Callable[_P, Awaitable[_T]]]:
-    """Async execution with the same ownership and recording rules as sync.
+    """Trace an asynchronous public method and collect diagnostics for its expected backend calls.
 
-    :keyword binding_operation: One binding operation, or the ordered steps of a bounded
-        composed call. A tuple allows a prefix of that sequence, not arbitrary repeated calls.
-        BindingAlternatives narrows permitted paths with each actual binding call.
-        RepeatedBinding allows one operation once per page, for any number of pages.
-        An empty tuple records local execution without accepting binding contributions.
+    :keyword binding_operation: Expected calls: one name, an ordered sequence (which may stop early),
+        alternative sequences, or one name repeated per page. An empty tuple records only duration
+        and outcome and keeps error messages off the span.
     :paramtype binding_operation: str or tuple[str, ...] or BindingAlternatives or RepeatedBinding
-    :keyword str operation_name: Completion identity for a deferred callback; defaults to the method name.
-    :keyword str name_of_span: Explicit span name for deferred execution; defaults to the qualified method name.
-    :return: A decorator with operation-scoped diagnostic collection.
+    :keyword str operation_name: The operation name in completion records; defaults to the method name.
+    :keyword str name_of_span: The span name; defaults to the qualified method name.
+    :return: A decorator that traces the method and collects its diagnostics.
     :rtype: callable
     """
 
@@ -882,11 +966,14 @@ def trace_operation_async(
 
 
 def get_operation(backend: object, operation: str) -> Optional[_Operation]:
-    """Return only the recording state owned by this execution.
+    """Return the matching active operation if a handler requested attempt diagnostics.
 
-    :param backend: Python backend executing the operation.
+    Require the same backend and an authorized thread and task. An unexpected call marks
+    the collected diagnostics incomplete.
+
+    :param backend: The client backend running the call.
     :type backend: object
-    :param operation: Prepared operation name.
+    :param operation: The azure.cosmos._rust operation name.
     :type operation: str
     :return: Matching active state, or None when recording is not requested.
     :rtype: _Operation or None
@@ -914,13 +1001,16 @@ def get_operation(backend: object, operation: str) -> Optional[_Operation]:
     elif isinstance(expected, RepeatedBinding):
         matched = expected.operation == operation
         if matched:
-            # Allow one more result: the binding call about to run.
+            # Allow one more result: the azure.cosmos._rust call about to run.
             state.collector.contribution_limit = state.collector.contributions + 1
     else:
         matched = expected == operation
     if not matched:
-        state.collector.mark_incomplete("unexpected_binding_operation")
-        _report("Rust telemetry encountered unexpected owned binding work; operation totals are unavailable")
+        state.collector.mark_incomplete("unexpected_internal_call")
+        _report(
+            "The SDK could not match the diagnostics to the expected operation. "
+            "Totals for this operation are not recorded."
+        )
         return None
     return state
 
@@ -940,7 +1030,7 @@ def _logging_operation(backend: object) -> Optional[_Operation]:
 
 
 def log_response_diagnostics(backend: object, operation: str, response: BackendResponse) -> None:
-    """Log only a supplied summary belonging to the active native call or page.
+    """Log the diagnostic summary of a response that belongs to the current call or page.
 
     :param backend: Backend executing the call.
     :type backend: object
@@ -954,15 +1044,14 @@ def log_response_diagnostics(backend: object, operation: str, response: BackendR
     try:
         state.diagnostic_logging.record(operation, response)
     except Exception:  # pylint: disable=broad-except
-        _report("Rust diagnostic logging failed; operation result is unchanged")
+        _report("Cosmos diagnostic logging failed; operation result is unchanged")
 
 
 def log_error_diagnostics(backend: object, error: BaseException, operation: Optional[str] = None) -> None:
-    """Log the summary inside a failure that never became a returned response.
+    """Log diagnostics from a service error response when no response was returned.
 
-    Examples are a container-lookup 404 and a driver-setup 401. Without an
-    operation name, use the active operation's name. Errors that wrap no
-    service response, such as a client timeout, are not logged.
+    Use the active operation name when none is supplied. Errors without a service response are
+    not logged.
 
     :param backend: Backend executing the failed call.
     :type backend: object
@@ -995,9 +1084,10 @@ def log_exception_diagnostics(configuration: DiagnosticLogging, error: BaseExcep
         if response is not None:
             configuration.record(operation, response)
     except Exception:  # pylint: disable=broad-except
-        _report("Rust diagnostic logging failed; operation result is unchanged")
+        _report("Cosmos diagnostic logging failed; operation result is unchanged")
 
 
+# Checks for the diagnostics payload. Each raises ValueError when a value is not valid.
 def _integer(value: object) -> int:
     if type(value) is not int or not 0 <= value <= (1 << 64) - 1:  # pylint: disable=unidiomatic-typecheck
         raise ValueError("Expected an unsigned 64-bit integer")
@@ -1037,10 +1127,11 @@ def _flag(value: object) -> bool:
 
 
 def _decode_payload(payload: object) -> tuple[int, int, list[_Attempt]]:
+    # Return the total request count, the kept request count and the kept requests.
     if not isinstance(payload, dict):
         raise ValueError("Missing attempt schema version")
     if _integer(payload.get("schema_version")) != 2 or payload.get("error") is not None:
-        raise ValueError("Unsupported schema or binding timing failure")
+        raise ValueError("Unsupported schema version or attempt timing failure")
     total = _integer(payload["request_count"])
     retained = _integer(payload["retained_request_count"])
     rows = payload["attempts"]
@@ -1075,6 +1166,7 @@ def _decode_payload(payload: object) -> tuple[int, int, list[_Attempt]]:
 
 
 def _decode_summary(payload: Mapping[str, Any]) -> _Summary:
+    # Read the whole-operation totals from the payload.
     requested = _texts(payload["requested_regions"])
     responded = _texts(payload["responded_regions"])
     requested_total = _integer(payload["requested_regions_total"])
@@ -1229,13 +1321,13 @@ def emit_attempts(
     namespace: Optional[str] = None,
     collection: Optional[str] = None,
 ) -> None:
-    """Add Rust SDK attribute names to the operation span and create attempt spans.
+    """Label the operation span and add child spans for retained attempts with completion times.
 
     :param parent: Owned public operation span.
     :type parent: ~opentelemetry.trace.Span
     :param payload: Aggregated diagnostics, or None when unavailable.
     :type payload: _Diagnostics or None
-    :param attributes: Resolved customer attributes; recorded driver facts take precedence.
+    :param attributes: The customer's span attributes; values from the request diagnostics win on conflict.
     :type attributes: Mapping[str, Any] or None
     :keyword str operation: Public SDK method name, used for ``db.operation.name``.
     :keyword str namespace: Database id, used for ``db.namespace``.
@@ -1251,9 +1343,9 @@ def emit_attempts(
             if value:
                 parent.set_attribute(key, value)
     except Exception:  # pylint: disable=broad-except
-        _report("Rust telemetry could not label the operation span; operation result is unchanged")
+        _report("Cosmos telemetry could not label the operation span; operation result is unchanged")
     if payload is None:
-        _report("Rust telemetry has no request diagnostics for this result", logging.DEBUG)
+        _report("Cosmos telemetry has no request diagnostics for this result", logging.DEBUG)
         return
 
     try:
@@ -1269,11 +1361,11 @@ def emit_attempts(
             )
         if payload.summary is not None:
             _set_summary(parent, payload.summary, payload.attempts)
-        tracer = trace.get_tracer("azure.cosmos.rust")
+        tracer = trace.get_tracer("azure.cosmos")
         parent_context = trace.set_span_in_context(parent)
         for attempt in payload.attempts:
             if attempt.end_ns is None:
-                _report("Rust telemetry skipped a retained attempt without a completion time")
+                _report("Cosmos telemetry skipped a retained attempt without a completion time")
                 continue
             span = tracer.start_span(
                 "cosmosdb.request",
@@ -1287,4 +1379,4 @@ def emit_attempts(
             span.end(end_time=attempt.end_ns)
     except Exception:  # pylint: disable=broad-except
         # Only instrumentation is inside this boundary, never the database call.
-        _report("Rust telemetry could not emit all attempt spans; operation result is unchanged")
+        _report("Cosmos telemetry could not emit all attempt spans; operation result is unchanged")

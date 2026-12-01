@@ -927,7 +927,7 @@ def test_container_metadata_comes_from_compiled_module_rust(monkeypatch):
 
 def test_container_metadata_raises_when_function_missing_rust(monkeypatch):
     """If the compiled module has no get_container_metadata function, the
-    adapter raises NotImplementedError."""
+    adapter reports an incompatible installation."""
     class OlderCompiledModule:
         """A compiled module from an older build that only knows how to open a handle."""
 
@@ -940,8 +940,9 @@ def test_container_metadata_raises_when_function_missing_rust(monkeypatch):
     )
     adapter = BindingAdapter(endpoint="https://x.documents.azure.com", master_key="k")
 
-    with pytest.raises(NotImplementedError, match="get_container_metadata"):
+    with pytest.raises(RuntimeError, match="cannot read container properties") as caught:
         adapter.get_container_metadata("dbs/d/colls/c")
+    assert type(caught.value) is RuntimeError
 
 
 def test_query_items_sends_query_to_compiled_module_rust(monkeypatch):
@@ -1367,7 +1368,7 @@ def test_async_container_metadata_comes_from_compiled_module_rust(monkeypatch):
 
 def test_async_container_metadata_raises_when_function_missing_rust(monkeypatch):
     """If the compiled module has no get_container_metadata_async function, the
-    async adapter raises NotImplementedError."""
+    async adapter reports an incompatible installation."""
     class OlderCompiledModule:
         """A compiled module from an older build that only knows how to open a handle."""
 
@@ -1383,8 +1384,9 @@ def test_async_container_metadata_raises_when_function_missing_rust(monkeypatch)
         adapter = AsyncBindingAdapter(
             endpoint="https://x.documents.azure.com", master_key="k"
         )
-        with pytest.raises(NotImplementedError, match="get_container_metadata_async"):
+        with pytest.raises(RuntimeError, match="cannot read container properties") as caught:
             await adapter.get_container_metadata("dbs/d/colls/c")
+        assert type(caught.value) is RuntimeError
 
     asyncio.run(_run())
 
@@ -3527,7 +3529,7 @@ def test_container_read_feed_ranges_reply_without_ranges_raises_rust(monkeypatch
 
     container = _make_container_with_adapter(_new_adapter())
     try:
-        with pytest.raises(ValueError, match="PartitionKeyRanges"):
+        with pytest.raises(ValueError, match="nonempty list of feed ranges"):
             list(container.read_feed_ranges())
     finally:
         container._client_context.adapter.close()
@@ -3646,7 +3648,7 @@ def test_async_container_read_feed_ranges_reply_without_ranges_raises_rust(monke
         async def _run():
             return [feed_range async for feed_range in container.read_feed_ranges()]
 
-        with pytest.raises(ValueError, match="PartitionKeyRanges"):
+        with pytest.raises(ValueError, match="nonempty list of feed ranges"):
             asyncio.run(_run())
     finally:
         asyncio.run(fake_connection._backend.close())
@@ -3693,7 +3695,7 @@ def test_container_feed_range_from_partition_key_reply_without_range_raises_rust
 
     container = _make_container_with_adapter(_new_adapter())
     try:
-        with pytest.raises(ValueError, match="Range"):
+        with pytest.raises(ValueError, match="did not contain a valid feed range"):
             container.feed_range_from_partition_key("pk-a")
     finally:
         container._client_context.adapter.close()
@@ -3826,7 +3828,7 @@ def test_async_container_feed_range_from_partition_key_reply_without_range_raise
         async def _run():
             return await container.feed_range_from_partition_key("pk-a")
 
-        with pytest.raises(ValueError, match="Range"):
+        with pytest.raises(ValueError, match="did not contain a valid feed range"):
             asyncio.run(_run())
     finally:
         asyncio.run(fake_connection._backend.close())

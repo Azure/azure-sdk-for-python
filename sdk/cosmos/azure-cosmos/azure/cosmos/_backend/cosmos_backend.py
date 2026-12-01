@@ -3,15 +3,9 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Define how the synchronous Python wrapper calls the Python/Rust binding.
+"""Synchronous backend interface for prepared operations and page fetches.
 
-Helpers that build prepared requests call execute or execute_pages directly.
-Other operations use run_operation or run_page_operation to validate support
-before execution. Unsupported requests and all failures propagate without
-legacy fallback. Only the separately selected legacy backend runs legacy calls.
-
-A single operation returns BackendResponse. A page fetch returns BackendPage,
-including a continuation token when available.
+Unsupported operations and failures propagate without fallback to another backend.
 """
 
 from __future__ import annotations
@@ -34,43 +28,29 @@ if TYPE_CHECKING:
 
 
 class CosmosBackend(abc.ABC):
-    """Shared Python methods used while legacy migration code remains.
+    """Interface for synchronous execution of requests and pages."""
 
-    BindingAdapter is part of the Python wrapper; it calls the compiled
-    Python/Rust binding with prepared requests. LegacyBackend runs a supplied
-    function using the original Python arguments; it overrides run_operation
-    and run_page_operation and does not send PreparedRequest objects.
-    """
-
-    #: Short identifier used for execution-path routing. Subclasses
-    #: set this from ``constants.BACKEND_NAME_RUST`` etc.
+    #: Backend name, such as "rust"; is_rust_backend reads it. Subclasses
+    #: set it from the constants module.
     name: str = "abstract"
 
     def close(self) -> None:
-        """Release this Python wrapper object's resources.
-
-        A caller with no resources can keep this empty default.
-        """
+        """Release the adapter's resources. The default does nothing."""
 
     @abc.abstractmethod
     def execute(
         self, prepared: PreparedRequest, *, deadline: Optional[float] = None
     ) -> BackendResponse:
-        """Send one prepared request and return a backend response.
+        """Execute a prepared request and return a response for the caller to parse.
 
-        The caller parses BackendResponse, including successful empty bodies.
-        No response object is an error. The Python wrapper chooses a
-        Python/Rust binding function using prepared.op.
+        A successful empty body is valid; a missing response is not. A supplied deadline is an
+        absolute monotonic time, not a duration.
 
-        ``deadline`` is an absolute time from time.monotonic(), a clock
-        unaffected by wall-clock changes. Subtract the current reading before
-        the binding call to pass the remaining seconds.
-
-        :param prepared: Operation inputs to send through the binding.
+        :param prepared: Operation inputs to send.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedRequest
         :keyword deadline: Absolute monotonic deadline, or None for no caller deadline.
         :paramtype deadline: float or None
-        :return: Binding response before public result processing.
+        :return: Response before public result processing.
         :rtype: ~azure.cosmos._backend.contracts.BackendResponse
         """
         ...
@@ -78,9 +58,7 @@ class CosmosBackend(abc.ABC):
     def get_container_metadata(
         self, container_link: str, *, deadline: Optional[float] = None, op: Optional[str] = None
     ) -> ContainerMetadata:
-        """Get the container ID and partition-key definition, or raise if unsupported.
-
-        ``op`` names the operation that needs the lookup, such as ``"read_items"``.
+        """Get the container resource ID and partition-key definition for the requesting operation.
 
         :param container_link: Container resource address.
         :type container_link: str
@@ -88,7 +66,7 @@ class CosmosBackend(abc.ABC):
         :paramtype deadline: float or None
         :keyword op: Operation requiring metadata, or None when not associated with an operation.
         :paramtype op: str or None
-        :return: Container identity and partition-key definition; the base implementation raises.
+        :return: Container resource ID and partition-key definition; the base implementation raises.
         :rtype: ~azure.cosmos._backend.contracts.ContainerMetadata
         """
         raise NotImplementedError("This backend does not provide container metadata")
@@ -102,15 +80,15 @@ class CosmosBackend(abc.ABC):
         legacy_call: Optional[Callable[[], Any]] = None,  # pylint: disable=unused-argument
         deadline: Optional[float] = None,
     ) -> Any:
-        """Validate support and execute through Rust without legacy fallback.
+        """Check routing support, execute the prepared request, and process its response.
 
         :keyword routing: Operation capability to validate before building the request.
         :paramtype routing: ~azure.cosmos._backend.capabilities.OperationRouting
         :keyword build_request: Factory for the prepared operation.
         :paramtype build_request: typing.Callable[[], azure.cosmos._backend.contracts.PreparedRequest]
-        :keyword process_response: Callback converting the binding response to the caller's result.
+        :keyword process_response: Callback converting the response to the caller's result.
         :paramtype process_response: typing.Callable
-        :keyword legacy_call: Legacy override hook retained for interface compatibility; unused on Rust.
+        :keyword legacy_call: Used only by the test-only LegacyBackend; ignored here.
         :paramtype legacy_call: typing.Callable or None
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
@@ -135,7 +113,7 @@ class CosmosBackend(abc.ABC):
         legacy_call: Optional[Callable[[], Any]] = None,  # pylint: disable=unused-argument
         deadline: Optional[float] = None,
     ) -> Any:
-        """Validate support and fetch one Rust page without legacy fallback.
+        """Check routing and page support, then fetch and process one page.
 
         :keyword routing: Operation capability to validate before preparing the page.
         :paramtype routing: ~azure.cosmos._backend.capabilities.OperationRouting
@@ -143,7 +121,7 @@ class CosmosBackend(abc.ABC):
         :paramtype build_request: typing.Callable[[], azure.cosmos._backend.contracts.PreparedPageRequest]
         :keyword process_response: Callback converting the fetched page to the caller's result.
         :paramtype process_response: typing.Callable
-        :keyword legacy_call: Legacy override hook retained for interface compatibility; unused on Rust.
+        :keyword legacy_call: Used only by the test-only LegacyBackend; ignored here.
         :paramtype legacy_call: typing.Callable or None
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
@@ -173,11 +151,8 @@ class CosmosBackend(abc.ABC):
     def execute_pages(
         self, prepared: PreparedPageRequest, *, deadline: Optional[float] = None
     ) -> Iterator[BackendPage]:
-        """Fetch results as BackendPage objects, or raise if unsupported.
-
-        BindingAdapter yields one backend page per call. Retained paging also
-        passes a feed cursor to the binding. A supplied deadline contributes
-        its remaining seconds. LegacyBackend instead uses a legacy-path function.
+        """Yield one backend page per fetch, using the supplied cursor and remaining time if
+        present.
 
         :param prepared: Inputs for one page fetch.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
@@ -198,9 +173,7 @@ class CosmosBackend(abc.ABC):
     def create_item_feed_cursor(self) -> _ItemFeedCursor:
         """Create a feed cursor without acquiring a driver handle or fetching a page.
 
-        :return: Empty native feed cursor; the base implementation raises.
+        :return: Empty feed cursor; the base implementation raises.
         :rtype: ~azure.cosmos._rust._ItemFeedCursor
         """
-        raise NotImplementedError(
-            "This backend does not provide native item-feed cursors"
-        )
+        raise NotImplementedError("This client does not support reading item pages.")

@@ -47,18 +47,12 @@ _QUERY_PLAN_INTEROP_CONFIG_LOCK = threading.Lock()
 
 
 def configure_packaged_query_plan_interop(rust_module: Optional[Any]) -> None:
-    """Let the driver find the query-planning library included in the package.
+    """Use the packaged query-planning library when no directory is configured.
 
-    QueryPlanInterop is a compiled library that helps the driver decide how to
-    run a query across partitions without asking the service backend for a plan.
-    It is packaged in .libs beside the compiled extension file. Set the directory
-    before driver acquisition so the customer app need not configure the copy.
+    Leave AZURE_COSMOS_QUERYPLANINTEROP_DIR unchanged if set. If the package has no library
+    directory, let the native extension locate the library.
 
-    An existing AZURE_COSMOS_QUERYPLANINTEROP_DIR setting wins. If .libs is
-    absent, leave discovery to the driver. Finding the directory does not prove
-    the library can load or handle a particular query.
-
-    :param rust_module: Loaded native binding module, or None when unavailable.
+    :param rust_module: The azure.cosmos._rust module, or None when it is not installed.
     :type rust_module: typing.Any
     """
     if rust_module is None:
@@ -74,25 +68,21 @@ def configure_packaged_query_plan_interop(rust_module: Optional[Any]) -> None:
                 os.environ.setdefault(_QUERY_PLAN_INTEROP_DIRECTORY_ENV, str(package_directory))
     except OSError:
         _LOGGER.warning(
-            "Unable to locate packaged QueryPlanInterop; queries will use Gateway fallback "
-            "if the native library is not otherwise discoverable.",
+            "The SDK could not configure local query planning. Queries may need to request a plan from the service.",
             exc_info=True,
         )
 
 
 def _binding_error_type(rust_module: Optional[Any], name: str) -> _BindingErrorMatcher:
-    """Return one binding exception class for use in an ``except`` clause.
+    """Return the named native exception class, or an empty tuple if the extension is absent.
 
-    An absent binding returns an empty tuple, which matches no exceptions.
-    A present binding missing the required exception class raises here. Without
-    that check, Rust driver errors could bypass conversion to the Python exceptions
-    the customer app expects.
+    An installed extension must export a valid exception class.
 
-    :param rust_module: Loaded native binding module, or None.
+    :param rust_module: The azure.cosmos._rust module, or None when it is not installed.
     :type rust_module: typing.Any
     :param name: Required exception export name.
     :type name: str
-    :return: Exception class, or an empty tuple when the binding is absent.
+    :return: Exception class, or an empty tuple when azure.cosmos._rust is not installed.
     :rtype: type[BaseException] or tuple[type[BaseException], ...]
     """
     if rust_module is None:
@@ -107,40 +97,35 @@ def _binding_error_type(rust_module: Optional[Any], name: str) -> _BindingErrorM
 
 
 def driver_transport_error_type(rust_module: Optional[Any]) -> _BindingErrorMatcher:
-    """Return the binding's ``_DriverTransportError`` class for ``except`` use.
+    """Return the native transport exception class, if available.
 
-    The Python wrapper converts that error to azure-core's ``ServiceResponseError``.
-    This means it received no HTTP response, not that the request was
-    never sent or that the service backend performed no work.
+    A transport error has no HTTP response; the request may still have reached the service.
 
-    :param rust_module: Loaded native binding module, or None.
+    :param rust_module: The azure.cosmos._rust module, or None when it is not installed.
     :type rust_module: typing.Any
-    :return: Transport exception class, or an empty tuple when no binding is loaded.
+    :return: Transport exception class, or an empty tuple when azure.cosmos._rust is not installed.
     :rtype: type[BaseException] or tuple[type[BaseException], ...]
     """
     return _binding_error_type(rust_module, "_DriverTransportError")
 
 
 def driver_unsupported_query_error_type(rust_module: Optional[Any]) -> _BindingErrorMatcher:
-    """Return the binding class raised when the driver cannot finish a query.
+    """Return the native exception class for unsupported queries, if available.
 
-    The Python wrapper translates it to ``UnsupportedQueryError``.
-    It is an execution failure, not permission for fallback to the legacy path.
-
-    :param rust_module: Loaded native binding module, or None.
+    :param rust_module: The azure.cosmos._rust module, or None when it is not installed.
     :type rust_module: typing.Any
-    :return: Unsupported-query exception class, or an empty tuple without a binding.
+    :return: Unsupported-query exception class, or an empty tuple when azure.cosmos._rust is not installed.
     :rtype: type[BaseException] or tuple[type[BaseException], ...]
     """
     return _binding_error_type(rust_module, "_UnsupportedQueryFeatureError")
 
 
 def is_credential_error(error: BaseException) -> bool:
-    """Read binding provenance without invoking credential exception overrides.
+    """Return whether the exception was marked as coming from the credential.
 
-    :param error: Exception returned by a binding call.
+    :param error: Exception raised by a call to azure.cosmos._rust.
     :type error: BaseException
-    :return: Whether the binding restored this Python credential exception.
+    :return: Whether this is the credential's own exception.
     :rtype: bool
     """
     attributes = BaseException.__dict__["__dict__"].__get__(error)
@@ -148,9 +133,9 @@ def is_credential_error(error: BaseException) -> bool:
 
 
 def operation_timeout_error(error: TimeoutError) -> CosmosClientTimeoutError:
-    """Preserve a diagnostic-backed throttle status without inventing response details.
+    """Build a client timeout error, preserving a reported HTTP 429 and substatus as its cause.
 
-    :param error: Timeout carrying optional binding throttle diagnostics.
+    :param error: Timeout that may carry the last throttle status.
     :type error: TimeoutError
     :return: Client timeout whose cause preserves verified throttle status when available.
     :rtype: ~azure.cosmos.exceptions.CosmosClientTimeoutError
@@ -160,15 +145,15 @@ def operation_timeout_error(error: TimeoutError) -> CosmosClientTimeoutError:
         return CosmosClientTimeoutError(error=error)
     status = attributes["_cosmos_timeout_throttle_status"]
     if not isinstance(status, tuple) or len(status) != 2:
-        raise BindingProtocolError("The binding returned invalid timeout throttle status")
-    # Exact integers exclude bool and subclasses from native diagnostic fields.
+        raise BindingProtocolError("The timeout included invalid throttling information.")
+    # Only exact int values are accepted; bool and other int subclasses are rejected.
     if (
         type(status[0]) is not int  # pylint: disable=unidiomatic-typecheck
         or status[0] != 429
         or type(status[1]) is not int  # pylint: disable=unidiomatic-typecheck
         or not 0 <= status[1] < 2**32
     ):
-        raise BindingProtocolError("The binding returned invalid timeout throttle status")
+        raise BindingProtocolError("The timeout included invalid throttling information.")
     cause = CosmosHttpResponseError(
         status_code=status[0],
         sub_status=status[1] or None,
@@ -186,40 +171,19 @@ def page_binding_call_errors(
     unsupported_query_error: _BindingErrorMatcher,
     transport_error: _BindingErrorMatcher,
 ) -> Iterator[None]:
-    """Give both Python wrappers the same error conversions for a page fetch.
+    """Translate page-fetch errors without changing cancellation or credential timeouts.
 
-    When the customer app reads a page of orders, the Python wrapper first
-    checks that the required binding function exists. That check is preflight:
-    it happens before driver acquisition and outside this helper.
-
-    After acquiring a driver handle and preparing the request, both wrappers
-    use this helper around a ``with`` block that:
-
-        builds the binding-call arguments, including the remaining time budget
-            -> calls the binding (and awaits its result on the async path)
-            -> converts the returned response
-
-    The time budget can expire while building the arguments. Entering this
-    block therefore does not prove a request reached the service backend.
-
-    Convert TimeoutError to CosmosClientTimeoutError only when a deadline was
-    supplied and the exception is not marked as a credential error; otherwise
-    let it propagate unchanged. Convert the binding's
-    unsupported-query error to UnsupportedQueryError and its transport error
-    to ServiceResponseError, preserving the original exception as the cause.
-
-    Cancellation propagates unchanged, rather than becoming a timeout or
-    transport error. This does not guarantee that the service backend stopped
-    work already received. No converted error permits repeating the operation
-    through the legacy path.
+    Only a timeout with an operation deadline becomes a client timeout. Translate unsupported
+    queries and transport failures to their public exceptions, preserving the original cause. A
+    failure does not establish whether the service received the request.
 
     :param deadline: Absolute monotonic deadline, or None for no timeout conversion.
     :type deadline: float or None
-    :param unsupported_query_error: Binding exception class or tuple of classes for unsupported queries.
+    :param unsupported_query_error: Exception class or tuple of classes for unsupported queries.
     :type unsupported_query_error: type[BaseException] or tuple[type[BaseException], ...]
-    :param transport_error: Binding exception class or tuple of classes for transport failures.
+    :param transport_error: Exception class or tuple of classes for transport failures.
     :type transport_error: type[BaseException] or tuple[type[BaseException], ...]
-    :return: Context manager translating page binding errors.
+    :return: Context manager translating page-fetch errors.
     :rtype: contextlib.AbstractContextManager[None]
     """
     try:
@@ -243,40 +207,25 @@ def validate_page_request(
     binding: Optional[Any],
     lookup_binding_function: Callable[[Optional[str]], Optional[Any]],
     backend_name: str,
-    suffix: str = "",
 ) -> None:
-    """Check binding support before acquiring a driver or fetching a page.
+    """Check page support for the requested operation and cursor mode without fetching data.
 
-    This check is preflight, not execution. For an orders query:
-
-        no feed cursor -> require the query_items binding function
-        feed cursor    -> require the fetch_page_with_cursor binding function
-
-    The asynchronous Python wrapper looks up the corresponding async function.
-    This helper neither acquires a driver handle nor fetches results.
-
-    An absent binding or unsupported page operation raises PagePreflightError.
-    A known page operation whose required export is missing or not callable
-    raises RuntimeError: the binding must be rebuilt, not treated as an
-    optional unsupported operation. Any permitted choice of the legacy path
-    belongs to the caller's migration policy, not this check.
+    Raise PagePreflightError for an absent extension or unsupported mode, and RuntimeError if a
+    required function is missing or not callable.
 
     :param prepared: Page request whose operation and cursor mode require validation.
     :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
-    :param binding: Loaded binding module, or None.
+    :param binding: The azure.cosmos._rust module, or None when it is not installed.
     :type binding: typing.Any
-    :param lookup_binding_function: Lookup accepting a binding export name or None.
+    :param lookup_binding_function: Lookup accepting a function name or None.
     :type lookup_binding_function: typing.Callable
     :param backend_name: Adapter name included in error messages.
     :type backend_name: str
-    :param suffix: Binding export suffix included in missing-function errors.
-    :type suffix: str
     """
     if binding is None:
         raise PagePreflightError(
-            f"{backend_name}.execute_pages: the compiled azure.cosmos._rust "
-            "binding is not present in this environment. Build it with "
-            "`maturin develop` from the repo root."
+            "A component needed to fetch pages is unavailable. "
+            "Reinstall the azure-cosmos package for your platform and Python version."
         )
     uses_cursor = prepared.cursor is not None
     binding_function_name = get_page_binding_function_name(prepared.op, uses_cursor=uses_cursor)
@@ -287,19 +236,36 @@ def validate_page_request(
     binding_function = lookup_binding_function(binding_function_name)
     if not callable(binding_function):
         raise RuntimeError(
-            f"The compiled azure.cosmos._rust binding does not export {binding_function_name}{suffix} "
-            "as a callable; rebuild it from the current source."
+            "The installed azure-cosmos package cannot fetch pages for this operation. "
+            "Reinstall the package and try again."
         )
 
 
+_TRACED_PAGE_OPERATIONS = frozenset(("list_databases", "query_databases", "list_containers", "query_containers"))
+_TRACED_CURSOR_PAGE_OPERATIONS = frozenset(("read_items", "read_all_items", "query_items", "query_items_change_feed"))
+
+
+def page_operation_is_traced(prepared: PreparedPageRequest) -> bool:
+    """Return whether the page fetch records its own operation diagnostics.
+
+    Database and container feeds do; item feeds do only when they use a cursor.
+
+    :param prepared: Page request to check.
+    :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
+    :return: True if the page fetch records operation diagnostics.
+    :rtype: bool
+    """
+    if prepared.op in _TRACED_PAGE_OPERATIONS:
+        return True
+    return prepared.op in _TRACED_CURSOR_PAGE_OPERATIONS and prepared.cursor is not None
+
+
 def release_driver_handle_quietly(driver_handle: _DriverHandle, binding: Any) -> None:
-    """Release one cache acquisition without exposing handles in cleanup errors.
+    """Release this client's driver handle, logging failures without exposing the handle.
 
-    Other handles and in-flight operations can still retain the same driver.
-
-    :param driver_handle: Owning handle whose cache acquisition should be released.
+    :param driver_handle: Driver handle to release.
     :type driver_handle: ~azure.cosmos._rust._DriverHandle
-    :param binding: Binding module that exports ``release_driver_handle``, if available.
+    :param binding: The azure.cosmos._rust module, which exports ``release_driver_handle``.
     :type binding: typing.Any
     """
     release = getattr(binding, "release_driver_handle", None)
@@ -308,16 +274,12 @@ def release_driver_handle_quietly(driver_handle: _DriverHandle, binding: Any) ->
     try:
         release(driver_handle)
     except Exception:  # pylint: disable=broad-except
-        # Binding exception text can contain the handle too.
+        # The exception text can contain the handle, so it is not logged.
         _LOGGER.debug("Failed releasing the driver handle")
 
 
 def close_credential_bridge_quietly(credential: Optional[Any]) -> None:
-    """Release this client's use of an async credential bridge.
-
-    The bridge runs async token requests for the binding. Its last user requests
-    cancellation of its pending token calls. Log cleanup failures, and never close
-    the customer's credential: the customer app owns it.
+    """Release this client's bridge reference without closing the caller's credential.
 
     :param credential: Stored credential or bridge whose SDK-owned use should be released.
     :type credential: typing.Any
@@ -331,39 +293,27 @@ def close_credential_bridge_quietly(credential: Optional[Any]) -> None:
 
 
 def finalize_adapter_resources(credential: Optional[Any], driver_handle: Optional[_DriverHandle], binding: Any) -> None:
-    """Attempt last-resort cleanup of an abandoned Python adapter's resources.
+    """Release an abandoned adapter's bridge and driver handle.
 
-    Explicit close is the normal path. If an adapter is discarded with
-    resources still attached, its finalizer passes the detached credential
-    and driver handle here, without retaining the adapter itself.
-
-    A background thread releases this client's async credential bridge and
-    then attempts to release its driver handle. The customer's credential is
-    not closed. During interpreter finalization, run cleanup on the calling
-    thread without starting a worker. If worker startup otherwise raises
-    RuntimeError, use the same synchronous cleanup and log the failure.
-    Finalization is not always nonblocking.
+    Prefer explicit close. Finalizer cleanup may block if the interpreter is shutting down or a
+    worker cannot start.
 
     :param credential: Detached credential or bridge, or None.
     :type credential: typing.Any
     :param driver_handle: Detached owning driver handle, or None.
     :type driver_handle: ~azure.cosmos._rust._DriverHandle or None
-    :param binding: Binding module exposing driver release.
+    :param binding: The azure.cosmos._rust module.
     :type binding: typing.Any
     """
     if credential is None and driver_handle is None:
         return
-    release = getattr(binding, "release_driver_handle", None)
 
     def teardown() -> None:
         try:
             close_credential_bridge_quietly(credential)
         finally:
-            if driver_handle is not None and callable(release):
-                try:
-                    release(driver_handle)
-                except Exception:  # pylint: disable=broad-except
-                    _LOGGER.debug("Failed releasing native resources during finalization")
+            if driver_handle is not None:
+                release_driver_handle_quietly(driver_handle, binding)
 
     if sys.is_finalizing():
         teardown()
@@ -450,7 +400,7 @@ class BindingAdapterShared:
         """
         self._endpoint = endpoint
         self._master_key = master_key
-        # The async adapter binds async credentials to the application loop on first use.
+        # The async adapter links an async credential to its event loop on first use.
         # Master-key clients have no token credential.
         self._token_credential = token_credential
         if token_credential is not None:
@@ -478,9 +428,8 @@ class BindingAdapterShared:
                 from azure.cosmos import _rust
             except ImportError as error:
                 raise ImportError(
-                    f"The compiled Rust extension azure.cosmos._rust could not be loaded: {error}. "
-                    "Install an azure-cosmos wheel built for this operating system, processor, "
-                    "and Python version. A source checkout must build the extension first.",
+                    "A component needed to initialize the client could not be loaded. "
+                    "Reinstall the azure-cosmos package for your platform and Python version.",
                     name="azure.cosmos._rust",
                 ) from error
 
@@ -525,11 +474,11 @@ class BindingAdapterShared:
     def _request_deadline(
         self, deadline: Optional[float], timeout: Optional[float] = None
     ) -> Optional[float]:
-        """Preserve an outer budget; otherwise bound this request before driver setup.
+        """Keep an existing deadline; otherwise set one for this request from ``timeout``.
 
         :param deadline: Existing absolute monotonic deadline, or None.
         :type deadline: float or None
-        :param timeout: Per-request budget in seconds, or None to use the client default.
+        :param timeout: Time limit for this request in seconds, or None to use the client default.
         :type timeout: float or None
         :return: Absolute monotonic deadline, or None if no timeout is configured.
         :rtype: float or None
@@ -621,7 +570,7 @@ class BindingAdapterShared:
             with self._driver_handle_lock:
                 self._init_future = None
             future.set_exception(error)
-            logger.debug("Rust driver initialization failed")
+            logger.debug("Client initialization failed")
         else:
             with self._driver_handle_lock:
                 self._init_future = None
@@ -671,9 +620,9 @@ class BindingAdapterShared:
             raise ServiceResponseError(message=str(exc)) from exc
 
     def _acquire_driver_handle_args(self) -> tuple[Any, ...]:
-        """Build the same driver-handle acquisition arguments for both client types.
+        """Build the arguments for acquiring this client's driver handle.
 
-        :return: Positional binding arguments captured from this client's inputs.
+        :return: Positional arguments captured from this client's inputs.
         :rtype: tuple[typing.Any, ...]
         """
         return acquire_driver_handle_args(

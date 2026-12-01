@@ -14,7 +14,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from azure.cosmos._backend.capabilities import prepare_operation_kwargs, reject_rust_arguments
+from azure.cosmos._backend.capabilities import prepare_operation_kwargs, reject_unsupported_arguments
 from common.test_connection_policy_unit import client_module, construct_client  # pylint: disable=unused-import
 from common.test_network_span_namer_unit import current_client  # pylint: disable=unused-import
 
@@ -57,7 +57,7 @@ def test_constructor_rejects_user_agent_controls_before_any_setup(
     elif selection == "environment":
         monkeypatch.setenv("COSMOS_BACKEND", "rust")
 
-    with pytest.raises(TypeError, match=f"{name} is not supported by Rust-backed APIs") as error:
+    with pytest.raises(TypeError, match=f"{name} is not supported by this SDK") as error:
         if from_connection_string:
             client_module.CosmosClient.from_connection_string(
                 "AccountEndpoint=https://user-agent.invalid;AccountKey=ZmFrZQ==;", **kwargs
@@ -79,8 +79,8 @@ def test_user_agent_rejection_depends_on_presence_and_keeps_old_path_options(nam
     """
     options = {name: value}
     kwargs = options if location == "keyword" else {location: options}
-    with pytest.raises(TypeError, match=f"{name} is not supported by Rust-backed APIs"):
-        reject_rust_arguments(kwargs)
+    with pytest.raises(TypeError, match=f"{name} is not supported by this SDK"):
+        reject_unsupported_arguments(kwargs)
 
     old_path_proxy = SimpleNamespace(_client_context=SimpleNamespace(adapter=SimpleNamespace(name="core-python")))
     prepare_operation_kwargs(old_path_proxy, kwargs)
@@ -99,7 +99,7 @@ def test_public_operations_reject_user_agent_before_work(current_client, name, o
     kwargs = {name: None}
     if operation == "read_item":
         kwargs["partition_key"] = "customer-17"
-    with pytest.raises(TypeError, match=f"{name} is not supported by Rust-backed APIs"):
+    with pytest.raises(TypeError, match=f"{name} is not supported by this SDK"):
         result = getattr(current_client.container, operation)(*args, **kwargs)
         if inspect.isawaitable(result):
             asyncio.run(result)
@@ -139,4 +139,4 @@ def test_current_path_constructor_keeps_supported_suffix(construct_client, monke
         assert config.user_agent_suffix == suffix
     else:
         assert config is None
-    reject_rust_arguments({})
+    reject_unsupported_arguments({})

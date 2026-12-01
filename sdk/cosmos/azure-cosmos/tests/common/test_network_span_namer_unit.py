@@ -16,10 +16,10 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from azure.cosmos._backend.capabilities import prepare_operation_kwargs, reject_rust_arguments
+from azure.cosmos._backend.capabilities import prepare_operation_kwargs, reject_unsupported_arguments
 from common.test_connection_policy_unit import client_module, construct_client  # pylint: disable=unused-import
 
-ERROR = "network_span_namer is not supported by Rust-backed APIs"
+ERROR = "network_span_namer is not supported by this SDK"
 
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
@@ -162,8 +162,10 @@ def test_old_request_path_operation_keeps_callback_and_other_tracing_options_are
     prepare_operation_kwargs(old_path_client, kwargs)
     assert kwargs == {"network_span_namer": callback}
     callback.assert_not_called()
-    reject_rust_arguments({})
-    reject_rust_arguments({"tracing_attributes": {"bank.component": "orders"}, "tracing_options": {"enabled": True}})
+    reject_unsupported_arguments({})
+    reject_unsupported_arguments(
+        {"tracing_attributes": {"bank.component": "orders"}, "tracing_options": {"enabled": True}}
+    )
 
 
 @pytest.mark.parametrize("value", [None, False, "orders-get"])
@@ -175,4 +177,4 @@ def test_rejection_depends_on_keyword_presence_not_value(value, location):
     options = {"network_span_namer": value}
     kwargs = options if location == "keyword" else {location: options}
     with pytest.raises(TypeError, match=ERROR):
-        reject_rust_arguments(kwargs)
+        reject_unsupported_arguments(kwargs)

@@ -19,7 +19,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Base functions in the Azure Cosmos database service.
+"""Shared helpers for resource links, request options, throughput settings and
+transactional batch operations.
 """
 
 import base64
@@ -47,10 +48,9 @@ from ._constants import _Constants as Constants
 from .auth import _get_authorization_header
 from .offer import ThroughputProperties
 from .partition_key import _Empty, _Undefined
-# COMMON_OPTIONS (kwarg name -> internal option-key) lives in
-# ``_helpers/_request_settings.py`` so the rust-backend item helper and the
-# core-python ``build_options`` consume the same mapping table.
-# The leading-underscore alias is kept here for source compatibility.
+# COMMON_OPTIONS lives in ``_helpers/_request_settings.py``, so ``build_options``
+# and the item helpers use one keyword-to-option table. ``_COMMON_OPTIONS`` is
+# the same table under its old name.
 from ._helpers._request_settings import COMMON_OPTIONS as _COMMON_OPTIONS, get_match_headers
 from ._helpers._paths import parse_paths
 from ._helpers._resource_validation import validate_resource as _validate_resource
@@ -67,29 +67,36 @@ if TYPE_CHECKING:
 #cspell:ignore PPAF, ppaf
 
 
-def _get_match_headers(kwargs: dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
-    """Compatibility entrypoint for the shared public conditional-request utility.
+def build_options(kwargs: dict[str, Any], *, copy_options: bool = False) -> dict[str, Any]:
+    """Move the request options out of a method's keyword arguments.
 
-    :param kwargs: Request options containing an etag and match condition.
+    Update ``request_options`` (or ``feed_options``) in place unless a copy is requested.
+    Move request options out of ``kwargs``, but leave ``timeout`` there as well.
+    Record the operation start time and translate conditional request settings
+    such as ``etag`` and ``match_condition`` into an access condition.
+
+    :param kwargs: Keyword arguments of a public method. Options are removed from it.
     :type kwargs: dict[str, Any]
-    :return: If-Match and If-None-Match header values, respectively.
-    :rtype: tuple[str or None, str or None]
+    :keyword bool copy_options: Copy the supplied options before adding per-call settings.
+    :return: The request options.
+    :rtype: dict[str, Any]
+    :raises TypeError: An option was removed from the SDK, such as ``read_timeout``,
+        or ``match_condition`` is not supported.
+    :raises ValueError: ``etag`` was given without ``match_condition``, or a
+        ``match_condition`` that needs an etag was given without one.
     """
-    return get_match_headers(kwargs)
-
-
-def build_options(kwargs: dict[str, Any]) -> dict[str, Any]:
     reject_removed_options(kwargs)
     options = kwargs.pop('request_options', kwargs.pop('feed_options', {}))
+    if copy_options and isinstance(options, Mapping):
+        options = dict(options)
     for key, value in _COMMON_OPTIONS.items():
         if key in kwargs:
             options[value] = kwargs.pop(key)
     if Constants.Kwargs.TIMEOUT in kwargs:
         options[Constants.Kwargs.TIMEOUT] = kwargs[Constants.Kwargs.TIMEOUT]
 
-
     options[Constants.OperationStartTime] = time.time()
-    if_match, if_none_match = _get_match_headers(kwargs)
+    if_match, if_none_match = get_match_headers(kwargs)
     if if_match:
         options['accessCondition'] = {'type': 'IfMatch', 'condition': if_match}
     if if_none_match:
@@ -849,17 +856,26 @@ def TrimBeginningAndEndingSlashes(path: str) -> str:
 
 # Parses the paths into a list of token each representing a property
 def ParsePaths(paths: list[str]) -> list[str]:
-    """Compatibility entrypoint for the transport-independent property-path parser.
+    """Split partition key paths into property names.
 
-    :param paths: Property paths to tokenize.
+    :param paths: Slash-delimited paths. A quoted property name may contain a slash.
     :type paths: list[str]
-    :return: Parsed property-path tokens.
+    :return: The property names from all paths, in order.
     :rtype: list[str]
     """
     return parse_paths(paths)
 
 
 def create_scope_from_url(url: str) -> str:
+    """Return the Microsoft Entra token scope for an account URL.
+
+    The scope is ``<scheme>://<host name>/.default``. Any port or path is dropped.
+
+    :param str url: The account endpoint URL.
+    :return: The token scope.
+    :rtype: str
+    :raises ValueError: The URL has no scheme or no host name.
+    """
     parsed_url = urlsplit(url)
     if not parsed_url.scheme or not parsed_url.hostname:
         raise ValueError(f"Invalid URL scheme or hostname: {parsed_url!r}")
@@ -867,6 +883,13 @@ def create_scope_from_url(url: str) -> str:
 
 
 def validate_cache_staleness_value(max_integrated_cache_staleness: Any) -> None:
+    """Check a ``max_integrated_cache_staleness_in_ms`` value.
+
+    :param max_integrated_cache_staleness: Maximum age of a cached result in milliseconds.
+    :type max_integrated_cache_staleness: Any
+    :raises ValueError: The value is negative or has an invalid integer representation.
+    :raises TypeError: The type does not support integer conversion or comparison with zero.
+    """
     int(max_integrated_cache_staleness)  # Will throw error if data type cant be converted to int
     if max_integrated_cache_staleness < 0:
         raise ValueError("Parameter 'max_integrated_cache_staleness_in_ms' can only be an "
@@ -874,6 +897,13 @@ def validate_cache_staleness_value(max_integrated_cache_staleness: Any) -> None:
 
 
 def _stringify_auto_scale(offer: ThroughputProperties) -> str:
+    """Return the autoscale settings of ``offer`` as a JSON string.
+
+    :param offer: Throughput with ``auto_scale_max_throughput`` set.
+    :type offer: ~azure.cosmos.ThroughputProperties
+    :return: JSON with ``maxThroughput`` and, when set, the increment percent.
+    :rtype: str
+    """
     auto_scale_params: Optional[dict[str, Union[None, int, dict[str, Any]]]] = None
     max_throughput = offer.auto_scale_max_throughput
     increment_percent = offer.auto_scale_increment_percent
@@ -885,6 +915,18 @@ def _stringify_auto_scale(offer: ThroughputProperties) -> str:
 
 
 def _set_throughput_options(offer: Optional[Union[int, ThroughputProperties]], request_options: dict[str, Any]) -> None:
+    """Add the throughput for a new database or container to the request options.
+
+    An int is manual throughput. For ``ThroughputProperties``, autoscale settings
+    and manual throughput are added when set. ``None`` adds nothing.
+
+    :param offer: The throughput the caller passed.
+    :type offer: int or ~azure.cosmos.ThroughputProperties or None
+    :param request_options: The options to update.
+    :type request_options: dict[str, Any]
+    :raises ValueError: An increment percent was given without a maximum throughput.
+    :raises TypeError: ``offer`` is not an int or ``ThroughputProperties``.
+    """
     if isinstance(offer, int):
         request_options["offerThroughput"] = offer
     elif offer is not None:
@@ -904,6 +946,13 @@ def _set_throughput_options(offer: Optional[Union[int, ThroughputProperties]], r
 
 
 def _deserialize_throughput(throughput: list[dict[str, dict[str, Any]]]) -> ThroughputProperties:
+    """Build ``ThroughputProperties`` from the first offer in a list.
+
+    :param throughput: Offers returned by the service. Only the first is used.
+    :type throughput: list[dict[str, dict[str, Any]]]
+    :return: Autoscale or manual throughput, with the offer as ``properties``.
+    :rtype: ~azure.cosmos.ThroughputProperties
+    """
     properties = throughput[0]
     offer_autopilot: Optional[dict[str, Any]] = properties['content'].get('offerAutopilotSettings')
     if offer_autopilot and 'autoUpgradePolicy' in offer_autopilot:
@@ -927,6 +976,19 @@ def _replace_throughput(
     throughput: Union[int, ThroughputProperties],
     new_throughput_properties: dict[str, Any]
 ) -> None:
+    """Write a new throughput into an existing offer before it is replaced.
+
+    An int sets manual throughput. For ``ThroughputProperties``, the maximum
+    autoscale throughput, the increment percent (0 included) and the manual
+    throughput are written when set. The increment percent applies only when a
+    maximum autoscale throughput is supplied.
+
+    :param throughput: The new throughput.
+    :type throughput: int or ~azure.cosmos.ThroughputProperties
+    :param new_throughput_properties: The offer to update.
+    :type new_throughput_properties: dict[str, Any]
+    :raises TypeError: ``throughput`` is not an int or ``ThroughputProperties``.
+    """
     if isinstance(throughput, int):
         new_throughput_properties["content"]["offerThroughput"] = throughput
     else:
@@ -968,50 +1030,56 @@ def _populate_batch_headers(current_headers: dict[str, Any]) -> None:
 def _format_batch_operations(
     operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]]
 ) -> list[dict[str, Any]]:
+    """Turn the caller's batch operations into the list the service expects.
+
+    Each operation is ``(type, args)`` or ``(type, args, options)``. Create,
+    upsert, read and delete take one argument; replace and patch take two.
+    Each entry reads its own copy of the options, so entries can share a dictionary.
+    ``if_match_etag`` takes precedence when both ETag options have a value.
+    Only patch operations accept ``filter_predicate``.
+
+    :param operations: The batch operations.
+    :type operations: Sequence[tuple]
+    :return: One dict per operation.
+    :rtype: list[dict[str, Any]]
+    :raises IndexError: An operation is missing its type or argument tuple.
+    :raises ValueError: A batch entry contains more than three fields.
+    :raises TypeError: A batch entry contains an option not supported by that operation.
+    :raises AttributeError: An operation name is invalid or its argument count is incorrect.
+    """
     final_operations = []
     for index, batch_operation in enumerate(operations):
+        if len(batch_operation) > 3:
+            raise ValueError(f"Too many fields at batch index {index}. Use (name, args) or (name, args, options).")
         try:
             operation_type = batch_operation[0]
             args = batch_operation[1]
         except IndexError as e:
             raise IndexError(f"Operation {index} in batch is missing a field.") from e
         try:
-            kwargs = batch_operation[2]  # type: ignore[misc]
+            kwargs = batch_operation[2].copy()  # type: ignore[misc]
         except IndexError:
             kwargs = {}
 
-        if len(args) == 1:
-            if operation_type.lower() == "create":
-                operation = {"operationType": "Create",
-                             "resourceBody": args[0]}
-            elif operation_type.lower() == "upsert":
-                operation = {"operationType": "Upsert",
-                             "resourceBody": args[0]}
-            elif operation_type.lower() == "read":
-                operation = {"operationType": "Read",
-                             "id": args[0]}
-            elif operation_type.lower() == "delete":
-                operation = {"operationType": "Delete",
-                             "id": args[0]}
-        elif len(args) == 2:
-            if operation_type.lower() == "replace":
-                operation = {"operationType": "Replace",
-                             "id": args[0],
-                             "resourceBody": args[1]}
-            elif operation_type.lower() == "patch":
-                operation = {"operationType": "Patch",
-                             "id": args[0],
-                             "resourceBody": {"operations": args[1]}}
-                filter_predicate = kwargs.pop("filter_predicate", None)
-                if filter_predicate is not None:
-                    operation["resourceBody"]["condition"] = filter_predicate
+        name = operation_type.lower() if isinstance(operation_type, str) else None
+        if name in ("create", "upsert") and len(args) == 1:
+            operation = {"operationType": name.capitalize(), "resourceBody": args[0]}
+        elif name in ("read", "delete") and len(args) == 1:
+            operation = {"operationType": name.capitalize(), "id": args[0]}
+        elif name == "replace" and len(args) == 2:
+            operation = {"operationType": "Replace", "id": args[0], "resourceBody": args[1]}
+        elif name == "patch" and len(args) == 2:
+            operation = {"operationType": "Patch", "id": args[0], "resourceBody": {"operations": args[1]}}
+            filter_predicate = kwargs.pop("filter_predicate", None)
+            if filter_predicate is not None:
+                operation["resourceBody"]["condition"] = filter_predicate
         else:
-            raise AttributeError(
-                f"Operation type or args passed in not recognized for operation with index {index}."
-            )
+            raise AttributeError(f"Invalid operation name or argument count at batch index {index}.")
 
         if_match_etag = kwargs.pop("if_match_etag", None)
         if_none_match_etag = kwargs.pop("if_none_match_etag", None)
+        if kwargs:
+            raise TypeError(f"Unsupported option {next(iter(kwargs))!r} for {name} at batch index {index}.")
         if if_match_etag is not None:
             operation["ifMatch"] = if_match_etag
         elif if_none_match_etag is not None:
@@ -1023,6 +1091,14 @@ def _format_batch_operations(
 
 
 def _build_properties_cache(properties: dict[str, Any], container_link: str) -> dict[str, Any]:
+    """Keep the container properties the SDK reuses: links, resource ID and partition key.
+
+    :param properties: Container properties returned by the service.
+    :type properties: dict[str, Any]
+    :param str container_link: The container's name-based link.
+    :return: ``_self``, ``_rid``, ``partitionKey`` and ``container_link``.
+    :rtype: dict[str, Any]
+    """
     return {
         "_self": properties.get("_self", None), "_rid": properties.get("_rid", None),
         "partitionKey": properties.get("partitionKey", None), "container_link": container_link

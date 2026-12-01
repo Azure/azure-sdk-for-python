@@ -205,7 +205,7 @@ class TestChangeAllVersionsFeed:
                 partition_key_range_id="TestPartitionKeyRangeId",
                 mode=mode,
             )
-        assert str(e.value) == "A fresh AllVersionsAndDeletes feed requires Now and a logical scope or feed_range."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
         # Error if is_start_from_beginning was in invalid type
         with pytest.raises(TypeError) as e:
@@ -220,7 +220,7 @@ class TestChangeAllVersionsFeed:
                 is_start_from_beginning=True,
                 mode=mode,
             )
-        assert str(e.value) == "A fresh AllVersionsAndDeletes feed requires Now and a logical scope or feed_range."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
         # Error if 'is_start_from_beginning' was used with 'start_time'
         with pytest.raises(ValueError) as e:
@@ -248,7 +248,7 @@ class TestChangeAllVersionsFeed:
                 start_time=round_time(),
                 mode=mode,
             )
-        assert str(e.value) == "A fresh AllVersionsAndDeletes feed requires Now and a logical scope or feed_range."
+        assert str(e.value) == "AllVersionsAndDeletes must start from 'Now' and cannot use partition_key_range_id."
 
         # All change-feed settings are keyword-only.
         with pytest.raises(TypeError, match="positional argument"):

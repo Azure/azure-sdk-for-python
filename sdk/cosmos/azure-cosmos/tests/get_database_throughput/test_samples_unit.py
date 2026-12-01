@@ -63,5 +63,11 @@ def test_sync_sample_always_closes_client_rust(fail):
         "read_autoscale_throughput": MagicMock(),
         "update_autoscale_max_throughput": MagicMock(),
     }
-    _function("autoscale_throughput_management.py", "run_sample", namespace)()
+    run = _function("autoscale_throughput_management.py", "run_sample", namespace)
+    if fail:
+        with pytest.raises(exceptions.CosmosHttpResponseError, match="sample failure"):
+            run()
+        client.delete_database.assert_not_called()
+    else:
+        run()
     client.close.assert_called_once_with()

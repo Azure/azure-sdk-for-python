@@ -121,7 +121,7 @@ async def test_native_read_all_faults_and_fresh_enumeration_rust(native_database
         "status_code": 410 if failure == "gone" else 429,
         "sub_status": 1002 if failure == "gone" else 32001,
         "probability": 1.0, "hit_limit": 1, "delay_ms": 5000 if failure == "timeout" else 0,
-        "enabled": failure != "later-page",
+        "enabled": failure not in ("later-page", "timeout"),
     }
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
         TestSettings.host, TestSettings.masterKey, _backend="rust", timeout=20,
@@ -132,6 +132,12 @@ async def test_native_read_all_faults_and_fresh_enumeration_rust(native_database
     try:
         container = client.get_database_client(native_database.id).get_container_client("items")
         container.client_connection = ForbiddenConnection()
+        if failure == "timeout":
+            # Warm the query path before measuring the injected page delay.
+            assert len(await collect(container, asynchronous)) == 76
+            handle = client._adapter._ensure_driver_handle()
+            handle = await handle if asynchronous else handle
+            _rust._debug_set_fault_injection_rule_enabled(handle, identifier, True)
         hook = MagicMock()
         pages = container.read_all_items(
             max_item_count=1, response_hook=hook, timeout=1 if failure == "timeout" else 10

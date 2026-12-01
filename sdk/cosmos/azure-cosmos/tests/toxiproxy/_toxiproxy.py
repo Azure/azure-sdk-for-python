@@ -502,14 +502,19 @@ class OwnedProxy:
             while not stop.is_set():
                 connection = observer.snapshot()[identity]
                 if connection["closed_at"] is not None:
-                    assert (
+                    observed_close = (
                         connection["end_reason"],
                         connection["end_direction"],
                         connection["end_operation"],
-                    ) == expected_close, "Established connection closed without the intended fault"
-                    state[kind + "_at"] = connection["closed_at"]
+                    )
+                    # Release retries after disarming, even if the close evidence is wrong.
                     state["removed_at"] = remove()
                     observer.new_connections.set()
+                    assert observed_close == expected_close, (
+                        f"Connection {identity} closed at {connection['closed_at']} after {kind} was armed "
+                        f"at {state['armed_at']}: expected {expected_close}, observed {observed_close}"
+                    )
+                    state[kind + "_at"] = connection["closed_at"]
                     return
                 assert time.perf_counter() < deadline, "No interruption observed on the warmed connection"
                 stop.wait(0.001)

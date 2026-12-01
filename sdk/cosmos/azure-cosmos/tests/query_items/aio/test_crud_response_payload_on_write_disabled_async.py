@@ -75,7 +75,8 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
     async def test_partitioned_collection_document_crud_and_query_async_rust(self):
         # pylint: disable-next=line-too-long
         # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_partitioned_collection_document_crud_and_query_async
-        created_collection = await self.key_database_for_test.create_container(str(uuid.uuid4()), PartitionKey(path="/id"))
+        owned = await self.key_database_for_test.create_container(str(uuid.uuid4()), PartitionKey(path="/id"))
+        created_collection = self.database_for_test.get_container_client(owned.id)
 
         document_definition = {'id': 'document',
                                'key': 'value'}

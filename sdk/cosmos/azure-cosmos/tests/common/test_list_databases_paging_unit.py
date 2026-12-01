@@ -35,6 +35,7 @@ from azure.cosmos._backend import binding_adapter as sync_adapter_module
 from azure.cosmos.aio._backend import binding_adapter as async_adapter_module
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.errors import BindingProtocolError
+from azure.cosmos._helpers import _list_containers, _list_databases
 from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 from query_items.test_query_backend_routing_unit import (
@@ -69,6 +70,24 @@ def listing(listing_client, request):
 
         connection._CosmosClientConnection__Get.side_effect = respond
     return client, connection, adapter, is_async, old_path
+
+
+@pytest.mark.parametrize("module,config_type", [
+    (_list_databases, _list_databases.ListDatabasesConfig),
+    (_list_containers, _list_containers.ListContainersConfig),
+])
+@pytest.mark.parametrize("scope,expected", [("operation", 101), ("page", 104)])
+def test_listing_timeout_accounts_for_option_preparation_rust(monkeypatch, module, config_type, scope, expected):
+    clock = [100]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+
+    def slow_copy(options):
+        clock[0] += 3
+        return deepcopy(options)
+
+    monkeypatch.setattr(module, "deepcopy", slow_copy)
+    config = config_type(MagicMock(), {"timeout": 1, "request_options": {"timeoutScope": scope}})
+    assert config.deadline() == expected
 
 
 def requests(listing):

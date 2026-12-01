@@ -3,12 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Poll change-feed pages when the customer app advances the async page iterator.
-
-ChangeFeedConfig and ChangeFeedPageState supply the shared settings and
-continuation rules. This module awaits the Rust backend. Constructing the pager
-does not start a metadata request or fetch a page.
-"""
+"""Read change-feed pages asynchronously, starting with the first iteration."""
 
 from typing import Any, Optional
 
@@ -29,14 +24,15 @@ from ..._telemetry import trace_operation_async
 async def _fetch_rust_page(
     config: ChangeFeedConfig, state: ChangeFeedPageState, deadline: Optional[float], **_tracing_kwargs: Any
 ) -> Optional[tuple[Optional[str], list[dict[str, Any]]]]:
-    """Drain one authorized fetch before completing its public page.
+    """Fetch one response and return its page.
 
-    Additional ``_tracing_kwargs`` are consumed by the operation's telemetry decorator.
+    Returns None when the response was the empty first response of a time-based
+    feed, so the caller fetches again.
 
-    :param ChangeFeedConfig config: Prepared feed configuration and async execution backend.
-    :param ChangeFeedPageState state: Iterator progress updated by parsing and response completion.
-    :param float or None deadline: Shared monotonic deadline for the exposed page.
-    :return: Continuation and rows, or None when a bootstrap poll requires another fetch.
+    :param ChangeFeedConfig config: The settings of this change-feed call.
+    :param ChangeFeedPageState state: The progress of this page iterator.
+    :param float or None deadline: The time limit for the whole page, as a monotonic clock value.
+    :return: The continuation token and rows of the page, or None to fetch again.
     :rtype: tuple[str or None, list[dict]] or None
     """
 
@@ -45,7 +41,7 @@ async def _fetch_rust_page(
         try:
             page = await pages.__anext__()
         except StopAsyncIteration as error:
-            raise RuntimeError("Rust backend returned no change-feed page.") from error
+            raise RuntimeError("The change feed ended before the expected page was returned.") from error
         finally:
             await pages.aclose()
         return state.parse(page)
@@ -55,7 +51,12 @@ async def _fetch_rust_page(
 
 
 class AsyncChangeFeedPageIterator(AsyncPageIterator):
-    """Keep this iterator's feed cursor, continuation token, and polling progress."""
+    """Async page iterator for ``query_items_change_feed``.
+
+    Only one page fetch can run at a time. After a retryable setup error, try again
+    with the same iterator. If the iterator is no longer usable, start a new one
+    from the last continuation token you received.
+    """
 
     def __init__(
         self,
@@ -72,24 +73,19 @@ class AsyncChangeFeedPageIterator(AsyncPageIterator):
         return value
 
     async def _fetch(self, _token: Optional[str]) -> tuple[Optional[str], list[dict[str, Any]]]:
-        """Await a poll and then complete its result using the shared state.
+        """Fetch the next page.
 
-        A poll starting at a particular time can require another fetch before
-        returning. Those fetches share one deadline.
+        The first page of a time-based feed can need a second fetch; both fetches
+        share one time limit.
 
-        :param str or None _token: Core pager token; retained state supplies the actual polling position.
-        :return: The durable continuation and documents for the completed poll.
+        :param str or None _token: Not used; the iterator state holds the position.
+        :return: The continuation token and rows of the page.
         :rtype: tuple[str or None, list[dict]]
         """
         state = self.state
         if state.done:
             raise StopAsyncIteration
-        if state.failed:
-            raise RuntimeError("change-feed pager failed; resume a new pager from the last delivered bookmark.")
-        # A blocking context manager would wait rather than reject overlapping async fetches.
-        # The finally block releases this explicitly acquired lock.
-        if not state.lock.acquire(blocking=False):  # pylint: disable=consider-using-with
-            raise RuntimeError("Concurrent use of a change-feed pager is not supported.")
+        state.acquire_fetch_lock()
         try:
             config, deadline = state.config, state.config.deadline()
             state.begin()
@@ -105,11 +101,11 @@ class AsyncChangeFeedPageIterator(AsyncPageIterator):
 
 
 def query_items_change_feed(proxy: Any, kwargs: dict[str, Any]) -> CosmosAsyncItemPaged:
-    """Return a change-feed pager without starting its first poll.
+    """Return an async change-feed pager. No request is sent until the first page is read.
 
-    :param Any proxy: Container proxy supplying its context and resource link.
-    :param dict[str, Any] kwargs: Working change-feed keywords consumed during configuration.
-    :return: Lazy async change-feed pager with operation-owned response headers.
+    :param Any proxy: The container proxy.
+    :param dict[str, Any] kwargs: The change-feed keywords; this function removes the ones it uses.
+    :return: An async change-feed pager.
     :rtype: ~azure.core.async_paging.AsyncItemPaged
     """
     config = ChangeFeedConfig(proxy, kwargs)

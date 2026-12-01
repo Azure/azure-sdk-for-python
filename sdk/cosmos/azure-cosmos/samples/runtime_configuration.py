@@ -1,10 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Customize and share a Rust runtime, without changing the default singleton.
+"""Create a runtime with custom connection settings and share it between clients.
 
 Set ACCOUNT_URI and ACCOUNT_KEY. Database sales and container orders must
 already contain order-42 with partition key customer-17. This sample only reads.
-Rust is the default; no backend selection is needed.
 Run `python runtime_configuration.py` (sync) or add `--async`.
 """
 
@@ -26,19 +25,19 @@ OPTIONS = ConnectionPoolOptions(
 
 
 def run_sync(endpoint: str, key: str) -> None:
-    """Share one custom runtime between clients with different overall defaults."""
+    """Share one custom runtime between clients with different default time limits."""
     runtime = CosmosRuntime.create(connection_pool=OPTIONS)
     with CosmosClient(endpoint, key, runtime=runtime, timeout=30) as first:
         with CosmosClient(endpoint, key, runtime=runtime, timeout=10) as second:
             orders = second.get_database_client("sales").get_container_client("orders")
             print(orders.read_item("order-42", partition_key="customer-17", timeout=2)["id"])
-        # Closing second does not invalidate first's runtime reference.
+        # Closing the second client does not affect the first client; both use the same runtime.
         orders = first.get_database_client("sales").get_container_client("orders")
         print(orders.read_item("order-42", partition_key="customer-17")["id"])
 
 
 async def run_async(endpoint: str, key: str) -> None:
-    """Initialize without blocking the event loop, then share the runtime."""
+    """Create the runtime without blocking the event loop, then share it."""
     runtime = await CosmosRuntime.create_async(connection_pool=OPTIONS)
     async with AsyncCosmosClient(endpoint, key, runtime=runtime, timeout=30) as first:
         async with AsyncCosmosClient(endpoint, key, runtime=runtime, timeout=10) as second:

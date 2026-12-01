@@ -63,34 +63,6 @@ async def find_database(client, id):
         print(database['id'])
 
 
-async def create_database(client, id):
-    print("\n2. Create Database")
-
-    try:
-        await client.create_database(id=id)
-        print('Database with id \'{0}\' created'.format(id))
-
-    except exceptions.CosmosResourceExistsError:
-        print('A database with id \'{0}\' already exists'.format(id))
-
-    print("\n2.8 Create Database - With autoscale settings")
-
-    try:
-        await client.create_database(
-            id=id,
-            offer_throughput=ThroughputProperties(auto_scale_max_throughput=5000, auto_scale_increment_percent=0))
-        print('Database with id \'{0}\' created'.format(id))
-
-    except exceptions.CosmosResourceExistsError:
-        print('A database with id \'{0}\' already exists'.format(id))
-
-    # Alternatively, you can also use the create_database_if_not_exists method to avoid using a try catch
-    # This method attempts to read the database first, and based on the result either creates or returns
-    # the existing database. Due to the additional overhead from attempting a read, it is recommended
-    # to use the create_database() method if you know the database doesn't already exist.
-    await client.create_database_if_not_exists(id=id)
-
-
 async def read_database(client, id):
     print("\n3. Get a Database by id")
 
@@ -140,27 +112,25 @@ async def delete_database(client, id):
 
 async def run_sample():
     async with CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        await find_database(client, DATABASE_ID)
+
+        database = await client.create_database(id=DATABASE_ID)
         try:
-            # query for a database
-            await find_database(client, DATABASE_ID)
-
-            # create a database
-            await create_database(client, DATABASE_ID)
-
-            # get a database using its id
-            await read_database(client, DATABASE_ID)
-
-            # list all databases on an account
+            print(f"Created database '{database.id}'.")
+            await read_database(client, database.id)
             await list_databases(client)
-
-            # delete database by id
-            await delete_database(client, DATABASE_ID)
-
-        except exceptions.CosmosHttpResponseError as e:
-            print('\nrun_sample has caught an error. {0}'.format(e.message))
-
         finally:
-            print("\nrun_sample done")
+            await delete_database(client, database.id)
+
+        autoscale = await client.create_database(
+            id=f"{DATABASE_ID}_autoscale",
+            offer_throughput=ThroughputProperties(auto_scale_max_throughput=5000, auto_scale_increment_percent=0))
+        try:
+            print(f"Created autoscale database '{autoscale.id}'.")
+        finally:
+            await delete_database(client, autoscale.id)
+
+    print("\nrun_sample done")
 
 if __name__ == '__main__':
     asyncio.run(run_sample())

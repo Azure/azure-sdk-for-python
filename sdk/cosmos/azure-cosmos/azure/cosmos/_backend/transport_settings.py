@@ -3,12 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Checks on client keywords, run before the client is built.
-
-Connection settings, such as connection_timeout, are set with
-ConnectionPoolOptions on a CosmosRuntime, not on the client. Passing one to
-the client raises TypeError. These checks also check the client's timeout value.
-"""
+"""Validate the client timeout and reject connection settings that belong to the runtime."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -39,10 +34,10 @@ def validate_client_runtime_settings(kwargs: Mapping[str, Any]) -> None:
         if name in kwargs:
             if name == "request_timeout":
                 raise TypeError(
-                    "request_timeout is a legacy connection-timeout alias measured in milliseconds. "
-                    "Use ConnectionPoolOptions(connection_timeout=value / 1000) to convert its "
-                    "value to seconds, create a runtime with CosmosRuntime.create()/create_async(), "
-                    "then pass runtime= to CosmosClient."
+                    "request_timeout is no longer supported. It set the connection timeout in "
+                    "milliseconds. Use ConnectionPoolOptions(connection_timeout=value / 1000) to give "
+                    "the same value in seconds, create a runtime with "
+                    "CosmosRuntime.create()/create_async(), then pass runtime= to CosmosClient."
                 )
             raise TypeError(
                 f"Configure {name} through ConnectionPoolOptions and "
@@ -63,4 +58,4 @@ def validate_client_runtime_settings(kwargs: Mapping[str, Any]) -> None:
         )
 
         if not is_supported_operation_timeout(timeout):
-            raise ValueError("timeout must be finite, non-boolean seconds >= 1 and < 2**64.")
+            raise ValueError("timeout must be finite, non-boolean seconds >= 1 and < 2**64 after conversion to float.")

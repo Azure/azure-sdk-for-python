@@ -49,9 +49,9 @@ pub(crate) use diagnostics::{attempt_count, operation_count, retry_count};
 // Request-side re-exports ------------------------------------------------
 // pub(crate): ffi/mod.rs imports these by explicit crate::wire:: path.
 pub(crate) use request::{
-    extract_body_bytes, extract_item_operation_inputs,
-    extract_container_feed_prepared_inputs, extract_container_point_prepared_inputs,
-    extract_create_item_id, extract_database_prepared_inputs,
+    extract_body_bytes, extract_container_feed_prepared_inputs,
+    extract_container_point_prepared_inputs, extract_create_item_id,
+    extract_database_prepared_inputs, extract_item_operation_inputs,
     extract_read_feed_ranges_force_refresh, extract_required_item_id, RequestHeadersAndOptions,
 };
 
@@ -78,8 +78,8 @@ pub(crate) use feed_range::{
 };
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
 pub(crate) use offers::{
-    run_get_throughput_operation, run_get_throughput_operation_async, run_replace_throughput_operation,
-    run_replace_throughput_operation_async,
+    run_get_throughput_operation, run_get_throughput_operation_async,
+    run_replace_throughput_operation, run_replace_throughput_operation_async,
 };
 pub(crate) use query::{run_query_operation, run_query_operation_async};
 

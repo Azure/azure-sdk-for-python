@@ -162,9 +162,9 @@ async def run_sample():
 
         except exceptions.CosmosHttpResponseError as e:
             print('\nrun_sample has caught an error. {0}'.format(e.message))
+            raise
 
-        finally:
-            print("\nrun_sample done")
+    print("\nrun_sample done")
 
 if __name__ == '__main__':
     asyncio.run(run_sample())

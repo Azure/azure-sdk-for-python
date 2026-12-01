@@ -75,7 +75,8 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_partitioned_collection_document_crud_and_query
         created_db = self.key_databaseForTest
 
-        created_collection = created_db.create_container("crud-query-container", partition_key=PartitionKey("/pk"))
+        owned = created_db.create_container("crud-query-container", partition_key=PartitionKey("/pk"))
+        created_collection = self.databaseForTest.get_container_client(owned.id)
 
         document_definition = {'id': 'document',
                                'key': 'value',

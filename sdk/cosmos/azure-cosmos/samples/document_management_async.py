@@ -62,15 +62,16 @@ async def read_item(container, doc_id):
 async def read_items(container):
     print('\n1.3 - Reading all items in a container\n')
 
-    # max_item_count is a page-size hint, not a result limit.
-    # Continue the same live iterator; continuation tokens and resumption are not supported.
-    # Use query_items to select all items when you need to save and resume progress.
+    # max_item_count sets the most items in each page; it does not limit the total.
+    # read_all_items cannot continue from a saved continuation token.
+    # To save your place and continue later, use query_items instead.
     read_all_items_response = container.read_all_items(max_item_count=10)
 
     # The asynchronous client returns an asynchronous iterator object for methods that
     # return several items, so attempting to cast this object into a list directly will
     # throw an error; instead, iterate over the items using an async for loop like shown
-    # here and in the query_items() method below. Creating the pager does not perform I/O.
+    # here and in the query_items() method below. Calling read_all_items does not send a request;
+    # requests are sent while you loop over the results.
     item_list = [item async for item in read_all_items_response]
 
     print('Found {0} items'.format(item_list.__len__()))
@@ -113,18 +114,21 @@ async def query_items_with_continuation_token(container):
     )
 
     item_pages = query_iterable.by_page()
-    first_page = await anext(item_pages)  # type: ignore[name-defined]  # cspell:disable-line
+    first_page = await anext(item_pages, None)
+    if first_page is None:
+        return
+    async for item in first_page:
+        print(f"First page item: {item['id']}")
+
     continuation_token = item_pages.continuation_token
+    if not continuation_token:
+        return
 
-    # Other code logic where you only need the first page of results would go here
-
-    # Now we use the continuation token from the first page to pick up where we left off and
-    # access the second page of items
     items_from_continuation = query_iterable.by_page(continuation_token)
-    second_page_items_with_continuation = \
-        [i async for i in await anext(items_from_continuation)]  # type: ignore[name-defined]  # cspell:disable-line
-
-    print('The single items in the second page are {}'.format(second_page_items_with_continuation[0].get("id")))
+    second_page = await anext(items_from_continuation, None)
+    if second_page is not None:
+        async for item in second_page:
+            print(f"Second page item: {item['id']}")
 
 
 async def query_items_single_partition_with_pagination(container):
@@ -285,12 +289,13 @@ async def conditional_patch_item(container, doc_id):
     ]
     filter_predicate = "from c where c.tax_amount = 10"
 
-    print("Filter predicate match failure will result in BadRequestException.")
+    print("If the item does not match the filter, the service returns HTTP 412 and does not apply the patch.")
     try:
         await container.patch_item(item=doc_id, partition_key=doc_id,
                                    patch_operations=operations, filter_predicate=filter_predicate)
     except exceptions.CosmosHttpResponseError as e:
-        assert (e.status_code == StatusCodes.PRECONDITION_FAILED)
+        if e.status_code != StatusCodes.PRECONDITION_FAILED:
+            raise
         print("Failed as expected.")
 
 
@@ -317,7 +322,7 @@ async def patch_item(container, doc_id):
                                                                            response["service_addition"]))
 
 
-async def execute_item_batch(database):
+async def execute_item_batch(database, *, file_path=None):
     print('\n1.11 Executing Batch Item operations\n')
     container = await database.create_container_if_not_exists(id="batch_container",
                                                               partition_key=PartitionKey(path='/account_number'))
@@ -331,16 +336,10 @@ async def execute_item_batch(database):
     upsert_item_operation = ("upsert", (get_sales_order("upsert_item"),))
     read_item_operation = ("read", ("read_item",))
     delete_item_operation = ("delete", ("delete_item",))
-    replace_item_operation = ("replace", ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
-                                                           "message": "item was replaced"}))
     replace_item_if_match_operation = ("replace",
                                        ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
                                                          "message": "item was replaced"}),
-                                       {"if_match_etag": create_response.get_response_headers().get("etag")})
-    replace_item_if_none_match_operation = ("replace",
-                                            ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
-                                                              "message": "item was replaced"}),
-                                            {"if_none_match_etag": create_response.get_response_headers().get("etag")})
+                                       {"if_match_etag": create_response.get_response_headers()["etag"]})
 
     # Put our operations into a list
     batch_operations = [
@@ -348,9 +347,7 @@ async def execute_item_batch(database):
         upsert_item_operation,
         read_item_operation,
         delete_item_operation,
-        replace_item_operation,
-        replace_item_if_match_operation,
-        replace_item_if_none_match_operation]
+        replace_item_if_match_operation]
 
     # Run that list of operations
     batch_results = await container.execute_item_batch(batch_operations=batch_operations, partition_key="Account1")
@@ -358,9 +355,11 @@ async def execute_item_batch(database):
     # one of the operations failed within your batch request.
     print("\nResults for the batch operations: {}\n".format(batch_results))
 
-    # Each JSON Lines document must have account_number="Account1"; the file must fit one batch.
-    with open("file_name.txt", "r", encoding="utf-8") as data_file:
-        operations = [("upsert", (json.loads(line),)) for line in data_file]
+    # Each line of the file must be one JSON item with account_number "Account1".
+    # The whole file is sent as one batch, so it must stay within the batch size limits.
+    if file_path is not None:
+        with open(file_path, "r", encoding="utf-8") as data_file:
+            operations = [("upsert", (json.loads(line),)) for line in data_file]
         await container.execute_item_batch(operations, partition_key="Account1")
 
     # For error handling, you should use try/ except with CosmosBatchOperationError and use the information in the
@@ -370,6 +369,8 @@ async def execute_item_batch(database):
     try:
         await container.execute_item_batch(batch_operations, partition_key="Account1")
     except exceptions.CosmosBatchOperationError as e:
+        if e.status_code != 409:
+            raise
         error_operation_index = e.error_index
         error_operation_response = e.operation_responses[error_operation_index]
         error_operation = batch_operations[error_operation_index]
@@ -577,7 +578,10 @@ async def query_items_with_continuation_token_size_limit(container, doc_id):
         continuation_token_limit=size_limit_in_kb
     )
 
-    print('Continuation Token size has been limited to {}KB.'.format(size_limit_in_kb))
+    count = 0
+    async for _ in items:
+        count += 1
+    print(f"Read {count} items with a requested continuation token limit of {size_limit_in_kb} KB.")
 
 
 def get_sales_order(item_id):
@@ -633,10 +637,8 @@ def get_sales_order_v2(item_id):
 
 async def run_sample():
     async with CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        db = await client.create_database(id=DATABASE_ID)
         try:
-            # setup database for this sample
-            db = await client.create_database_if_not_exists(id=DATABASE_ID)
-
             # setup container for this sample
             container = await db.create_container_if_not_exists(id=CONTAINER_ID,
                                                                 partition_key=PartitionKey(path='/id', kind='Hash'))
@@ -655,6 +657,7 @@ async def run_sample():
             await upsert_item(container, 'SalesOrder1')
             await conditional_patch_item(container, 'SalesOrder1')
             await patch_item(container, 'SalesOrder1')
+            await execute_item_batch(db)
             await delete_item(container, 'SalesOrder1')
             await delete_all_items_by_partition_key(db, "CompanyA")
             await query_items_with_continuation_token_size_limit(container, 'SalesOrder1')
@@ -674,19 +677,13 @@ async def run_sample():
             await patch_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
             await delete_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
             await delete_all_items_by_partition_key_mh(db, ["SalesOrderCompany", "CompanyA"])
-
-            # cleanup database after sample
+        finally:
             try:
                 await client.delete_database(db)
-
             except exceptions.CosmosResourceNotFoundError:
                 pass
 
-        except exceptions.CosmosHttpResponseError as e:
-            print('\nrun_sample has caught an error. {0}'.format(e.message))
-
-        finally:
-            print("\nrun_sample done")
+    print("\nrun_sample done")
 
 
 if __name__ == '__main__':

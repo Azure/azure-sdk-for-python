@@ -42,9 +42,7 @@ def test_order_duplicates_missing_and_empty_pages_rust(mode):
     result = mode.run(proxy.read_items(pairs, response_hook=hook))
     assert [(row["id"], row["pk"]) for row in result] == pairs[:-1]
     assert result[0] is not result[3] and result[0]["nested"] is not result[3]["nested"]
-    assert result.get_response_headers()["x-ms-request-charge"] == "5.5"
-    assert result.get_response_headers()["x-ms-cosmos-sdk-diagnostics"] == "first; empty; last"
-    assert "x-ms-continuation" not in result.get_response_headers()
+    assert result.get_response_headers() == {"x-ms-request-charge": "5.5"}
     hook.assert_called_once()
     assert len(backend.calls) == backend.closed == 3
     assert all(call.cursor is backend.calls[0].cursor for call in backend.calls)
@@ -84,17 +82,35 @@ def test_hook_isolated_once_and_never_replayed_rust(mode, kind):
     assert len(backend.calls) == backend.closed == 1
 
 
-def test_empty_input_no_metadata_or_cursor_and_one_hook_rust(mode):
+@pytest.mark.parametrize("pairs", [[], [("a", "p")]], ids=["empty", "nonempty"])
+def test_async_response_hook_rejected_before_backend_work_rust(mode, pairs):
+    proxy, backend = mode.make()
+    hook = AsyncMock()
+    with pytest.raises(TypeError, match="read_items response_hook must be synchronous"):
+        mode.run(proxy.read_items(pairs, response_hook=hook))
+    hook.assert_not_called()
+    backend.get_container_metadata.assert_not_called()
+    assert not backend.calls
+
+
+def test_empty_input_skips_backend_and_hook_rust(mode):
     proxy, backend = mode.make()
     hook = MagicMock()
     result = mode.run(proxy.read_items([], response_hook=hook))
     assert isinstance(result, CosmosList) and result == []
     assert result.get_response_headers() == {}
-    hook.assert_called_once_with({}, [])
-    assert hook.call_args.args[1] is not result
+    hook.assert_not_called()
     backend.get_container_metadata.assert_not_called()
     backend.create_item_feed_cursor.assert_not_called()
     assert not backend.calls
+
+
+def test_all_requested_items_missing_still_calls_hook_rust(mode):
+    proxy, _ = mode.make([page([], 2)])
+    hook = MagicMock()
+    result = mode.run(proxy.read_items([("missing", "p")], response_hook=hook))
+    assert result == []
+    hook.assert_called_once_with({"x-ms-request-charge": "2.0"}, [])
 
 
 def test_empty_partition_key_rejected_before_backend_work_rust(mode):
@@ -128,6 +144,13 @@ def test_empty_partition_key_rejected_before_backend_work_rust(mode):
     ([], {"request_options": {"maxIntegratedCacheStaleness": -1}}, ValueError),
     ([], {"initial_headers": {"x-ms-continuation": "token"}}, TypeError),
     ([], {"request_options": {"maxConcurrency": 1}}, TypeError),
+    ([("a", "p")], {"initial_headers": {"If-Match": "version"}}, TypeError),
+    ([("a", "p")], {"feed_options": {"initialHeaders": {"X-MS-DocumentDB-PopulateQueryMetrics": "true"}}}, TypeError),
+    ([("a", "p")], {"initial_headers": {"x-test": "ok"},
+                    "request_options": {"initialHeaders": {"User-Agent": "not-supported"}}}, TypeError),
+    ([("a", "p")], {"request_options": {"raw_response_hook": None}}, TypeError),
+    ([("a", "p")], {"feed_options": {"availabilityStrategy": {"threshold_steps_ms": 10}},
+                    "availability_strategy": False}, TypeError),
 ])
 def test_validation_precedes_metadata_even_for_empty_input_rust(mode, items, kwargs, error):
     proxy, backend = mode.make()
@@ -179,7 +202,7 @@ def test_null_or_absent_key_resolves_rust_metadata_before_paging_rust(mode, part
     backend.get_container_metadata.side_effect = resolve
     if legacy:
         backend.name = "core-python"
-        with pytest.raises(NotImplementedError, match="requires the Rust backend"):
+        with pytest.raises(ValueError, match=r"^read_items is not supported with this client configuration\.$"):
             mode.run(proxy.read_items([("item", partition_key)], timeout=20))
         backend.get_container_metadata.assert_not_called()
         backend.create_item_feed_cursor.assert_not_called()

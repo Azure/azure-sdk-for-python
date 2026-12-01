@@ -3,21 +3,21 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Public Rust-backed create/read scenarios with locally inspected spans.
+"""Inspect traces from creating or reading an item in a test account.
 
-Set COSMOSDBCONNECTIONSTRING to an authorized test account (alpha-bank-account
-in the guide). Database alpha-bank-db and container alpha-bank-container must
-already exist with partition key /customerId. The sample
-creates and removes one unique synthetic order; it never changes the resources.
+Set COSMOSDBCONNECTIONSTRING to an authorized test account. The database
+alpha-bank-db and container alpha-bank-container must already exist, with
+/customerId as the partition key. The sample writes a unique test order and
+deletes it after confirming that it was created. It does not create or delete
+the database or container.
 Use --conflict for a setup create followed by a measured duplicate create.
 With no scenario flag, the measured call is a successful create.
 Use --read for a successful read of the setup order, or --read-missing for
 a read of a different, absent ID returning 404. Only the measured client
 request is inspected or optionally exported.
-OpenTelemetry, its SDK, and a rebuilt azure.cosmos._rust extension are required.
-The SDK must use Rust as its default backend.
+Use an SDK build with Rust enabled by default and install OpenTelemetry and its SDK.
 Use --azure-monitor to also export an allowlisted copy of the measured trace.
-Install samples/requirements-telemetry.txt and set
+Install tests/telemetry/requirements-telemetry.txt and set
 APPLICATIONINSIGHTS_CONNECTION_STRING in the same terminal first. Local-only
 remains the default. Export success is not proof of visibility in Azure.
 """
@@ -72,7 +72,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class MeasuredTraceExporter(SpanExporter):
-    """Send only sanitized measured spans; retain export outcomes for the proof.
+    """Export the selected spans and record whether the export succeeded.
 
     :param delegate: Exporter receiving the sanitized spans.
     :type delegate: ~opentelemetry.sdk.trace.export.SpanExporter

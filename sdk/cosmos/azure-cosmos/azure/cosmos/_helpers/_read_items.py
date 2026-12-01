@@ -3,11 +3,11 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Validate read_items inputs and combine their results in the Python wrapper.
+"""Check read_items inputs and put the returned items back in request order.
 
-Each requested item is identified by its id and partition key. Result indexing
-restores the request order, including duplicates. ResponseHeaderAccumulator is
-also reused by feed helpers to combine headers across their fetches.
+Each requested item is identified by its id and partition key. The service
+can return items in any order; the result follows the order of the request,
+and an item requested twice appears twice.
 """
 from __future__ import annotations
 
@@ -25,11 +25,24 @@ from ..exceptions import CosmosHttpResponseError
 from ..partition_key import _Empty, _Undefined, NonePartitionKeyValue, NullPartitionKeyValue
 from ._item_prep import prepare_item_deadline
 from ._paths import parse_paths
-from ._pk_extract import _retrieve_partition_key
+from ._pk_extract import retrieve_partition_key
 from ._resource_validation import validate_resource
+from ._response_parse import validate_response_hook_is_synchronous
 
 
 def partition_key_components(value: Any) -> list[Any]:
+    """Check one requested partition key and return its parts as a list.
+
+    A single value becomes a one-part list. A missing value
+    (NonePartitionKeyValue, or an empty dict, which the SDK treats the same
+    way) becomes _Undefined. NullPartitionKeyValue and None become None.
+
+    :param Any value: Partition key from one (id, partition key) pair.
+    :return: The parts of the partition key.
+    :rtype: list[Any]
+    :raises ValueError: A number is NaN or infinite, or the key has no parts.
+    :raises TypeError: A part is not a string, number, bool, None or missing-key value.
+    """
     values = list(value) if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)) else [value]
     components: list[Any] = []
     for component in values:
@@ -57,6 +70,15 @@ def partition_key_components(value: Any) -> list[Any]:
 
 
 def partition_key_identity(value: Any) -> tuple:
+    """Return a comparable key for matching requested and returned items.
+
+    Each part is tagged with its kind, so True and 1 differ. Numbers are
+    compared as floats, so 1 and 1.0 are the same key.
+
+    :param Any value: Partition key to describe.
+    :return: A hashable description of the partition key.
+    :rtype: tuple
+    """
     return tuple(
         ("undefined",) if isinstance(component, _Undefined)
         else ("null",) if component is None
@@ -70,10 +92,22 @@ def partition_key_identity(value: Any) -> tuple:
 def prepare_read_items(
     items: Any, kwargs: dict[str, Any]
 ) -> tuple[list[tuple[str, Any]], Optional[float]]:
+    """Check the requested (id, partition key) pairs and start the time limit.
+
+    The pairs are copied, so later changes by the caller do not affect the
+    request. When a time limit was already set by an outer call, the earlier
+    of the two deadlines is used.
+
+    :param Any items: Sequence of (id, partition key) pairs.
+    :param dict[str, Any] kwargs: Call keywords; request_options and the deadline are updated in place.
+    :return: The copied pairs and the monotonic deadline, or None when there is no time limit.
+    :rtype: tuple[list[tuple[str, Any]], float or None]
+    """
     started = time.monotonic()
     hook = kwargs.get("response_hook")
     if hook is not None and not callable(hook):
         raise TypeError("read_items response_hook must be callable or None.")
+    validate_response_hook_is_synchronous(hook, "read_items")
     if not isinstance(items, Sequence) or isinstance(items, (str, bytes, bytearray)):
         raise TypeError("read_items items must be a sequence of (ID, partition key) pairs.")
     snapshot = []
@@ -88,6 +122,8 @@ def prepare_read_items(
         validate_resource({"id": item_id})
         partition_key_components(key)
         snapshot.append((item_id, deepcopy(key)))
+    # Accept feed_options as another name for request_options; the time limit
+    # below reads its timeout from request_options.
     if "request_options" not in kwargs and "feed_options" in kwargs:
         kwargs["request_options"] = kwargs.pop("feed_options")
     deadline = prepare_item_deadline(kwargs, "read_items", started)
@@ -101,6 +137,18 @@ def prepare_read_items(
 
 
 def normalize_read_items(items: Sequence, definition: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    """Shape each requested partition key to match the container's partition key definition.
+
+    A single, non-hierarchical key becomes a scalar. A hierarchical key
+    remains a list, even with one component. For a single system key, a
+    missing value becomes the empty key.
+
+    :param Sequence items: Checked (id, partition key) pairs.
+    :param Mapping[str, Any] definition: The container's partition key paths, kind and systemKey flag.
+    :return: The pairs with partition keys shaped for the container.
+    :rtype: list[tuple[str, Any]]
+    :raises ValueError: The container has no partition key paths, or a key has the wrong number of parts.
+    """
     paths = definition.get("paths", [])
     if not paths:
         raise ValueError("read_items requires a partition key definition.")
@@ -120,6 +168,12 @@ def normalize_read_items(items: Sequence, definition: Mapping[str, Any]) -> list
 
 
 def index_requested_items(items: Sequence) -> dict[tuple, list[int]]:
+    """Map each requested (id, partition key) to its positions in the request.
+
+    :param Sequence items: (position, id, partition key) entries.
+    :return: For each requested item, the list of positions where it was requested.
+    :rtype: dict[tuple, list[int]]
+    """
     indices: dict[tuple, list[int]] = {}
     for index, item_id, key in items:
         indices.setdefault((item_id, partition_key_identity(key)), []).append(index)
@@ -127,11 +181,24 @@ def index_requested_items(items: Sequence) -> dict[tuple, list[int]]:
 
 
 def index_query_results(results: Sequence, indices: dict[tuple, list[int]], definition: Mapping) -> list:
+    """Pair each returned item with the request positions it answers.
+
+    The partition key is read from each returned item. An item requested more
+    than once gets its own copy for each position. If the service returns the
+    same item twice, the second copy is ignored.
+
+    :param Sequence results: Items returned by the service.
+    :param dict[tuple, list[int]] indices: Output of index_requested_items.
+    :param Mapping definition: The container's partition key paths and systemKey flag.
+    :return: (position, item) entries, not yet sorted.
+    :rtype: list[tuple[int, Any]]
+    :raises CosmosHttpResponseError: The service returned an item that was not requested.
+    """
     indexed: list[tuple[int, Any]] = []
     seen = set()
     for item in results:
         components = [
-            _retrieve_partition_key(parse_paths([path]), item, definition.get("systemKey", False))
+            retrieve_partition_key(parse_paths([path]), item, definition.get("systemKey", False))
             for path in definition["paths"]
         ]
         identity = (item.get("id"), partition_key_identity(components))
@@ -145,36 +212,15 @@ def index_query_results(results: Sequence, indices: dict[tuple, list[int]], defi
     return indexed
 
 
-class ResponseHeaderAccumulator:
-    """Combine response headers without fetching or advancing a feed.
-
-    Request charges "1.0" and "2.0" become "3.0". Diagnostic strings are joined;
-    other headers keep their latest value. Empty pages still contribute their
-    available headers.
-    """
-
-    def __init__(self) -> None:
-        self.headers = CaseInsensitiveDict()
-        self.charge = 0.0
-        self.diagnostics: list[str] = []
-
-    def __call__(self, headers: Mapping, _: Any) -> None:
-        headers = CaseInsensitiveDict(headers)
-        charge = headers.get("x-ms-request-charge")
-        if charge is not None:
-            self.charge += float(charge)
-            if not math.isfinite(self.charge):
-                raise ValueError("read_items received a non-finite request charge.")
-        diagnostic = headers.get("x-ms-cosmos-sdk-diagnostics")
-        if diagnostic is not None:
-            self.diagnostics.append(diagnostic)
-        self.headers.update(headers)
-        self.headers["x-ms-request-charge"] = str(self.charge)
-        if self.diagnostics:
-            self.headers["x-ms-cosmos-sdk-diagnostics"] = "; ".join(self.diagnostics)
-
-
 def complete_read_items_response(result: CosmosList, hook: Any, deadline: Optional[float]) -> CosmosList:
+    """Check the time limit, then call the hook once with copies of the headers and items.
+
+    :param CosmosList result: The finished read_items result, returned unchanged.
+    :param callable or None hook: The caller's response hook, or None.
+    :param float or None deadline: Monotonic deadline checked before calling the hook.
+    :return: The original result.
+    :rtype: ~azure.cosmos.CosmosList
+    """
     remaining_timeout(deadline)
     if hook is not None:
         headers = result.get_response_headers()

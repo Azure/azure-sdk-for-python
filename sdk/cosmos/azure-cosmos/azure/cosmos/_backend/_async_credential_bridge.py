@@ -3,19 +3,11 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Run async credential calls on the customer event loop.
+"""Run asynchronous token requests on the credential's original event loop.
 
-The asynchronous adapter acquires a bridge on its first use, before native
-driver acquisition moves to a worker. The binding schedules token requests
-through _start_token_request and waits asynchronously for their results.
-The bridge never creates a thread, stops the customer event loop, or closes the
-customer's credential.
-
-Clients sharing a credential on the same customer event loop share a bridge. Each acquisition
-needs one release. The last release requests cancellation of this bridge's
-pending token calls only; cancellation cannot forcibly stop credential code.
-The customer app must use the credential on its original customer event loop
-and keep that loop running until its async clients and credential have been closed.
+Clients using the same credential and loop share a bridge. Pair each acquisition with a release.
+The last release requests cancellation of pending token calls but does not close the credential
+or stop its loop. Keep the loop running through client and credential cleanup.
 """
 
 from __future__ import annotations
@@ -35,7 +27,7 @@ _REGISTRY_LOCK = threading.Lock()
 
 
 class AsyncTokenCredentialBridge:
-    """Schedule token requests on the customer event loop for the binding."""
+    """Schedule token requests on the credential's event loop."""
 
     @classmethod
     def acquire(

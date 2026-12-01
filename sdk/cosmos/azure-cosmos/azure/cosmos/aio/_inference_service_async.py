@@ -59,7 +59,12 @@ class _InferenceService:
     inference_service_default_scope = Constants.INFERENCE_SERVICE_DEFAULT_SCOPE
 
     def __init__(self, settings: InferenceClientSettings[AsyncTokenCredential]):
-        """Initialize the separate inference pipeline from client-owned settings."""
+        """Build the HTTP pipeline for the semantic reranking service from the client's settings.
+
+        :param settings: Credential, timeout, retry, user agent and logging settings from the client.
+        :type settings: ~azure.cosmos._inference_client.InferenceClientSettings
+        :raises ValueError: The endpoint environment variable is not set, or there is no credential.
+        """
         self._settings = settings
         self._aad_credentials = settings.aad_credentials
         self._token_scope = self.inference_service_default_scope
@@ -152,7 +157,7 @@ class _InferenceService:
     def _get_ssl_verification_setting(self) -> bool:
         """Determine whether SSL verification should be enabled for inference endpoint.
 
-        This retains the core client's local-emulator exception.
+        Certificate checks are turned off only when the endpoint host is localhost or 127.0.0.1.
 
         :returns: True if SSL verification is enabled, otherwise False.
         :rtype: bool

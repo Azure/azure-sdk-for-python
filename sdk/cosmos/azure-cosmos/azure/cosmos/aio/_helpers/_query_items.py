@@ -3,13 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Fetch query pages while retaining a feed cursor in the async page iterator.
-
-QueryConfig prepares the query once; QueryPageState owns this iterator's
-progress and continuation checks. This module awaits backend pages and returns
-their rows for async iteration, using the same completion rules as the
-synchronous query helper.
-"""
+"""Fetch item query results one page at a time during asynchronous iteration."""
 
 from typing import Any, AsyncIterator, Optional
 
@@ -30,13 +24,13 @@ from ..._telemetry import trace_operation_async
 async def _fetch_rust_page(
     config: QueryConfig, state: QueryPageState, deadline: Optional[float], **_tracing_kwargs: Any
 ) -> Optional[list[Any]]:
-    """Record one internal fetch and finish its authorized work before acceptance.
+    """Fetch one query page.
 
-    :param QueryConfig config: Prepared query configuration and async execution backend.
-    :param QueryPageState state: Iterator progress updated by parsing and response completion.
-    :param float or None deadline: Shared monotonic deadline for the exposed page.
-    Additional ``_tracing_kwargs`` are consumed by the operation's telemetry decorator.
-    :return: Accepted page rows, or None when another internal page must be fetched.
+    :param QueryConfig config: The checked query inputs.
+    :param QueryPageState state: The iterator's progress; it is updated with the page.
+    :param float or None deadline: The time (monotonic clock) by which the page must be delivered.
+    The tracing decorator reads the other keywords (``_tracing_kwargs``).
+    :return: The rows to deliver, or None when the page was empty and another fetch is needed.
     :rtype: list[Any] or None
     """
     previous = state.token
@@ -49,7 +43,7 @@ async def _fetch_rust_page(
         try:
             page = await pages.__anext__()
         except StopAsyncIteration as error:
-            raise RuntimeError("Rust backend returned no query page.") from error
+            raise RuntimeError("The query ended before the expected page was returned.") from error
         finally:
             await pages.aclose()
         return state.parse(page)
@@ -59,7 +53,7 @@ async def _fetch_rust_page(
 
 
 class AsyncQueryPageIterator(AsyncIterator[AsyncIterator[Any]]):
-    """Keep one query's progress and reject overlapping fetches on this iterator."""
+    """Return query pages one at a time; a second fetch while one is running raises."""
 
     def __init__(
         self,
@@ -74,24 +68,25 @@ class AsyncQueryPageIterator(AsyncIterator[AsyncIterator[Any]]):
     def continuation_token(self) -> Optional[str]:
         """Return the last delivered continuation token, not progress from a pending fetch.
 
-        A query can have more rows even when it cannot provide a resumable
-        continuation token. In that case this property raises; iteration can
-        still continue using the feed cursor.
+        Some queries cannot be resumed from a token. For them this property
+        raises, but iteration can continue.
 
-        :return: The continuation token for the last successfully delivered page.
+        :return: The continuation token of the last delivered page.
         :rtype: str or None
+        :raises NotImplementedError: This query cannot be resumed from a token.
         """
         if not self.state.resumable:
-            raise NotImplementedError("The driver cannot bookmark this query shape; continue using this iterator.")
+            raise NotImplementedError(
+                "This query cannot be resumed from a continuation token; continue using this iterator."
+            )
         return self.state.last_delivered_continuation_token
 
     async def __anext__(self) -> Any:
-        """Await enough backend pages to deliver rows or reach the end of the query.
+        """Fetch pages until one has rows or the query ends.
 
-        Empty pages share the same deadline. The shared state checks has_more
-        and token progress; this method does not infer completion from a missing
-        token alone. Each exposed response notifies the hook before publishing
-        the last delivered continuation token.
+        Responses skipped during this fetch share one deadline. A missing token
+        does not end the query; the page must indicate that no results remain.
+        The response hook runs before the iterator publishes the new token.
 
         :return: An async iterator over the next accepted page's rows.
         :rtype: AsyncIterator[Any]
@@ -119,11 +114,11 @@ class AsyncQueryPageIterator(AsyncIterator[AsyncIterator[Any]]):
 
 
 def query_items(proxy: Any, kwargs: dict[str, Any]) -> CosmosAsyncItemPaged:
-    """Prepare query inputs and return a pager; fetching waits for async iteration.
+    """Check the query inputs and return a pager; pages are fetched during async iteration.
 
-    :param Any proxy: Container proxy supplying its context and resource link.
-    :param dict[str, Any] kwargs: Working query keywords consumed during configuration.
-    :return: Lazy async query pager sharing per-operation response headers.
+    :param Any proxy: The async container proxy to query.
+    :param dict[str, Any] kwargs: The caller's query_items keywords.
+    :return: A pager over the query results.
     :rtype: ~azure.core.async_paging.AsyncItemPaged
     """
     config = QueryConfig(proxy, kwargs)

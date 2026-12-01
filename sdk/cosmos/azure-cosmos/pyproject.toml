@@ -5,7 +5,9 @@ requires      = ["maturin==1.15.0"]
 build-backend = "azure_cosmos_package_builder"
 backend-path = ["."]
 
-# _version.py is authoritative; repository release tools synchronize this copy.
+# _version.py holds the package version. This copy, api.metadata.yml and the newest
+# CHANGELOG.md heading must show the same version. Every build checks this and
+# stops if they differ.
 [project]
 name = "azure-cosmos"
 version = "4.17.2"
@@ -42,7 +44,8 @@ Homepage = "https://github.com/Azure/azure-sdk-for-python"
 Repository = "https://github.com/Azure/azure-sdk-for-python"
 Changelog = "https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/CHANGELOG.md"
 
-# These are prototype targets, not the final release support policy.
+# Wheels: one per platform, for Python 3.10 and newer. Windows x64 and ARM64,
+# Linux (glibc) x86_64 and aarch64, macOS arm64.
 [tool.cibuildwheel]
 build = ["cp310-*"]
 skip = ["*-musllinux*"]
@@ -80,9 +83,8 @@ environment = { CARGO_BUILD_TARGET = "aarch64-pc-windows-msvc", PYO3_CROSS_LIB_D
 [tool.maturin]
 locked = true
 
-# Path to the binding crate's Cargo.toml. Maturin invokes `cargo build`
-# from there, locates the produced cdylib, renames it to
-# _rust.{pyd,so} and drops it into azure/cosmos/.
+# Cargo.toml of the compiled part of the SDK. Maturin builds it, names the
+# result _rust.pyd or _rust.so, and puts it in azure/cosmos/.
 manifest-path = "azure_cosmos_rust/Cargo.toml"
 
 # Where the Python source tree lives, relative to this pyproject.toml.
@@ -97,8 +99,8 @@ module-name = "azure.cosmos._rust"
 # libpython at build time).
 features = ["pyo3/extension-module"]
 
-# The SDK package builder stages approved target-platform QueryPlanInterop files
-# here only while assembling a wheel. Source distributions never include them.
+# Wheel builds copy the QueryPlanInterop library files for the target platform
+# into azure/cosmos/.libs. Source archives never include them.
 include = [
     { path = "azure/cosmos/_rust.pyi", format = "wheel" },
     { path = "azure/cosmos/_rust.pyi", format = "sdist" },
@@ -122,11 +124,13 @@ exclude = [
     "azure/cosmos/_rust.*.so",
     "azure/cosmos/_rust.*.pyd",
     "azure/cosmos/_rust.*.dylib",
-    # The shared azure folder belongs to no single package; main's setup.py also left it out.
+    # The shared azure folder belongs to no single package, so the wheel leaves out azure/__init__.py.
     { path = "azure/__init__.py", format = "wheel" },
 ]
 
 [tool.azure-sdk-build]
+# Marks that the four version copies must be updated together. The shared
+# version tools do not act on this setting yet.
 synchronize-version-metadata = true
 mypy = true
 pyright = false

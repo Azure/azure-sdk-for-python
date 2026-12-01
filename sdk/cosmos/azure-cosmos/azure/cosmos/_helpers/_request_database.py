@@ -3,18 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Build prepared requests for the database operations.
-
-Covers create, read and delete of a database, plus the checks that decide
-whether a given call can run on the Rust path at all. A database is
-account-scoped, so these requests carry no item partition-key value and use
-an empty container link. The shared record's partition-key field is unused
-by database binding calls.
-
-The eligibility predicates screen known unsupported settings before execution.
-They do not prove service acceptance or exhaustively validate arbitrary internal
-option mappings. The caller's migration policy decides how to handle ineligibility.
-"""
+"""Build database requests and check which options each operation supports."""
 from __future__ import annotations
 
 import json
@@ -34,10 +23,9 @@ from ._request_settings import (
     account_request_settings,
     build_customer_headers,
     compose_options_from_kwargs,
-    HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE,
+    driver_owned_header_names,
     OPTION_FIELDS,
     OPTION_HEADER_NAMES,
-    is_supported_operation_timeout,
     reject_unsupported_feed_options,
     validate_operation_timeout,
 )
@@ -45,19 +33,17 @@ from ._resource_validation import validate_resource
 from ._wire_encoding import serialize_body_to_bytes
 
 
-# The only per-call keyword arguments a database read can carry onto the Rust
-# path. ``timeout`` becomes the normalized ``timeout_seconds`` request option;
-# ``response_hook`` is invoked by the coordinator after the response is parsed,
-# so it never has to reach the binding. Other legacy settings, such as
-# ``connection_timeout``, cannot govern the Rust transport, so their presence
-# rejects the Rust read instead of dropping them (see
-# ``is_read_database_rust_eligible``).
-_RUST_READ_DATABASE_SUPPORTED_KWARGS = frozenset({
+# The only keywords a database read accepts besides its options. ``timeout``
+# becomes the time limit of the request, and ``response_hook`` is called after
+# the response is parsed. Any other keyword, such as ``connection_timeout``,
+# makes the read fail with an error, because the SDK cannot apply it to this
+# request.
+_READ_DATABASE_SUPPORTED_KWARGS = frozenset({
     Constants.Kwargs.TIMEOUT,
     "response_hook",
-    # Metadata preload forwards this internal timestamp; it is not a wire setting.
+    # The SDK passes this internal start time; it is not sent with the request.
     Constants.OperationStartTime,
-    # Azure Core handles these controls; they are not driver settings.
+    # Azure Core handles tracing; these are not sent with the request.
     "tracing_options",
     "tracing_attributes",
 })
@@ -81,9 +67,13 @@ def prepare_create_database_options(
     *, operation_name: str = "create_database",
     defaults: Optional[ClientOperationDefaults] = None,
 ) -> tuple[dict[str, Any], Optional[float]]:
-    """Snapshot creation inputs and establish one budget before driver setup.
+    """Check and copy the options for creating a database, and compute its deadline.
 
-    :param dict[str, Any] kwargs: Working call keywords, consumed and normalized in place.
+    The time limit starts when this function is called, so the checks count
+    toward it. Unsupported options raise ``TypeError``, as do values such as
+    ``initial_headers=42`` or ``offer_throughput="400"``. A timeout of zero raises ``ValueError``.
+
+    :param dict[str, Any] kwargs: Call keywords; options are removed and normalized in place.
     :param int or azure.cosmos.ThroughputProperties or None offer: Explicit creation throughput.
     :keyword str operation_name: Operation name used in validation errors.
     :keyword ClientOperationDefaults or None defaults: Client defaults applied after validation.
@@ -105,7 +95,7 @@ def prepare_create_database_options(
         )
     if Constants.Kwargs.RETRY_WRITE in options:
         raise TypeError(
-            f"{operation_name}() does not accept retry_write; the Rust driver manages write retries."
+            f"{operation_name}() does not accept retry_write; the SDK chooses which write failures to retry."
         )
     if "responsePayloadOnWriteDisabled" in options or "no_response" in options:
         raise TypeError(
@@ -120,15 +110,15 @@ def prepare_create_database_options(
         options,
     )
     timeout = kwargs.get("timeout", options.pop("timeout", None))
-    if not is_supported_operation_timeout(timeout):
-        raise ValueError(f"{operation_name} timeout must be None or a finite number of seconds >= 1 and < 2**64.")
+    validate_operation_timeout(timeout, operation_name)
     if timeout is not None or "timeout" in kwargs:
         kwargs["timeout"] = timeout
     _apply_creation_throughput(options, offer)
     initial = build_customer_headers(options.get("initialHeaders"))
     _validate_creation_headers(options, initial, operation_name)
-    # Reads omit these fields, so their local validation must happen before the
-    # workflow can return an existing database without preparing creation.
+    # The existence read in create_database_if_not_exists does not send
+    # throughput, so check it here; otherwise a bad value would not be reported
+    # when the database already exists.
     throughput = ResourceSettings(
         offer_throughput=options.get("offerThroughput"),
         autoscale_settings=options.get("autoUpgradePolicy"),
@@ -254,20 +244,21 @@ def database_existence_read_options(
     return read_options
 
 
-def is_create_database_rust_eligible(
+def is_create_database_supported(
     request_options: Mapping[str, Any], operation_kwargs: Mapping[str, Any],
 ) -> bool:
-    """Reject settings that cannot describe an account-level creation request.
+    """Check option and header names for a create-database request.
 
-    A bad timeout raises ``ValueError``; it is a wrong value, not a Rust limit.
+    This check does not validate combinations such as manual throughput and autoscale.
 
     :param Mapping[str, Any] request_options: Internal creation options to check.
     :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
-    :return: Whether Rust can represent these account-level creation settings.
+    :return: True if the keyword and option names are allowed and no header name is rejected.
     :rtype: bool
+    :raises ValueError: If ``timeout`` is not a supported number of seconds.
     """
     validate_operation_timeout(operation_kwargs.get("timeout"))
-    # Azure Core owns tracing controls; they are not native request settings.
+    # Azure Core handles tracing_options and tracing_attributes; they are not sent.
     if set(operation_kwargs).difference({"timeout", "tracing_options", "tracing_attributes"}):
         return False
     if set(request_options).difference(_CREATE_DATABASE_OPTIONS):
@@ -287,7 +278,7 @@ def build_create_database_prepared(
     *,
     kwargs: Optional[Mapping[str, Any]] = None,
 ) -> PreparedRequest:
-    """Build the account-level prepared request consumed by BindingAdapter.
+    """Build the request that creates a database.
 
     :param dict[str, Any] database: Database properties containing the resource ID.
     :param Mapping[str, Any] request_options: Internal creation options to translate.
@@ -334,17 +325,14 @@ def build_read_database_prepared(
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
     read_options = dict(request_options)
-    # Database reads are master-resource requests. The legacy session layer never
-    # attaches a session token to them (``_base._is_session_token_request`` returns
-    # False for a master resource), and ``_base.GetHeaders`` suppresses
-    # x-ms-cosmos-intended-collection-rid when resource_type == 'dbs'. Drop both so
-    # the Rust request carries the same headers the legacy request would.
+    # A database belongs to the account, so no session token and no container
+    # resource ID header are sent, as in earlier SDK versions.
     read_options.pop("sessionToken", None)
     read_options.pop(Constants.ContainerRID, None)
     normalized_database_id = str(database_id).rstrip("/")
     if not normalized_database_id:
-        # Match the legacy link parser instead of sending an account-level
-        # ``/dbs/`` request that fails later with a different service error.
+        # Raise the same error earlier SDK versions raised, instead of sending a
+        # request that the service backend rejects with a different error.
         raise ValueError("Failed Parsing ResourceID from link: /dbs/")
     headers, settings = account_request_settings(read_options, kwargs)
     return PreparedRequest(
@@ -354,40 +342,33 @@ def build_read_database_prepared(
         partition_key=BindingPartitionKey("cross_partition"),
         headers=headers,
         settings=settings,
-        # The legacy path routes the id through ``base.GetPathFromLink`` /
-        # ``GetResourceIdOrFullNameFromLink``, which tolerate a trailing slash
-        # ("dbs/mydb/" reads database "mydb"). The binding takes the bare name and
-        # builds the path itself, so strip the slash here to keep the two paths
-        # reading the same database.
+        # A trailing slash is removed, so "mydb/" reads database "mydb", as in
+        # earlier SDK versions.
         item_id=normalized_database_id,
     )
 
 
-def is_read_database_rust_eligible(
+def is_read_database_supported(
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
 ) -> bool:
-    """Screen database-read options for known Rust representation limits.
+    """Return whether the SDK can send a ``DatabaseProxy.read()`` request with these options.
 
-    Applies to standalone ``DatabaseProxy.read``. The existence read in
-    ``create_database_if_not_exists`` uses the creation contract, which allows
-    driver-owned header overrides on both steps with driver values taking
-    precedence.
+    Returns False when the call includes something the SDK cannot apply and
+    would otherwise drop without telling the caller:
 
-    Returns ``False`` when the caller asked for
-    something the Rust path would drop without saying so:
+    * a keyword outside ``_READ_DATABASE_SUPPORTED_KWARGS``, such as
+      ``connection_timeout``;
+    * an ``initial_headers`` entry for a header the SDK always sets itself,
+      such as ``User-Agent``;
+    * a timeout given only inside the options dictionary.
 
-    * any operation kwarg outside ``_RUST_READ_DATABASE_SUPPORTED_KWARGS`` --
-      for example ``connection_timeout``, which the
-      legacy azure-core pipeline consumes and the Rust path never sees.
-    * ``initial_headers`` containing a standard header the driver always
-      overwrites. The legacy pipeline preserves those caller overrides.
+    The existence read in ``create_database_if_not_exists`` uses the create
+    checks instead.
 
     A ``timeout`` that is not None or a finite, non-boolean number of seconds
-    from 1 up to 2**64 raises ``ValueError`` instead, because it is a wrong value
-    rather than something Rust cannot do. For example, ``timeout=0.5`` raises
-    ``ValueError``. Eligibility is not permission
-    to retry a failed operation through the legacy path.
+    from 1 up to (not including) 2**64 raises ``ValueError`` instead, because
+    the value itself is wrong. For example, ``timeout=0.5`` raises ``ValueError``.
 
     :param request_options: The internal options dict for this read.
     :type request_options: Mapping[str, Any]
@@ -397,63 +378,78 @@ def is_read_database_rust_eligible(
     :rtype: bool
     :raises ValueError: If ``timeout`` is not a supported number of seconds.
     """
-    return _database_request_options_error(request_options, operation_kwargs) is None
+    return resource_request_options_error(request_options, operation_kwargs) is None
 
 
-def read_database_routing(
+def database_read_or_delete_routing(
+    operation: str,
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
 ) -> OperationRouting:
-    """Keep argument-specific rejection messages on the Rust database-read path.
-
-    :param Mapping[str, Any] request_options: Internal read options to check.
-    :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
-    :return: Read routing with an explanatory message for unsupported arguments.
-    :rtype: ~azure.cosmos._backend.capabilities.OperationRouting
-    """
-    error = _database_request_options_error(request_options, operation_kwargs)
+    """Keep the reason a database read or delete cannot use the supplied options."""
+    error = resource_request_options_error(request_options, operation_kwargs)
+    method = "DatabaseProxy.read" if operation == OP_READ_DATABASE else "delete_database"
     return OperationRouting(
-        OP_READ_DATABASE,
+        operation,
         error is None,
-        unsupported_message=f"DatabaseProxy.read() {error}" if error is not None else None,
+        unsupported_message=f"{method}() {error}" if error is not None else None,
     )
 
 
-def _database_request_options_error(
+def resource_request_options_error(
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
 ) -> Optional[str]:
+    """Check request options shared by database and container operations.
+
+    The text is the end of an error message and starts with a verb, for example
+    "does not support keyword argument(s): 'x'; remove these arguments.". The
+    caller puts the operation name in front of it.
+
+    :param Mapping[str, Any] request_options: Internal options to check.
+    :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
+    :return: The reason, or None when every option is supported.
+    :rtype: str or None
+    :raises ValueError: If ``timeout`` is not a supported number of seconds.
+    """
     timeout = operation_kwargs.get(Constants.Kwargs.TIMEOUT)
     validate_operation_timeout(timeout)
     option_timeout = request_options.get(Constants.Kwargs.TIMEOUT)
-    # The prepared request forwards kwargs, not a timeout supplied only in options.
+    # Only the timeout keyword is sent with the request; a timeout given only
+    # in the options dictionary would be ignored.
     if option_timeout is not None and option_timeout != timeout:
-        return "does not accept timeout inside an options dictionary; pass timeout directly to read()."
+        return "does not accept timeout inside an options dictionary; pass timeout directly as a keyword argument."
     if "connection_timeout" in operation_kwargs:
         return (
             "does not accept per-call connection_timeout; configure "
             "ConnectionPoolOptions.connection_timeout on the client's CosmosRuntime instead."
         )
-    unsupported_kwargs = set(operation_kwargs).difference(_RUST_READ_DATABASE_SUPPORTED_KWARGS)
+    unsupported_kwargs = set(operation_kwargs).difference(_READ_DATABASE_SUPPORTED_KWARGS)
     if unsupported_kwargs:
         names = ", ".join(sorted(repr(name) for name in unsupported_kwargs))
         return f"does not support keyword argument(s): {names}; remove these arguments."
-    initial_headers = request_options.get("initialHeaders")
-    if isinstance(initial_headers, Mapping):
-        unsupported_headers = [
-            name
-            for name in initial_headers
-            if isinstance(name, str) and name.lower() in HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE
-        ]
-        if unsupported_headers:
-            names = ", ".join(sorted(repr(name) for name in unsupported_headers))
-            return f"does not support initial_headers override(s): {names}; remove these overrides."
+    unsupported_headers = driver_owned_header_names(request_options)
+    if unsupported_headers:
+        names = ", ".join(repr(name) for name in unsupported_headers)
+        return f"does not support initial_headers override(s): {names}; the SDK sets these headers."
     return None
 
 
 def validate_obsolete_resource_options(
     kwargs: Mapping[str, Any], operation: str
 ) -> None:
+    """Reject the ``session_token`` and ``populate_query_metrics`` options.
+
+    Both are looked for as keywords and inside ``request_options`` and
+    ``feed_options``. The SDK does not support them for database and container
+    operations.
+
+    :param Mapping[str, Any] kwargs: Call keywords, including the options dictionaries.
+    :param str operation: Operation name used in the error message.
+    :return: None.
+    :rtype: None
+    :raises TypeError: If either option is given.
+    """
     for option, key in (
         ("session_token", "sessionToken"),
         ("populate_query_metrics", "populateQueryMetrics"),
@@ -463,26 +459,6 @@ def validate_obsolete_resource_options(
             for options in (kwargs.get("request_options"), kwargs.get("feed_options"))
         ):
             raise TypeError(f"{operation}() does not support the '{option}' option")
-
-
-def validate_database_read_kwargs(kwargs: Mapping[str, Any]) -> None:
-    """Reject excluded read options before either options dictionary is consumed.
-
-    :param Mapping[str, Any] kwargs: Call keywords and nested options to inspect.
-    :return: None.
-    :rtype: None
-    """
-    validate_obsolete_resource_options(kwargs, "DatabaseProxy.read")
-
-
-def validate_database_delete_kwargs(kwargs: Mapping[str, Any]) -> None:
-    """Reject excluded delete options before building or sending a request.
-
-    :param Mapping[str, Any] kwargs: Call keywords and nested options to inspect.
-    :return: None.
-    :rtype: None
-    """
-    validate_obsolete_resource_options(kwargs, "delete_database")
 
 
 def build_delete_database_prepared(
@@ -500,9 +476,7 @@ def build_delete_database_prepared(
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
     delete_options = dict(request_options)
-    # Same suppression as the read: a database is a master resource, so the legacy
-    # session layer attaches no session token and ``_base.GetHeaders`` drops
-    # x-ms-cosmos-intended-collection-rid when resource_type == 'dbs'.
+    # As for the read, no session token and no container resource ID header are sent.
     delete_options.pop("sessionToken", None)
     delete_options.pop(Constants.ContainerRID, None)
     database_id = _database_id_from_link(database_link)
@@ -535,17 +509,3 @@ def _database_id_from_link(database_link: Any) -> str:
     if not normalized:
         raise ValueError("Failed Parsing ResourceID from link: /dbs/")
     return normalized
-
-
-def is_delete_database_rust_eligible(
-    request_options: Mapping[str, Any],
-    operation_kwargs: Mapping[str, Any],
-) -> bool:
-    """Check database-delete options and timeout eligibility.
-
-    :param Mapping[str, Any] request_options: Internal deletion options to check.
-    :param Mapping[str, Any] operation_kwargs: Remaining call keywords to check.
-    :return: Whether the deletion options can be represented by Rust.
-    :rtype: bool
-    """
-    return _database_request_options_error(request_options, operation_kwargs) is None

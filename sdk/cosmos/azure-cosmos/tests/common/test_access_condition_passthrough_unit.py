@@ -14,8 +14,9 @@ from azure.core import MatchConditions
 
 import azure.cosmos.cosmos_client as cosmos_client
 from azure.cosmos import PartitionKey
-from azure.cosmos._helpers._request_container import is_create_container_rust_eligible
-from azure.cosmos._helpers._request_database import is_delete_database_rust_eligible
+from azure.cosmos._backend.operations import OP_CREATE_CONTAINER, OP_DELETE_DATABASE
+from azure.cosmos._helpers._request_container import container_change_routing
+from azure.cosmos._helpers._request_database import database_read_or_delete_routing
 from azure.cosmos._helpers._client_context import CosmosClientContext
 
 
@@ -123,8 +124,8 @@ class TestAccessConditionPassthroughUnit(unittest.TestCase):
         """An etag condition is a supported option, so delete_database and create_container
         accept it rather than raising an "unsupported" error."""
         options = {"accessCondition": {"type": "IfMatch", "condition": "etag-value"}}
-        self.assertTrue(is_delete_database_rust_eligible(options, {}))
-        self.assertTrue(is_create_container_rust_eligible(options, {}))
+        self.assertTrue(database_read_or_delete_routing(OP_DELETE_DATABASE, options, {}).supported)
+        self.assertTrue(container_change_routing(OP_CREATE_CONTAINER, options, {}).supported)
 
 
 if __name__ == "__main__":

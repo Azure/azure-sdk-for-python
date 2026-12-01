@@ -901,11 +901,11 @@ def test_create_rejects_transport_options_with_guidance_rust(
 @pytest.mark.parametrize("setting_name,value,guidance", [
     ("connection_timeout", None, "CosmosRuntime"),
     ("connection_timeout", 1, "CosmosRuntime"),
-    ("retry_write", None, "Rust driver"),
-    ("retry_write", False, "Rust driver"),
-    ("retry_write", 0, "Rust driver"),
-    ("retry_write", True, "Rust driver"),
-    ("retry_write", 2, "Rust driver"),
+    ("retry_write", None, "write failures"),
+    ("retry_write", False, "write failures"),
+    ("retry_write", 0, "write failures"),
+    ("retry_write", True, "write failures"),
+    ("retry_write", 2, "write failures"),
 ])
 def test_create_rejects_connection_timeout_and_retry_write_before_sending_rust(
     create_database_client,  # pylint: disable=redefined-outer-name
@@ -1190,10 +1190,9 @@ def test_create_hook_gets_headers_from_its_own_call_rust(create_database_client,
     the client's shared headers. The hook still sees the request charge from its own
     call. This matters when many threads or tasks share one client.
     """
-    from azure.cosmos._helpers import _database_operations as sync_helper
-    from azure.cosmos.aio._helpers import _database_operations as async_helper
+    # The sync and async helpers both parse responses through the sync module.
+    from azure.cosmos._helpers import _database_operations as module
     client = create_database_client
-    module = async_helper if isinstance(client, AsyncCosmosClient) else sync_helper
     original = module.process_backend_response
 
     def parse_with_interleaved_response(*args, **kwargs):
@@ -2215,11 +2214,10 @@ def test_if_not_exists_hook_gets_final_response_as_own_copy_rust(create_database
     hook edits the headers, the id and a nested field. None of these edits reach the
     caller, and the returned proxy still uses the requested id.
     """
-    from azure.cosmos._helpers import _database_operations as sync_helper
-    from azure.cosmos.aio._helpers import _database_operations as async_helper
+    # The sync and async helpers both parse responses through the sync module.
+    from azure.cosmos._helpers import _database_operations as module
     client = create_database_client
     client._adapter.responses = _get_or_create_responses(statuses)
-    module = async_helper if isinstance(client, AsyncCosmosClient) else sync_helper
     parse = module.process_backend_response
     calls = []
 
@@ -3137,16 +3135,17 @@ def test_delete_database_service_error_skips_hook_and_is_not_retried_rust(delete
 
 
 @pytest.mark.parametrize(
-    "kwargs",
+    "kwargs, expected",
     [
-        {"request_options": {"timeout": 10}},
-        {"connection_timeout": 1},
-        {"initial_headers": {"user-agent": "custom"}},
-        {"initial_headers": {"X-MS-VERSION": "2020-07-15"}},
-        {"unknown_option": True},
+        ({"request_options": {"timeout": 10}}, "pass timeout directly as a keyword argument"),
+        ({"feed_options": {"timeout": 10}}, "pass timeout directly as a keyword argument"),
+        ({"connection_timeout": 1}, "ConnectionPoolOptions.connection_timeout"),
+        ({"initial_headers": {"user-agent": "custom"}}, "user-agent"),
+        ({"initial_headers": {"X-MS-VERSION": "2020-07-15"}}, "X-MS-VERSION"),
+        ({"unknown_option": True}, "unknown_option"),
     ],
 )
-def test_delete_database_unsupported_options_are_rejected_rust(delete_database_client, kwargs):
+def test_delete_database_unsupported_options_are_rejected_rust(delete_database_client, kwargs, expected):
     """Options the SDK cannot apply to a delete raise ``TypeError`` instead of being
     ignored.
 
@@ -3157,8 +3156,12 @@ def test_delete_database_unsupported_options_are_rejected_rust(delete_database_c
     """
     client = delete_database_client
     hook = MagicMock()
-    with pytest.raises(TypeError, match="delete_database.*legacy Python"):
+    with pytest.raises(TypeError, match="delete_database") as error:
         _call_delete_database(client, "db1", response_hook=hook, **kwargs)
+    assert expected in str(error.value)
+    for name in ("request_options", "feed_options"):
+        if name in kwargs:
+            assert kwargs[name] == {"timeout": 10}
     hook.assert_not_called()
     client._adapter.execute.assert_not_called()
     client.client_connection.DeleteDatabase.assert_not_called()
@@ -3190,9 +3193,8 @@ def test_delete_database_preserves_supported_deadlines_and_options_rust(delete_d
     """Supported options reach the delete request unchanged, and a successful delete
     returns ``None``.
 
-    The caller's own header and the throughput bucket are on the request. A timeout
-    is sent in seconds; with no timeout, no timeout header is added. One request is
-    sent.
+    The request carries the caller's header and throughput bucket. The timeout
+    setting is present only when the caller supplies a value. One request is sent.
     """
     client = delete_database_client
     assert _call_delete_database(
@@ -3203,7 +3205,7 @@ def test_delete_database_preserves_supported_deadlines_and_options_rust(delete_d
     assert wire_headers(prepared)["x-ms-cosmos-throughput-bucket"] == '7'
     assert wire_headers(prepared)["x-my-app"] == "catalog-service"
     if timeout is None:
-        assert Constants.OVERALL_TIMEOUT_SECONDS not in wire_headers(prepared)
+        assert "timeout_seconds" not in settings_options(prepared)
     else:
         assert settings_options(prepared)["timeout_seconds"] == timeout
     client._adapter.execute.assert_called_once()

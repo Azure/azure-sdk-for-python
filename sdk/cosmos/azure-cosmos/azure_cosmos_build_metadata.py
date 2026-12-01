@@ -3,13 +3,14 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Check source metadata without importing the SDK or requiring build dependencies."""
+"""Check the package version against the build metadata and changelog without importing the SDK."""
 
 from pathlib import Path
 import re
 
 
 def _single_value(pattern: str, text: str, source: str) -> str:
+    """Return the one match of the pattern; raise RuntimeError if there is none or more than one."""
     matches = re.findall(pattern, text, flags=re.MULTILINE)
     if len(matches) != 1:
         raise RuntimeError(f"Expected exactly one version in {source}")
@@ -17,7 +18,10 @@ def _single_value(pattern: str, text: str, source: str) -> str:
 
 
 def validate_version_metadata(package_root: Path = Path(__file__).resolve().parent) -> str:
-    """Return the authoritative Python version, rejecting stale release metadata."""
+    """Return the package version after checking all four version declarations.
+
+    :raises RuntimeError: A required version declaration is missing, ambiguous, or inconsistent.
+    """
     version = _single_value(
         r"""^VERSION[ \t]*=[ \t]*["']([^"'\r\n]+)["'][ \t]*(?:#.*)?$""",
         (package_root / "azure" / "cosmos" / "_version.py").read_text(encoding="utf-8"),
@@ -51,6 +55,6 @@ def validate_version_metadata(package_root: Path = Path(__file__).resolve().pare
         raise RuntimeError(
             f"Package version mismatch: _version.py={version}; "
             + "; ".join(mismatches)
-            + ". Run the repository version updater before building."
+            + ". Make all four files show the same version before building."
         )
     return version

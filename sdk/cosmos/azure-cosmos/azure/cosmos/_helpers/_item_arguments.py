@@ -3,18 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Public item keyword merging and legacy-only request-option adapters.
-
-The merge_* utilities belong to the Python wrapper and serve both execution
-paths. For example, response_hook=callback is copied into the working kwargs;
-the public method decides when to call it.
-
-The build_*_request_options functions prepare options for the legacy path.
-Rust-path item helpers instead use _request_settings.compose_item_options.
-The retained get_selected_backend accessor retrieves an existing Python
-backend; it does not select one. Nothing here calls a binding function or
-performs network I/O.
-"""
+"""Merge non-None item arguments into request keywords and validate hedging settings."""
 from __future__ import annotations
 
 import warnings
@@ -25,9 +14,11 @@ from .._constants import _Constants as Constants
 
 
 def _merge_explicit_item_kwargs(kwargs: Dict[str, Any], **values: Any) -> None:
-    """Copy non-None options in caller order, validating hedging before assignment.
+    """Copy each value that is not None into ``kwargs``, in the order given.
 
-    ``values`` contains explicit options; None values are skipped and hedging is validated.
+    ``availability_strategy`` is checked and converted before it is stored, so
+    a bad value stops the copy at that point. ``retry_write`` is stored under
+    its internal option name.
 
     :param kwargs: Working options updated in place.
     :type kwargs: Dict[str, Any]
@@ -46,8 +37,6 @@ def _merge_explicit_item_kwargs(kwargs: Dict[str, Any], **values: Any) -> None:
 def merge_create_item_explicit_kwargs(
     kwargs: Dict[str, Any],
     *,
-    pre_trigger_include: Any = None,
-    post_trigger_include: Any = None,
     session_token: Any = None,
     initial_headers: Any = None,
     priority: Any = None,
@@ -57,18 +46,13 @@ def merge_create_item_explicit_kwargs(
     availability_strategy: Any = None,
     response_hook: Any = None,
 ) -> None:
-    """Copy every non-None explicit ``create_item`` kwarg into ``kwargs``.
+    """Copy the explicit ``create_item`` keywords that are not None into ``kwargs``.
 
-    Folds the ``if X is not None: kwargs['X'] = X`` boilerplate that both
-    ``Container.create_item`` methods would otherwise repeat inline. Public
-    create response hooks run after the item helper returns, rather than being
-    forwarded into request execution.
-    ``availability_strategy`` is passed through the hedging-strategy
-    validator.
+    The sync and async ``create_item`` methods both call this. They call the
+    response hook themselves after the item is created, so they do not pass it
+    here.
 
     :param dict[str, Any] kwargs: Working call keywords updated in place.
-    :keyword Any pre_trigger_include: Pre-trigger option copied when not None.
-    :keyword Any post_trigger_include: Post-trigger option copied when not None.
     :keyword Any session_token: Session token copied when not None.
     :keyword Any initial_headers: Caller header overrides copied when not None.
     :keyword Any priority: Request priority copied when not None.
@@ -76,14 +60,12 @@ def merge_create_item_explicit_kwargs(
     :keyword Any retry_write: Write retry override copied under its internal option name.
     :keyword Any throughput_bucket: Throughput bucket copied when not None.
     :keyword Any availability_strategy: Hedging strategy validated before copying.
-    :keyword Any response_hook: Response callback retained for the public creation method.
+    :keyword Any response_hook: Response callback copied when not None.
     :return: None.
     :rtype: None
     """
     _merge_explicit_item_kwargs(
         kwargs,
-        pre_trigger_include=pre_trigger_include,
-        post_trigger_include=post_trigger_include,
         session_token=session_token,
         initial_headers=initial_headers,
         priority=priority,
@@ -96,22 +78,7 @@ def merge_create_item_explicit_kwargs(
 
 
 def get_selected_backend(client_connection: Any) -> Any:
-    """Retrieve the already-selected Python backend from the client connection.
-
-    Unmigrated connection-owned coordinators use this accessor. Public point
-    operations instead receive their backend directly through CosmosClientContext.
-    This function does not select or construct a backend.
-
-    Read ``_backend`` from the connection's ``__dict__`` (its stored instance
-    attributes) when available; otherwise use attribute lookup.
-
-    :param client_connection: The connection that owns the ``_backend``
-        attribute containing the selected Python backend.
-    :type client_connection: Any
-    :returns: The stored Python backend object.
-    :rtype: Any
-    :raises RuntimeError: If ``_backend`` is missing or ``None``.
-    """
+    """Return the backend already stored on the connection, without creating one."""
     connection_dict = getattr(client_connection, "__dict__", None)
     if isinstance(connection_dict, dict):
         backend = connection_dict.get("_backend")
@@ -168,8 +135,6 @@ def build_create_item_request_options(
 def merge_delete_item_explicit_kwargs(
     kwargs: Dict[str, Any],
     *,
-    pre_trigger_include: Any = None,
-    post_trigger_include: Any = None,
     session_token: Any = None,
     initial_headers: Any = None,
     etag: Any = None,
@@ -180,16 +145,12 @@ def merge_delete_item_explicit_kwargs(
     availability_strategy: Any = None,
     response_hook: Any = None,
 ) -> None:
-    """Copy every non-None explicit ``delete_item`` kwarg into ``kwargs``.
+    """Copy the explicit ``delete_item`` keywords that are not None into ``kwargs``.
 
-    Same shape as ``merge_create_item_explicit_kwargs``. Adds ``etag``
-    and ``match_condition`` (meaningful on delete) and omits
-    ``no_response`` (delete has no body). ``availability_strategy`` is
-    passed through the hedging-strategy validator.
+    Unlike create, delete takes ``etag`` and ``match_condition``, and has no
+    ``no_response`` because a delete returns no item.
 
     :param dict[str, Any] kwargs: Working call keywords updated in place.
-    :keyword Any pre_trigger_include: Pre-trigger option copied when not None.
-    :keyword Any post_trigger_include: Post-trigger option copied when not None.
     :keyword Any session_token: Session token copied when not None.
     :keyword Any initial_headers: Caller header overrides copied when not None.
     :keyword Any etag: ETag copied for conditional request preparation.
@@ -204,8 +165,6 @@ def merge_delete_item_explicit_kwargs(
     """
     _merge_explicit_item_kwargs(
         kwargs,
-        pre_trigger_include=pre_trigger_include,
-        post_trigger_include=post_trigger_include,
         session_token=session_token,
         initial_headers=initial_headers,
         etag=etag,
@@ -238,7 +197,6 @@ def build_delete_item_request_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
 def merge_read_item_explicit_kwargs(
     kwargs: Dict[str, Any],
     *,
-    post_trigger_include: Any = None,
     session_token: Any = None,
     initial_headers: Any = None,
     etag: Any = None,
@@ -249,23 +207,11 @@ def merge_read_item_explicit_kwargs(
     availability_strategy: Any = None,
     response_hook: Any = None,
 ) -> None:
-    """Copy every non-None explicit ``read_item`` kwarg into ``kwargs``.
+    """Copy the explicit ``read_item`` keywords that are not None into ``kwargs``.
 
-    Differences from ``merge_delete_item_explicit_kwargs``:
-
-    * No ``pre_trigger_include`` (read_item has no pre-trigger surface).
-    * No ``retry_write`` / ``no_response``: the read API does not expose
-      write-retry or write-response suppression options.
-    * Adds ``max_integrated_cache_staleness_in_ms``, the dedicated-
-      gateway cache-staleness knob that only exists on reads.
-
-    The caller validates ``max_integrated_cache_staleness_in_ms``
-    (negative / non-int) so the ``ValueError`` traceback points at the
-    customer's call line, not this helper. ``availability_strategy``
-    is passed through the hedging-strategy validator.
+    The caller validates the cache-staleness bound before passing it here.
 
     :param dict[str, Any] kwargs: Working call keywords updated in place.
-    :keyword Any post_trigger_include: Post-trigger option copied when not None.
     :keyword Any session_token: Session token copied when not None.
     :keyword Any initial_headers: Caller header overrides copied when not None.
     :keyword Any etag: ETag copied for conditional request preparation.
@@ -280,7 +226,6 @@ def merge_read_item_explicit_kwargs(
     """
     _merge_explicit_item_kwargs(
         kwargs,
-        post_trigger_include=post_trigger_include,
         session_token=session_token,
         initial_headers=initial_headers,
         etag=etag,
@@ -312,8 +257,6 @@ def build_read_item_request_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
 def merge_upsert_replace_item_kwargs(
     kwargs: Dict[str, Any],
     *,
-    pre_trigger_include: Any = None,
-    post_trigger_include: Any = None,
     session_token: Any = None,
     initial_headers: Any = None,
     etag: Any = None,
@@ -325,16 +268,12 @@ def merge_upsert_replace_item_kwargs(
     availability_strategy: Any = None,
     response_hook: Any = None,
 ) -> None:
-    """Merge non-None explicit kwargs shared by ``upsert_item`` and ``replace_item``.
+    """Copy the explicit ``upsert_item`` or ``replace_item`` keywords that are not None into ``kwargs``.
 
-    Both operations support ``no_response``, ``etag`` and ``match_condition``.
-    This helper does not accept ``indexing_directive`` or
-    ``enable_automatic_id_generation``. ``availability_strategy`` is validated
-    before it is stored.
+    Both operations take ``no_response``, ``etag`` and ``match_condition``.
+    Neither takes ``indexing_directive`` or ``enable_automatic_id_generation``.
 
     :param dict[str, Any] kwargs: Working call keywords updated in place.
-    :keyword Any pre_trigger_include: Pre-trigger option copied when not None.
-    :keyword Any post_trigger_include: Post-trigger option copied when not None.
     :keyword Any session_token: Session token copied when not None.
     :keyword Any initial_headers: Caller header overrides copied when not None.
     :keyword Any etag: ETag copied for conditional request preparation.
@@ -350,8 +289,6 @@ def merge_upsert_replace_item_kwargs(
     """
     _merge_explicit_item_kwargs(
         kwargs,
-        pre_trigger_include=pre_trigger_include,
-        post_trigger_include=post_trigger_include,
         session_token=session_token,
         initial_headers=initial_headers,
         etag=etag,
@@ -413,8 +350,6 @@ def build_upsert_item_request_options(
 def merge_patch_item_explicit_kwargs(
     kwargs: Dict[str, Any],
     *,
-    pre_trigger_include: Any = None,
-    post_trigger_include: Any = None,
     session_token: Any = None,
     etag: Any = None,
     match_condition: Any = None,
@@ -425,15 +360,12 @@ def merge_patch_item_explicit_kwargs(
     availability_strategy: Any = None,
     response_hook: Any = None,
 ) -> None:
-    """Copy every non-None explicit ``patch_item`` kwarg into ``kwargs``.
+    """Copy the explicit ``patch_item`` keywords that are not None into ``kwargs``.
 
-    ``filter_predicate`` and ``patch_operations`` are passed to the helper
-    separately, not merged here. ``availability_strategy`` is validated
-    before it is stored.
+    ``filter_predicate`` and ``patch_operations`` are not copied here; the
+    patch helper receives them as separate arguments.
 
     :param dict[str, Any] kwargs: Working call keywords updated in place.
-    :keyword Any pre_trigger_include: Pre-trigger option copied when not None.
-    :keyword Any post_trigger_include: Post-trigger option copied when not None.
     :keyword Any session_token: Session token copied when not None.
     :keyword Any etag: ETag copied for conditional request preparation.
     :keyword Any match_condition: Match condition copied for conditional request preparation.
@@ -448,8 +380,6 @@ def merge_patch_item_explicit_kwargs(
     """
     _merge_explicit_item_kwargs(
         kwargs,
-        pre_trigger_include=pre_trigger_include,
-        post_trigger_include=post_trigger_include,
         session_token=session_token,
         etag=etag,
         match_condition=match_condition,

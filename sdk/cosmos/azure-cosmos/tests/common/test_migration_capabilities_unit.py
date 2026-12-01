@@ -145,8 +145,9 @@ def test_unsupported_request_is_refused_before_anything_is_built_rust(adapter, o
         }
         else NotImplementedError
     )
-    with pytest.raises(error_type):
+    with pytest.raises(error_type) as caught:
         adapter.run(first_step, supported=False, capability=op, paged=paged)
+    assert "Rust" not in str(caught.value) and "legacy Python" not in str(caught.value)
     adapter.old_call.assert_not_called()
     adapter.build.assert_not_called()
     assert adapter.executed == 0
@@ -158,7 +159,7 @@ def test_operation_without_a_policy_is_refused_rust(adapter, supported):
     needs nothing unusual. This makes sure a new operation cannot be added without a
     policy.
     """
-    with pytest.raises(NotImplementedError, match="No migration capability"):
+    with pytest.raises(NotImplementedError, match="does not support this operation: 'new_unregistered_op'"):
         adapter.run("new_unregistered_op", supported=supported)
     adapter.build.assert_not_called()
     adapter.old_call.assert_not_called()
@@ -169,7 +170,7 @@ def test_multi_step_policy_does_not_cover_unrelated_operations_rust(adapter):
     policy. That policy covers only its own steps, so an unrelated operation that
     names it is refused.
     """
-    with pytest.raises(NotImplementedError, match="No migration capability"):
+    with pytest.raises(NotImplementedError, match="does not support this operation: 'get_throughput'"):
         adapter.run("get_throughput", capability="create_database_if_not_exists")
     adapter.build.assert_not_called()
 

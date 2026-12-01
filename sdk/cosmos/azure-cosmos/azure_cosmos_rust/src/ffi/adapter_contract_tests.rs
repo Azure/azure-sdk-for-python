@@ -160,11 +160,28 @@ def invoke(function, handle, request, asynchronous, timeout, attempts, fault_dia
                 assert_eq!(result.downcast::<PyTuple>().unwrap().len(), 2);
                 if fault_diagnostics {
                     let payload = result.get_item(1).unwrap();
-                    assert!(payload.get_item("request_count").unwrap().extract::<u64>().unwrap() > 0);
+                    assert!(
+                        payload
+                            .get_item("request_count")
+                            .unwrap()
+                            .extract::<u64>()
+                            .unwrap()
+                            > 0
+                    );
                     assert!(payload.get_item("requests").unwrap().len().unwrap() > 0);
                     assert_eq!(
-                        payload.get_item("result_status").unwrap().extract::<u16>().unwrap(),
-                        result.get_item(0).unwrap().get_item(0).unwrap().extract::<u16>().unwrap(),
+                        payload
+                            .get_item("result_status")
+                            .unwrap()
+                            .extract::<u16>()
+                            .unwrap(),
+                        result
+                            .get_item(0)
+                            .unwrap()
+                            .get_item(0)
+                            .unwrap()
+                            .extract::<u16>()
+                            .unwrap(),
                     );
                 }
                 result.get_item(0).unwrap()
@@ -210,18 +227,37 @@ fn test_only_exports_exist_only_in_test_probe_builds() {
             .extract()
             .unwrap();
         assert_eq!(signature.contains("_debug_lifecycle"), enabled);
-        for name in ["create_item", "create_item_async", "upsert_item", "upsert_item_async", "read_item", "read_item_async"] {
+        for name in [
+            "create_item",
+            "create_item_async",
+            "upsert_item",
+            "upsert_item_async",
+            "read_item",
+            "read_item_async",
+        ] {
             let function = exports.getattr(name).unwrap();
-            let signature: String = function.getattr("__text_signature__").unwrap().extract().unwrap();
-            assert_eq!(signature.contains("include_fault_diagnostics"), enabled, "{name}");
+            let signature: String = function
+                .getattr("__text_signature__")
+                .unwrap()
+                .extract()
+                .unwrap();
+            assert_eq!(
+                signature.contains("include_fault_diagnostics"),
+                enabled,
+                "{name}"
+            );
             assert!(signature.contains("include_attempts"), "{name}");
             if !enabled {
                 for value in [false, true] {
                     let kwargs = PyDict::new_bound(py);
                     kwargs.set_item("include_fault_diagnostics", value).unwrap();
-                    let error = function.call((py.None(), py.None()), Some(&kwargs)).unwrap_err();
+                    let error = function
+                        .call((py.None(), py.None()), Some(&kwargs))
+                        .unwrap_err();
                     assert!(error.is_instance_of::<PyTypeError>(py));
-                    assert!(error.to_string().contains("unexpected keyword argument 'include_fault_diagnostics'"));
+                    assert!(error
+                        .to_string()
+                        .contains("unexpected keyword argument 'include_fault_diagnostics'"));
                 }
             }
         }
@@ -259,7 +295,14 @@ fn exports_succeed_with_and_without_timeout_and_attempts() {
         for asynchronous in [false, true] {
             for attempts in [false, true] {
                 for timeout in [None, Some(2.0)] {
-                    call_export_on_emulator(operation, asynchronous, timeout, attempts, false, false);
+                    call_export_on_emulator(
+                        operation,
+                        asynchronous,
+                        timeout,
+                        attempts,
+                        false,
+                        false,
+                    );
                 }
             }
         }
@@ -274,7 +317,14 @@ fn exports_time_out_when_container_lookup_is_slow() {
     {
         for asynchronous in [false, true] {
             for attempts in [false, true] {
-                call_export_on_emulator(operation, asynchronous, Some(0.125), attempts, true, false);
+                call_export_on_emulator(
+                    operation,
+                    asynchronous,
+                    Some(0.125),
+                    attempts,
+                    true,
+                    false,
+                );
             }
         }
     }

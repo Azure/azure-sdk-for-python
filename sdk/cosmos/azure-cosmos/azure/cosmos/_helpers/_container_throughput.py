@@ -3,29 +3,12 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Reading and replacing a single container's provisioned throughput.
+"""Read and replace a container's throughput offer.
 
-The throughput counterpart to
-:class:`~azure.cosmos._helpers._item_operations.ItemHelper`, for containers. The
-public proxy methods ``ContainerProxy.get_throughput`` and
-``ContainerProxy.replace_throughput`` (sync and async) each gather their
-arguments and call one function here; it uses the selected Python backend and
-hands back a finished ``ThroughputProperties``.
-
-The container's request-unit budget lives in a separate account-level *offer*
-record rather than on the container (see
-:mod:`~azure.cosmos._helpers._throughput_setup`), so both operations first read
-that offer, and replace then edits the record and writes it back. That
-read-modify-write is why the replace functions drive two operations, not one.
-
-These helpers keep migration-path decisions out of public proxy methods.
-Each uses the Python backend already stored by the client and supplies
-OperationRouting to run_operation. Reads reject unsupported Rust inputs before
-metadata requests. Reads and replacements share an offer lookup that can
-refresh metadata once after an empty result or a container-recreation error,
-then repeat the lookup on the same Rust path if the container changed. This
-recovery never replays a write. One deadline covers the complete call.
-Explicit legacy selection exists only for migration comparisons.
+One deadline covers the metadata read, offer lookup and optional replacement.
+If the lookup finds no offer or reports a stale container, refresh the
+metadata once. Retry the lookup only if the container's resource ID changed.
+An empty result raises CosmosResourceNotFoundError with substatus 10004.
 """
 
 from __future__ import annotations
@@ -54,14 +37,21 @@ from ._throughput_rust_routing import (
     build_get_throughput_from_connection,
     build_replace_throughput_from_connection,
 )
-from ._throughput_setup import gather_rust_call_inputs, offer_query
+from ._throughput_setup import gather_throughput_call_inputs, offer_query
 from ._throughput_read import prepare_throughput_kwargs, finish_read, legacy_throughput_kwargs, read_routing
-from ._throughput_replace import finish_replacement, validate_replacement_throughput
+from ._throughput_replace import finish_replacement, replace_routing, validate_replacement_throughput
 
 
 def _require_container_offers(
     offers: list[dict[str, Any]], properties: Mapping[str, Any],
 ) -> None:
+    """Raise CosmosResourceNotFoundError with sub-status 10004 when no offer was found.
+
+    :param list[dict] offers: Offers found for the container.
+    :param Mapping[str, Any] properties: Container properties; the self-link is named in the message.
+    :return: None.
+    :rtype: None
+    """
     if not offers:
         raise exceptions.CosmosResourceNotFoundError(
             status_code=StatusCodes.NOT_FOUND,
@@ -79,24 +69,26 @@ def _read_container_offers(
     client_connection: Any,
     container_link: str,
     backend: Any,
-    rust_options: dict[str, Any],
+    options: dict[str, Any],
     routing: OperationRouting,
     get_properties: Callable[..., Mapping[str, Any]],
     refresh_properties: Callable[..., Mapping[str, Any]],
     legacy_kwargs: Callable[[], dict[str, Any]],
     deadline: Optional[float],
 ) -> list[dict[str, Any]]:
-    """Resolve an offer, refreshing a stale identity once before any write.
+    """Find the container's offer, reading the container again once if needed.
 
-    :keyword client_connection: Connection retaining response state.
+    Retry the offer lookup only if refreshing the container returns a different resource ID.
+
+    :keyword client_connection: The client's connection object.
     :keyword container_link: Name-based container address.
-    :keyword backend: Already-selected execution backend.
-    :keyword rust_options: Owned request options updated with the current container RID.
-    :keyword routing: Validated offer-query routing.
-    :keyword get_properties: Read cached or uncached metadata within the deadline.
-    :keyword refresh_properties: Reload metadata after a stale-identity signal.
-    :keyword legacy_kwargs: Prepare legacy comparison options with remaining time.
-    :keyword deadline: Absolute monotonic deadline, or None.
+    :keyword backend: The client's backend.
+    :keyword options: Internal request options; the current container resource ID is set on them.
+    :keyword routing: Routing for the offer query, already checked.
+    :keyword get_properties: Read the container properties (cached if available).
+    :keyword refresh_properties: Read the container again from the service.
+    :keyword legacy_kwargs: Keywords for the legacy backend.
+    :keyword deadline: Deadline of the whole call (time.monotonic), or None.
     :returns: Nonempty offers for the current container.
     :rtype: list[dict[str, Any]]
     """
@@ -106,15 +98,15 @@ def _read_container_offers(
     offers: list[dict[str, Any]] = []
     for attempt in range(2):
         query_spec = offer_query(properties["_self"])
-        rust_options[Constants.ContainerRID] = properties["_rid"]
+        options[Constants.ContainerRID] = properties["_rid"]
         recovery_error = None
         try:
             offers = backend.run_operation(
                 build_request=lambda query_spec=query_spec: build_get_throughput_from_connection(
                     client_connection=client_connection,
-                    container_link=container_link,
+                    resource_link=container_link,
                     offer_query=query_spec,
-                    options=rust_options,
+                    options=options,
                 ),
                 routing=routing,
                 legacy_call=lambda query_spec=query_spec: list(client_connection.QueryOffers(
@@ -133,7 +125,8 @@ def _read_container_offers(
             remaining_timeout(deadline)
             if offers or attempt or not is_rust_backend(backend):
                 break
-        # An account-level offer query cannot refresh the owning container.
+        # The offer query does not tell the SDK that the container was created
+        # again, so read the container again to get its current resource ID.
         remaining_timeout(deadline)
         refreshed = refresh_properties() if deadline is None else refresh_properties(deadline=deadline)
         remaining_timeout(deadline)
@@ -152,24 +145,26 @@ async def _read_container_offers_async(
     client_connection: Any,
     container_link: str,
     backend: Any,
-    rust_options: dict[str, Any],
+    options: dict[str, Any],
     routing: OperationRouting,
     get_properties: Callable[..., Awaitable[Mapping[str, Any]]],
     refresh_properties: Callable[..., Awaitable[Mapping[str, Any]]],
     legacy_kwargs: Callable[[], dict[str, Any]],
     deadline: Optional[float],
 ) -> list[dict[str, Any]]:
-    """Resolve the current offer asynchronously, without replaying a write.
+    """Find the container's offer for the async client, reading the container again once if needed.
 
-    :keyword client_connection: Connection retaining response state.
+    Retry the offer lookup only if refreshing the container returns a different resource ID.
+
+    :keyword client_connection: The client's connection object.
     :keyword container_link: Name-based container address.
-    :keyword backend: Already-selected asynchronous backend.
-    :keyword rust_options: Owned request options updated with the current container RID.
-    :keyword routing: Validated offer-query routing.
-    :keyword get_properties: Await cached or uncached metadata within the deadline.
-    :keyword refresh_properties: Await fresh metadata after a stale-identity signal.
-    :keyword legacy_kwargs: Prepare legacy comparison options with remaining time.
-    :keyword deadline: Absolute monotonic deadline, or None.
+    :keyword backend: The client's async backend.
+    :keyword options: Internal request options; the current container resource ID is set on them.
+    :keyword routing: Routing for the offer query, already checked.
+    :keyword get_properties: Read the container properties (cached if available).
+    :keyword refresh_properties: Read the container again from the service.
+    :keyword legacy_kwargs: Keywords for the legacy backend.
+    :keyword deadline: Deadline of the whole call (time.monotonic), or None.
     :returns: Nonempty offers for the current container.
     :rtype: list[dict[str, Any]]
     """
@@ -186,9 +181,9 @@ async def _read_container_offers_async(
         return await backend.run_operation(
             build_request=lambda: build_get_throughput_from_connection(
                 client_connection=client_connection,
-                container_link=container_link,
+                resource_link=container_link,
                 offer_query=query_spec,
-                options=rust_options,
+                options=options,
             ),
             routing=routing,
             legacy_call=run_legacy_read,
@@ -201,7 +196,7 @@ async def _read_container_offers_async(
     offers: list[dict[str, Any]] = []
     for attempt in range(2):
         query_spec = offer_query(properties["_self"])
-        rust_options[Constants.ContainerRID] = properties["_rid"]
+        options[Constants.ContainerRID] = properties["_rid"]
         recovery_error = None
         try:
             offers = await run_with_deadline(
@@ -240,9 +235,9 @@ def get_container_throughput(
     response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]],
     kwargs: Mapping[str, Any],
 ) -> ThroughputProperties:
-    """Read dedicated throughput within one metadata-and-offer deadline.
+    """Return the throughput of a container.
 
-    :keyword Any client_connection: Connection supplying the backend, options, and response state.
+    :keyword Any client_connection: The client's connection object.
     :keyword str container_link: Name-based container resource link.
     :keyword callable get_properties: Metadata reader accepting an optional deadline.
     :keyword callable refresh_properties: Metadata refresher invoked after a stale container identity.
@@ -253,21 +248,21 @@ def get_container_throughput(
     """
     started = time.monotonic()
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, rust_options, rust_kwargs = gather_rust_call_inputs(client_connection, None, kwargs)
+    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_connection, kwargs)
     routing = read_routing(
-        backend, rust_options,
+        backend, options,
         supported=can_use_rust_backend_for_get_throughput(
-            backend=backend, options=rust_options, kwargs=rust_kwargs,
+            backend=backend, options=options, kwargs=leftover_kwargs,
         ),
         capability=GET_CONTAINER_THROUGHPUT,
     )
-    timeout = rust_options.get("timeout")
+    timeout = options.get("timeout")
     deadline = None if timeout is None else started + float(timeout)
     offers = _read_container_offers(
         client_connection=client_connection, container_link=container_link,
-        backend=backend, rust_options=rust_options, routing=routing,
+        backend=backend, options=options, routing=routing,
         get_properties=get_properties, refresh_properties=refresh_properties,
-        legacy_kwargs=lambda: legacy_throughput_kwargs(rust_options, rust_kwargs, kwargs, deadline=deadline),
+        legacy_kwargs=lambda: legacy_throughput_kwargs(options, leftover_kwargs, kwargs, deadline=deadline),
         deadline=deadline,
     )
     remaining_timeout(deadline)
@@ -283,9 +278,9 @@ async def get_container_throughput_async(
     response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]],
     kwargs: Mapping[str, Any],
 ) -> ThroughputProperties:
-    """Read dedicated throughput asynchronously within the same deadline.
+    """Return the throughput of a container, for the async client.
 
-    :keyword Any client_connection: Connection supplying the backend, options, and response state.
+    :keyword Any client_connection: The client's connection object.
     :keyword str container_link: Name-based container resource link.
     :keyword callable get_properties: Async metadata reader accepting an optional deadline.
     :keyword callable refresh_properties: Async metadata refresher invoked after a stale container identity.
@@ -296,21 +291,21 @@ async def get_container_throughput_async(
     """
     started = time.monotonic()
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, rust_options, rust_kwargs = gather_rust_call_inputs(client_connection, None, kwargs)
+    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_connection, kwargs)
     routing = read_routing(
-        backend, rust_options,
+        backend, options,
         supported=can_use_rust_backend_for_get_throughput(
-            backend=backend, options=rust_options, kwargs=rust_kwargs,
+            backend=backend, options=options, kwargs=leftover_kwargs,
         ),
         capability=GET_CONTAINER_THROUGHPUT,
     )
-    timeout = rust_options.get("timeout")
+    timeout = options.get("timeout")
     deadline = None if timeout is None else started + float(timeout)
     offers = await _read_container_offers_async(
         client_connection=client_connection, container_link=container_link,
-        backend=backend, rust_options=rust_options, routing=routing,
+        backend=backend, options=options, routing=routing,
         get_properties=get_properties, refresh_properties=refresh_properties,
-        legacy_kwargs=lambda: legacy_throughput_kwargs(rust_options, rust_kwargs, kwargs, deadline=deadline),
+        legacy_kwargs=lambda: legacy_throughput_kwargs(options, leftover_kwargs, kwargs, deadline=deadline),
         deadline=deadline,
     )
     remaining_timeout(deadline)
@@ -327,13 +322,11 @@ def replace_container_throughput(
     response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]],
     kwargs: Mapping[str, Any],
 ) -> ThroughputProperties:
-    """Replace container throughput without backend logic in the public proxy.
+    """Replace the throughput of a container and return the new settings.
 
-    Read-modify-write: run one ``get_throughput`` to get the current offer, apply the
-    new RU/s to a copy, then run one ``replace_throughput`` to write it back. Both go
-    through the same selected Python backend; the public method does not select it.
+    Find the current offer, set the new throughput on a copy, and write the copy back.
 
-    :keyword Any client_connection: Connection supplying the backend, options, and response state.
+    :keyword Any client_connection: The client's connection object.
     :keyword str container_link: Name-based container resource link.
     :keyword callable get_properties: Metadata reader accepting an optional deadline.
     :keyword callable refresh_properties: Metadata refresher invoked after a stale container identity.
@@ -346,24 +339,22 @@ def replace_container_throughput(
     started = time.monotonic()
     validate_replacement_throughput(throughput)
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, rust_options, rust_kwargs = gather_rust_call_inputs(
-        client_connection, None, kwargs
-    )
-    rust_eligible = can_use_rust_replace_throughput(
+    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_connection, kwargs)
+    supported = can_use_rust_replace_throughput(
         backend=backend,
-        options=rust_options,
-        kwargs=rust_kwargs,
+        options=options,
+        kwargs=leftover_kwargs,
     )
     routing = read_routing(
-        backend, rust_options, supported=rust_eligible, capability=REPLACE_THROUGHPUT,
+        backend, options, supported=supported, capability=REPLACE_THROUGHPUT,
     )
-    timeout = rust_options.get("timeout")
+    timeout = options.get("timeout")
     deadline = None if timeout is None else started + float(timeout)
     offers = _read_container_offers(
         client_connection=client_connection, container_link=container_link,
-        backend=backend, rust_options=rust_options, routing=routing,
+        backend=backend, options=options, routing=routing,
         get_properties=get_properties, refresh_properties=refresh_properties,
-        legacy_kwargs=lambda: legacy_throughput_kwargs(rust_options, rust_kwargs, kwargs, deadline=deadline),
+        legacy_kwargs=lambda: legacy_throughput_kwargs(options, leftover_kwargs, kwargs, deadline=deadline),
         deadline=deadline,
     )
     remaining_timeout(deadline)
@@ -372,17 +363,15 @@ def replace_container_throughput(
     updated_offer = backend.run_operation(
         build_request=lambda: build_replace_throughput_from_connection(
             client_connection=client_connection,
-            container_link=container_link,
+            resource_link=container_link,
             offer=new_offer,
-            options=rust_options,
+            options=options,
         ),
-        routing=OperationRouting(
-            "replace_throughput", routing.supported, capability=REPLACE_THROUGHPUT
-        ),
+        routing=replace_routing(routing),
         legacy_call=lambda: client_connection.ReplaceOffer(
             offer_link=new_offer["_self"],
             offer=new_offer,
-            **legacy_throughput_kwargs(rust_options, rust_kwargs, kwargs, deadline=deadline),
+            **legacy_throughput_kwargs(options, leftover_kwargs, kwargs, deadline=deadline),
         ),
         process_response=lambda response: process_replace_throughput_response(
             response, client_connection=client_connection
@@ -403,9 +392,11 @@ async def replace_container_throughput_async(
     response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]],
     kwargs: Mapping[str, Any],
 ) -> ThroughputProperties:
-    """Replace throughput, awaiting the offer read and replacement on the same path.
+    """Replace the throughput of a container, for the async client.
 
-    :keyword Any client_connection: Connection supplying the backend, options, and response state.
+    Find the current offer, set the new throughput on a copy, and write the copy back.
+
+    :keyword Any client_connection: The client's connection object.
     :keyword str container_link: Name-based container resource link.
     :keyword callable get_properties: Async metadata reader accepting an optional deadline.
     :keyword callable refresh_properties: Async metadata refresher invoked after a stale container identity.
@@ -418,24 +409,22 @@ async def replace_container_throughput_async(
     started = time.monotonic()
     validate_replacement_throughput(throughput)
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, rust_options, rust_kwargs = gather_rust_call_inputs(
-        client_connection, None, kwargs
-    )
-    rust_eligible = can_use_rust_replace_throughput(
+    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_connection, kwargs)
+    supported = can_use_rust_replace_throughput(
         backend=backend,
-        options=rust_options,
-        kwargs=rust_kwargs,
+        options=options,
+        kwargs=leftover_kwargs,
     )
     routing = read_routing(
-        backend, rust_options, supported=rust_eligible, capability=REPLACE_THROUGHPUT,
+        backend, options, supported=supported, capability=REPLACE_THROUGHPUT,
     )
-    timeout = rust_options.get("timeout")
+    timeout = options.get("timeout")
     deadline = None if timeout is None else started + float(timeout)
     offers = await _read_container_offers_async(
         client_connection=client_connection, container_link=container_link,
-        backend=backend, rust_options=rust_options, routing=routing,
+        backend=backend, options=options, routing=routing,
         get_properties=get_properties, refresh_properties=refresh_properties,
-        legacy_kwargs=lambda: legacy_throughput_kwargs(rust_options, rust_kwargs, kwargs, deadline=deadline),
+        legacy_kwargs=lambda: legacy_throughput_kwargs(options, leftover_kwargs, kwargs, deadline=deadline),
         deadline=deadline,
     )
     remaining_timeout(deadline)
@@ -443,7 +432,7 @@ async def replace_container_throughput_async(
     _replace_throughput(throughput=throughput, new_throughput_properties=new_offer)
 
     async def run_legacy_replace() -> Any:
-        """Replace the offer through the legacy client connection.
+        """Replace the offer through the connection. Used only by the legacy backend.
 
         :return: The replaced offer properties.
         :rtype: ~azure.cosmos.CosmosDict
@@ -451,20 +440,18 @@ async def replace_container_throughput_async(
         return await client_connection.ReplaceOffer(
             offer_link=new_offer["_self"],
             offer=new_offer,
-            **legacy_throughput_kwargs(rust_options, rust_kwargs, kwargs, deadline=deadline),
+            **legacy_throughput_kwargs(options, leftover_kwargs, kwargs, deadline=deadline),
         )
 
     updated_offer = await run_with_deadline(
         lambda: backend.run_operation(
             build_request=lambda: build_replace_throughput_from_connection(
                 client_connection=client_connection,
-                container_link=container_link,
+                resource_link=container_link,
                 offer=new_offer,
-                options=rust_options,
+                options=options,
             ),
-            routing=OperationRouting(
-                "replace_throughput", routing.supported, capability=REPLACE_THROUGHPUT
-            ),
+            routing=replace_routing(routing),
             legacy_call=run_legacy_replace,
             process_response=lambda response: process_replace_throughput_response(
                 response, client_connection=client_connection

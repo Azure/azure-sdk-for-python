@@ -14,14 +14,16 @@ from azure_cosmos_build_metadata import validate_version_metadata
 
 
 class MetadataOnlyDistribution(Distribution):
+    """Allow only the metadata commands egg_info and dist_info. Package builds go through pyproject.toml."""
+
     def run_commands(self):
         unsupported = set(self.commands) - {"egg_info", "dist_info"}
         if unsupported:
             raise SetupError(
-                "setup.py is metadata-only for the Rust-backed SDK; "
+                "setup.py is metadata-only; "
                 f"unsupported commands: {', '.join(sorted(unsupported))}. "
                 "Use python -m build --wheel or python -m build --sdist "
-                "to invoke the Maturin backend, or python -m pip install -e . "
+                "to build the package, or python -m pip install -e . "
                 "for development."
             )
         super().run_commands()

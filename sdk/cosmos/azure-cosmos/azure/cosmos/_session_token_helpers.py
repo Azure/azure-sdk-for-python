@@ -19,7 +19,15 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Combine supplied session observations locally in the Python wrapper."""
+"""Combine session tokens from overlapping feed ranges without contacting the service.
+
+Each token segment is "<partition range ID>:<value>". The value has one of two forms:
+
+* A simple token is one number, for example "0:54".
+* A vector token is "<version>#<global LSN>#<region>=<LSN>...", for example "0:1#54#3=50".
+
+The global LSN is the number that shows how far the partition has progressed.
+"""
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Tuple, Any, Union
@@ -31,8 +39,13 @@ from ._change_feed.feed_range_internal import FeedRangeInternalEpk
 # pylint: disable=protected-access
 
 
+_MAX_SIMPLE_LSN = 2**64 - 1
+
+
 @dataclass(frozen=True)
 class _SimpleSessionToken:
+    """A simple token value: its number and the text as supplied."""
+
     global_lsn: int
     session_token: str
 
@@ -41,14 +54,26 @@ _SessionTokenValue = Union[_SimpleSessionToken, VectorSessionToken]
 
 
 def _has_higher_range_progress(left: _SessionTokenValue, right: _SessionTokenValue) -> bool:
-    # Vector tokens supersede simple tokens; keep the existing GLSN comparison
-    # when both observations use the same format.
+    # A vector token counts as newer than a simple token. Between two tokens
+    # of the same kind, the larger global LSN is newer.
     return (isinstance(left, VectorSessionToken), left.global_lsn) > (
         isinstance(right, VectorSessionToken), right.global_lsn
     )
 
 
 def _merge_token_values(left: _SessionTokenValue, right: _SessionTokenValue) -> _SessionTokenValue:
+    """Combine two token values for the same partition.
+
+    Two simple tokens keep the larger number. A simple and a vector token keep the
+    vector token. Two vector tokens combine global and regional progress.
+
+    :param left: First token value.
+    :type left: _SimpleSessionToken or VectorSessionToken
+    :param right: Second token value.
+    :type right: _SimpleSessionToken or VectorSessionToken
+    :return: The combined token value.
+    :rtype: _SimpleSessionToken or VectorSessionToken
+    """
     if isinstance(left, _SimpleSessionToken):
         if isinstance(right, VectorSessionToken) or right.global_lsn > left.global_lsn:
             return right
@@ -64,48 +89,50 @@ def _merge_token_values(left: _SessionTokenValue, right: _SessionTokenValue) -> 
 # 3. "1:1#57#3=54", "2:1#52#3=51" -> "1:1#57#3=54"
 # 4. "1:1#57#3=54", "1:1#58#3=53" -> "1:1#58#3=54"
 def merge_session_tokens_with_same_range(session_token1: str, session_token2: str) -> str:
-    pk_range_id1, vector_session_token1 = parse_session_token(session_token1)
-    pk_range_id2, vector_session_token2 = parse_session_token(session_token2)
+    pk_range_id1, token_value1 = parse_session_token(session_token1)
+    pk_range_id2, token_value2 = parse_session_token(session_token2)
     pk_range_id = pk_range_id1
-    # After a partition merge, the same feed range can carry different physical
-    # partition IDs. Preserve GLSN-based selection within the same token format.
+    # After a partition merge, the same feed range can carry different partition
+    # range IDs. When the IDs differ, keep the ID from the token with more progress.
     if pk_range_id1 != pk_range_id2:
         pk_range_id = pk_range_id1 \
-            if _has_higher_range_progress(vector_session_token1, vector_session_token2) else pk_range_id2
-    vector_session_token = _merge_token_values(vector_session_token1, vector_session_token2)
-    return pk_range_id + ":" +  vector_session_token.session_token
+            if _has_higher_range_progress(token_value1, token_value2) else pk_range_id2
+    token_value = _merge_token_values(token_value1, token_value2)
+    return pk_range_id + ":" +  token_value.session_token
 
 def is_compound_session_token(session_token: str) -> bool:
     return "," in session_token
 
 def parse_session_token(session_token: str) -> Tuple[str, _SessionTokenValue]:
+    """Split one token segment into its partition range ID and token value.
+
+    :param str session_token: One segment, such as "0:54" or "0:1#54".
+    :return: The partition range ID and the parsed token value.
+    :rtype: tuple[str, _SimpleSessionToken or VectorSessionToken]
+    :raises TypeError: session_token is not a string.
+    :raises ValueError: The segment has no partition range ID or its value is not a simple or vector token.
+    """
     if not isinstance(session_token, str):
         raise TypeError("A session token must be a string.")
     tokens = session_token.split(":")
     if len(tokens) != 2 or not tokens[0]:
         raise ValueError("A session token segment must contain a partition range ID and one ':' separator.")
     value = tokens[1]
+    # A simple token value must fit in an unsigned 64-bit number. Leading zeros are
+    # removed before the length check so very long input is not converted.
     if value and value.isascii() and value.isdecimal():
         digits = value.lstrip("0") or "0"
         if len(digits) <= 20:
             lsn = int(digits)
-            if lsn <= 0xFFFFFFFFFFFFFFFF:
+            if lsn <= _MAX_SIMPLE_LSN:
                 return tokens[0], _SimpleSessionToken(lsn, value)
-    vector_session_token = VectorSessionToken.create(value)
-    if vector_session_token is None:
+    token_value = VectorSessionToken.create(value)
+    if token_value is None:
         raise ValueError("The session token does not contain a supported simple or vector token value.")
-    return tokens[0], vector_session_token
+    return tokens[0], token_value
 
 def split_compound_session_tokens(compound_session_tokens: list[Tuple[Range, str]]) -> list[str]:
-    session_tokens = []
-    for _, session_token in compound_session_tokens:
-        if is_compound_session_token(session_token):
-            tokens = session_token.split(",")
-            for token in tokens:
-                session_tokens.append(token)
-        else:
-            session_tokens.append(session_token)
-    return session_tokens
+    return [segment for _, session_token in compound_session_tokens for segment in session_token.split(",")]
 
 # ex inputs:
 # ["1:1#51", "1:1#55", "1:1#57", "2:1#42", "2:1#45", "2:1#47"] -> ["1:1#57", "2:1#47"]
@@ -120,11 +147,11 @@ def merge_session_tokens_for_same_partition(session_tokens: list[str]) -> list[s
 
     processed_session_tokens = []
     for session_tokens_same_pk in pk_session_tokens.values():
-        pk_range_id, vector_session_token = parse_session_token(session_tokens_same_pk[0])
+        pk_range_id, token_value = parse_session_token(session_tokens_same_pk[0])
         for session_token in session_tokens_same_pk[1:]:
-            _, vector_session_token_1 = parse_session_token(session_token)
-            vector_session_token = _merge_token_values(vector_session_token, vector_session_token_1)
-        processed_session_tokens.append(pk_range_id + ":" + vector_session_token.session_token)
+            _, token_value_1 = parse_session_token(session_token)
+            token_value = _merge_token_values(token_value, token_value_1)
+        processed_session_tokens.append(pk_range_id + ":" + token_value.session_token)
 
     return processed_session_tokens
 
@@ -139,6 +166,7 @@ def merge_session_tokens_for_same_partition(session_tokens: list[str]) -> list[s
 # [("AA", "DD"), "4:1#57,1:1#52,3:1#55"]
 # Compare a containing range with its smaller ranges using the supplied tokens.
 # A comma-separated token is retained for the final per-partition merge.
+# The list passed in is sorted and emptied; the result is a new list.
 def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> list[Tuple[Range, str]]:
     # A containing range must precede its subsets, including when their minimum
     # bounds match. Otherwise a child is removed before its parent can find it.
@@ -151,7 +179,7 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
         if is_compound_session_token(session_token_cmp):
             processed_ranges.append(overlapping_ranges.pop(0))
             continue
-        _, vector_session_token_cmp = parse_session_token(session_token_cmp)
+        _, token_value_cmp = parse_session_token(session_token_cmp)
         subsets = []
         # finding the subset feed ranges of the current feed range
         for j in range(1, len(overlapping_ranges)):
@@ -168,8 +196,8 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
             session_tokens = [subsets[j][1]]
             merged_indices = [subsets[j][2]]
             if len(subsets) == 1:
-                _, vector_session_token = parse_session_token(session_tokens[0])
-                if _has_higher_range_progress(vector_session_token_cmp, vector_session_token):
+                _, token_value = parse_session_token(session_tokens[0])
+                if _has_higher_range_progress(token_value_cmp, token_value):
                     overlapping_ranges.remove(overlapping_ranges[merged_indices[0]])
             else:
                 for k, subset in enumerate(subsets):
@@ -186,8 +214,8 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
                         children_more_updated = True
                         parent_more_updated = True
                         for session_token in session_tokens:
-                            _, vector_session_token = parse_session_token(session_token)
-                            if _has_higher_range_progress(vector_session_token_cmp, vector_session_token):
+                            _, token_value = parse_session_token(session_token)
+                            if _has_higher_range_progress(token_value_cmp, token_value):
                                 children_more_updated = False
                             else:
                                 parent_more_updated = False
@@ -225,7 +253,7 @@ def _normalize_feed_range(feed_range: dict[str, Any], name: str) -> Range:
 
 def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]],
                              target_feed_range: dict[str, Any]) -> str:
-    """Merge supplied observations without reading or changing client state.
+    """Combine the supplied tokens for ranges that overlap the target without changing client state.
 
     :param feed_ranges_to_session_tokens: SDK feed-range dictionaries paired with observed session tokens.
     :type feed_ranges_to_session_tokens: list[tuple[dict[str, Any], str]]
@@ -233,6 +261,11 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
     :type target_feed_range: dict[str, Any]
     :return: Merged session token for overlapping ranges, possibly containing comma-separated partitions.
     :rtype: str
+    :raises TypeError: An argument or pair has the wrong type.
+    :raises ValueError: A pair does not contain two values, a range or overlapping token
+        is malformed, or no range overlaps the target.
+    :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Vector tokens of the same version
+        refer to inconsistent regions.
     """
     target_feed_range_normalized = _normalize_feed_range(target_feed_range, "target_feed_range")
     if isinstance(feed_ranges_to_session_tokens, (str, bytes, dict)) or not isinstance(
@@ -246,6 +279,7 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
         if len(pair) != 2:
             raise ValueError("Each feed_ranges_to_session_tokens entry must contain exactly two values.")
         feed_range = _normalize_feed_range(pair[0], "feed_ranges_to_session_tokens entry")
+        # Only tokens for ranges that overlap the target are checked and used.
         if Range.overlaps(target_feed_range_normalized, feed_range):
             session_token = pair[1]
             if not isinstance(session_token, str):
@@ -287,15 +321,7 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
 
     if len(remaining_session_tokens) == 1:
         return remaining_session_tokens[0]
-    # merging any session tokens with same physical partition key range id
+    # merge session tokens that have the same partition range ID
     remaining_session_tokens = merge_session_tokens_for_same_partition(remaining_session_tokens)
 
-    updated_session_token = ""
-    # compound the remaining session tokens
-    for i, remaining_session_token in enumerate(remaining_session_tokens):
-        if i == len(remaining_session_tokens) - 1:
-            updated_session_token += remaining_session_token
-        else:
-            updated_session_token += remaining_session_token + ","
-
-    return updated_session_token
+    return ",".join(remaining_session_tokens)

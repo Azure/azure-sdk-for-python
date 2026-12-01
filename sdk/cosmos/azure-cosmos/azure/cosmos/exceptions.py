@@ -63,6 +63,15 @@ class CosmosHttpResponseError(HttpResponseError):
 
 
 def _cross_partition_disabled_error() -> CosmosHttpResponseError:
+    """Return the error for a query that needs to read more than one partition
+    when cross-partition queries are turned off.
+
+    The text matches the service's message, so code that checks the message
+    works the same either way.
+
+    :return: An HTTP 400 error.
+    :rtype: ~azure.cosmos.exceptions.CosmosHttpResponseError
+    """
     return CosmosHttpResponseError(
         status_code=400,
         message=(

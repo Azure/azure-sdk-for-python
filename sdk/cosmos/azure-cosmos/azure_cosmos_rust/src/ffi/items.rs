@@ -64,7 +64,9 @@ fn patch_precondition(
         .map_err(|error| PyValueError::new_err(format!("Invalid patch body: {error}")))?;
     if let Some(condition) = payload.get("condition") {
         if !condition.is_string() {
-            return Err(PyValueError::new_err("patch_item condition must be a string."));
+            return Err(PyValueError::new_err(
+                "patch_item condition must be a string.",
+            ));
         }
         // Auto can evaluate mutations locally, but cannot evaluate the SQL condition.
         modifiers.patch_strategy = Some(PatchStrategy::ServerSide);
@@ -109,7 +111,13 @@ pub(crate) fn create_item<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    create_item_impl(py, driver_handle, prepared, timeout_seconds, include_attempts)
+    create_item_impl(
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+    )
 }
 
 #[cfg(feature = "test-probes")]
@@ -124,7 +132,12 @@ pub(crate) fn create_item<'py>(
     include_fault_diagnostics: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     create_item_impl(
-        py, driver_handle, prepared, timeout_seconds, include_attempts, include_fault_diagnostics,
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+        include_fault_diagnostics,
     )
 }
 
@@ -176,7 +189,13 @@ pub(crate) fn upsert_item<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    upsert_item_impl(py, driver_handle, prepared, timeout_seconds, include_attempts)
+    upsert_item_impl(
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+    )
 }
 
 #[cfg(feature = "test-probes")]
@@ -191,7 +210,12 @@ pub(crate) fn upsert_item<'py>(
     include_fault_diagnostics: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     upsert_item_impl(
-        py, driver_handle, prepared, timeout_seconds, include_attempts, include_fault_diagnostics,
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+        include_fault_diagnostics,
     )
 }
 
@@ -332,7 +356,13 @@ pub(crate) fn read_item<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    read_item_impl(py, driver_handle, prepared, timeout_seconds, include_attempts)
+    read_item_impl(
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+    )
 }
 
 #[cfg(feature = "test-probes")]
@@ -347,7 +377,12 @@ pub(crate) fn read_item<'py>(
     include_fault_diagnostics: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     read_item_impl(
-        py, driver_handle, prepared, timeout_seconds, include_attempts, include_fault_diagnostics,
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+        include_fault_diagnostics,
     )
 }
 
@@ -449,7 +484,13 @@ pub(crate) fn create_item_async<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    create_item_async_impl(py, driver_handle, prepared, timeout_seconds, include_attempts)
+    create_item_async_impl(
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+    )
 }
 
 #[cfg(feature = "test-probes")]
@@ -464,7 +505,12 @@ pub(crate) fn create_item_async<'py>(
     include_fault_diagnostics: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     create_item_async_impl(
-        py, driver_handle, prepared, timeout_seconds, include_attempts, include_fault_diagnostics,
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+        include_fault_diagnostics,
     )
 }
 
@@ -517,7 +563,13 @@ pub(crate) fn upsert_item_async<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    upsert_item_async_impl(py, driver_handle, prepared, timeout_seconds, include_attempts)
+    upsert_item_async_impl(
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+    )
 }
 
 #[cfg(feature = "test-probes")]
@@ -532,7 +584,12 @@ pub(crate) fn upsert_item_async<'py>(
     include_fault_diagnostics: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     upsert_item_async_impl(
-        py, driver_handle, prepared, timeout_seconds, include_attempts, include_fault_diagnostics,
+        py,
+        driver_handle,
+        prepared,
+        timeout_seconds,
+        include_attempts,
+        include_fault_diagnostics,
     )
 }
 
@@ -840,11 +897,7 @@ mod tests {
             .2
     }
 
-    fn read_error<'py>(
-        py: Python<'py>,
-        prepared: &Bound<'py, PyAny>,
-        asynchronous: bool,
-    ) -> PyErr {
+    fn read_error<'py>(py: Python<'py>, prepared: &Bound<'py, PyAny>, asynchronous: bool) -> PyErr {
         let handle = pyo3::types::PyString::new_bound(py, "invalid-driver-handle");
         let result = if asynchronous {
             read_item_async(
@@ -951,7 +1004,8 @@ mod tests {
             let prepared = prepared_request(py, "patch_item");
             for body in [
                 br#"{"operations":[{"op":"set","path":"/n","value":2}]}"#.as_slice(),
-                br#"{"condition":"FROM c","operations":[{"op":"set","path":"/n","value":2}]}"#.as_slice(),
+                br#"{"condition":"FROM c","operations":[{"op":"set","path":"/n","value":2}]}"#
+                    .as_slice(),
             ] {
                 let headers = PyDict::new_bound(py);
                 headers.set_item("IF-NONE-MATCH", "*").unwrap();
@@ -960,12 +1014,24 @@ mod tests {
                     .setattr("body_bytes", PyBytes::new_bound(py, body))
                     .unwrap();
                 for include_attempts in [false, true] {
-                    assert!(patch_item(py, pyo3::types::PyString::new_bound(py, "unused-handle").as_any(), &prepared, None, include_attempts)
-                        .unwrap_err()
-                        .is_instance_of::<PyNotImplementedError>(py));
-                    assert!(patch_item_async(py, pyo3::types::PyString::new_bound(py, "unused-handle").as_any(), &prepared, None, include_attempts)
-                        .unwrap_err()
-                        .is_instance_of::<PyNotImplementedError>(py));
+                    assert!(patch_item(
+                        py,
+                        pyo3::types::PyString::new_bound(py, "unused-handle").as_any(),
+                        &prepared,
+                        None,
+                        include_attempts
+                    )
+                    .unwrap_err()
+                    .is_instance_of::<PyNotImplementedError>(py));
+                    assert!(patch_item_async(
+                        py,
+                        pyo3::types::PyString::new_bound(py, "unused-handle").as_any(),
+                        &prepared,
+                        None,
+                        include_attempts
+                    )
+                    .unwrap_err()
+                    .is_instance_of::<PyNotImplementedError>(py));
                 }
             }
         });
@@ -979,10 +1045,12 @@ mod tests {
                 let body = serde_json::to_vec(&serde_json::json!({
                     "condition": "FROM c WHERE c.n = 0",
                     "operations": [{"op": op, "path": "/n", "value": 1}],
-                })).unwrap();
+                }))
+                .unwrap();
                 let mut settings = modifiers(py);
                 settings.custom_headers.insert(
-                    HeaderName::from_static("if-match"), HeaderValue::from_static("\"v1\""),
+                    HeaderName::from_static("if-match"),
+                    HeaderValue::from_static("\"v1\""),
                 );
                 let guard = patch_precondition(&mut settings, &body).unwrap();
                 assert_eq!(guard, Some(Precondition::if_match("\"v1\"")));
@@ -997,7 +1065,8 @@ mod tests {
                 br#"{"condition":null,"operations":[]}"#.as_slice(),
                 b"invalid",
             ] {
-                assert!(patch_precondition(&mut modifiers(py), body).unwrap_err()
+                assert!(patch_precondition(&mut modifiers(py), body)
+                    .unwrap_err()
                     .is_instance_of::<PyValueError>(py));
             }
         });

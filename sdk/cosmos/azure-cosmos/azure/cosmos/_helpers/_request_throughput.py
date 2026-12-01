@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Pure account-level offer request builders shared by sync and async callers."""
+"""Build requests to look up or replace the throughput offer for a container or database."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ def build_get_throughput_request(
     request_options: Mapping[str, Any],
     default_headers: Mapping[str, Any],
 ) -> PreparedRequest:
-    """Build a prepared request to find the offer; do not execute its query.
+    """Build the query request that finds the offer of a container or database.
 
     :keyword str resource_link: Container or database link owning the offer.
     :keyword Mapping[str, Any] offer_query: Parameterized query specification to serialize.
@@ -53,7 +53,7 @@ def build_replace_throughput_request(
     request_options: Mapping[str, Any],
     default_headers: Mapping[str, Any],
 ) -> PreparedRequest:
-    """Build a replacement request targeting the offer id parsed from its self-link.
+    """Build the request that replaces an offer. The offer ID is taken from its self-link.
 
     :keyword str resource_link: Container or database link owning the offer.
     :keyword Mapping[str, Any] offer_body: Replacement properties containing the offer's self-link.

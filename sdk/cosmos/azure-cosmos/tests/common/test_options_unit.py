@@ -32,7 +32,7 @@ import unittest
 
 from azure.cosmos import _base
 from azure.cosmos._constants import _Constants as Constants
-from azure.cosmos._helpers._request_settings import COMMON_OPTIONS, compose_options_from_kwargs, get_common_options
+from azure.cosmos._helpers._request_settings import COMMON_OPTIONS, compose_options_from_kwargs
 
 
 class TestCommonOptionsTableContent(unittest.TestCase):
@@ -81,10 +81,6 @@ class TestCommonOptionsTableContent(unittest.TestCase):
     def test_compatibility_alias_in_base_module_is_the_same_object_rust(self):
         """`_base._COMMON_OPTIONS` is the same dictionary object, not a separate copy."""
         self.assertIs(_base._COMMON_OPTIONS, COMMON_OPTIONS)
-
-    def test_get_common_options_returns_the_canonical_mapping_rust(self):
-        """`get_common_options()` returns the mapping itself, not a copy."""
-        self.assertIs(get_common_options(), COMMON_OPTIONS)
 
 
 class TestComposeOptionsFromKwargs(unittest.TestCase):

@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Log the diagnostic summary returned by a native operation, not HTTP traffic."""
+"""Log operation diagnostic summaries separately from HTTP requests."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ _LOGGER = logging.getLogger("azure.cosmos.diagnostics")
 
 @dataclass(frozen=True)
 class DiagnosticLogging:
-    """Immutable client defaults or one call's resolved logging configuration."""
+    """Diagnostic logging settings for a client or an individual call."""
 
     logger: Optional[logging.Logger] = None
     enable_diagnostics_logging: bool = False
@@ -39,12 +39,14 @@ class DiagnosticLogging:
 
     @property
     def level(self) -> Optional[int]:
-        """Select one severity, or disable summary logging.
+        """Return the log level for summaries.
 
-        :return: INFO for diagnostic logging, DEBUG for logging_enable, otherwise None.
+        INFO when enable_diagnostics_logging is on, even if logging_enable is also on.
+        DEBUG when only logging_enable is on. None when neither is on, so nothing is logged.
+
+        :return: The log level, or None.
         :rtype: int or None
         """
-        # Both switches request the same summary; emit it once at INFO.
         if self.enable_diagnostics_logging:
             return logging.INFO
         if self.logging_enable:
@@ -52,10 +54,13 @@ class DiagnosticLogging:
         return None
 
     def record(self, operation: str, response: BackendResponse) -> None:
-        """Emit a supplied summary with fields available to Python filters.
+        """Log the summary if logging is on and the response has one.
+
+        Extra fields on the log record let logging filters read the operation,
+        status code, sub-status code and summary.
 
         :param str operation: Operation name included in the log record.
-        :param response: Native response carrying status and optional diagnostic text.
+        :param response: Operation response containing status codes and an optional diagnostic summary.
         :type response: ~azure.cosmos._backend.contracts.BackendResponse
         """
         level = self.level

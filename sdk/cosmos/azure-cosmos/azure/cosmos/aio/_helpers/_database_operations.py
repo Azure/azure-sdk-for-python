@@ -3,18 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Prepare database requests and await the selected Python backend.
+"""Create, read and delete databases asynchronously.
 
-The request builders and response parsers are shared with the synchronous
-database helper. During migration, run_operation selects a permitted path
-before execution; a failure does not cause a Rust operation to run again
-through the legacy connection.
-
-Each creation method uses one supplied deadline for its steps. On timeout,
-run_with_deadline cancels the Python task and waits for it
-to finish handling cancellation. This does not undo a database creation already
-performed by the service backend. After successful completion and a remaining-time
-check, the success hook runs synchronously, outside retries and run_with_deadline.
+Create, read and get-or-create share one deadline across the steps of each
+call. Cancellation does not undo a database creation that already succeeded.
 """
 
 from __future__ import annotations
@@ -31,19 +23,17 @@ from ..._backend.operations import (
 from ..._backend.contracts import PreparedRequest
 from ..._cosmos_responses import CosmosDict
 from ..._operation_deadline import legacy_deadline_kwargs, legacy_deadline_options, remaining_timeout, run_with_deadline
-from ..._helpers._client_context import ClientLastResponseHeaders
+from ..._helpers._database_operations import DatabaseHelperBase
 from ..._helpers._resource_validation import validate_resource
 from ..._helpers._request_database import (
     build_create_database_prepared,
     build_delete_database_prepared,
     build_read_database_prepared,
     database_existence_read_options,
-    is_delete_database_rust_eligible,
-    read_database_routing,
-    is_create_database_rust_eligible,
+    database_read_or_delete_routing,
+    is_create_database_supported,
 )
 from ..._helpers._response_parse import (
-    process_backend_response,
     process_database_read_response,
     process_delete_response,
     validate_response_hook_is_synchronous,
@@ -52,17 +42,10 @@ from ..._helpers._response_parse import (
 from .._backend.cosmos_backend import AsyncCosmosBackend
 
 
-class AsyncDatabaseHelper:
-    """Build prepared requests, await execution, and return database properties."""
+class AsyncDatabaseHelper(DatabaseHelperBase):
+    """Run database operations for the async client."""
 
-    def __init__(
-        self, client_connection: Any, backend: AsyncCosmosBackend, *,
-        response_state: Optional[ClientLastResponseHeaders] = None,
-    ) -> None:
-        """Retain the Python backend, legacy connection, and optional response-header state."""
-        self._client_connection = client_connection
-        self._backend = backend
-        self._response_state = response_state
+    _backend: AsyncCosmosBackend
 
     async def create_database(
         self,
@@ -107,18 +90,14 @@ class AsyncDatabaseHelper:
                 build_request=build_request,
                 routing=OperationRouting(
                     OP_CREATE_DATABASE,
-                    is_create_database_rust_eligible(request_options, operation_kwargs),
+                    is_create_database_supported(request_options, operation_kwargs),
                 ),
                 legacy_call=lambda: self._client_connection.CreateDatabase(
                     database=database,
                     options=legacy_deadline_options(request_options, deadline),
                     **legacy_deadline_kwargs(operation_kwargs, deadline),
                 ),
-                process_response=lambda response: process_backend_response(
-                    response,
-                    client_connection=self._client_connection if self._response_state is None else None,
-                    response_state=self._response_state,
-                ),
+                process_response=self._parse_response,
                 deadline=deadline,
             ),
             deadline,
@@ -171,7 +150,7 @@ class AsyncDatabaseHelper:
         result = await run_with_deadline(
             lambda: self._backend.run_operation(
                 build_request=build_request,
-                routing=read_database_routing(request_options, operation_kwargs),
+                routing=database_read_or_delete_routing(OP_READ_DATABASE, request_options, operation_kwargs),
                 legacy_call=lambda: self._client_connection.ReadDatabase(
                     "dbs/{}".format(database_id),
                     options=legacy_deadline_options(request_options, deadline),
@@ -226,13 +205,7 @@ class AsyncDatabaseHelper:
 
         await self._backend.run_operation(
             build_request=build_request,
-            routing=OperationRouting(
-                OP_DELETE_DATABASE,
-                is_delete_database_rust_eligible(
-                    request_options,
-                    operation_kwargs,
-                ),
-            ),
+            routing=database_read_or_delete_routing(OP_DELETE_DATABASE, request_options, operation_kwargs),
             legacy_call=lambda: self._client_connection.DeleteDatabase(
                 database_link,
                 options=request_options,
@@ -254,16 +227,19 @@ class AsyncDatabaseHelper:
         kwargs: Optional[Mapping[str, Any]] = None,
         deadline: Optional[float] = None,
     ) -> CosmosDict:
-        """Return an existing database, or create it when the read reports not found.
+        """Return the database, creating it only if it does not exist yet.
 
-        Check support for both operations before starting, and leave
-        creation-only options off the read. Each step uses the same deadline.
-        If another caller creates the database first, read it once more;
-        a failed follow-up read is raised without another creation attempt.
+        The database is read first and created only when the read returns "not
+        found" (HTTP 404). The read does not send the throughput options; only
+        the create sends them. All options are checked before the first
+        request, and one deadline covers every step. If another caller creates
+        the database between the read and the create, the database is read once
+        more. If that read fails, its error is raised and no second create is
+        tried.
 
-        After the awaited work, call the synchronous response hook once with
-        copies of the final headers and properties. Changes made by the hook
-        do not change the result returned to the customer app.
+        At the end, the synchronous response hook is called once with copies of
+        the final headers and properties. Changes made by the hook do not change
+        the result returned to the caller.
 
         :param dict[str, Any] database: Database properties containing the ID to read or create.
         :param Mapping[str, Any] request_options: Creation options, filtered for existence reads.
@@ -282,8 +258,9 @@ class AsyncDatabaseHelper:
         operation_kwargs = dict(kwargs or {})
         operation_kwargs.pop("response_hook", None)
         read_options = database_existence_read_options(request_options, operation_kwargs)
-        # Both steps use the creation contract, including driver-owned header precedence.
-        rust_eligible = is_create_database_rust_eligible(request_options, operation_kwargs)
+        # The read and the create accept the same options, so the options are
+        # checked once, before the first request.
+        options_supported = is_create_database_supported(request_options, operation_kwargs)
 
         def build_read_prepared() -> PreparedRequest:
             return build_read_database_prepared(
@@ -298,7 +275,7 @@ class AsyncDatabaseHelper:
                 build_request=build_read_prepared,
                 routing=OperationRouting(
                     OP_READ_DATABASE,
-                    rust_eligible,
+                    options_supported,
                     capability="create_database_if_not_exists",
                 ),
                 legacy_call=lambda: self._client_connection.ReadDatabase(
@@ -306,11 +283,7 @@ class AsyncDatabaseHelper:
                     options=legacy_deadline_options(read_options, deadline),
                     **legacy_deadline_kwargs(operation_kwargs, deadline),
                 ),
-                process_response=lambda response: process_backend_response(
-                    response,
-                    client_connection=self._client_connection if self._response_state is None else None,
-                    response_state=self._response_state,
-                ),
+                process_response=self._parse_response,
                 deadline=deadline,
             )
 
@@ -326,7 +299,7 @@ class AsyncDatabaseHelper:
                         ),
                         routing=OperationRouting(
                             OP_CREATE_DATABASE,
-                            rust_eligible,
+                            options_supported,
                             capability="create_database_if_not_exists",
                         ),
                         legacy_call=lambda: self._client_connection.CreateDatabase(
@@ -334,11 +307,7 @@ class AsyncDatabaseHelper:
                             options=legacy_deadline_options(request_options, deadline),
                             **legacy_deadline_kwargs(operation_kwargs, deadline),
                         ),
-                        process_response=lambda response: process_backend_response(
-                            response,
-                            client_connection=self._client_connection if self._response_state is None else None,
-                            response_state=self._response_state,
-                        ),
+                        process_response=self._parse_response,
                         deadline=deadline,
                     )
                 except exceptions.CosmosResourceExistsError:

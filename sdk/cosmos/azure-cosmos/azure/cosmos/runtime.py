@@ -21,6 +21,9 @@ class ConnectionPoolOptions:
     milliseconds and are read when the runtime is created. A bad environment
     variable value raises ValueError.
 
+    A setting with the wrong type raises TypeError. A setting outside its
+    range raises ValueError.
+
     Data requests read or write items, or run a stored procedure. All other
     requests, such as reading the account, databases, or containers, are
     metadata requests.
@@ -38,14 +41,15 @@ class ConnectionPoolOptions:
         request can take. Between 0.1 and 65 seconds. Default 65.
         Environment variable: AZURE_COSMOS_CONNECTION_POOL_MAX_METADATA_REQUEST_TIMEOUT_MS.
     :keyword float idle_connection_timeout: How long to keep an unused connection
-        open. At least 300 seconds. Default 90.
+        open. If set, at least 300 seconds. If not set, unused connections close
+        after 90 seconds.
         Environment variable: AZURE_COSMOS_CONNECTION_POOL_IDLE_CONNECTION_TIMEOUT_MS.
     :keyword int max_idle_connections_per_endpoint: The most unused connections
         to keep open for each service address. Between 10 and 64000. Default 1000,
         or 10000 if AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED is false.
         Environment variable: AZURE_COSMOS_CONNECTION_POOL_MAX_IDLE_CONNECTIONS_PER_ENDPOINT.
-    :keyword bool proxy_allowed: Whether the SDK can use a proxy set in the
-        environment. Default False.
+    :keyword bool proxy_allowed: Whether the SDK uses a proxy set in the
+        environment, such as HTTPS_PROXY. Default False, which ignores those settings.
         Environment variable: AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED.
     """
 
@@ -56,7 +60,7 @@ class ConnectionPoolOptions:
     max_idle_connections_per_endpoint: Optional[int] = None
     proxy_allowed: Optional[bool] = None
 
-    # APIView needs constructor source to distinguish keyword-only parameters.
+    # Written out in full so API review tools show every parameter as keyword-only.
     def __init__(
         self,
         *,
@@ -76,19 +80,22 @@ class ConnectionPoolOptions:
         self.__post_init__()
 
     def __post_init__(self) -> None:
+        # A maximum of None means there is no upper limit.
         for name, minimum, maximum in (
             ("connection_timeout", 0.1, 6),
-            ("data_http_request_timeout", 0.1, 2**64),
+            ("data_http_request_timeout", 0.1, None),
             ("metadata_http_request_timeout", 0.1, 65),
-            ("idle_connection_timeout", 300, 2**64),
+            ("idle_connection_timeout", 300, None),
         ):
             value = getattr(self, name)
             if value is None:
                 continue
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise TypeError(f"{name} must be a number of seconds or None.")
-            if value < minimum or value > maximum or value >= 2**64 or not math.isfinite(value):
-                if maximum == 2**64:
+            too_large = value >= 2**64 or (maximum is not None and value > maximum)
+            # Check the size first: math.isfinite cannot convert a very large int to a float.
+            if value < minimum or too_large or not math.isfinite(value):
+                if maximum is None:
                     message = f"{name} must be a finite number of seconds, at least {minimum}."
                 else:
                     message = f"{name} must be a finite number of seconds, between {minimum} and {maximum}."
@@ -143,12 +150,14 @@ class CosmosRuntime:
 
     @classmethod
     def create(cls, *, connection_pool: Optional[ConnectionPoolOptions] = None) -> CosmosRuntime:
-        """Build a custom runtime synchronously, raising if initialization fails.
+        """Create a runtime. This call blocks until the runtime is ready.
 
         :keyword connection_pool: Connection settings. If omitted, default settings are used.
         :paramtype connection_pool: ~azure.cosmos.ConnectionPoolOptions
-        :returns: A new initialized runtime, not the default singleton.
+        :returns: A new runtime, not the default runtime.
         :rtype: ~azure.cosmos.CosmosRuntime
+        :raises TypeError: connection_pool is not ConnectionPoolOptions or None.
+        :raises ValueError: A setting or environment variable is not valid.
         """
         from ._rust import _create_runtime  # pylint: disable=import-outside-toplevel
 
@@ -159,12 +168,14 @@ class CosmosRuntime:
     async def create_async(
         cls, *, connection_pool: Optional[ConnectionPoolOptions] = None
     ) -> CosmosRuntime:
-        """Build a custom runtime without blocking the Python event loop.
+        """Create a runtime without blocking the event loop.
 
         :keyword connection_pool: Connection settings. If omitted, default settings are used.
         :paramtype connection_pool: ~azure.cosmos.ConnectionPoolOptions
-        :returns: A new initialized runtime, usable by sync or async clients.
+        :returns: A new runtime, not the default runtime. Sync and async clients can both use it.
         :rtype: ~azure.cosmos.CosmosRuntime
+        :raises TypeError: connection_pool is not ConnectionPoolOptions or None.
+        :raises ValueError: A setting or environment variable is not valid.
         """
         from ._rust import _create_runtime_async  # pylint: disable=import-outside-toplevel
 

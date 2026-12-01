@@ -27,6 +27,33 @@ ENDPOINT = "https://127.0.0.1:12345/"
 ITEM = {"id": "order-42", "pk": "customer-17"}
 
 
+def test_wrong_close_releases_replacement_but_still_fails_reset_rust():
+    gate = threading.Event()
+    gate.set()
+    closed = threading.Event()
+
+    def snapshot():
+        return {"3": {
+            "closed_at": time.perf_counter() if closed.is_set() else None,
+            "end_reason": "upstream_eof", "end_direction": "upstream", "end_operation": "recv",
+        }}
+
+    def remove():
+        assert not gate.is_set()
+        return time.perf_counter()
+
+    proxy = SimpleNamespace(name="test-proxy", request=Mock(return_value=[]))
+    observer = SimpleNamespace(new_connections=gate, snapshot=snapshot)
+    with pytest.raises(AssertionError, match="expected .*ConnectionResetError.*observed .*upstream_eof"):
+        with OwnedProxy._single_interruption(
+            proxy, observer, "3", "reset", "single-reset", ("ConnectionResetError", "upstream", "recv"),
+            Mock(), remove,
+        ):
+            closed.set()
+            released_during_read = gate.wait(timeout=2)
+    assert released_during_read, "Replacement stayed blocked until teardown"
+
+
 def test_cutoff_counts_each_independent_rust_commit_check_rust(monkeypatch):
     from toxiproxy import test_toxiproxy_write as writes
 

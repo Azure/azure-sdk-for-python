@@ -280,9 +280,8 @@ async def test_database_feed_public_hook_is_lazy_per_page_and_replayable_rust(li
     Resuming a fresh iterator from the saved token returns the same page two,
     which is what makes a stored token useful.
 
-    When a timeout is given, every page is sent a positive remaining budget no
-    greater than it; when it is not, no timeout header is sent at all rather
-    than some invented default. The legacy transport is never touched.
+    The first page request has no timeout setting when none is supplied. Otherwise,
+    its remaining timeout is positive and no greater than the supplied value.
     """
     _, conn, backend, is_async = listing_client
     hooks = []
@@ -309,7 +308,7 @@ async def test_database_feed_public_hook_is_lazy_per_page_and_replayable_rust(li
     to_binding_request = _async_binding_request_from_page if is_async else _sync_binding_request_from_page
     binding_request = to_binding_request(backend.prepared)
     if timeout is None:
-        assert Constants.OVERALL_TIMEOUT_SECONDS not in wire_headers(binding_request)
+        assert "timeout_seconds" not in settings_options(binding_request)
     else:
         assert 0 < settings_options(binding_request)["timeout_seconds"] <= timeout
     first_headers = dict(hooks[0])
@@ -2099,8 +2098,7 @@ def test_list_databases_rejection_categories_are_explicit_rust(monkeypatch, is_a
 
     All raise ``NotImplementedError`` naming ``list_databases``, and the
     message directs connection and HTTP-request configuration to CosmosRuntime,
-    states that read inactivity is unsupported, and rules out replay through
-    the legacy Python path.
+    and explains that a read inactivity timeout is not supported.
 
     Nothing is prepared and the legacy transport is unused.
     """
@@ -2122,8 +2120,7 @@ def test_list_databases_rejection_categories_are_explicit_rust(monkeypatch, is_a
             )
 
     assert "Configure connection and HTTP-request limits through CosmosRuntime" in str(error.value)
-    assert "read inactivity is unsupported" in str(error.value)
-    assert "not be sent through legacy Python" in str(error.value)
+    assert "a read inactivity timeout is not supported" in str(error.value)
     assert conn._backend.prepared is None
     legacy_get.assert_not_called()
 
@@ -2745,7 +2742,7 @@ def test_query_databases_binding_request_carries_the_query_body_rust():
 async def test_query_databases_backend_rejects_unrepresentable_options_rust(listing_client, options, kwargs):
     """Neither client may send an unsupported database query through legacy."""
     _, conn, backend, is_async = listing_client
-    with pytest.raises(NotImplementedError, match="query_databases.*legacy Python"):
+    with pytest.raises(NotImplementedError, match="query_databases.*does not support"):
         if is_async:
             await _run_async_database_query_feed(
                 conn, query={"query": "SELECT * FROM root r"}, options=options, **kwargs

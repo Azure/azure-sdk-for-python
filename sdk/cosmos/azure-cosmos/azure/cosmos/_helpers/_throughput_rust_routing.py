@@ -1,16 +1,6 @@
 # Copyright (c) 2014 Microsoft Corporation
 # Licensed under the MIT License. See License.txt in the project root for license information.
-"""Prepare offer requests and parse their responses for throughput methods.
-
-Eligibility checks tell the caller whether its selected Python backend and
-options can use the Rust path. They do not perform an operation or choose
-fallback after an execution error.
-
-Builders copy connection defaults into prepared requests. The Python backend
-executes them through the binding; these helpers then parse backend responses.
-For example, a decoded {"Offers": [...]} body becomes a CosmosList whose own
-response headers belong to that operation.
-"""
+"""Check support for throughput operations, build offer requests and parse their responses."""
 
 from __future__ import annotations
 
@@ -31,15 +21,15 @@ from ._response_parse import process_backend_response
 def can_use_rust_backend_for_get_throughput(
     *, backend: Any, options: Mapping[str, Any], kwargs: Mapping[str, Any]
 ) -> bool:
-    """Check the selected Python backend and options before reading an offer.
+    """Return whether the configured backend can run the prepared offer query.
 
-    False means this call cannot use the Rust path as supplied. The caller
-    applies migration policy; this check does not run the legacy operation.
+    The lookup requires the Rust backend, no availability strategy, no
+    overrides of reserved headers and no extra keywords other than tracing.
 
-    :keyword Any backend: Already-selected backend checked for Rust execution.
-    :keyword Mapping[str, Any] options: Internal options checked for unsupported hedging and header overrides.
-    :keyword Mapping[str, Any] kwargs: Remaining call keywords; only tracing controls are accepted.
-    :return: Whether the selected backend and options support a Rust offer read.
+    :keyword Any backend: The client's backend.
+    :keyword Mapping[str, Any] options: Internal options to check.
+    :keyword Mapping[str, Any] kwargs: Remaining call keywords; only tracing keywords are accepted.
+    :return: True when every option is supported.
     :rtype: bool
     """
     if not is_rust_backend(backend):
@@ -54,34 +44,32 @@ def can_use_rust_backend_for_get_throughput(
 def build_get_throughput_from_connection(
     *,
     client_connection: Any,
-    container_link: str,
+    resource_link: str,
     offer_query: Mapping[str, Any],
     options: Mapping[str, Any],
 ) -> PreparedRequest:
-    """Build a prepared request using connection headers and the supplied offer query.
-
-    build_get_throughput_request prepares the inputs; it does not send the request.
+    """Build the offer query request with the client's default headers. Nothing is sent.
 
     :keyword Any client_connection: Connection supplying default headers.
-    :keyword str container_link: Container or database resource link owning the offer.
+    :keyword str resource_link: Link of the container or database that owns the offer.
     :keyword Mapping[str, Any] offer_query: Query specification locating the resource's offer.
     :keyword Mapping[str, Any] options: Internal offer-query request options.
     :return: The prepared offer query.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
     return build_get_throughput_request(
-        resource_link=container_link,
+        resource_link=resource_link,
         offer_query=offer_query,
         request_options=options,
         default_headers=client_connection.default_headers,
     )
 
 
-def process_get_throughput_response(backend_response: Any, *, client_connection: Any) -> list[dict[str, Any]]:
-    """Parse a backend response into a CosmosList and update the connection's headers.
+def process_get_throughput_response(backend_response: Any, *, client_connection: Any) -> CosmosList:
+    """Turn the offer query response into a CosmosList and save its headers on the connection.
 
-    The list retains this response's headers so later operations on the same
-    connection cannot replace the headers read from this result.
+    The list keeps the headers of this response, so a later call on the same
+    client cannot change the headers read from this result.
 
     :param Any backend_response: Backend offer-query response to parse.
     :keyword Any client_connection: Connection whose last response headers are updated.
@@ -100,14 +88,15 @@ def process_get_throughput_response(backend_response: Any, *, client_connection:
 
 
 def offer_response_headers(result: Any, client_connection: Any) -> CaseInsensitiveDict:
-    """Copy headers from this result when available, not another operation's result.
+    """Return a copy of the response headers of this result.
 
-    A legacy plain list has no response headers of its own. Results that are
-    not CosmosDict or CosmosList use the connection's last_response_headers.
+    A CosmosDict or CosmosList carries the headers of its own response. A plain
+    list has no headers of its own, so the connection's last response headers
+    are used.
 
-    :param Any result: Offer query or replacement result that may own response headers.
-    :param Any client_connection: Connection providing fallback response headers for legacy results.
-    :return: An independent snapshot of the selected response headers.
+    :param Any result: Offer query or replacement result.
+    :param Any client_connection: Connection whose last response headers are used for a plain list.
+    :return: A copy of the response headers.
     :rtype: ~azure.core.utils.CaseInsensitiveDict
     """
     if isinstance(result, (CosmosDict, CosmosList)):
@@ -118,8 +107,7 @@ def offer_response_headers(result: Any, client_connection: Any) -> CaseInsensiti
 def parse_get_throughput_payload(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Return copied offer dictionaries from a decoded {"Offers": [...]} response body.
 
-    Check that Offers is a list and each entry is a mapping. Converting these
-    records to throughput properties is the caller's next step.
+    Raises ValueError when Offers is not a list or an entry is not an object.
 
     :param Mapping[str, Any] payload: Decoded response containing an Offers list.
     :return: Shallow copies of the validated offer dictionaries.
@@ -127,11 +115,11 @@ def parse_get_throughput_payload(payload: Mapping[str, Any]) -> list[dict[str, A
     """
     raw_offers = payload.get("Offers")
     if not isinstance(raw_offers, list):
-        raise ValueError("get_throughput Rust payload must include a list field 'Offers'.")
+        raise ValueError("The throughput response did not contain a valid list of offers.")
     offers: list[dict[str, Any]] = []
     for index, offer in enumerate(raw_offers):
         if not isinstance(offer, Mapping):
-            raise ValueError("get_throughput Rust payload entry at index {} must be an object.".format(index))
+            raise ValueError(f"The throughput response contained an invalid offer at index {index}.")
         offers.append(dict(offer))
     return offers
 
@@ -142,15 +130,15 @@ def can_use_rust_replace_throughput(
     options: Mapping[str, Any],
     kwargs: Mapping[str, Any],
 ) -> bool:
-    """Apply the read-offer eligibility check before replacing throughput.
+    """Return whether the SDK can replace the throughput with these options.
 
-    The caller first reads the current offer and then replaces it. This shared
-    check does not execute either step; the caller performs two separate operations.
+    A replace first reads the offer and then writes it back, so it uses the
+    same check as the read.
 
-    :keyword Any backend: Already-selected backend checked for Rust execution.
-    :keyword Mapping[str, Any] options: Internal options checked for unsupported hedging and header overrides.
-    :keyword Mapping[str, Any] kwargs: Remaining call keywords; only tracing controls are accepted.
-    :return: Whether the selected backend and options support the offer workflow.
+    :keyword Any backend: The client's backend.
+    :keyword Mapping[str, Any] options: Internal options to check.
+    :keyword Mapping[str, Any] kwargs: Remaining call keywords; only tracing keywords are accepted.
+    :return: True when every option is supported.
     :rtype: bool
     """
     return can_use_rust_backend_for_get_throughput(backend=backend, options=options, kwargs=kwargs)
@@ -159,21 +147,21 @@ def can_use_rust_replace_throughput(
 def build_replace_throughput_from_connection(
     *,
     client_connection: Any,
-    container_link: str,
+    resource_link: str,
     offer: Mapping[str, Any],
     options: Mapping[str, Any],
 ) -> PreparedRequest:
-    """Build a prepared replacement request using connection headers and the offer body.
+    """Build the offer replace request with the client's default headers. Nothing is sent.
 
     :keyword Any client_connection: Connection supplying default headers.
-    :keyword str container_link: Container or database resource link owning the offer.
+    :keyword str resource_link: Link of the container or database that owns the offer.
     :keyword Mapping[str, Any] offer: Replacement offer body containing its self-link.
     :keyword Mapping[str, Any] options: Internal replacement request options.
     :return: The prepared offer replacement.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
     return build_replace_throughput_request(
-        resource_link=container_link,
+        resource_link=resource_link,
         offer_body=offer,
         request_options=options,
         default_headers=client_connection.default_headers,
@@ -181,9 +169,9 @@ def build_replace_throughput_from_connection(
 
 
 def process_replace_throughput_response(backend_response: Any, *, client_connection: Any) -> Any:
-    """Parse the backend response and update the connection's latest response headers.
+    """Turn the offer replace response into a CosmosDict and save its headers on the connection.
 
-    :param Any backend_response: Offer replacement response to validate and decode.
+    :param Any backend_response: Offer replacement response to check and decode.
     :keyword Any client_connection: Connection whose last response headers are updated.
     :return: Replaced offer properties with response headers.
     :rtype: ~azure.cosmos.CosmosDict

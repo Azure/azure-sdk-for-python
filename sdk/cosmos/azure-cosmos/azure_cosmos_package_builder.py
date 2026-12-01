@@ -1,27 +1,12 @@
-"""SDK package builder that adds QueryPlanInterop native files to platform wheels.
+"""Build backend for the azure-cosmos package.
 
-Background: a cross-partition query needs a *query plan* first -- the list of
-partitions to contact and the work to do on the results afterwards. The Rust
-driver can build that plan on the customer's own machine using a separate
-compiled library called QueryPlanInterop, which is not part of the Rust
-extension and has to travel in the wheel as its own file.
+The build hooks check that the package versions agree before calling Maturin.
+A wheel can also include QueryPlanInterop for local query planning.
 
-``pyproject.toml`` selects this module as the PEP 517 build backend. Python
-build tools call its hooks, which delegate to Maturin. Maturin compiles the
-Rust extension but knows nothing about QueryPlanInterop, so this module sits
-in front of it: for a wheel build it copies the QueryPlanInterop files into
-``azure/cosmos/.libs`` first, lets Maturin build and package as usual, then
-removes them again so the source tree is left as it was found.
-
-Without this module the wheel would ship the Rust extension and nothing else.
-Queries would still return correct results -- the driver asks the Cosmos DB
-gateway for the plan when the local library is missing -- but every
-cross-partition query would pay one extra network round trip before its first
-page, and the local-planning work would be compiled in and permanently unused.
-
-Only wheels get the files. Source distributions and editable installs
-deliberately do not, so a developer's checkout never accumulates release
-binaries.
+To include the library, set AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR to a
+folder that holds it for the target platform. The builder copies the library
+files into ``azure/cosmos/.libs``, builds the wheel, then deletes the copies.
+The builder does not stage these files for source archives or editable installs.
 """
 
 from __future__ import annotations
@@ -71,6 +56,15 @@ _PRIMARY_LIBRARY_NAMES = {
 
 
 def _is_native_library(path: Path, primary_library: str) -> bool:
+    """Return True if the file is the same kind of library file as the main library.
+
+    The kinds are .dll, .so (including versioned names such as ``.so.1``) and .dylib.
+
+    :param pathlib.Path path: The file to check.
+    :param str primary_library: The file name of the main QueryPlanInterop library.
+    :returns: True if the file is a library file of the same kind.
+    :rtype: bool
+    """
     name = path.name
     if primary_library.endswith(".dll"):
         return name.lower().endswith(".dll")
@@ -81,6 +75,12 @@ def _is_native_library(path: Path, primary_library: str) -> bool:
 
 @contextmanager
 def _staging_lock() -> Iterator[None]:
+    """Hold a lock file in the temp folder for the duration of the block.
+
+    Only one wheel build at a time can copy files into ``azure/cosmos/.libs``.
+
+    :raises RuntimeError: If another build holds the lock for more than 600 seconds.
+    """
     lock_file = _STAGING_LOCK_FILE.open("a+b")
     locked = False
     try:
@@ -120,6 +120,12 @@ def _staging_lock() -> Iterator[None]:
 
 
 def _prepare_package_directory() -> bool:
+    """Make sure ``azure/cosmos/.libs`` exists and is empty.
+
+    :returns: True if this call created the folder.
+    :rtype: bool
+    :raises RuntimeError: If the path exists but is not an empty folder.
+    """
     if _PACKAGE_LIBS_DIRECTORY.exists():
         if not _PACKAGE_LIBS_DIRECTORY.is_dir() or any(
             _PACKAGE_LIBS_DIRECTORY.iterdir()
@@ -134,6 +140,12 @@ def _prepare_package_directory() -> bool:
 
 
 def _recover_stale_staging() -> None:
+    """Clean up after an earlier wheel build that stopped before deleting its copies.
+
+    It uses the record file that the earlier build left in the temp folder.
+
+    :raises RuntimeError: If the record is not valid, or ``.libs`` holds other files.
+    """
     _STAGING_MANIFEST_TEMP_FILE.unlink(missing_ok=True)
     if not _STAGING_MANIFEST_FILE.is_file():
         return
@@ -170,6 +182,16 @@ def _recover_stale_staging() -> None:
 
 
 def _write_staging_manifest(created_directory: bool, file_names: list[str]) -> Path:
+    """Write the record of copied files to the temp folder.
+
+    A later build uses it to clean up if this build stops early. The record is
+    written under a temporary name and then renamed, so it is never half-written.
+
+    :param bool created_directory: True if this build created ``.libs``.
+    :param list[str] file_names: The names of the copied files.
+    :returns: The path of the record file.
+    :rtype: pathlib.Path
+    """
     _STAGING_MANIFEST_TEMP_FILE.write_text(
         json.dumps(
             {
@@ -186,6 +208,15 @@ def _write_staging_manifest(created_directory: bool, file_names: list[str]) -> P
 
 @contextmanager
 def _staged_query_plan_interop() -> Iterator[None]:
+    """Copy the QueryPlanInterop files into ``.libs`` for the block, then delete them.
+
+    It does nothing if AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR is not set. While
+    the block runs, AZURE_COSMOS_QUERYPLANINTEROP_STAGED_FILES lists the copied
+    file names, and the compile step checks exactly those files.
+
+    :raises RuntimeError: If the folder does not exist, or does not hold exactly
+        one main QueryPlanInterop library.
+    """
     source_value = os.environ.get(_SOURCE_DIRECTORY_ENV)
     if not source_value:
         yield
@@ -247,6 +278,7 @@ def _staged_query_plan_interop() -> Iterator[None]:
 
 @contextmanager
 def _without_packaging_source() -> Iterator[None]:
+    """Unset AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR for the block, then restore it."""
     source_value = os.environ.pop(_SOURCE_DIRECTORY_ENV, None)
     try:
         yield
@@ -256,9 +288,10 @@ def _without_packaging_source() -> Iterator[None]:
 
 
 def _validate_native_wheel(wheel_path: Path) -> None:
-    """Require one nonempty extension in the final, platform-specific archive.
+    """Reject platform-independent wheels and require exactly one nonempty Cosmos SDK extension.
 
-    :param pathlib.Path wheel_path: The completed wheel returned by Maturin.
+    :param pathlib.Path wheel_path: The finished wheel returned by Maturin.
+    :raises RuntimeError: If the check fails.
     """
     with ZipFile(wheel_path) as wheel:
         extensions = [
@@ -274,9 +307,9 @@ def _validate_native_wheel(wheel_path: Path) -> None:
         or extensions[0].file_size == 0
     ):
         raise RuntimeError(
-            f"{wheel_path.name} must be a platform wheel containing exactly one "
-            "nonempty native Rust extension at azure/cosmos/_rust*.so or _rust*.pyd; "
-            "a Python stub is not a compiled extension"
+            f"{wheel_path.name} must be a platform wheel with exactly one non-empty "
+            "compiled module (azure/cosmos/_rust*.so or _rust*.pyd). "
+            "A .pyi stub file does not count."
         )
 
 
@@ -285,7 +318,11 @@ def build_wheel(
     config_settings: Optional[Mapping[str, Any]] = None,
     metadata_directory: Optional[str] = None,
 ) -> str:
-    """Build a wheel after temporarily staging configured native sidecars."""
+    """Build a wheel.
+
+    If AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR is set, the QueryPlanInterop
+    files are copied in first. The finished wheel is then checked.
+    """
     validate_version_metadata()
     with _staged_query_plan_interop():
         wheel_name = maturin.build_wheel(
@@ -301,7 +338,7 @@ def build_sdist(
     sdist_directory: str,
     config_settings: Optional[Mapping[str, Any]] = None,
 ) -> str:
-    """Build an internal source archive; the release pipeline excludes it from publication."""
+    """Check the package version and build a source archive in the requested directory."""
     validate_version_metadata()
     return maturin.build_sdist(sdist_directory, config_settings=config_settings)
 
@@ -311,7 +348,7 @@ def build_editable(
     config_settings: Optional[Mapping[str, Any]] = None,
     metadata_directory: Optional[str] = None,
 ) -> str:
-    """Delegate editable builds without copying release sidecars into the source tree."""
+    """Build an editable install. QueryPlanInterop files are never copied for it."""
     validate_version_metadata()
     with _without_packaging_source():
         return maturin.build_editable(
@@ -325,7 +362,7 @@ def prepare_metadata_for_build_wheel(
     metadata_directory: str,
     config_settings: Optional[Mapping[str, Any]] = None,
 ) -> str:
-    """Prepare wheel metadata through Maturin."""
+    """Check the package version, then let Maturin write the wheel metadata."""
     validate_version_metadata()
     return maturin.prepare_metadata_for_build_wheel(
         metadata_directory,
@@ -337,7 +374,7 @@ def prepare_metadata_for_build_editable(
     metadata_directory: str,
     config_settings: Optional[Mapping[str, Any]] = None,
 ) -> str:
-    """Prepare editable-build metadata through Maturin."""
+    """Check the package version, then let Maturin write the editable-install metadata."""
     validate_version_metadata()
     return maturin.prepare_metadata_for_build_editable(
         metadata_directory,

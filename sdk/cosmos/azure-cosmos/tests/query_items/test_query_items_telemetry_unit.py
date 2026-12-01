@@ -170,7 +170,7 @@ def test_each_internal_fetch_owns_query_progress_and_final_hook(
     if resumable:
         assert pages.continuation_token == "c1.3"
     else:
-        with pytest.raises(NotImplementedError, match="cannot bookmark"):
+        with pytest.raises(NotImplementedError, match="cannot be resumed"):
             _ = pages.continuation_token
     assert [count for _, count in hooks] == [1, 2, 3]
     assert [float(headers["x-ms-request-charge"]) for headers, _ in hooks] == [2, 2, 2]

@@ -1,10 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Prepare partition-key inputs in the Python wrapper for the Python/Rust binding.
+"""Partition-key inputs for prepared requests.
 
-For example, ``components`` carries supplied values, ``extract`` asks the
-binding to read the key from the item, and ``cross_partition`` does not select
-one partition key. Keep these cases distinct even when they carry no values.
+Only a component key carries values (one to three). Body extraction, cross-partition scope, the
+empty-key sentinel, and an empty sequence are distinct inputs even though none carries a value.
 """
 
 from __future__ import annotations
@@ -14,7 +13,7 @@ import math
 from types import EllipsisType
 from typing import Literal, Union
 
-# Ellipsis marks an undefined partition-key component for the binding. It is
+# Ellipsis marks an undefined partition-key component for azure.cosmos._rust. It is
 # distinct from None, which represents a JSON null value.
 UNDEFINED_PARTITION_KEY = Ellipsis
 PartitionKeyComponent = Union[str, bool, int, float, None, EllipsisType]
@@ -25,18 +24,13 @@ PartitionKeyKind = Literal[
 
 @dataclass(frozen=True, eq=False)
 class BindingPartitionKey:
-    """Keep supplied partition-key values separate from instructions to the binding.
-
-    For example, components with ("customer-17",) supplies a value, while
-    extract asks the binding to obtain the value from the item's body.
-    The kind names are part of the binding contract, not interchangeable labels.
-    """
+    """A partition-key input whose kind and values must match the native request contract."""
 
     kind: PartitionKeyKind
     values: tuple[PartitionKeyComponent, ...] = ()
 
     def __post_init__(self) -> None:
-        # Native discriminants accept exact strings, not subclasses.
+        # Kinds must be exact strings, not subclasses.
         if type(self.kind) is not str or self.kind not in (  # pylint: disable=unidiomatic-typecheck
             "components",
             "extract",
@@ -67,7 +61,7 @@ class BindingPartitionKey:
                     finite = False
                 if not finite:
                     raise ValueError(
-                        "Partition-key numbers must be representable as finite f64 values"
+                        "Partition-key numbers must be finite and fit in a 64-bit float"
                     )
                 continue
             raise TypeError("Unsupported partition-key component type")

@@ -1,6 +1,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Run required Cosmos Rust suites without the inherited emulator marker filter."""
+"""Run one group of required Cosmos SDK tests in CI.
+
+The run fails if a required test is not collected, is skipped without an
+allowed reason, or does not pass. Groups: offline (unit tests), telemetry,
+toxiproxy (network faults), cancellation, native (Cargo tests and Clippy), and
+parity (service tests; CI does not run this group).
+"""
 
 from __future__ import annotations
 
@@ -26,12 +32,13 @@ TOXIPROXY_CASE_COUNTS = {
     "test_toxiproxy_write.py": 8,
     "test_toxiproxy_reset_socket.py": 6,
 }
-# Shipped feature set first, then the cancellation instrumentation customer wheels omit.
+# Both runs turn off extension-module so cargo test can link Python. The first run has
+# no test probes, as in customer builds; the second adds the test-probes feature.
 CARGO_TEST_RUNS = (
     ("cargo-test.log", ()),
     ("cargo-test-probes.log", ("--features", "azure_cosmos_rust/test-probes")),
 )
-# Needs an extension built with the test-probes feature; see rust-tests.yml.
+# Needs a compiled module built with the test-probes feature.
 CANCELLATION_CASE_COUNTS = {"fault_injection/aio/test_async_cancellation_fault.py": 2}
 DEBUG_PROBE_EXPORTS = (
     "_debug_operation_count",
@@ -60,8 +67,8 @@ _COLLECTION_SPEC = importlib.util.spec_from_file_location(
 test_collection = importlib.util.module_from_spec(_COLLECTION_SPEC)
 _COLLECTION_SPEC.loader.exec_module(test_collection)
 
-# Parameter cross-products deliberately contain cases that do not apply to one
-# surface/backend. These exact existing reasons are not environment exemptions.
+# Some tests run every combination of parameters, and a few combinations do not
+# apply. These are the exact skip reasons allowed for them, per file.
 OFFLINE_SKIPS = {
     "common/test_container_metadata_unit.py": {"Async cancellation contract"},
     "common/test_metadata_feed_paging_unit.py": {
@@ -86,7 +93,6 @@ OFFLINE_SKIPS = {
         "Rust binding failures",
     },
     "read_item/test_read_item_contract_unit.py": {"Legacy validates the address in its transport preparation."},
-    "read_all_items/test_read_all_items_contract_unit.py": {"async cancellation"},
     "test_change_feed_contract_unit.py": {"async cancellation"},
     "patch_item/test_patch_item_contract_unit.py": {"Async cancellation contract."},
 }
@@ -108,16 +114,22 @@ def offline_skip_reasons(platform: str) -> dict[str, set[str]]:
 
 
 def discover_tests(root: Path, suite: str) -> list[Path]:
-    """Include maintained matching modules, excluding local-only originals and comparisons.
+    """Return the test files for one group.
 
-    The offline suite excludes modules selected by the dedicated telemetry suite.
+    - offline: every ``test_*_unit.py`` file except telemetry files and excluded files.
+    - telemetry: the files in TELEMETRY_MODULES plus ``tests/telemetry/test_*_unit.py``.
+    - toxiproxy and cancellation: the fixed file lists above.
+    - parity: service test files (not ``*_unit.py``, not in ``auth`` or ``common``)
+      that have "parity" in the name, or sit in a ``sync`` or ``aio`` folder and
+      contain a ``# Source:`` or ``# Rust behavior test`` line.
 
     :param root: Package source directory.
     :type root: pathlib.Path
-    :param suite: Offline, telemetry, Toxiproxy, cancellation, or service selection (CLI name parity).
+    :param suite: The group name.
     :type suite: str
-    :return: Required test module paths.
+    :return: Required test file paths.
     :rtype: list[pathlib.Path]
+    :raises RuntimeError: If a required file is missing or no files are found.
     """
     tests = root / "tests"
     if suite in ("toxiproxy", "cancellation"):
@@ -172,11 +184,14 @@ def discover_tests(root: Path, suite: str) -> list[Path]:
 
 
 def declared_tests(path: Path) -> set[str]:
-    """Check method coverage independently of pytest's selection and name filters.
+    """Return the test names the file declares, minus excluded tests.
 
-    :param path: Test module source.
+    Names are read from the source, so the result does not depend on pytest
+    selection. Methods are named ``Class::method``.
+
+    :param path: Test file.
     :type path: pathlib.Path
-    :return: Declared test names, qualified by class where applicable.
+    :return: Declared test names.
     :rtype: set[str]
     """
     tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
@@ -194,14 +209,22 @@ def declared_tests(path: Path) -> set[str]:
 
 
 class RequiredCoverage:
-    """Fail selection gaps, unexpected skips, xfails and unfinished executions.
+    """pytest plugin that fails the run when required tests do not all pass.
 
-    :param files: Required test module paths.
+    It fails if a declared test is not collected or is deselected, a test is
+    skipped without an allowed reason, a test is marked xfail, or a test does
+    not pass. It writes ``coverage.json`` to the results folder.
+
+    :param files: Required test file paths.
     :type files: list[pathlib.Path]
-    :param results: Directory for the coverage report.
+    :param results: Folder for the coverage report.
     :type results: pathlib.Path
-    :param expected_skips: Exact, file-scoped reasons for inapplicable parameter combinations.
+    :param expected_skips: Allowed skip reasons, per file.
     :type expected_skips: dict[pathlib.Path, set[str]] or None
+    :keyword required_case_counts: Exact number of test cases each file must collect.
+    :paramtype required_case_counts: dict[pathlib.Path, int] or None
+    :keyword allow_declared_skips: If True, the reason of a test's own skip mark is also allowed.
+    :paramtype allow_declared_skips: bool
     """
 
     def __init__(
@@ -315,14 +338,15 @@ class RequiredCoverage:
 
 
 def run_native(results: Path, variant: str = "all") -> int:
-    """Run selected Cargo tests; the default variant also runs clippy.
+    """Run the Cargo tests, and Clippy unless the variant is "probes".
 
     Clippy fails the run only on errors, such as the ``large_futures`` lint the
     workspace denies. Clippy warnings are printed but do not fail the run.
 
     :param results: Directory for the Cargo transcripts.
     :type results: pathlib.Path
-    :param variant: All variants, default features plus clippy, or test-probes only.
+    :param variant: "all" (both test runs), "default" (without test probes),
+        or "probes" (with test probes only).
     :type variant: str
     :return: Cargo's exit code, after checking successful runs for missing execution.
     :rtype: int
@@ -368,7 +392,18 @@ def run_native(results: Path, variant: str = "all") -> int:
 
 
 def run_toxiproxy_worker(results, native):
-    """Own the whole network-test process tree, including timed-out proxy servers."""
+    """Rerun this script as a worker process that owns all network-test processes.
+
+    Proxy servers that time out are stopped with the worker. The run details are
+    written to ``run.json`` in the results folder.
+
+    :param results: Folder for the log and run details.
+    :type results: pathlib.Path
+    :param native: The imported azure.cosmos._rust module.
+    :type native: module
+    :return: The worker's exit code.
+    :rtype: int
+    """
     from toxiproxy._process_tree import run_owned_worker
     from toxiproxy._toxiproxy_config import digest
 

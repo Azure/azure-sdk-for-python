@@ -341,7 +341,7 @@ def test_handler_failure_does_not_change_result_rust(log_client, status, caplog)
                 log_client.read()
         else:
             assert log_client.read()["id"] == "order-42"
-    assert "Rust diagnostic logging failed; operation result is unchanged" in caplog.text
+    assert "Cosmos diagnostic logging failed; operation result is unchanged" in caplog.text
 
 
 def test_missing_summary_or_early_failure_writes_no_log_rust(log_client):
@@ -520,7 +520,7 @@ def test_async_entry_logging_failure_preserves_setup_error_rust(async_setup, mon
     assert caught.value.__cause__ is async_setup.failure
     assert caught.value.headers[HEADER] == SUMMARY
     assert async_setup.client._adapter._closing
-    assert "Rust diagnostic logging failed; operation result is unchanged" in caplog.text
+    assert "Cosmos diagnostic logging failed; operation result is unchanged" in caplog.text
 
 
 def test_overlapping_calls_keep_logger_selection_rust(log_client):

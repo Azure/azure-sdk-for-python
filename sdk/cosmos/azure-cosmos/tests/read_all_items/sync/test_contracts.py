@@ -83,7 +83,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(_OwnedReadAllTests):
 
     def test_query_iterable_functionality_rust(self):
         # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_query_iterable_functionality
-        collection = self.key_databaseForTest.create_container(
+        collection = self._create_container_for_test(
             "query-iterable-container", partition_key=PartitionKey("/pk")
         )
 

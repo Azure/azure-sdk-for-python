@@ -260,15 +260,16 @@ def test_installed_module_rejects_old_request_shape_rust(monkeypatch):
 
     The older request object carried a version number and had no named settings. An
     object shaped like it, with a valid address and partition key, raises
-    ``TypeError`` asking for the named settings. Accepting it would send the request
-    with every named setting unset, such as the timeout, the region preferences, and
-    the response preference, while looking normal.
+    ``TypeError`` identifying the incompatible Rust extension rather than an invalid
+    driver handle. Accepting it would send the request with every named setting
+    unset, including the timeout, region preferences, and response preference.
     """
     module = pytest.importorskip("azure.cosmos._rust")
     from types import SimpleNamespace
     old = SimpleNamespace(op="read_item", container_link="dbs/d/colls/c", protocol_version=3, partition_key=key_from_header_text('["p"]'), headers={}, item_id="item")
-    with pytest.raises(TypeError, match="typed settings"):
+    with pytest.raises(TypeError, match="does not match this version of the SDK|Incompatible request protocol") as caught:
         module.read_item("unused-handle", old)
+    assert "azure.cosmos._rust" in str(caught.value)
 
 
 @pytest.mark.parametrize("runtime_kwargs", [{}, {"runtime": None}])

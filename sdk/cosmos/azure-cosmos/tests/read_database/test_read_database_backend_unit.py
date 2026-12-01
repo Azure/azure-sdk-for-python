@@ -26,7 +26,7 @@ from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos._cosmos_responses import CosmosDict
 from azure.cosmos._helpers._request_database import (
     build_read_database_prepared,
-    is_read_database_rust_eligible,
+    is_read_database_supported,
 )
 from azure.cosmos._helpers._database_operations import DatabaseHelper
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
@@ -198,7 +198,7 @@ def test_read_database_rust_eligibility_never_drops_transport_kwargs_rust(
     request_options, operation_kwargs, expected
 ):
     """Unsupported transport settings make a Rust read ineligible, without enabling fallback."""
-    assert is_read_database_rust_eligible(request_options, operation_kwargs) is expected
+    assert is_read_database_supported(request_options, operation_kwargs) is expected
 
 
 @pytest.mark.parametrize(
@@ -209,7 +209,7 @@ def test_read_database_rust_eligibility_rejects_bad_timeout_as_value_error_rust(
 ):
     """A bad timeout is a wrong value, so eligibility raises instead of answering "not eligible"."""
     with pytest.raises(ValueError, match="timeout must be None or a finite number"):
-        is_read_database_rust_eligible({}, {"timeout": timeout})
+        is_read_database_supported({}, {"timeout": timeout})
 
 
 def test_sync_read_database_routes_to_rust_and_parses_response_rust():
@@ -426,9 +426,8 @@ def test_database_read_preserves_supported_options_and_refreshes_properties_rust
     the proxy's cached properties.
 
     The request names the right database, sends no body, carries the caller's
-    own header, and carries the throughput bucket. The per-call ``timeout``
-    arrives as a deadline in seconds; when it is left off, no overall-timeout
-    header is added at all rather than a made-up default being sent.
+    own header, and carries the throughput bucket. The request keeps the supplied
+    timeout in seconds or leaves the setting unset if the caller passes ``None``.
 
     Afterwards the proxy holds the object the read returned, so a customer who
     reads and then inspects properties sees the values that just came back
@@ -455,8 +454,6 @@ def test_database_read_preserves_supported_options_and_refreshes_properties_rust
     )
     assert wire_headers(prepared)["x-ms-cosmos-throughput-bucket"] == "7"
     assert settings_options(prepared).get("timeout_seconds") == timeout
-    if timeout is None:
-        assert Constants.OVERALL_TIMEOUT_SECONDS not in wire_headers(prepared)
     _call_database_read(case)
     assert case.sender.execute.call_count == 2
     case.connection.ReadDatabase.assert_not_called()

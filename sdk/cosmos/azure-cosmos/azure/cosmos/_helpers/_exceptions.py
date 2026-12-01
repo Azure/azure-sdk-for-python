@@ -3,22 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Map error ``BackendResponse`` records to typed Cosmos exceptions.
+"""Map service errors to Cosmos exceptions.
 
-The customer app relies on the typed subclasses (``CosmosResourceExistsError``
-for 409, ``CosmosResourceNotFoundError`` for 404, etc.) — for example
-``try: create_item(...) except CosmosResourceExistsError:`` as a
-conflict check. Sync and async Python backends share this mapping;
-the legacy path has its own response processing.
-
-It also exposes a small ``_ResponseAdapter``. When a Cosmos call fails, the
-raised exception carries a ``.response`` object, and customer ``except`` blocks
-read ``e.response.status_code`` / ``e.response.headers`` / ``e.response.text()``
-off it. That object is normally an azure-core ``HttpResponse``, but
-BindingAdapter hands back a ``BackendResponse`` instead. ``_ResponseAdapter``
-wraps that ``BackendResponse`` and re-exposes just those same attributes and
-methods for Cosmos exception construction and common error handlers. It is not
-a complete ``HttpResponse`` implementation or a guarantee of execution-path parity.
+The exception's response provides status, headers, reason, text and body,
+but is not a full HTTP response.
 """
 from __future__ import annotations
 
@@ -41,7 +29,7 @@ class _ResponseAdapter:
     """Minimal ``HttpResponse``-shaped wrapper around a ``BackendResponse``.
 
     Provides ``status_code``, ``headers``, ``reason``, ``text()``, and ``body()``.
-    It retains the response and header mapping rather than making a snapshot.
+    It keeps a reference to the response and its headers; it does not copy them.
     """
 
     def __init__(self, backend_response: BackendResponse) -> None:
@@ -106,7 +94,10 @@ _STATUS_TO_EXCEPTION = {
 
 
 class _RequestEntityTooLargeFormat(ODataV4Format):
-    """Restore the 413 error code for native Errors envelopes without altering the response.
+    """Supply a missing code for a 413 response with a nonempty list of error strings.
+
+    Keep an existing code or nested ``error`` unchanged. Otherwise, set the
+    exception code to ``RequestEntityTooLarge`` without modifying the response.
 
     :param json_object: Decoded error body.
     :type json_object: Mapping[str, Any]
@@ -133,7 +124,10 @@ class _RequestEntityTooLargeFormat(ODataV4Format):
 
 
 class _UnsupportedAggregateQueryFormat(ODataV4Format):
-    """Clarify known aggregate rejections without modifying the service response."""
+    """Replace the service's "Upgrade your SDK" text for aggregate queries this SDK does not support.
+
+    The response itself is not changed.
+    """
 
     def __init__(self, json_object: Mapping[str, Any]) -> None:
         super().__init__(json_object)
@@ -159,10 +153,7 @@ def map_backend_response_to_exception(
 ) -> CosmosHttpResponseError:
     """Build the typed ``CosmosHttpResponseError`` subclass for an error response.
 
-    Returns the exception instance; the caller decides when to ``raise``
-    it. Native 413 ``Errors`` envelopes retain the ``RequestEntityTooLarge``
-    code in the formatted exception without rewriting its raw response or
-    overriding an explicit service code. This function does not invoke a response hook.
+    Return the exception without raising it or changing the response.
 
     :param response: The ``BackendResponse`` the caller has classified as an error.
     :type response: BackendResponse
@@ -176,8 +167,8 @@ def map_backend_response_to_exception(
     )
     response_adapter = _ResponseAdapter(response)
 
-    # Pass sub_status via kwargs only when set, in case the backend
-    # surfaces it as a typed field without writing it into headers.
+    # Pass sub_status only when it is set. Some responses carry it as a field
+    # but not as a header.
     exception_kwargs: dict = {}
     if response.sub_status:
         exception_kwargs["sub_status"] = response.sub_status
@@ -198,18 +189,10 @@ def map_backend_response_to_exception(
 
 
 def error_message_from_body(body: bytes, status_code: int) -> str:
-    """Return the error body text used as ``http_error_message``.
+    """Return the decoded error body, not just its message field.
 
-    Matches the legacy path, which passes the whole decoded error body (for
-    example ``{"code":"NotFound","message":"..."}``) rather than only its
-    ``message`` field, so ``json.loads(e.http_error_message)`` keeps working.
-    Invalid UTF-8 in an error body is decoded with replacement characters.
-
-    :param body: The response body bytes.
-    :type body: bytes
-    :param int status_code: The HTTP status code of the error response.
-    :returns: The decoded error body, or an empty string for an empty body.
-    :rtype: str
+    An empty body becomes an empty string. Undecodable bytes in an HTTP error
+    body are replaced rather than masking the service error.
     """
     if not body:
         return ""

@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Collect Rust read-many pages asynchronously within one timeout."""
+"""Read items by ID and partition key asynchronously and return matches in request order."""
 
 from __future__ import annotations
 
@@ -14,6 +14,12 @@ from .._backend.cosmos_backend import AsyncCosmosBackend
 
 
 async def _fetch_page(request: ReadManyRequest[AsyncCosmosBackend]) -> bool:
+    """Fetch and add one page; look up the container first if this is the first page.
+
+    :param ReadManyRequest request: The read_items call in progress.
+    :return: True when another page should be fetched.
+    :rtype: bool
+    """
     if request.cursor is None:
         # Resolve the container before the first page, so a lookup failure is logged and traced.
         metadata = await run_with_deadline(
@@ -27,7 +33,7 @@ async def _fetch_page(request: ReadManyRequest[AsyncCosmosBackend]) -> bool:
     try:
         page = await run_with_deadline(pages.__anext__, request.deadline)
     except StopAsyncIteration as error:
-        raise RuntimeError("Rust backend returned no read_items page.") from error
+        raise RuntimeError("read_items ended before the expected page was returned.") from error
     finally:
         close = getattr(pages, "aclose", None)
         if close is not None:
@@ -41,8 +47,18 @@ async def read_items(
     items: Any,
     kwargs: dict[str, Any],
 ) -> CosmosList:
+    """Read many items by (id, partition key) and return them in request order.
+
+    :param context: The client context of the container, or None for a hand-built container.
+    :type context: CosmosClientContext or None
+    :param str container_link: Link of the container to read from.
+    :param Any items: Sequence of (id, partition key) pairs.
+    :param dict[str, Any] kwargs: The caller's read_items keywords.
+    :return: The items found, in request order; missing items are left out.
+    :rtype: ~azure.cosmos.CosmosList
+    """
     if context is None:
-        raise NotImplementedError("read_items requires a client-owned Rust context.")
+        raise RuntimeError("read_items requires a container client created from a CosmosClient.")
     request = ReadManyRequest(context, container_link, items, kwargs)
     try:
         if request.items:

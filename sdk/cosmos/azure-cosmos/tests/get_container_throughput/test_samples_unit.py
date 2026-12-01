@@ -42,14 +42,16 @@ def test_response_sample_prints_returned_capacity_and_cleans_up_rust(sample, cap
 
 def test_failed_replacement_cleans_up_rust(sample, capsys):
     sample.container.replace_throughput.side_effect = exceptions.CosmosHttpResponseError(status_code=500, message="failed")
-    sample.run()
+    with pytest.raises(exceptions.CosmosHttpResponseError, match="failed"):
+        sample.run()
     assert "Error changing container throughput" in capsys.readouterr().out
     sample.database.delete_container.assert_called_once_with("orders")
 
 
 def test_create_conflict_does_not_delete_existing_resource_rust(sample, capsys):
     sample.database.create_container.side_effect = exceptions.CosmosResourceExistsError(status_code=409, message="exists")
-    sample.run()
+    with pytest.raises(exceptions.CosmosResourceExistsError, match="exists"):
+        sample.run()
     assert "Error changing container throughput" in capsys.readouterr().out
     sample.database.delete_container.assert_not_called()
 
@@ -74,6 +76,35 @@ def test_autoscale_sample_uses_public_fields_rust(asynchronous, capsys):
     output = capsys.readouterr().out
     assert "New maximum throughput: 6000 RU/s" in output
     assert "Increment percent: 0" in output
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_autoscale_update_failure_reaches_caller_after_cleanup_rust(asynchronous, capsys):
+    mock = AsyncMock if asynchronous else MagicMock
+    filename = "autoscale_throughput_management" + ("_async" if asynchronous else "") + ".py"
+    client = MagicMock()
+    client.delete_database = mock()
+    context = MagicMock()
+    context.__aenter__.return_value = client
+    database = SimpleNamespace(id="sample")
+    failure = exceptions.CosmosHttpResponseError(status_code=403, message="update denied")
+    container = SimpleNamespace(replace_throughput=mock(side_effect=failure))
+    namespace = {
+        "HOST": "https://example.invalid", "MASTER_KEY": "key", "DATABASE_ID": "sample", "CONTAINER_ID": "orders",
+        "exceptions": exceptions, "ThroughputProperties": ThroughputProperties,
+        "CosmosClient": MagicMock(return_value=context),
+        "cosmos_client": SimpleNamespace(CosmosClient=MagicMock(return_value=client)),
+        "create_database_with_autoscale": mock(return_value=database),
+        "create_container_with_autoscale": mock(return_value=container),
+        "read_autoscale_throughput": mock(),
+    }
+    _function(filename, "update_autoscale_max_throughput", namespace)
+    run = _function(filename, "run_sample", namespace)
+    with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+        complete(run(), asynchronous)
+    assert caught.value is failure
+    client.delete_database.assert_called_once_with(database.id)
+    assert "Sample completed!" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

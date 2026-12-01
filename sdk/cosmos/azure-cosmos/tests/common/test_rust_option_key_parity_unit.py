@@ -37,19 +37,22 @@ def test_extension_settings_layout_matches_both_ways_rust():
 
 
 @pytest.mark.parametrize("extra", [False, True])
-def test_a_one_sided_field_change_requires_a_rebuild_rust(extra):
-    """A field added or removed on only one side is reported as needing a rebuild of
-    the extension.
-    """
+def test_a_one_sided_field_change_reports_incompatible_settings_rust(extra):
+    """Adding or removing a field on only one side produces a package compatibility error."""
     schema = _request_settings_schema()
     schema["RequestSettings"] = (
         schema["RequestSettings"] + ("unknown_future_field",)
         if extra else tuple(name for name in schema["RequestSettings"] if name != "no_response")
     )
-    assert "rebuild" in binding_settings_contract_error(SimpleNamespace(_request_settings_schema=lambda: schema))
+    assert binding_settings_contract_error(SimpleNamespace(_request_settings_schema=lambda: schema)) == (
+        "The installed azure-cosmos package could not verify support for request settings. "
+        "Reinstall the package and try again."
+    )
 
 
 def test_old_extensions_fail_explicitly_when_checked_rust():
-    """An extension too old to describe its settings is reported as needing a rebuild.
-    """
-    assert "rebuild" in binding_settings_contract_error(SimpleNamespace())
+    """Missing settings information produces the same error as mismatched settings."""
+    assert binding_settings_contract_error(SimpleNamespace()) == (
+        "The installed azure-cosmos package could not verify support for request settings. "
+        "Reinstall the package and try again."
+    )

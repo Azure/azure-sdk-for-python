@@ -40,19 +40,19 @@ from azure.core.pipeline.policies import RetryMode
 from azure.core.tracing.decorator import distributed_trace
 from azure.cosmos.offer import ThroughputProperties
 
-from .._backend.capabilities import reject_removed_options, reject_rust_arguments, prepare_operation_kwargs
+from .._backend.capabilities import reject_removed_options, reject_unsupported_arguments, prepare_operation_kwargs
 from .._backend.credentials import validate_credential
 from .._backend.constants import is_rust_backend
 from ._backend.binding_adapter import AsyncBindingAdapter
 from .._backend.transport_settings import validate_client_runtime_settings
 from ..runtime import CosmosRuntime
 from .._base import build_options as _build_options
-from .._helpers._request_database import prepare_create_database_options, validate_database_delete_kwargs
+from .._helpers._request_database import prepare_create_database_options, validate_obsolete_resource_options
 from .._constants import _Constants as Constants
 from .._client_lifecycle import unwind_client_construction
 from .._connection_policy import (
     copy_connection_policy,
-    reject_rust_connection_policy_options,
+    reject_unsupported_connection_options,
     resolve_connection_policy_kwargs,
     resolve_retry_option,
 )
@@ -169,21 +169,21 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     credential, "the same credential" means the same object: create the
     credential once and pass it to each client.
 
-    Rust-backed construction records configuration without acquiring a driver or
-    fetching account information. Entering ``async with`` awaits driver acquisition,
-    including account setup when a new driver is needed. Without ``async with``,
-    the first operation needing the driver performs that work. Construction alone
-    does not validate credentials or network connectivity.
+    Creating the client does not contact the service or check the credential.
+    Entering ``async with`` prepares the client for requests, which can include
+    reading the account details from the service. Without ``async with``, the
+    first operation does this.
 
     :param str url: The URL of the Cosmos DB account.
     :param credential: An account key, a dictionary containing ``masterKey``,
         or a Microsoft Entra token credential. Resource-token dictionaries and
-        permission lists are not supported by either backend.
+        permission lists are not supported.
     :type credential: Union[str, dict[str, str], ~azure.core.credentials_async.AsyncTokenCredential]
     :keyword str consistency_level: Consistency level to use for the session. Default value is None (account-level).
         More on consistency levels and possible values: https://aka.ms/cosmos-consistency-levels
-    :keyword float timeout: Default overall operation budget in seconds, including retries.
-        Rust requires a finite value >= 1 and < 2**64; individual calls may override it.
+    :keyword float timeout: Default time limit for each operation, in seconds, including retries.
+        Use a finite number of at least 1 that stays below ``2**64`` when converted to ``float``.
+        Individual calls can override it.
     :keyword runtime: A CosmosRuntime with the network connection settings, such as timeouts and
         proxy use. Several clients can share one. In async code, create it with
         ``await CosmosRuntime.create_async(...)`` so the event loop is not blocked. If omitted,
@@ -194,105 +194,95 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         ConnectionPoolOptions(connection_timeout=...) with
         ``await CosmosRuntime.create_async(...)``, then pass that runtime with runtime=.
     :keyword str connection_mode: The connection mode for the client - currently only supports 'Gateway'.
-    :keyword int retry_total: Maximum retry attempts for throttle (429) and connection retries on the legacy
-        Python backend. Rust-backed clients reject this keyword with ``TypeError``; use ``retry_throttle_total``.
-    :keyword object connection_retry_policy: Not an async custom-policy configuration route.
-        Rust-backed clients reject this keyword with ``TypeError``, including ``None``.
-    :keyword int retry_backoff_max: Maximum wait in seconds for throttle (429) and connection retries on the legacy
-        Python backend. Rust-backed clients reject this keyword with ``TypeError``;
-        use ``throttle_retry_wait_threshold_seconds``.
-    :keyword float throttle_retry_wait_threshold_seconds: Threshold for ordinary throttle retry waiting,
-        in seconds. This is not a fixed delay before each retry or an overall operation timeout.
-        Rust can use remaining operation time for a final retry. Replaces ``retry_throttle_backoff_max``;
-        the old name raises ``TypeError``. A non-None value takes precedence over ``retry_backoff_max``.
-    :keyword int retry_fixed_interval: Fixed retry interval in milliseconds on the legacy Python backend.
-        Rust-backed clients reject this keyword with ``TypeError``, including ``None`` and zero; omit it.
-    :keyword int retry_read: Maximum number of socket read retry attempts on the legacy Python backend.
-        Rust-backed clients currently reject this keyword with ``TypeError``, including ``None`` and zero.
-    :keyword int retry_connect: Maximum number of connection error retry attempts on the legacy Python backend.
-        Rust-backed clients currently reject this keyword with ``TypeError``, including ``None`` and zero.
-    :keyword int retry_status: Accepted for compatibility on the legacy Python backend; does not configure Cosmos
-        HTTP-status retries. Rust-backed clients reject this keyword with ``TypeError``.
-    :keyword list[int] retry_on_status_codes: Accepted for compatibility on the legacy Python backend; does not
-        select Cosmos retryable status codes. Rust-backed clients reject this keyword with ``TypeError``.
-    :keyword str retry_mode: Legacy connection retry delay mode, fixed or exponential.
-        Rust-backed clients reject this keyword with ``TypeError``, including ``None``; omit it.
-    :keyword float retry_backoff_factor: Legacy connection retry delay factor.
-        Rust-backed clients reject this keyword with ``TypeError``, including ``None`` and zero; omit it.
-    :keyword bool retry_write: Indicates whether the SDK should automatically retry write operations for items, even if
-        the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-        tolerate such risks or has logic to safely detect and handle duplicate operations. Rust-backed clients
-        reject this keyword with ``TypeError``; the Rust driver chooses which write failures to retry.
-    :keyword bool enable_endpoint_discovery: Enable endpoint discovery for
-        geo-replicated database accounts on the legacy comparison backend (default: True).
-        Explicit use is rejected on Rust-backed clients; Rust manages discovery.
-    :keyword bool multiple_write_locations: Allow eligible multi-region writes on the
-        legacy comparison backend (default: False). Explicit use is rejected on
-        Rust-backed clients; Rust uses the account's multi-write capability.
+    :keyword int retry_total: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        Use ``retry_throttle_total``.
+    :keyword int retry_throttle_total: Maximum number of retries for a request throttled by the service
+        (HTTP 429). Use an integer from 0 to 2**32 - 1; 0 turns these retries off.
+    :keyword object connection_retry_policy: Not supported. Passing it raises ``TypeError``, even with
+        ``None``. The SDK retries failed connections itself.
+    :keyword int retry_backoff_max: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        Use ``throttle_retry_wait_threshold_seconds``.
+    :keyword float throttle_retry_wait_threshold_seconds: Threshold for the total time spent waiting
+        between retries after HTTP 429 responses, in seconds. If retries remain, the SDK can wait
+        beyond this threshold for one final retry. Use ``timeout`` to limit the whole operation.
+        Use a finite, nonnegative number that stays below ``2**64`` when converted to ``float``.
+        The old name ``retry_throttle_backoff_max``
+        raises ``TypeError``.
+    :keyword int retry_fixed_interval: Not supported. Passing it raises ``TypeError``, even with
+        ``None`` or zero. Fixed throttle retry intervals are not supported.
+    :keyword int retry_read: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK has no read retry count setting.
+    :keyword int retry_connect: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK has no connection retry count setting.
+    :keyword int retry_status: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK chooses which status codes to retry.
+    :keyword list[int] retry_on_status_codes: Not supported. Passing it raises ``TypeError``, even
+        with ``None``. The SDK chooses which status codes to retry.
+    :keyword str retry_mode: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        The SDK has no connection-retry delay setting.
+    :keyword float retry_backoff_factor: Not supported. Passing it raises ``TypeError``, even with
+        ``None``. The SDK has no connection-retry delay setting.
+    :keyword bool retry_write: Not supported. Passing it raises ``TypeError``, even with
+        ``None``. The SDK chooses which write failures to retry.
+    :keyword bool enable_endpoint_discovery: Not supported. Passing it raises ``TypeError``, even with
+        the default value. The SDK chooses regions from the account settings.
+    :keyword bool multiple_write_locations: Not supported. Passing it raises ``TypeError``, even with
+        the default value. The SDK chooses regions from the account settings.
     :keyword ~azure.cosmos.documents.ConnectionPolicy connection_policy:
-        Grouped client connection settings. Supported preferred/excluded regions,
-        and throttle retry limits also apply to the Rust backend. Explicit
-        connection/read timeout overrides require migration to the runtime API.
-        Individual keyword settings override grouped values; zero retry limits
-        are honored. The supplied policy is not modified. Removed proxy/TLS
-        settings are rejected even when supplied inside this object.
-        Rust-backed async clients also reject any non-``None``
-        ``ConnectionRetryConfiguration``; leave it at ``None`` for driver-managed retries.
+        Grouped client settings. The preferred and excluded regions and the HTTP 429 retry
+        limits are used; a keyword setting wins over the same policy field, and zero retry
+        limits are kept. Changing ``RequestTimeout``, or setting removed fields such as
+        ``ReadTimeout`` or the proxy and TLS fields, raises ``TypeError``; set connection
+        timeouts with ConnectionPoolOptions on a CosmosRuntime. The policy object is not changed.
+        A ``ConnectionRetryConfiguration`` other than ``None`` raises ``TypeError``.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
         in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
         If all preferred locations were excluded, primary/hub location will be used.
-    :keyword bool enable_diagnostics_logging: Log available Rust response diagnostic
-        summaries at INFO. This does not log every HTTP exchange. On the legacy
-        comparison backend, enables the CosmosHttpLogging policy.
-    :keyword ~logging.Logger logger: Python logger for diagnostics, overridable per
-        operation. Rust defaults to ``azure.cosmos.diagnostics``; the customer app
-        configures handlers and levels. Supplying a logger alone does not enable
-        Rust summary logging.
-    :keyword bool logging_enable: Log available Rust response diagnostic summaries
-        at DEBUG, overridable per operation. If diagnostics logging is also enabled,
-        emit one INFO record instead. Legacy retains detailed HTTP logging;
-        Rust does not reconstruct original HTTP headers or bodies.
-    :keyword dict[str, Any] tracing_attributes: Default attributes for Rust
-        request-attempt spans, like legacy request-policy defaults. Per-operation
-        ``tracing_attributes`` replaces these defaults and also labels the operation
+    :keyword bool enable_diagnostics_logging: Log a diagnostic summary at INFO when the response includes one.
+        HTTP requests are not logged, except for semantic reranking requests, where this setting
+        also turns on HTTP request logging.
+    :keyword ~logging.Logger logger: Python logger for the diagnostic summaries; individual
+        operations can override it. The default is ``azure.cosmos.diagnostics``; the customer app
+        configures handlers and levels. Setting a logger alone does not turn logging on.
+    :keyword bool logging_enable: Log the same diagnostic summary at DEBUG; individual operations
+        can override it. If ``enable_diagnostics_logging`` is also on, one INFO record is written
+        instead. HTTP headers and bodies are not logged.
+    :keyword dict[str, Any] tracing_attributes: Default attributes added to each request span.
+        Per-operation ``tracing_attributes`` replaces these defaults and also labels the operation
         span; ``tracing_options["attributes"]`` takes precedence on matching keys.
         This does not enable tracing.
-    :keyword callable network_span_namer: Legacy request-span naming callback.
-        Rust-backed APIs reject this keyword, including ``None``, because they
-        cannot supply the actual HTTP request to the callback. Omit it to use
-        the existing ``cosmosdb.request`` attempt-span name.
+    :keyword callable network_span_namer: Not supported. Passing it raises ``TypeError``, even with
+        ``None``. The SDK cannot pass the HTTP request to this callback. Request spans are named
+        ``cosmosdb.request``.
     :keyword bool no_response_on_write: Indicates whether service should be instructed to skip sending
         response payloads for write operations on items by default unless specified differently per operation.
     :keyword int throughput_bucket: The desired throughput bucket for the client.
-    :keyword str user_agent_suffix: Application label appended to the SDK's User-Agent.
-        Rust supports up to 25 ASCII letters, digits, or ``-``, ``_``, ``.``, ``~``.
-        Empty or ``None`` adds no label; invalid Rust suffixes raise ``ValueError``
-        when the driver is prepared for use.
-    :keyword str user_agent: Legacy User-Agent prefix; retains the SDK identification.
-        The Rust driver does not support this setting. Explicit use, including
-        empty strings and ``None``, raises ``TypeError`` on Rust-backed clients.
-    :keyword bool user_agent_overwrite: Legacy control for replacing an existing
-        User-Agent header with the configured header, not for removing SDK identification.
-        The Rust driver does not support this setting. Explicit use, including
-        ``False`` and ``None``, raises ``TypeError`` on Rust-backed clients.
-    :keyword bool user_agent_use_env: Legacy control for appending ``AZURE_HTTP_USER_AGENT``.
-        The Rust driver does not support this setting or append that environment label.
-        Explicit use, including ``False`` and ``None``, raises ``TypeError`` on Rust-backed clients.
+    :keyword str user_agent_suffix: Application label added to the end of the SDK's User-Agent.
+        Use up to 25 characters: ASCII letters, digits, ``-``, ``_``, ``.`` or ``~``.
+        An empty string or ``None`` adds no label. Passing any type other than a string or
+        ``None`` raises ``TypeError`` when you create the client. A string that is too long
+        or contains an unsupported character raises ``ValueError`` during client setup.
+    :keyword str user_agent: Not supported. Passing it raises ``TypeError``, even with an empty
+        string or ``None``. The SDK sets the user agent itself; use ``user_agent_suffix`` to add
+        an application label.
+    :keyword bool user_agent_overwrite: Not supported. Passing it raises ``TypeError``, even with
+        ``False`` or ``None``. The SDK sets the user agent itself.
+    :keyword bool user_agent_use_env: Not supported. Passing it raises ``TypeError``, even with
+        ``False`` or ``None``. The SDK does not add ``AZURE_HTTP_USER_AGENT`` to the user agent.
     :keyword Union[bool, dict[str, Any]] availability_strategy:
         Enables an availability strategy by using cross-region request hedging.
         Can be True (use default values: threshold_ms=500),
         False (disable hedging), or a dict with key ``threshold_ms``.
         Default value is False (hedging disabled).
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
-    :keyword int availability_strategy_max_concurrency: Legacy regional hedging task limit per customer call.
-        Rust-backed clients reject this keyword with ``TypeError``, including ``None`` and zero;
-        omit it to use driver-managed hedging without this Python concurrency limit.
+    :keyword int availability_strategy_max_concurrency: Not supported. Passing it raises ``TypeError``,
+        even with ``None``. The SDK manages requests to other regions itself.
     :keyword bool enable_compact_utf8_item_writes:
         Use compact UTF-8 when serializing item bodies for create, upsert, replace, patch, and transactional batch
         operations. The default is False.
     :keyword str utf8_decoding_mode:
-        How Rust-backed operations handle invalid UTF-8 in response bodies.
+        How the SDK handles invalid UTF-8 in response bodies.
         ``"Strict"`` rejects invalid bytes (the default); ``"Lossy"`` replaces them with U+FFFD.
         An operation's ``utf8_decoding_mode`` overrides this default. Lossy decoding does not repair malformed JSON.
 
@@ -333,17 +323,17 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         kwargs = resolve_connection_policy_kwargs(kwargs)
         # Choose which backend this client will use. A ``_backend=`` argument
         # wins; otherwise the COSMOS_BACKEND environment variable decides;
-        # otherwise Rust is the default.
+        # otherwise the compiled part of the SDK (azure.cosmos._rust) is used.
         backend_choice = resolve_backend_name(kwargs.pop("_backend", None))
         if backend_choice != "core-python":
-            reject_rust_connection_policy_options(kwargs, is_async=True)
+            reject_unsupported_connection_options(kwargs, is_async=True)
             validate_client_runtime_settings(dict(kwargs, runtime=runtime))
-            reject_rust_arguments(kwargs, strategy=availability_strategy)
+            reject_unsupported_arguments(kwargs, strategy=availability_strategy)
         fault_injection_rules = kwargs.pop("_fault_injection_rules", None)
         availability_strategy_max_concurrency: Optional[int] = kwargs.pop("availability_strategy_max_concurrency", None)
         kwargs.pop("proxy_allowed", None)
         # These startup settings are read, not removed, so that they are still
-        # in kwargs when the legacy connection is built further down. Both need
+        # in kwargs when CosmosClientConnection is built further down. Both need
         # them. See azure/cosmos/cosmos_client.py for the same handling.
         #
         # One difference from the sync client: here availability_strategy is a
@@ -351,7 +341,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         # through instead of being read out of kwargs. False or None means the
         # feature stays off; True or a dict carries the threshold that turns it
         # on. consistency_level comes from the named argument above, so that the
-        # level the caller asked for actually reaches the driver rather than
+        # level the caller asked for is sent with each request rather than
         # every read quietly using whatever the account defaults to.
         chosen = make_async_backend(
             backend_choice,
@@ -425,8 +415,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
             **kwargs
         )
-        # Retained item/feed paths use _client_context directly. Attach the adapter
-        # under the legacy connection's _backend field for remaining coordinators.
+        # Item and feed operations use _client_context directly. Code that still goes
+        # through CosmosClientConnection finds the adapter in its _backend field.
         self.client_connection._backend = self._adapter  # pylint: disable=protected-access
 
     def __repr__(self) -> str:
@@ -435,8 +425,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     @trace_operation_async(
         binding_operation="initialize", operation_name="initialize", name_of_span="CosmosClient.__aenter__"
     )
-    async def _initialize_rust(self) -> None:
-        """Scope Rust driver acquisition separately from legacy entry and cleanup."""
+    async def _initialize_client(self) -> None:
+        """Prepare the client for requests, recorded as its own trace span."""
         await self._adapter.initialize()
 
     async def __aenter__(self) -> "CosmosClient":
@@ -449,7 +439,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         """
         try:
             if is_rust_backend(self._adapter):
-                await self._initialize_rust()
+                await self._initialize_client()
             else:
                 await self.client_connection.pipeline_client.__aenter__()
                 await self.client_connection._setup()
@@ -486,12 +476,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         """Release local resources owned by this client, as on leaving an ``async with`` block.
 
         Finish outstanding operations before closing. This does not delete data
-        or close the customer's credential. Other clients can continue using
-        shared Rust resources. Safe to call multiple times; repeated calls wait
-        for Rust cleanup already in progress.
+        or close the credential supplied to the client. Other clients can still
+        use the same runtime. A second call waits for cleanup already in progress.
 
-        Backend cleanup failures are logged rather than raised. Errors closing
-        the Python HTTP resources or account-refresh task can still raise.
+        Errors closing HTTP resources or stopping the account-refresh task can
+        still be raised. Other cleanup errors are logged.
         """
         await self.__aexit__()
 
@@ -654,12 +643,12 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :raises TypeError: An extra positional argument or an unsupported option is supplied.
 
         ``timeout`` is a finite, non-boolean number of seconds >= 1 and < 2**64.
-        One budget covers preparation, driver setup, and execution. Cancellation
-        waits for in-flight work to stop. Hook headers and properties are
+        One time limit covers input checks, the client's one-time preparation, and the
+        request. Cancellation waits for in-flight work to stop. Hook headers and properties are
         independent copies; the ordinary synchronous hook is not awaited.
         Hook failures do not retry or undo creation. Request-option dictionaries
         are not modified. Manual throughput and autoscale are mutually exclusive;
-        an empty ThroughputProperties is invalid. Rust rejects unsupported options.
+        an empty ThroughputProperties is invalid. Unsupported options raise ``TypeError``.
 
         Client priority and throughput-bucket defaults apply unless a per-call
         value or matching initial header overrides them. Nonempty typed options
@@ -836,7 +825,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         attempt, read it once more and return it without changing its settings.
         Any error from that follow-up read is propagated.
 
-        An explicit ``timeout`` is one budget across preparation, driver setup,
+        An explicit ``timeout`` is one time limit across input checks, the client's one-time preparation,
         read, creation, and conflict recovery. Timed-out request work is cancelled
         and awaited before returning; an already-started setup worker can finish
         separately. Throughput types, manual integer representation, and
@@ -925,9 +914,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword int max_item_count: Maximum number of databases requested per page, not a total result limit.
             Use a positive integer below ``2**63``, ``-1`` to let the service choose, or ``None`` to leave unset.
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
-        :keyword float timeout: Timeout in seconds per public page fetch by default, not for
-            draining the whole iterator. Rust supports finite numeric durations of at least
-            one second within its duration range; ``None`` leaves the override unset.
+        :keyword float timeout: Time limit in seconds for each page fetch by default. With an
+            operation-wide timeout, all pages share one deadline. Use a finite number of at least
+            1 that stays below ``2**64`` when converted to ``float``. ``None`` leaves the override unset.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword response_hook: A synchronous callable invoked once after each successfully fetched page,
             with a snapshot of that page's response headers. It is not called until iteration fetches a page.
@@ -936,18 +925,17 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :returns: An AsyncItemPaged of database properties (dicts).
         :rtype: AsyncItemPaged[dict[str, Any]]
 
-        Unsupported Rust page options raise during iteration instead of using
-        the legacy transport. All settings are keyword-only. ``session_token``,
-        ``populate_query_metrics``, ``availability_strategy`` and ``no_response``
-        do not apply to database listing and are rejected,
-        including explicit ``None`` or ``False`` and equivalent nested options.
-        Settings are copied when this method is called. Each pager owns its bookmark.
-        A page-fetch timeout includes driver setup and any empty service pages, but
-        not application processing between delivered pages. Cancellation waits for
-        the request task to stop; a started initialization worker can finish separately.
-        Synchronous callbacks cannot be forcibly interrupted. Hook failures never retry
+        All settings are keyword-only. ``session_token``, ``populate_query_metrics``,
+        ``availability_strategy`` and ``no_response`` do not apply to database listing and
+        raise ``TypeError`` when this method is called, including explicit ``None`` or
+        ``False`` and equivalent nested options. Removed options such as ``read_timeout`` also
+        raise ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when you fetch the first page.
+        Settings are copied when this method is called. Each pager keeps its own continuation token.
+        Each page fetch includes any client setup and empty service pages it needs.
+        Cancellation waits for the page request to stop, but shared client setup may
+        finish later. Synchronous callbacks cannot be interrupted. Hook failures never retry
         a page. After a failed or cancelled fetch, use a new pager from the last
-        successfully processed page's bookmark.
+        successfully processed page's continuation token.
         Invalid timeouts/page sizes raise ``ValueError`` at listing construction.
         Page-size headers follow the same range checks; a non-``None``
         ``max_item_count`` takes precedence over the header.
@@ -992,9 +980,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword int max_item_count: Requested maximum results per page, not a total limit.
             Use a positive integer below ``2**63``, ``-1`` for a service-selected size,
             or ``None`` to leave this argument unset.
-        :keyword float timeout: Timeout in seconds per public page fetch, including setup,
-            retries, and empty service pages. Time processing delivered results is excluded.
-            Supply finite non-boolean seconds with ``1 <= timeout < 2**64``, or ``None``.
+        :keyword float timeout: Time limit in seconds for each page fetch by default, including
+            setup, retries, and empty service pages. An operation-wide timeout also counts
+            time spent processing results between pages.
+            Use ``None`` or a finite number of at least 1 that stays below ``2**64`` when
+            converted to ``float``. Booleans are not accepted.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword response_hook: A synchronous callable invoked once per successfully fetched page
             with a separate snapshot of that page's response headers.
@@ -1017,12 +1007,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
         ``session_token``, ``populate_query_metrics``, ``availability_strategy``,
         ``no_response``, and ``content_type`` are
-        rejected with ``TypeError``, including explicit ``None``/``False`` and nested equivalents.
-        Unsupported Rust page options fail without switching to the legacy transport.
+        rejected with ``TypeError`` when this method is called, including explicit ``None``/``False``
+        and nested equivalents. Removed options such as ``read_timeout`` also raise ``TypeError`` at
+        call time. Unrecognized keywords raise ``TypeError`` when you fetch the first page.
 
         Each pager owns its continuation. Hook failures do not replay pages; hook
         iteration-stop exceptions become ``RuntimeError``. After a failed or cancelled
-        fetch, start a new pager from the last fully processed page's bookmark.
+        fetch, start a new pager from the last fully processed page's continuation token.
         Synchronous setup and callbacks cannot be forcibly interrupted; cancellation
         cleanup can delay return beyond the timeout.
         """
@@ -1063,9 +1054,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword match_condition: Conditional request behavior. Use ``IfNotModified`` with
             ``etag`` to delete only if the database still has that ETag.
         :paramtype match_condition: ~azure.core.MatchConditions
-        :keyword float timeout: Operation timeout in seconds. On Rust, driver setup
-            and native execution share the remaining budget. A timeout does not undo
-            a deletion already accepted by the service.
+        :keyword float timeout: Operation timeout in seconds. The time limit also covers the
+            client's one-time preparation. A timeout does not undo a deletion already accepted
+            by the service.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the database couldn't be deleted.
         :rtype: None
 
@@ -1074,16 +1065,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         ``False``. Their ``sessionToken`` and ``populateQueryMetrics`` entries in
         ``request_options`` or ``feed_options`` are also rejected, even when both
         dictionaries are supplied. Conditional request arguments remain supported
-        and are validated before dispatch. Unsupported Rust requests raise without
-        using legacy transport.
+        and are validated before dispatch. Unsupported options raise ``TypeError``.
         """
         prepare_operation_kwargs(self, kwargs, headers=initial_headers)
-        validate_database_delete_kwargs(kwargs)
+        validate_obsolete_resource_options(kwargs, "delete_database")
         if throughput_bucket is not None:
             kwargs['throughput_bucket'] = throughput_bucket
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
-        request_options = _build_options(kwargs)
+        request_options = _build_options(kwargs, copy_options=True)
         # A wildcard match condition does not need an etag, so one may be left
         # over in kwargs after the options are built. Drop it.
         kwargs.pop("etag", None)

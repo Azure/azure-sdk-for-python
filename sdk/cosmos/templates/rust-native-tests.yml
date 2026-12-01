@@ -15,7 +15,7 @@ steps:
         --native-variant default `
         --results '$(Build.ArtifactStagingDirectory)/llm-artifacts/cosmos-rust/native'
       exit $LASTEXITCODE
-    displayName: Rust Unit Tests - Default Features and Clippy
+    displayName: Rust Unit Tests and Clippy - Without Test Probes
     condition: ${{ parameters.Condition }}
     env:
       MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
@@ -28,7 +28,7 @@ steps:
         --native-variant probes `
         --results '$(Build.ArtifactStagingDirectory)/llm-artifacts/cosmos-rust/native'
       exit $LASTEXITCODE
-    displayName: Rust Unit Tests - Test Probes
+    displayName: Rust Unit Tests - With Test Probes
     condition: ${{ parameters.Condition }}
     env:
       MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)

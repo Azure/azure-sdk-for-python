@@ -1,12 +1,13 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Shared validation and result ownership for throughput replacements."""
+"""Validate throughput replacements and convert the updated offer to throughput properties."""
 
 from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any, Callable, Mapping, Optional, Union
 
+from .._backend.capabilities import OperationRouting, REPLACE_THROUGHPUT
 from .._base import _deserialize_throughput
 from .._cosmos_responses import CosmosDict
 from ..offer import ThroughputProperties
@@ -17,7 +18,10 @@ from ._throughput_rust_routing import offer_response_headers
 def validate_replacement_throughput(
     throughput: Union[int, ThroughputProperties],
 ) -> None:
-    """Reject invalid types and mixed throughput modes before reading metadata.
+    """Check the new throughput before any request is sent.
+
+    It must be an int or ThroughputProperties, and cannot set both a manual
+    value and autoscale values.
 
     :param int or azure.cosmos.ThroughputProperties throughput: Replacement manual or autoscale settings.
     :return: None.
@@ -37,17 +41,32 @@ def validate_replacement_throughput(
             )
 
 
+def replace_routing(read_routing: OperationRouting) -> OperationRouting:
+    """Return the routing for the write step of a throughput replace.
+
+    The write is allowed only when the read of the offer was allowed.
+
+    :param OperationRouting read_routing: Routing used to read the offer.
+    :return: Routing for writing the offer back.
+    :rtype: ~azure.cosmos._backend.capabilities.OperationRouting
+    """
+    return OperationRouting("replace_throughput", read_routing.supported, capability=REPLACE_THROUGHPUT)
+
+
 def finish_replacement(
     updated_offer: Mapping[str, Any],
     client_connection: Any,
     response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]],
 ) -> ThroughputProperties:
-    """Return owned settings and invoke the callback with a separate offer copy.
+    """Turn the replaced offer into ThroughputProperties and call the response hook.
 
-    :param Mapping[str, Any] updated_offer: Replaced offer record to deserialize.
-    :param Any client_connection: Connection supplying fallback headers for legacy results.
-    :param callable or None response_hook: Callback receiving isolated headers and replaced offer.
-    :return: Throughput settings isolated from callback mutations.
+    The hook gets copies, so changing them does not change the result.
+
+    :param Mapping[str, Any] updated_offer: The offer returned by the replace.
+    :param Any client_connection: Connection whose last response headers are used for results
+        that do not carry their own.
+    :param callable or None response_hook: Callback that gets copies of the headers and offer.
+    :return: The throughput settings.
     :rtype: ~azure.cosmos.ThroughputProperties
     """
     headers = offer_response_headers(updated_offer, client_connection)

@@ -21,7 +21,7 @@ loop for a short time.
 """
 from __future__ import annotations
 
-# Coordinate application-loop futures and cancellation; no transport sleeps are used.
+# asyncio is used for event-loop futures and cancellation, not for sleeping.
 import asyncio  # pylint: disable=do-not-import-asyncio
 import logging
 import threading
@@ -56,6 +56,7 @@ from azure.cosmos._backend._binding_adapter_shared import (
     is_credential_error,
     operation_timeout_error,
     page_binding_call_errors,
+    page_operation_is_traced,
     release_driver_handle_quietly,
     validate_page_request,
 )
@@ -76,7 +77,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# Load once during normal use. Tests can replace this reference with a fake binding.
+# Load once during normal use. Tests can replace this reference with a fake module.
 _rust_module: Optional[Any] = None
 try:
     from azure.cosmos import _rust  # type: ignore[attr-defined]
@@ -95,17 +96,15 @@ _UNSUPPORTED_QUERY_ERROR = driver_unsupported_query_error_type(_rust_module)
 _REQUEST_CONTRACT_ERROR = binding_settings_contract_error(_rust_module) if _rust_module is not None else None
 
 
-# Look up functions per call so tests can install a stand-in binding.
+# Look up functions per call so tests can install a stand-in module.
 def _binding_function_for_op(op: str) -> Optional[Any]:
-    """Find the async binding function that runs one operation.
+    """Look up the native async function for a non-page operation.
 
-    Operation name "read_item" -> binding function read_item_async.
-    Return None if the operation has no mapping, the binding is absent, or the
-    async function is missing. A missing export does not establish why it is absent.
+    Return None if the extension, mapping, or export is missing.
 
     :param op: The SDK's operation name, from the prepared request.
     :type op: str
-    :returns: The matching async binding function, or ``None``.
+    :returns: The matching async azure.cosmos._rust function, or ``None``.
     :rtype: typing.Callable or None
     """
     binding_function_name = OP_TO_BINDING_FUNCTION_NAME.get(op)
@@ -115,16 +114,13 @@ def _binding_function_for_op(op: str) -> Optional[Any]:
 
 
 def _binding_function_by_name(binding_function_name: Optional[str]) -> Optional[Any]:
-    """Find an async binding function the caller has already named.
+    """Look up an async export by its resolved name without the async suffix.
 
-    For example, "fetch_page_with_cursor" selects fetch_page_with_cursor_async.
-    Callers supply the synchronous function name, without the async suffix.
-    None means no matching function for this call, not that the operation has
-    no paging implementation in every cursor mode.
+    Return None for a missing name, extension, or export.
 
-    :param binding_function_name: A binding function name, or ``None`` if none applies.
+    :param binding_function_name: A function name, or ``None`` if none applies.
     :type binding_function_name: str or None
-    :returns: The matching async binding function, or ``None``.
+    :returns: The matching async azure.cosmos._rust function, or ``None``.
     :rtype: typing.Callable or None
     """
     if binding_function_name is None or _rust_module is None:
@@ -172,7 +168,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         )
 
     async def initialize(self) -> None:
-        """Await driver acquisition, including account setup when creating a driver."""
+        """Acquire the driver handle now, fetching account metadata if a new driver is needed."""
         operation = get_operation(self, "initialize")
         try:
             await self._ensure_driver_handle()
@@ -215,10 +211,9 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         if _REQUEST_CONTRACT_ERROR is not None:
             raise RuntimeError(_REQUEST_CONTRACT_ERROR)
         if _rust_module is None:
-            raise NotImplementedError(
-                "AsyncBindingAdapter: the compiled azure.cosmos._rust "
-                "module is not present in this environment. Build it "
-                "with `maturin develop` from the repo root."
+            raise ImportError(
+                "A component needed to connect the client is unavailable. "
+                "Reinstall the azure-cosmos package for your platform and Python version."
             )
         loop = asyncio.get_running_loop()
         with self._driver_handle_lock:
@@ -249,17 +244,11 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
             future.exception()
 
     async def close(self) -> None:
-        """Release this client's driver acquisition and async credential bridge use.
+        """Release this client's driver handle and bridge reference once.
 
-        Cleanup normally uses the event loop's default Python thread pool and
-        starts at most once. Callers on different loops share _close_future;
-        cancelling one caller stops its wait, not cleanup.
-
-        If submission fails or the worker job fails or is cancelled, the
-        calling thread attempts cleanup and may block the event loop.
-        Cleanup helpers log ordinary release errors; escaping errors are
-        stored in _close_future for waiting callers, not retried.
-        The customer app still owns and closes its token credential.
+        Concurrent callers share the cleanup result. Cancelling a caller stops its wait, not
+        cleanup. Cleanup can block the calling thread if the background worker is unavailable.
+        The caller still owns the credential.
         """
         loop = asyncio.get_running_loop()
         with self._close_lock:
@@ -346,16 +335,14 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
     async def execute(
         self, prepared: PreparedRequest, *, deadline: Optional[float] = None
     ) -> BackendResponse:
-        """Execute one prepared request and return a backend response.
+        """Execute a prepared request asynchronously and return its response with the body as bytes.
 
-        Same function selection and error translation as the synchronous
-        ``BindingAdapter.execute``, with one difference: the ``_async`` binding
-        function is called on the calling thread and its returned awaitable is
-        awaited rather than waiting synchronously for its result.
+        Check function availability before acquiring a driver. Pass only the remaining time and
+        propagate failures without retrying through another backend.
 
-        :param prepared: Operation inputs to send through the binding.
+        :param prepared: Operation inputs to send.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedRequest
-        :keyword deadline: Absolute monotonic deadline, or None to derive a budget from settings.
+        :keyword deadline: Absolute monotonic deadline, or None to compute one from the request settings.
         :paramtype deadline: float or None
         :return: Normalized backend response with unparsed body bytes.
         :rtype: ~azure.cosmos._backend.contracts.BackendResponse
@@ -374,7 +361,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
                 name="azure.cosmos._rust",
             )
 
-        # Resolve the operation name to an async binding function before acquisition.
+        # Find the async function before getting the driver handle.
         binding_function = _binding_function_for_op(prepared.op)
         if not callable(binding_function):
             binding_name = OP_TO_BINDING_FUNCTION_NAME.get(prepared.op)
@@ -394,8 +381,8 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
                 contribution.setup_error(exc)
             log_error_diagnostics(self, exc, prepared.op)
             raise
-        # Record the selected binding function, not successful execution or
-        # service I/O. Omit the internal owning handle.
+        # This records the chosen function, not proof that a request was sent.
+        # Do not include the driver handle in logs.
         _LOGGER.debug(
             "cosmos backend=%s op=%s binding_function=%s_async",
             BACKEND_NAME_RUST,
@@ -404,7 +391,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         )
         result = await self._call_operation(binding_function, driver_handle, prepared, deadline, contribution)
         if result is None:
-            raise BindingProtocolError(f"The binding returned no response for {prepared.op!r}")
+            raise BindingProtocolError("No response was returned for this request.")
         if contribution is not None:
             result = contribution.response(result)
         response = build_backend_response(*result)
@@ -419,7 +406,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         deadline: Optional[float],
         contribution: Any,
     ) -> Any:
-        """Await the selected binding export and translate operation failures.
+        """Await the native function and translate operation failures.
 
         :param binding_function: Callable async export validated before driver acquisition.
         :type binding_function: typing.Callable
@@ -431,7 +418,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         :type deadline: float or None
         :param contribution: Operation diagnostics recorder, or None when tracing is inactive.
         :type contribution: typing.Any
-        :return: Raw binding response tuple, before response normalization.
+        :return: Response tuple from azure.cosmos._rust, before conversion.
         :rtype: typing.Any
         """
         # Call the async function and await its result. A transport error (no response)
@@ -466,8 +453,8 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
             log_error_diagnostics(self, error, prepared.op)
             raise error from exc
         except Exception as exc:
-            # Match the binding contract: only validation errors and binding-marked
-            # credential errors carry attempt diagnostics.
+            # Only ValueError and errors that azure.cosmos._rust marks as credential
+            # errors carry attempt diagnostics.
             if contribution is not None and (isinstance(exc, ValueError) or is_credential_error(exc)):
                 contribution.error(exc)
             raise
@@ -476,11 +463,9 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
     async def get_container_metadata(
         self, container_link: str, *, deadline: Optional[float] = None, op: Optional[str] = None
     ) -> ContainerMetadata:
-        """Obtain container properties needed to prepare an item operation.
+        """Get the container's service-assigned resource ID and partition-key definition.
 
-        Same result and ``op`` handling as the synchronous
-        ``BindingAdapter.get_container_metadata``, with one difference: the
-        ``_async`` binding function is awaited.
+        Attribute lookup failures to the requesting operation when it is being traced.
 
         :param container_link: Container resource address.
         :type container_link: str
@@ -493,14 +478,15 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         """
         deadline = self._request_deadline(deadline)
         if _rust_module is None:
-            raise NotImplementedError(
-                "AsyncBindingAdapter.get_container_metadata: the compiled "
-                "azure.cosmos._rust module is not present in this environment."
+            raise ImportError(
+                "A component needed to read container properties is unavailable. "
+                "Reinstall the azure-cosmos package for your platform and Python version."
             )
         binding_function = getattr(_rust_module, "get_container_metadata_async", None)
-        if binding_function is None:
-            raise NotImplementedError(
-                "The installed azure.cosmos._rust module does not provide get_container_metadata_async."
+        if not callable(binding_function):
+            raise RuntimeError(
+                "The installed azure-cosmos package cannot read container properties. "
+                "Reinstall the package and try again."
             )
         operation = get_operation(self, op) if op is not None else None
         try:
@@ -535,8 +521,8 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
             log_error_diagnostics(self, error)
             raise error from exc
         except Exception as exc:
-            # Match the binding contract: only validation errors and binding-marked
-            # credential errors carry attempt diagnostics.
+            # Only ValueError and errors that azure.cosmos._rust marks as credential
+            # errors carry attempt diagnostics.
             if isinstance(exc, ValueError) or is_credential_error(exc):
                 record_failed_lookup(operation, exc)
             raise
@@ -546,16 +532,13 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
     async def execute_pages(  # pylint: disable=invalid-overridden-method
         self, prepared: PreparedPageRequest, *, deadline: Optional[float] = None
     ) -> AsyncIterator[BackendPage]:
-        """Yield one backend page when the caller advances this async generator.
+        """Fetch and yield one page when asynchronous iteration begins.
 
-        PreparedPageRequest -> PreparedRequest -> async binding call with an
-        optional feed cursor -> response tuple -> BackendResponse -> BackendPage.
-        The caller uses async for or awaits __anext__(); this method does not
-        fetch all subsequent pages itself.
+        Use the request's cursor if present. The caller initiates subsequent fetches.
 
         :param prepared: Inputs and optional retained cursor for one page fetch.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
-        :keyword deadline: Absolute monotonic deadline, or None to derive a budget from settings.
+        :keyword deadline: Absolute monotonic deadline, or None to compute one from the request settings.
         :paramtype deadline: float or None
         :return: Asynchronous iterator yielding one backend page.
         :rtype: typing.AsyncIterator[azure.cosmos._backend.contracts.BackendPage]
@@ -567,16 +550,10 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         )
         binding_function = _binding_function_by_name(binding_function_name)
         if binding_function is None:
-            raise BindingProtocolError("Validated page binding function is no longer available")
-        operation = (
-            get_operation(self, prepared.op)
-            if prepared.op in ("list_databases", "query_databases", "list_containers", "query_containers")
-            or (
-                prepared.op in ("read_items", "read_all_items", "query_items", "query_items_change_feed")
-                and prepared.cursor is not None
+            raise BindingProtocolError(
+                "The SDK could not fetch the requested page because a required component was unavailable."
             )
-            else None
-        )
+        operation = get_operation(self, prepared.op) if page_operation_is_traced(prepared) else None
         contribution = operation.begin_contribution() if operation is not None else None
         try:
             driver_handle = await run_with_deadline(self._ensure_driver_handle, deadline)
@@ -611,8 +588,8 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
                     contribution.error(exc)
                 raise
             except Exception as exc:
-                # Match the binding contract: only validation errors and binding-marked
-                # credential errors carry attempt diagnostics.
+                # Only ValueError and errors that azure.cosmos._rust marks as credential
+                # errors carry attempt diagnostics.
                 if contribution is not None and (isinstance(exc, ValueError) or is_credential_error(exc)):
                     contribution.error(exc)
                 raise
@@ -623,23 +600,16 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         yield build_backend_page(prepared, response)
 
     def validate_page_request(self, prepared: PreparedPageRequest) -> None:
-        """Perform page preflight before acquiring a driver handle or fetching results.
-
-        Same checks as the synchronous ``BindingAdapter.validate_page_request``,
-        with one difference: it requires the ``_async`` form of each binding
-        function.
+        """Check async support for the operation and cursor mode before acquiring a driver or
+        fetching data.
 
         :param prepared: Page request whose operation and cursor mode require validation.
         :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
         """
-        validate_page_request(prepared, _rust_module, _binding_function_by_name, "AsyncBindingAdapter", "_async")
+        validate_page_request(prepared, _rust_module, _binding_function_by_name, "AsyncBindingAdapter")
 
     def create_item_feed_cursor(self) -> _ItemFeedCursor:
-        """Create an empty feed cursor retained by one page iterator.
-
-        Same as the synchronous ``BindingAdapter.create_item_feed_cursor``:
-        call the binding's cursor constructor synchronously, without acquiring
-        a driver handle or fetching a page.
+        """Create an empty cursor synchronously without acquiring a driver or fetching a page.
 
         :return: New empty item-feed cursor.
         :rtype: ~azure.cosmos._rust._ItemFeedCursor
@@ -650,7 +620,8 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
             )
         if not hasattr(_rust_module, "_ItemFeedCursor"):
             raise RuntimeError(
-                "The compiled binding lacks _ItemFeedCursor; rebuild it from the current source."
+                "The installed azure-cosmos package is missing a component needed to read item pages. "
+                "Reinstall the package and try again."
             )
         # This private function from azure.cosmos._rust creates the item-feed cursor.
         return _rust_module._ItemFeedCursor()  # pylint: disable=protected-access

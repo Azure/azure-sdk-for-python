@@ -102,6 +102,50 @@ def test_native_batch_request_and_result_rust(batch_client):
     hook.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    "operations, index",
+    [
+        ([("delete_item", ("a",))], 0),
+        ([("read", ("a",)), ("delete_item", ("b",))], 1),
+        ([("read", ("a",)), ("replace", ("b",))], 1),
+        ([("read", ("a",)), ("delete", ("b", "extra"))], 1),
+    ],
+)
+def test_invalid_batch_entry_fails_before_dispatch_rust(batch_client, operations, index):
+    call, backend, _ = batch_client
+    with pytest.raises(AttributeError, match=rf"batch index {index}\b"):
+        call(operations)
+    backend.send.assert_not_called()
+
+
+def test_extra_batch_field_is_not_silently_discarded_rust(batch_client):
+    call, backend, _ = batch_client
+    with pytest.raises(ValueError, match=r"Too many fields at batch index 1\b"):
+        call([("read", ("a",)), ("delete", ("b",), {}, {"if_match_etag": "expected-version"})])
+    backend.send.assert_not_called()
+
+
+@pytest.mark.parametrize("option", ["if_match_etags", "filter_predicate"])
+def test_unsupported_delete_option_rejects_entire_batch_rust(batch_client, option):
+    call, backend, _ = batch_client
+    with pytest.raises(TypeError) as error:
+        call([("read", ("a",)), ("delete", ("b",), {option: "condition"})])
+    assert str(error.value) == f"Unsupported option {option!r} for delete at batch index 1."
+    backend.send.assert_not_called()
+
+
+def test_shared_batch_options_keep_condition_on_each_delete_rust(batch_client):
+    call, backend, _ = batch_client
+    options = {"if_match_etag": "expected-version"}
+    call([("delete", ("a",), options), ("delete", ("b",), options)])
+    body = json.loads(backend.send.call_args.args[0].body_bytes)
+    assert body == [
+        {"operationType": "Delete", "id": "a", "ifMatch": "expected-version"},
+        {"operationType": "Delete", "id": "b", "ifMatch": "expected-version"},
+    ]
+    assert options == {"if_match_etag": "expected-version"}
+
+
 def test_conditions_patch_and_caller_snapshot_rust(batch_client):
     call, backend, _ = batch_client
     operations = [

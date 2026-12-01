@@ -16,9 +16,9 @@ use pyo3::types::PyTuple;
 use crate::wire::{
     extract_body_bytes, extract_container_feed_prepared_inputs,
     extract_container_point_prepared_inputs, extract_database_prepared_inputs,
-    run_get_container_metadata_operation, run_get_container_metadata_operation_async,
     run_create_container_operation, run_create_container_operation_async,
     run_delete_container_operation, run_delete_container_operation_async,
+    run_get_container_metadata_operation, run_get_container_metadata_operation_async,
     run_list_containers_operation, run_list_containers_operation_async,
     run_query_containers_operation, run_query_containers_operation_async,
     run_read_container_operation, run_read_container_operation_async,
@@ -42,7 +42,13 @@ pub(crate) fn get_container_metadata<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    run_get_container_metadata_operation(py, &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?, container_link, timeout_seconds, include_attempts)
+    run_get_container_metadata_operation(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        container_link,
+        timeout_seconds,
+        include_attempts,
+    )
 }
 
 /// Async form of `get_container_metadata`. Returns an awaitable that gives the same result.
@@ -55,7 +61,13 @@ pub(crate) fn get_container_metadata_async<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    run_get_container_metadata_operation_async(py, &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?, container_link, timeout_seconds, include_attempts)
+    run_get_container_metadata_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        container_link,
+        timeout_seconds,
+        include_attempts,
+    )
 }
 
 /// Create a container from the JSON in `PreparedRequest.body_bytes`, in the
@@ -231,7 +243,8 @@ pub(crate) fn replace_container<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "replace_container")?;
-    let (database_id, container_id, mut modifiers) = extract_container_point_prepared_inputs(prepared)?;
+    let (database_id, container_id, mut modifiers) =
+        extract_container_point_prepared_inputs(prepared)?;
     modifiers.remaining_binding_timeout =
         crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     let body_bytes = extract_body_bytes(prepared)?;
@@ -258,7 +271,8 @@ pub(crate) fn replace_container_async<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "replace_container")?;
-    let (database_id, container_id, mut modifiers) = extract_container_point_prepared_inputs(prepared)?;
+    let (database_id, container_id, mut modifiers) =
+        extract_container_point_prepared_inputs(prepared)?;
     modifiers.remaining_binding_timeout =
         crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     let body_bytes = extract_body_bytes(prepared)?;

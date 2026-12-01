@@ -32,6 +32,6 @@ async def test_get_container_throughput_unsupported_input_raises_not_implemented
         monkeypatch.setattr(client.client_connection, "QueryOffers", forbidden)
 
         before = _binding_operation_count()
-        with pytest.raises(NotImplementedError, match="legacy Python path"):
+        with pytest.raises(NotImplementedError, match="container throughput read does not support"):
             await container.get_throughput(**options)
         assert _binding_operation_count() == before

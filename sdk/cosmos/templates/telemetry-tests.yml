@@ -16,7 +16,7 @@ steps:
       $python = '$(CosmosProbePython)'
       Push-Location sdk/cosmos/azure-cosmos
       try {
-        & $python -m pip install -r dev_requirements.txt -r samples/requirements-telemetry.txt
+        & $python -m pip install -r dev_requirements.txt -r tests/telemetry/requirements-telemetry.txt
       } finally {
         Pop-Location
       }

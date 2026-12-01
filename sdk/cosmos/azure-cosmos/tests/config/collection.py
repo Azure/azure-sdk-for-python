@@ -181,6 +181,7 @@ LOCAL_COMPARISON_MODULES = frozenset({
     "binding/test_binding_contract_parity.py",
     "common/test_write_session_token_emulator.py",
     "read_item/test_consistency_parity.py",
+    "read_items/test_read_apis_parity.py",
 })
 
 # These files mix comparison tests with tests that are useful on their own.

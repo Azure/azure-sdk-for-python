@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Pure resource-ID validation shared with the legacy compatibility layer."""
+"""Check resource IDs for forbidden characters and endings."""
 from __future__ import annotations
 
 import re
@@ -13,11 +13,16 @@ _VALID_COSMOS_RESOURCE = re.compile(r"^[^/\\#?\t\r\n]*$")
 
 
 def validate_resource(resource: Mapping[str, Any]) -> None:
-    """Validate an existing nonempty ID without requiring or generating one.
+    """Check the resource's id, if it has a nonempty one.
 
-    :param Mapping[str, Any] resource: Resource properties whose truthy ID must be a valid string.
+    A missing or empty id is not checked and is not added.
+
+    :param Mapping[str, Any] resource: The resource properties.
     :return: None.
     :rtype: None
+    :raises ValueError: The id contains ``/``, ``\\``, ``#``, ``?``, a tab, a carriage
+        return or a newline, or it ends with a space or newline.
+    :raises TypeError: A nonempty id is not a string.
     """
     id_: Optional[str] = resource.get("id")
     if id_:

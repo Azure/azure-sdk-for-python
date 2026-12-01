@@ -10,9 +10,10 @@ from copy import deepcopy
 import pytest
 
 from azure.cosmos import PartitionKey
+from azure.cosmos._feed_ranges_rust_routing import build_read_feed_ranges_request
 from azure.cosmos.partition_key import _build_partition_key_from_properties
 from common.change_feed_samples import load_change_feed_sample
-from config.clients import create_data_client, create_data_client_async
+from config.clients import create_data_client, create_data_client_async, create_setup_client
 from config.settings import unique_database_id
 
 
@@ -26,6 +27,12 @@ def _pages(container, token, channel, size, **kwargs):
 def _assert_ids(rows, expected):
     ids = [row["id"] for row in rows]
     assert len(ids) == len(set(ids)) and set(ids) == expected
+
+
+def _physical_ranges(client, container):
+    # The public feed-range dictionaries expose bounds, not physical IDs.
+    request = build_read_feed_ranges_request(container_link=container.container_link, force_refresh=True)
+    return json.loads(client._adapter.execute(request).body)["PartitionKeyRanges"]
 
 
 @pytest.mark.cosmosEmulator
@@ -44,7 +51,7 @@ def test_change_feed_custom_header_precedence_rust(asynchronous, conflicting_sco
     if conflicting_scope:
         headers["x-ms-documentdb-partitionkey"] = '["other"]'
     original = deepcopy(headers)
-    with create_data_client(_backend="core-python", timeout=30) as setup:
+    with create_setup_client(_backend="rust", timeout=30) as setup:
         database = setup.create_database(database_id)
         try:
             writer = database.create_container("orders", PartitionKey(path="/pk"), offer_throughput=400)
@@ -109,14 +116,14 @@ def test_change_feed_continuation_sample_rust(asynchronous, partition_count, mon
     sample = load_change_feed_sample(asynchronous, monkeypatch)
     printed, created = [], []
     monkeypatch.setattr(sample, "print", lambda value: printed.append(value), raising=False)
-    with create_data_client(_backend="core-python") as setup:
+    with create_setup_client(_backend="rust") as setup:
         database = setup.create_database(database_id)
         try:
             writer = database.create_container(
                 "orders", PartitionKey(path="/address/state"),
                 offer_throughput=400 if partition_count == 1 else 12000,
             )
-            ranges = list(writer.client_connection._ReadPartitionKeyRanges(writer.container_link))
+            ranges = _physical_ranges(setup, writer)
             assert len(ranges) == partition_count
             definition = _build_partition_key_from_properties(writer.read())
             keys = {}
@@ -165,7 +172,7 @@ def test_change_feed_continuation_sample_rust(asynchronous, partition_count, mon
                         sample.read_change_feed_with_continuation(target)
 
             if partition_count > 1:
-                with pytest.raises(NotImplementedError, match="multi-partition change-feed scopes"):
+                with pytest.raises(ValueError, match="multi-partition change-feed scopes"):
                     run_sample()
                 assert len(created) == 10
                 assert not any(isinstance(value, dict) for value in printed)
@@ -186,14 +193,14 @@ def test_change_feed_continuation_sample_rust(asynchronous, partition_count, mon
 def test_change_feed_partition_range_id_rust(asynchronous, partition_count):
     """Copy the range-ID scenario from TestChangeFeed.test_query_change_feed_with_different_filter."""
     database_id = unique_database_id("ChangeFeedRangeId")
-    with create_data_client(_backend="core-python") as setup:
+    with create_setup_client(_backend="rust") as setup:
         database = setup.create_database(database_id)
         try:
             writer = database.create_container(
                 "orders", PartitionKey(path="/pk"),
                 offer_throughput=400 if partition_count == 1 else 12000,
             )
-            ranges = list(writer.client_connection._ReadPartitionKeyRanges(writer.container_link))
+            ranges = _physical_ranges(setup, writer)
             assert len(ranges) == partition_count
             selected = ranges[0]
             definition = _build_partition_key_from_properties(writer.read())
@@ -440,7 +447,7 @@ def test_change_feed_partition_range_id_rust(asynchronous, partition_count):
 #                         sample.read_change_feed_with_continuation(target)
 #
 #             if backend == "rust" and partition_count > 1:
-#                 with pytest.raises(NotImplementedError, match="multi-partition change-feed scopes"):
+#                 with pytest.raises(ValueError, match="multi-partition change-feed scopes"):
 #                     run_sample()
 #                 assert len(created) == 10
 #                 assert not any(isinstance(value, dict) for value in printed)
@@ -640,7 +647,7 @@ def test_change_feed_partition_range_id_rust(asynchronous, partition_count):
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("hierarchical", [False, True], ids=["single-key", "complete-hpk"])
-def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchical):
+def test_change_feed_point_range_matches_partition_key_rust(asynchronous, hierarchical):
     """Preserve query/change-feed point scope and resume without mutating the range."""
     database_id = unique_database_id("ChangeFeedPointRange")
     expected = {"old0", "old1", "old2"}
@@ -649,7 +656,7 @@ def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchica
         PartitionKey(path=["/tenant", "/pk"], kind="MultiHash")
         if hierarchical else PartitionKey(path="/pk")
     )
-    with create_data_client(_backend="core-python") as setup:
+    with create_setup_client(_backend="rust") as setup:
         database = setup.create_database(database_id)
         try:
             container = database.create_container("orders", definition, offer_throughput=400)
@@ -765,7 +772,7 @@ def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchica
 #                     for token, options, _ in checkpoints:
 #                         for channel in ("keyword", "by_page"):
 #                             for size in (1, 100):
-#                                 with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+#                                 with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
 #                                     resumed = _pages(native, token, channel, size, **options)
 #                                     async for page in resumed:
 #                                         async for _ in page:
@@ -781,7 +788,7 @@ def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchica
 #                     rows = [row async for row in native.query_items_change_feed(continuation=saved, timeout=30)]
 #                     _assert_ids(rows, {"later"})
 #                     other = client.get_database_client(database_id).get_container_client("other")
-#                     with pytest.raises(ValueError, match="incompatible backend or container"):
+#                     with pytest.raises(ValueError, match="different container"):
 #                         async for _ in other.query_items_change_feed(continuation=saved, timeout=30):
 #                             pass
 #
@@ -793,7 +800,7 @@ def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchica
 #                     for token, options, _ in checkpoints:
 #                         for channel in ("keyword", "by_page"):
 #                             for size in (1, 100):
-#                                 with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+#                                 with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
 #                                     resumed = _pages(native, token, channel, size, **options)
 #                                     list(resumed)
 #                     resumed = _pages(native, None, "keyword", 2, partition_key=key, start_time="Beginning")
@@ -806,7 +813,7 @@ def test_change_feed_point_range_matches_partition_key(asynchronous, hierarchica
 #                     native.create_item({"id": "later", "tenant": "tenant", "pk": "customer"})
 #                     _assert_ids(list(native.query_items_change_feed(continuation=saved, timeout=30)), {"later"})
 #                     other = client.get_database_client(database_id).get_container_client("other")
-#                     with pytest.raises(ValueError, match="incompatible backend or container"):
+#                     with pytest.raises(ValueError, match="different container"):
 #                         list(other.query_items_change_feed(continuation=saved, timeout=30))
 #         finally:
 #             legacy.delete_database(database_id)
@@ -822,7 +829,7 @@ def test_legacy_checkpoints_rejected_and_native_resume_preserved_rust(asynchrono
         PartitionKey(path=["/tenant", "/pk"], kind="MultiHash")
         if hierarchical else PartitionKey(path="/pk")
     )
-    with create_data_client(_backend="rust") as setup:
+    with create_setup_client(_backend="rust") as setup:
         database = setup.create_database(database_id)
         try:
             container = database.create_container("orders", definition)
@@ -856,7 +863,7 @@ def test_legacy_checkpoints_rejected_and_native_resume_preserved_rust(asynchrono
                     for token, options in checkpoints:
                         for channel in ("keyword", "by_page"):
                             for size in (1, 100):
-                                with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+                                with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
                                     resumed = _pages(native, token, channel, size, **options)
                                     async for page in resumed:
                                         async for _ in page:
@@ -872,7 +879,7 @@ def test_legacy_checkpoints_rejected_and_native_resume_preserved_rust(asynchrono
                     rows = [row async for row in native.query_items_change_feed(continuation=saved, timeout=30)]
                     _assert_ids(rows, {"later"})
                     other = client.get_database_client(database_id).get_container_client("other")
-                    with pytest.raises(ValueError, match="incompatible backend or container"):
+                    with pytest.raises(ValueError, match="query_items_change_feed for this container"):
                         async for _ in other.query_items_change_feed(continuation=saved, timeout=30):
                             pass
 
@@ -884,7 +891,7 @@ def test_legacy_checkpoints_rejected_and_native_resume_preserved_rust(asynchrono
                     for token, options in checkpoints:
                         for channel in ("keyword", "by_page"):
                             for size in (1, 100):
-                                with pytest.raises(ValueError, match="Use a token returned by the Rust-backed change feed"):
+                                with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
                                     resumed = _pages(native, token, channel, size, **options)
                                     list(resumed)
                     resumed = _pages(native, None, "keyword", 2, partition_key=key, start_time="Beginning")
@@ -897,7 +904,7 @@ def test_legacy_checkpoints_rejected_and_native_resume_preserved_rust(asynchrono
                     native.create_item({"id": "later", "tenant": "tenant", "pk": "customer"})
                     _assert_ids(list(native.query_items_change_feed(continuation=saved, timeout=30)), {"later"})
                     other = client.get_database_client(database_id).get_container_client("other")
-                    with pytest.raises(ValueError, match="incompatible backend or container"):
+                    with pytest.raises(ValueError, match="query_items_change_feed for this container"):
                         list(other.query_items_change_feed(continuation=saved, timeout=30))
         finally:
             setup.delete_database(database_id)

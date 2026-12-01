@@ -64,7 +64,7 @@ class TestUserAgentOverwriteRegression(unittest.TestCase):
         """
         # pylint: disable-next=line-too-long
         # Source: tests/test_user_agent_overwrite_regression.py::TestUserAgentOverwriteRegression.test_overwrite_via_from_connection_string
-        with self.assertRaisesRegex(TypeError, "user_agent is not supported by Rust-backed APIs"):
+        with self.assertRaisesRegex(TypeError, "user_agent is not supported by this SDK"):
             CosmosClient.from_connection_string(
                 self.connection_str,
                 user_agent="MyApp/1.0",

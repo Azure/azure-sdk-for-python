@@ -3,16 +3,10 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Prepare the customer's credential in the Python wrapper for the binding.
+"""Validate account keys and token credentials without authenticating a request.
 
-Accept an account key or an object that obtains access tokens. An asynchronous
-token credential is accepted only by the async client. Its adapter acquires a
-bridge on first use, using the customer app's running event loop.
-
-Both client types use this resolver. Unsupported credential forms, including
-resource tokens that grant access to particular resources, fail during
-construction. Resolving a credential does not fetch an access token or contact
-the service backend to check whether the supplied credential grants access.
+Only the asynchronous client accepts asynchronous credentials. It binds them to the running event
+loop on first use. Resource tokens are not supported.
 """
 
 from __future__ import annotations
@@ -61,13 +55,10 @@ def _is_coroutine_method(credential: Any, name: str) -> bool:
 
 
 def _is_async_credential(credential: Any) -> bool:
-    """Detect credentials routed through their application's event loop.
+    """Detect token credentials that require the application's event loop.
 
-    Check for async get_token or get_token_info, including methods wrapped by
-    decorators that expose __wrapped__. Also recognize credentials supporting
-    async context entry as a hint for opaque wrappers returning awaitables.
-    That hint does not prove the token result is awaitable; the bridge checks
-    the result on first use rather than invoking customer code during validation.
+    Async token methods and async context entry are hints for wrapped methods. Check the actual
+    result on first use without calling credential code during detection.
 
     :param credential: Credential candidate to inspect without obtaining tokens.
     :type credential: typing.Any
@@ -154,7 +145,7 @@ def resolve_credential(
     *,
     allow_async: bool = False,
 ) -> Tuple[Optional[str], Optional[Any]]:
-    """Retain a supported credential; async adapters bind its loop on first use.
+    """Split a supported credential into an account key or a token credential.
 
     :param credential: Account key, master-key mapping, or token credential.
     :type credential: typing.Any
@@ -174,5 +165,4 @@ def resolve_credential(
                 "Synchronous CosmosClient requires a synchronous token credential. "
                 "Use azure.cosmos.aio.CosmosClient with an async credential."
             )
-        return None, credential
     return None, credential

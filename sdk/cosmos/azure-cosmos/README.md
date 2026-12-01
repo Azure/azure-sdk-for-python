@@ -23,28 +23,30 @@ Use the Azure Cosmos DB SQL API SDK for Python to manage databases and the JSON 
 
 ## Getting started
 
-### Rust-backed release scope
+### Features not included in this release
 
-The Rust-backed APIs exclude Cosmos user and permission management, stored
-procedure definition/execution APIs, trigger definition/invocation APIs, and
-UDF definition management. `ContainerProxy.scripts`, both `ScriptsProxy`
-classes and their modules, and `TriggerType`/`TriggerOperation` have been
-removed from both synchronous and asynchronous clients, including the legacy
-comparison backend. The dedicated legacy connection operations are removed
-too; selecting that backend does not restore scripting. Accessing
-`container.scripts` now raises `AttributeError`, rather than returning a proxy
-or raising a Rust-only `NotImplementedError`.
+This release does not include the features below. They still exist in the
+Azure Cosmos DB service, and data already in your account is not changed.
 
-Rust-backed item operations still reject trigger options and headers before a
-request is sent; silently omitting a trigger would change the write.
+- **Stored procedures, triggers and user-defined functions (UDFs).** You cannot
+  create, change, delete or run them with this SDK. `ContainerProxy.scripts`,
+  `ScriptsProxy`, `TriggerType` and `TriggerOperation` are removed from the
+  sync and async clients. Reading `container.scripts` raises `AttributeError`.
+- **Trigger options.** Item operations raise `TypeError` for
+  `pre_trigger_include`, `post_trigger_include` and the matching request
+  headers before anything is sent. The SDK does not drop them silently,
+  because that would change what the write does.
+- **Users and permissions.** `get_user_client`, `create_user`, `upsert_user`,
+  `replace_user`, `delete_user`, `list_users`, `query_users`, `UserProxy`,
+  `Permission` and `PermissionMode` are removed.
+- **Resource tokens.** Resource-token authentication is not supported. Use an
+  account key or a Microsoft Entra ID token credential.
+- **Partitionless containers** (containers created without a partition key)
+  are not supported.
 
-Ordinary item queries calling a deployed UDF, such as
-`SELECT VALUE udf.reviewBand(c.total) FROM c`, remain supported. Deploying the
-function and invoking it inside SQL are separate tasks. Legacy partitionless
-container compatibility is outside this release's scope; the driver team has
-no current implementation plans and may reconsider based on customer need.
-This does not deprecate the corresponding service capabilities or migrate
-existing data.
+Queries can still call a UDF that is already deployed in the container, for
+example `SELECT VALUE udf.reviewBand(c.total) FROM c`. Deploy the UDF with
+another tool first.
 
 ### Important update on Python 2.x Support
 

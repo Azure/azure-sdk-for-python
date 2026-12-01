@@ -120,6 +120,7 @@ async def run_sample():
 
         except exceptions.CosmosHttpResponseError as e:
             print('\nrun_sample has caught an error. {0}'.format(e.message))
+            raise
 
         finally:
             # cleanup container after sample, even if the sample failed part way through
@@ -130,6 +131,7 @@ async def run_sample():
                 except exceptions.CosmosHttpResponseError as cleanup_error:
                     print('\nFailed to delete the sample container. {0}'.format(
                         cleanup_error.message))
+                    raise
 
     print("\nrun_sample done")
 

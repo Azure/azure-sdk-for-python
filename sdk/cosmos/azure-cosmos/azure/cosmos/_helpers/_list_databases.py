@@ -1,18 +1,13 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""List or query databases with stateless paging through the selected Python backend.
-
-Each page iterator keeps its own continuation token. On the Rust path it builds
-a prepared page request without a feed cursor, then parses a backend page.
-The customer app receives an ItemPaged pager, not the page iterator itself.
-"""
+"""List or query databases. Options are checked before iteration; pages are fetched on demand."""
 
 from __future__ import annotations
 
 import time
 from copy import deepcopy
 from dataclasses import replace
-from typing import Any, Mapping, Optional
+from typing import Any, Optional
 
 from azure.core.paging import ItemPaged
 from azure.core.utils import CaseInsensitiveDict
@@ -33,34 +28,25 @@ from .._query_rust_routing import (
     can_use_rust_query_databases,
 )
 from ._request_settings import (
-    HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE,
     compose_item_options,
-    is_supported_operation_timeout,
+    driver_owned_header_names,
+    validate_operation_timeout,
     normalize_metadata_page_size,
     normalize_query_specification,
     reject_unsupported_feed_options,
 )
-from ._metadata_feed import MetadataFeedPageIterator, RecordingOptions
+from ._metadata_feed import MetadataFeedPageIterator, MetadataFeedTiming, RecordingOptions
 
 
-class _MetadataFeedTiming:
-    """Retain the per-page timeout and optional whole-operation deadline.
+class ListDatabasesConfig(MetadataFeedTiming):
+    """The settings of one list_databases call.
 
-    :param float or None timeout: Validated per-page timeout in seconds.
-    :param float or None operation_deadline: Shared monotonic deadline for operation-scoped timing.
+    :param client: The CosmosClient that owns the listing.
+    :param dict[str, Any] kwargs: The call keywords. Used keywords are removed from this dict.
+    :raises TypeError: The response hook is not callable, or an option is not supported.
+    :raises ValueError: The timeout or page size is not valid.
     """
 
-    def __init__(self, timeout: Optional[float], operation_deadline: Optional[float]) -> None:
-        self.timeout = timeout
-        self.operation_deadline = operation_deadline
-
-    def deadline(self) -> Optional[float]:
-        if self.operation_deadline is not None:
-            return self.operation_deadline
-        return None if self.timeout is None else time.monotonic() + self.timeout
-
-
-class ListDatabasesConfig(_MetadataFeedTiming):
     operation = "list_databases"
     response_key = "Databases"
     owner_name = "CosmosClient"
@@ -83,15 +69,9 @@ class ListDatabasesConfig(_MetadataFeedTiming):
                 raise TypeError(f"{self.operation}() does not support the '{name}' option")
         kwargs.pop("timeout", None)
         timeout = self.options.get("timeout")
-        if not is_supported_operation_timeout(timeout):
-            raise ValueError(f"{self.operation} timeout must be None or finite seconds >= 1 and < 2**64.")
+        validate_operation_timeout(timeout, self.operation)
         self.options.pop(_Constants.OperationStartTime, None)
-        operation_deadline = (
-            started + timeout
-            if timeout is not None and self.options.get(_Constants.TimeoutScope) == TimeoutScope.OPERATION
-            else None
-        )
-        super().__init__(timeout, operation_deadline)
+        super().__init__(timeout, self.options.get(_Constants.TimeoutScope) == TimeoutScope.OPERATION, started)
         self.default_headers = dict(client.client_connection.default_headers)
         normalize_metadata_page_size(self.options, self.default_headers, operation=self.operation)
         self.kwargs = kwargs
@@ -107,6 +87,14 @@ class ListDatabasesConfig(_MetadataFeedTiming):
         return "list_databases" if self.query_payload is None else "query_databases"
 
     def prepared(self, token: Optional[str], deadline: Optional[float]) -> PreparedPageRequest:
+        """Build the request for one page.
+
+        :param str or None token: Continuation token for the page, or None for the first page.
+        :param float or None deadline: End time for this page.
+        :return: The page request.
+        :rtype: PreparedPageRequest
+        :raises TypeError: An option is not supported.
+        """
         remaining_kwargs = self.kwargs.keys() - self.recording_options.kwargs.keys() - {_Constants.OperationStartTime}
         reject_unsupported_feed_options(self.operation, remaining_kwargs, self.options)
         eligible = (
@@ -131,23 +119,18 @@ class ListDatabasesConfig(_MetadataFeedTiming):
                     f"{self.operation}() does not support 'changeFeedState'; "
                     "database feeds do not support change feed state."
                 )
-            headers = self.options.get("initialHeaders")
-            if isinstance(headers, Mapping):
-                overridden = sorted(
-                    name for name in headers
-                    if isinstance(name, str) and name.lower() in HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE
+            overridden = driver_owned_header_names(self.options)
+            if overridden:
+                hint = (
+                    " To add an application label, set user_agent_suffix on CosmosClient."
+                    if any(name.lower() == "user-agent" for name in overridden) else ""
                 )
-                if overridden:
-                    hint = (
-                        " To add an application label, set user_agent_suffix on CosmosClient."
-                        if any(name.lower() == "user-agent" for name in overridden) else ""
-                    )
-                    raise TypeError(
-                        f"{self.operation}() does not support 'initial_headers' overrides for "
-                        f"{', '.join(repr(name) for name in overridden)}; remove these headers.{hint}"
-                    )
+                raise TypeError(
+                    f"{self.operation}() does not support 'initial_headers' overrides for "
+                    f"{', '.join(repr(name) for name in overridden)}; remove these headers.{hint}"
+                )
             raise TypeError(
-                f"{self.operation}() does not support the supplied request_options on Rust: "
+                f"{self.operation}() does not support these request options: "
                 f"{', '.join(repr(name) for name in sorted(self.options))}."
             )
         options = dict(self.options)
@@ -196,6 +179,18 @@ class ListDatabasesConfig(_MetadataFeedTiming):
 
 
 class QueryDatabasesConfig(ListDatabasesConfig):
+    """The settings of one query_databases call.
+
+    The query is checked and saved when the listing is created. The query
+    compatibility mode of the client is checked when the first page is
+    fetched.
+
+    :param client: The CosmosClient that owns the listing.
+    :param query: The query text, or a dict with "query" and optional "parameters".
+    :param parameters: Optional query parameters.
+    :param dict[str, Any] kwargs: The call keywords. Used keywords are removed from this dict.
+    """
+
     operation = "query_databases"
     unsupported_options = ListDatabasesConfig.unsupported_options + (
         ("enable_cross_partition_query", "enableCrossPartitionQuery"),
@@ -226,6 +221,13 @@ class QueryDatabasesConfig(ListDatabasesConfig):
 
 
 def list_databases(client: Any, kwargs: dict[str, Any]) -> ItemPaged[dict[str, Any]]:
+    """Return a pager over every database in the account.
+
+    :param client: The CosmosClient.
+    :param dict[str, Any] kwargs: The call keywords.
+    :return: The databases as dicts.
+    :rtype: ItemPaged[dict[str, Any]]
+    """
     return ItemPaged(
         ListDatabasesConfig(client, kwargs),
         page_iterator_class=MetadataFeedPageIterator,
@@ -233,6 +235,15 @@ def list_databases(client: Any, kwargs: dict[str, Any]) -> ItemPaged[dict[str, A
 
 
 def query_databases(client: Any, query: Any, parameters: Any, kwargs: dict[str, Any]) -> ItemPaged[Any]:
+    """Return a pager over the results of a query on the account's databases.
+
+    :param client: The CosmosClient.
+    :param query: The query text, or a dict with "query" and optional "parameters".
+    :param parameters: Optional query parameters.
+    :param dict[str, Any] kwargs: The call keywords.
+    :return: The query results.
+    :rtype: ItemPaged[Any]
+    """
     return ItemPaged(
         QueryDatabasesConfig(client, query, parameters, kwargs),
         page_iterator_class=MetadataFeedPageIterator,

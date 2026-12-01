@@ -15,7 +15,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-_PATH = Path(__file__).parents[2] / "samples" / "tracing_rust_failures_async.py"
+_PATH = Path(__file__).parent / "tracing_rust_failures_async.py"
 _SPEC = importlib.util.spec_from_file_location("rust_failure_proof", _PATH)
 proof = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(proof)

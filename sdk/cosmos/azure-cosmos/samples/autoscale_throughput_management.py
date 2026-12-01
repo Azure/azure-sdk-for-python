@@ -46,9 +46,8 @@ import config
 # ----------------------------------------------------------------------------------------------------------
 # Note -
 #
-# Running this sample will create (and delete) multiple Containers on your account.
-# Each time a Container is created the account will be billed for 1 hour of usage based on
-# the provisioned throughput (RU/s) of that account.
+# Running this sample creates (and deletes) one database and one container on your account.
+# Both have their own autoscale throughput, which is billed for at least 1 hour.
 # ----------------------------------------------------------------------------------------------------------
 
 HOST = config.settings['host']
@@ -92,8 +91,8 @@ def create_database_with_autoscale(client, database_id):
         return database
         
     except exceptions.CosmosResourceExistsError:
-        print(f"Database '{database_id}' already exists")
-        return client.get_database_client(database_id)
+        print(f"Stopping: database '{database_id}' already exists. Choose an unused database ID.")
+        raise
 
 
 def create_container_with_autoscale(database, container_id):
@@ -112,7 +111,7 @@ def create_container_with_autoscale(database, container_id):
     
     try:
         # Create container with autoscale - max throughput of 5000 RU/s
-        # auto_scale_increment_percent=0 means default scaling behavior
+        # auto_scale_increment_percent is optional. This sample sets it to 0.
         container = database.create_container(
             id=container_id,
             partition_key=PartitionKey(path='/id'),
@@ -138,10 +137,8 @@ def read_autoscale_throughput(database, container):
     """
     Read and display autoscale throughput settings for database and container.
     
-    The throughput properties reveal:
-    - Whether autoscale is enabled
-    - Maximum throughput setting
-    - Configured manual throughput when autoscale is disabled
+    For autoscale, show the configured maximum, the minimum calculated from it,
+    and the increment percentage. For manual throughput, show the configured RU/s.
     
     Args:
         database: DatabaseProxy instance
@@ -167,6 +164,7 @@ def read_autoscale_throughput(database, container):
             
     except exceptions.CosmosHttpResponseError as e:
         print(f"Database throughput error: {e.message}")
+        raise
     
     try:
         # Read container throughput
@@ -185,6 +183,7 @@ def read_autoscale_throughput(database, container):
             
     except exceptions.CosmosHttpResponseError as e:
         print(f"Container throughput error: {e.message}")
+        raise
 
 
 def update_autoscale_max_throughput(container, new_max_throughput):
@@ -222,6 +221,7 @@ def update_autoscale_max_throughput(container, new_max_throughput):
         
     except exceptions.CosmosHttpResponseError as e:
         print(f"Error updating autoscale throughput: {e.message}")
+        raise
 
 def run_sample():
     """
@@ -233,6 +233,7 @@ def run_sample():
     
     # Initialize client
     client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY})
+    database = None
     
     try:
         # 1. Create database with autoscale
@@ -250,21 +251,13 @@ def run_sample():
         # 5. Read updated settings
         read_autoscale_throughput(database, container)
         
-        # Cleanup
-        print("\n" + "=" * 70)
-        print("Cleaning up resources...")
-        print("=" * 70)
-        
-        database.delete_container(container.id)
-        print(f"Deleted container: {container.id}")
-        
-        client.delete_database(database.id)
-        print(f"Deleted database: {database.id}")
-        
-    except exceptions.CosmosHttpResponseError as e:
-        print(f"\nError: {e.message}")
     finally:
-        client.close()
+        try:
+            if database is not None:
+                client.delete_database(database.id)
+                print(f"Deleted database: {database.id}")
+        finally:
+            client.close()
     
     print('\n' + '=' * 70)
     print('Sample completed!')

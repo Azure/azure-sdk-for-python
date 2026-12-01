@@ -3,13 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Convert Python wrapper requests and Python/Rust binding responses.
-
-The binding adapts Python wrapper calls to the Rust driver. It receives
-PreparedRequest objects and returns tuples containing status, sub-status,
-headers, body bytes, and diagnostics. Both synchronous and asynchronous
-Python wrappers use these conversions.
-"""
+"""Convert prepared requests and native responses for both client adapters."""
 from __future__ import annotations
 
 import json
@@ -39,21 +33,15 @@ _PARAMETERLESS_FEED_OPS = frozenset({OP_READ_ALL_ITEMS, OP_READ_ITEMS, OP_LIST_D
 
 
 def build_binding_request_from_page(prepared: PreparedPageRequest) -> PreparedRequest:
-    """Convert a prepared page request into the prepared request for the binding.
+    """Build a request for one page without changing the original page request.
 
-    PreparedPageRequest -> body bytes and request headers -> PreparedRequest.
-    The feed cursor, when present, is passed separately to the binding function.
-
-    Reuse query_body when the Python wrapper has converted the SQL and parameters
-    to JSON bytes. Listing requests need no body; change-feed requests use their
-    own settings instead of SQL. Copy headers and put supplied page-size and
-    continuation values in typed query settings, removing their corresponding
-    headers from the copy except for the change-feed continuation header.
-    The original prepared page request is not changed.
+    Pass the cursor separately. Reuse an encoded query body when supplied. Move explicit page
+    size and continuation values into query settings, retaining the continuation header for
+    change feeds.
 
     :param prepared: Page inputs, including query settings and any retained cursor.
     :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
-    :return: Binding request with serialized body and page settings.
+    :return: Request with serialized body and page settings.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
     if prepared.op == OP_QUERY_ITEMS_CHANGE_FEED:
@@ -103,21 +91,17 @@ def page_binding_call_arguments(
     prepared: PreparedPageRequest,
     deadline: Optional[float],
 ) -> tuple[tuple[Any, ...], dict[str, Optional[float]]]:
-    """Build page binding call arguments without invoking the function.
-
-    Stateless paging passes (driver_handle, request). Retained paging also
-    passes prepared.cursor. A supplied deadline contributes only its remaining
-    seconds, not a fresh operation budget.
+    """Build the page call arguments, including the cursor if present and the time remaining.
 
     :param driver_handle: Owning handle for the driver executing the page fetch.
     :type driver_handle: ~azure.cosmos._rust._DriverHandle
-    :param request: Converted binding request.
+    :param request: Converted request.
     :type request: ~azure.cosmos._backend.contracts.PreparedRequest
     :param prepared: Original page request carrying any retained cursor.
     :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
     :param deadline: Absolute monotonic deadline, or None for no deadline.
     :type deadline: float or None
-    :return: Positional arguments and timeout keyword arguments for the binding.
+    :return: Positional arguments and timeout keyword arguments for the page function.
     :rtype: tuple[tuple[typing.Any, ...], dict[str, typing.Optional[float]]]
     """
     args: tuple[Any, ...] = (driver_handle, request)
@@ -132,16 +116,14 @@ def page_binding_call_arguments(
 
 
 def build_backend_page(prepared: PreparedPageRequest, response: BackendResponse) -> BackendPage:
-    """Convert a backend response into a backend page.
+    """Build a page with the response continuation token.
 
-    Copy the continuation token from response headers. For retained item
-    queries, read-many, and read-all operations, also copy has_more and
-    continuation_supported from the feed cursor.
-    Other page paths leave has_more as None and apply their own completion rules.
+    For retained item queries, read-many, and read-all operations, take completion and
+    continuation support from the cursor. Other pages leave completion unspecified.
 
     :param prepared: Page inputs and optional cursor supplying progress.
     :type prepared: ~azure.cosmos._backend.contracts.PreparedPageRequest
-    :param response: Converted binding response.
+    :param response: Converted response.
     :type response: ~azure.cosmos._backend.contracts.BackendResponse
     :return: Response body and page continuation metadata.
     :rtype: ~azure.cosmos._backend.contracts.BackendPage
@@ -160,18 +142,15 @@ def build_backend_page(prepared: PreparedPageRequest, response: BackendResponse)
 
 
 def build_container_metadata(raw: Any) -> ContainerMetadata:
-    """Check the binding's container ID and partition-key definition.
+    """Validate the container resource ID and partition-key definition returned by the lookup.
 
-    This returns container properties, not a service response, and does not
-    change the client's saved response headers.
-
-    :param raw: Binding tuple of resource ID, partition-key paths, kind, and system-key flag.
+    :param raw: Tuple of resource ID, partition-key paths, kind, and system-key flag.
     :type raw: typing.Any
     :return: Validated container metadata.
     :rtype: ~azure.cosmos._backend.contracts.ContainerMetadata
     """
     if not isinstance(raw, tuple) or len(raw) != 4:
-        raise BindingProtocolError("The binding returned invalid container metadata")
+        raise BindingProtocolError("The container metadata was missing or had an unexpected format.")
     rid, paths, kind, system_key = raw
     if not isinstance(rid, str) or not rid:
         raise BindingProtocolError("Container metadata requires a non-empty rid")
@@ -185,13 +164,10 @@ def build_container_metadata(raw: Any) -> ContainerMetadata:
 
 
 def response_exception_from_binding(error: BaseException) -> CosmosHttpResponseError:
-    """Convert a binding response error to a public Cosmos exception.
+    """Convert a native error response into a Cosmos exception without changing the client's saved
+    headers.
 
-    Used for driver initialization, metadata lookups, and item operations.
-    Keep its headers on the exception without replacing the client's saved
-    response headers.
-
-    :param error: Binding exception containing a five-element response tuple in its arguments.
+    :param error: Exception containing a five-element response tuple in its arguments.
     :type error: BaseException
     :return: Public exception with normalized headers and response diagnostics.
     :rtype: ~azure.cosmos.exceptions.CosmosHttpResponseError
@@ -200,10 +176,10 @@ def response_exception_from_binding(error: BaseException) -> CosmosHttpResponseE
     from .._helpers._response_parse import apply_response_diagnostics, apply_request_charge_format
 
     if len(error.args) != 1 or not isinstance(error.args[0], tuple) or len(error.args[0]) != 5:
-        raise BindingProtocolError("The binding returned an invalid response error")
+        raise BindingProtocolError("The error response had an unexpected format.")
     response = build_backend_response(*error.args[0])
     if response.status_code < 400:
-        raise BindingProtocolError("The binding returned a failure with a non-error status")
+        raise BindingProtocolError("The operation reported a failure, but the HTTP status code did not indicate an error.")
     headers = CaseInsensitiveDict(response.headers or {})
     apply_request_charge_format(headers)
     apply_response_diagnostics(headers, response.diagnostics)
@@ -216,11 +192,9 @@ def response_exception_from_binding(error: BaseException) -> CosmosHttpResponseE
 def normalize_response_headers(
     headers: Optional[Mapping[str, Any]],
 ) -> Optional[CaseInsensitiveDict]:
-    """Wrap the binding's response-header dict in a ``CaseInsensitiveDict``.
+    """Copy response headers into a case-insensitive mapping, or return None for empty input.
 
-    Copy entries into a new mapping. Names that differ only in case can collapse
-    to one entry, with the later assignment winning. ``None`` or empty input
-    returns ``None``. This cannot recover service headers omitted by the driver.
+    For names that differ only in case, the last value wins.
 
     :param headers: Response headers to copy, or None.
     :type headers: typing.Mapping[str, typing.Any] or None
@@ -229,10 +203,7 @@ def normalize_response_headers(
     """
     if not headers:
         return None
-    result = CaseInsensitiveDict()
-    for raw_key, value in headers.items():
-        result[raw_key] = value
-    return result
+    return CaseInsensitiveDict(headers)
 
 
 def acquire_driver_handle_args(
@@ -241,11 +212,10 @@ def acquire_driver_handle_args(
     client_config: Optional[PreparedClientConfig],
     token_credential: Optional[Any],
 ) -> tuple[Any, ...]:
-    """Build arguments for the binding's ``acquire_driver_handle`` function.
+    """Build driver acquisition arguments for an account key or a token credential.
 
-    A token credential is the fourth argument, with None in the master-key
-    position. A master key uses the three-argument form. Supplying both raises
-    here; supplying neither is rejected by the binding.
+    A token credential occupies the fourth argument, with None in the account-key position.
+    Reject conflicting credentials; the native extension rejects missing credentials.
 
     :param endpoint: Cosmos account endpoint URL.
     :type endpoint: str
@@ -276,22 +246,18 @@ def build_backend_response(
     body: Any,
     diagnostics: Any = None,
 ) -> BackendResponse:
-    """Wrap the binding's response tuple as a ``BackendResponse``.
-
-    The binding returns five elements:
-    ``(status, sub_status, headers, body, diagnostics_or_none)``. The default
-    diagnostics argument also allows tests to supply only four values. It does
-    not make an older binding compatible with current prepared requests.
+    """Build a backend response from status, substatus, headers, body bytes, and optional
+    diagnostics.
 
     :param status_code: HTTP status convertible to an integer.
     :type status_code: typing.Any
     :param sub_status: Cosmos sub-status convertible to an integer.
     :type sub_status: typing.Any
-    :param headers: Binding response headers, or None.
+    :param headers: Response headers, or None.
     :type headers: typing.Mapping[str, typing.Any] or None
     :param body: Response body convertible to bytes; false values produce an empty body.
     :type body: typing.Any
-    :param diagnostics: Driver diagnostics, or None when absent.
+    :param diagnostics: Request diagnostics, or None when absent.
     :type diagnostics: typing.Any
     :return: Normalized backend response.
     :rtype: ~azure.cosmos._backend.contracts.BackendResponse

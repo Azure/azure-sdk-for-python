@@ -2,6 +2,7 @@
 # Licensed under the MIT License.
 """Read-many dispatch is retained Rust execution, never the compatibility query gate."""
 
+import asyncio
 from dataclasses import FrozenInstanceError
 
 import pytest
@@ -30,12 +31,24 @@ def test_typed_selection_is_immutable_and_not_a_sql_query_rust():
         PreparedPageRequest("read_items", "dbs/d/colls/c", read_many_items=[item])
 
 
-@pytest.mark.parametrize("backend", ["missing-context", "core-python"])
-def test_read_items_never_falls_back_to_core_python_rust(backend):
-    proxy, adapter = make_proxy()
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    "backend,error,message",
+    [
+        ("missing-context", RuntimeError, "read_items requires a container client created from a CosmosClient"),
+        ("core-python", ValueError, "read_items is not supported with this client configuration"),
+    ],
+)
+def test_read_items_never_falls_back_to_core_python_rust(backend, error, message, asynchronous):
+    proxy, adapter = make_proxy(asynchronous)
     if backend == "missing-context":
         proxy._client_context = None
     else:
         adapter.name = "core-python"
-    with pytest.raises(NotImplementedError, match="Rust"):
-        proxy.read_items([("a", "p")])
+    with pytest.raises(error, match=message) as caught:
+        result = proxy.read_items([("a", "p")])
+        if asynchronous:
+            asyncio.run(result)
+    assert type(caught.value) is error
+    adapter.get_container_metadata.assert_not_called()
+    assert not adapter.calls

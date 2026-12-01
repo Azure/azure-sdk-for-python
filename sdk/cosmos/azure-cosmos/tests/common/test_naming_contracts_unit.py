@@ -52,7 +52,7 @@ from azure.cosmos._backend.operations import (
     get_page_binding_function_name,
 )
 from azure.cosmos._helpers import _item_prep, _response_parse
-from azure.cosmos._helpers import _item_arguments, _partition_key, _query_items, _read_all_items, _read_items
+from azure.cosmos._helpers import _item_arguments, _partition_key, _query_items, _read_all_items
 from azure.cosmos._helpers._change_feed import ChangeFeedPageState
 from azure.cosmos.aio._helpers._query_items import AsyncQueryPageIterator
 from azure.cosmos import _operation_deadline
@@ -65,7 +65,7 @@ from azure.cosmos._helpers._response_parse import (
 )
 from azure.cosmos._helpers._item_operations import (
     normalize_item_arguments,
-    validate_rust_item_options,
+    validate_item_options,
 )
 from azure.cosmos.exceptions import (
     CosmosClientTimeoutError,
@@ -230,7 +230,7 @@ def test_item_argument_module_has_no_retired_file_name_rust():
         (_read_all_items, "validate_read_all_continuation_token", "validate_bookmark"),
         (_query_items, "reject_rust_continuation_token", "reject_rust_bookmark"),
         (_partition_key, "serialize_partition_key_for_continuation", "partition_key_bookmark_value"),
-        (_read_items, "ResponseHeaderAccumulator", "ReadItemsHeaders"),
+        (_response_parse, "ResponseHeaderAccumulator", "ReadItemsHeaders"),
         (ChangeFeedPageState, "encode_continuation_token", "bookmark"),
     ],
 )
@@ -262,7 +262,7 @@ def test_response_header_accumulator_combines_charges_and_keeps_latest_headers_r
     request charges, joins the diagnostics, and keeps the latest value of every
     other header.
     """
-    headers = _read_items.ResponseHeaderAccumulator()
+    headers = _response_parse.ResponseHeaderAccumulator()
     headers({"x-ms-request-charge": "1.0", "x-ms-cosmos-sdk-diagnostics": "first", "etag": "old"}, None)
     headers({"x-ms-request-charge": "2.0", "x-ms-cosmos-sdk-diagnostics": "second", "etag": "new"}, None)
     assert headers.headers["x-ms-request-charge"] == "3.0"
@@ -452,13 +452,12 @@ def test_missing_request_is_rejected_before_client_setup_rust(adapter_setup):
     adapter_setup.send.assert_not_called()
 
 
-def test_empty_reply_is_an_internal_error_naming_the_operation_rust(adapter_setup):
-    """If the installed module returns nothing for a request, the SDK raises an
-    internal error that names the operation.
-    """
+def test_empty_reply_reports_missing_response_rust(adapter_setup):
+    """A missing response is reported without exposing the internal operation name."""
     adapter_setup.send.return_value = None
-    with pytest.raises(BindingProtocolError, match="no response.*read_item"):
+    with pytest.raises(BindingProtocolError) as failure:
         adapter_setup.run(point_request())
+    assert str(failure.value) == "No response was returned for this request."
     adapter_setup.send.assert_called_once()
 
 
@@ -586,7 +585,7 @@ def test_patch_argument_cleanup_changes_options_but_validation_does_not_rust():
     assert source["request_options"]["initialHeaders"] == {"If-Match": "etag"}
     assert options["accessCondition"] == {"type": "IfMatch", "condition": "etag"}
     before = json.dumps(options, sort_keys=True)
-    assert validate_rust_item_options(args, options) is None
+    assert validate_item_options(args, options) is None
     assert json.dumps(options, sort_keys=True) == before
 
 
@@ -711,13 +710,10 @@ def test_installed_module_page_functions_have_no_old_names_rust():
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("uses_cursor", [False, True], ids=["container-query", "item-cursor"])
 @pytest.mark.parametrize("export_state", ["missing", "none", "non-callable"])
-def test_invalid_page_function_asks_for_rebuild_before_client_setup_rust(
+def test_invalid_page_function_fails_before_client_setup_rust(
     monkeypatch, async_mode, uses_cursor, export_state
 ):
-    """If a page function in the installed module is missing, `None`, or not callable,
-    the call raises a `RuntimeError` that asks for a rebuild. It is not reported as
-    `PagePreflightError`, and no client setup or other request happens.
-    """
+    """An unavailable page function raises RuntimeError before setup and recommends reinstalling the package."""
     module = async_adapter_module if async_mode else sync_adapter_module
     adapter_type = module.AsyncBindingAdapter if async_mode else module.BindingAdapter
     adapter = object.__new__(adapter_type)
@@ -743,8 +739,12 @@ def test_invalid_page_function_asks_for_rebuild_before_client_setup_rust(
     async def collect():
         return [page async for page in adapter.execute_pages(prepared)]
 
-    with pytest.raises(RuntimeError, match=export_name + ".*rebuild") as failure:
+    with pytest.raises(RuntimeError) as failure:
         asyncio.run(collect()) if async_mode else list(adapter.execute_pages(prepared))
+    assert str(failure.value) == (
+        "The installed azure-cosmos package cannot fetch pages for this operation. "
+        "Reinstall the package and try again."
+    )
     assert not isinstance(failure.value, PagePreflightError)
     must_not_run.assert_not_called()
 

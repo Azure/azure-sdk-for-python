@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Shared input validation and result ownership for throughput reads."""
+"""Prepare offer lookups and convert the results to throughput properties."""
 
 from __future__ import annotations
 
@@ -22,7 +22,10 @@ def prepare_throughput_kwargs(
     kwargs: Mapping[str, Any],
     response_hook: Optional[Callable[..., None]],
 ) -> dict[str, Any]:
-    """Validate a read or replacement callback and copy caller-owned options.
+    """Check the response hook and copy the caller's options.
+
+    Nested option dictionaries are copied so the SDK never changes the
+    caller's dictionaries.
 
     :param Mapping[str, Any] kwargs: Call keywords whose nested request options are copied.
     :param callable or None response_hook: Callback checked for callability.
@@ -52,6 +55,18 @@ def read_routing(
     supported: bool,
     capability: str,
 ) -> OperationRouting:
+    """Build the routing for an offer lookup.
+
+    For prepared requests, validate the timeout, supported options and request
+    settings before reading metadata.
+
+    :param Any backend: The client's backend.
+    :param Mapping[str, Any] options: Internal request options to check.
+    :keyword bool supported: Whether every option is supported.
+    :keyword str capability: Name of the public operation, used in errors.
+    :return: The routing for the offer lookup.
+    :rtype: ~azure.cosmos._backend.capabilities.OperationRouting
+    """
     routing = OperationRouting("get_throughput", supported, capability=capability)
     if is_rust_backend(backend):
         validate_operation_timeout(options.get("timeout"))
@@ -64,6 +79,17 @@ def legacy_throughput_kwargs(
     options: dict[str, Any], transport_kwargs: Mapping[str, Any], original_kwargs: Mapping[str, Any],
     *, deadline: Optional[float] = None,
 ) -> dict[str, Any]:
+    """Return the keywords for the legacy offer calls.
+
+    Used only by the legacy backend.
+
+    :param dict options: Internal request options.
+    :param Mapping[str, Any] transport_kwargs: Keywords left after the options were built.
+    :param Mapping[str, Any] original_kwargs: The caller's keywords, for the timeout.
+    :keyword float or None deadline: Deadline of the whole call, or None.
+    :return: Keywords for the legacy connection call.
+    :rtype: dict[str, Any]
+    """
     result = dict(transport_kwargs)
     result.setdefault("options", options)
     if "timeout" in original_kwargs:
@@ -79,12 +105,15 @@ def finish_read(
     client_connection: Any,
     response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]],
 ) -> ThroughputProperties:
-    """Finish a nonempty lookup without allowing callback mutation of its result.
+    """Turn the found offers into ThroughputProperties and call the response hook.
 
-    :param list[dict] offers: Nonempty offer lookup result; the first record supplies throughput.
-    :param Any client_connection: Connection supplying fallback headers for legacy results.
-    :param callable or None response_hook: Callback receiving isolated headers and offer records.
-    :return: Throughput settings isolated from callback mutations.
+    The hook gets copies, so changing them does not change the result.
+
+    :param list[dict] offers: Offers found; not empty. The first one gives the throughput.
+    :param Any client_connection: Connection whose last response headers are used for results
+        that do not carry their own.
+    :param callable or None response_hook: Callback that gets copies of the headers and offers.
+    :return: The throughput settings.
     :rtype: ~azure.cosmos.ThroughputProperties
     """
     headers = offer_response_headers(offers, client_connection)

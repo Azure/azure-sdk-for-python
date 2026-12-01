@@ -82,7 +82,7 @@ def test_factory_copy_replaces_only_approved_original_rust(surface, original_fil
         assert classification is not None
         assert classification.startswith("accepted-vnext-change:")
         assert "not legacy header parity" in classification
-        expected_assertion = 'self.assertRaisesRegex(TypeError, "user_agent is not supported by Rust-backed APIs")'
+        expected_assertion = 'self.assertRaisesRegex(TypeError, "user_agent is not supported by this SDK")'
     assert [ast.dump(node) for node in assertions] == [
         ast.dump(ast.parse(expected_assertion, mode="eval").body)
     ]

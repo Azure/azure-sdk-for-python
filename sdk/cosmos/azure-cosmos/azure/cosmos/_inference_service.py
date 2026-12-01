@@ -58,7 +58,12 @@ class _InferenceService:
     inference_service_default_scope = Constants.INFERENCE_SERVICE_DEFAULT_SCOPE
 
     def __init__(self, settings: InferenceClientSettings[TokenCredential]):
-        """Initialize the separate inference pipeline from client-owned settings."""
+        """Configure the semantic reranking service using the client's settings.
+
+        :param settings: Credential, timeout, retry, user agent and logging settings from the client.
+        :type settings: ~azure.cosmos._inference_client.InferenceClientSettings
+        :raises ValueError: The endpoint environment variable is not set, or there is no credential.
+        """
         self._settings = settings
         self._aad_credentials = settings.aad_credentials
         self._token_scope = self.inference_service_default_scope
