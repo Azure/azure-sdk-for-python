@@ -4,7 +4,7 @@
 
 ### Features Added
 
-- Package API versions: Microsoft.AzureStackHCI: `2027-01-01`.
+  - Package API versions: Microsoft.AzureStackHCI: `2027-01-01`.
   - Client `AzureStackHCIClient` added operation group `capacity_settings`
   - Client `AzureStackHCIClient` added operation group `edge_machine_gpu_jobs`
   - Client `AzureStackHCIClient` added operation group `edge_machine_gpus`
