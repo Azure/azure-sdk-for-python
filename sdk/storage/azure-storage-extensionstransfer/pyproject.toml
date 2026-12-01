@@ -20,13 +20,12 @@ classifiers = [
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = []
 keywords = ["azure", "azure sdk"]
 dynamic = ["version"]
@@ -51,19 +50,19 @@ verifywhl = false
 sdist = false
 breaking = false
 suppressed_skip_warnings = ["*"]
-# Must match the Cargo `abi3` feature (pyo3/abi3-py311). Windows ARM64 targets below this build version-specific.
+# Must match the Cargo `abi3` feature (pyo3/abi3-py311). Free-threaded Windows ARM64 targets build version-specific.
 pyo3-abi3-minimum = "3.11"
 
 [tool.azure-sdk-conda]
 in_bundle = false
 
 [tool.cibuildwheel]
-build = ["cp310*", "cp311*", "cp312*", "cp313*", "cp314*"]
+build = ["cp311*", "cp312*", "cp313*", "cp314*"]
 test-command = 'python -I "{project}/tests/test_wheel.py"'
 
-# CPython 3.10 gets a version-specific wheel because PyO3 exposes PyBuffer under the
-# limited API only from 3.11. One cp311-abi3 wheel serves 3.11+; cibuildwheel reuses
-# and tests it on 3.12-3.14 instead of rebuilding. Free-threaded builds (cp314t) don't match.
+# One cp311-abi3 wheel serves 3.11+ (PyO3 exposes PyBuffer under the limited API only
+# from 3.11); cibuildwheel reuses and tests it on 3.12-3.14 instead of rebuilding.
+# Free-threaded builds (cp314t) don't match and stay version-specific.
 [[tool.cibuildwheel.overrides]]
 select = "cp31[1-4]-*"
 inherit.environment = "append"

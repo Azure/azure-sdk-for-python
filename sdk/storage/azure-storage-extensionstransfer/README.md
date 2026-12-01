@@ -21,7 +21,7 @@ This ensures you get compatible versions of both the SDK and the extensions pack
 > ⚠️ Installing `azure-storage-extensionstransfer` directly is not recommended. Use the extras syntax above to ensure compatibility.
 
 ### Prerequisites
-* Python 3.10 or later is required.
+* Python 3.11 or later is required.
 * A Rust toolchain is required to build from source. Pre-built wheels are provided for common platforms.
 
 ## What it accelerates
@@ -86,11 +86,12 @@ The installed-wheel smoke test checks that these versions agree.
 
 ### Wheel ABI
 
-CPython 3.10 wheels are version-specific because PyO3 exposes `PyBuffer` under the
-limited API only from Python 3.11. CPython 3.11+ uses a single `cp311-abi3` wheel,
-built by enabling the Cargo `abi3` feature (`pyo3/abi3-py311`) through a cibuildwheel
-override in `pyproject.toml`. Keep `pyo3-abi3-minimum` in `[tool.azure-sdk-build]`
-aligned with that feature, and use only stable-ABI APIs in the Rust source.
+CPython 3.11+ uses a single `cp311-abi3` wheel, built by enabling the Cargo `abi3`
+feature (`pyo3/abi3-py311`) through a cibuildwheel override in `pyproject.toml`.
+Python 3.11 is the minimum because PyO3 exposes `PyBuffer` under the limited API only
+from that version. Free-threaded CPython wheels are version-specific. Keep
+`pyo3-abi3-minimum` in `[tool.azure-sdk-build]` aligned with that feature, and use
+only stable-ABI APIs in the Rust source.
 
 ### Rust source layout
 
@@ -104,7 +105,7 @@ aligned with that feature, and use only stable-ABI APIs in the Rust source.
 
 The automated Rust tests run offline without an Azure account, Azurite, or an
 installed extension. They embed Python through PyO3 and use a fake HTTP transport
-to exercise transfer requests and responses. A Python 3.10+ installation and the
+to exercise transfer requests and responses. A Python 3.11+ installation and the
 Rust toolchain are required.
 
 From this package directory, run:

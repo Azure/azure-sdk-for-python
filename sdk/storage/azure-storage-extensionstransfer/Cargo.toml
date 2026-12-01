@@ -9,7 +9,7 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [features]
-# Enabled by the cibuildwheel override for CPython 3.11+; 3.10 and free-threaded builds are version-specific.
+# Enabled by the cibuildwheel override for regular CPython; free-threaded builds are version-specific.
 abi3 = ["pyo3/abi3-py311"]
 
 [dependencies]
