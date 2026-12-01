@@ -551,7 +551,8 @@ class TestJobOperations:
         self, mock_job_operation: JobOperations, mocker: MockFixture, tmp_path
     ) -> None:
         # Output names come from the job's run history. Names that would put an output outside the named-outputs
-        # folder (an absolute path, a path through "..", or the folder itself) must be skipped.
+        # folder (an absolute path, a path through "..", or the folder itself, also spelled in a different case) must
+        # be skipped.
         download_path = tmp_path / "download"
         outputs = {
             "default": "azureml://logs",
@@ -559,6 +560,7 @@ class TestJobOperations:
             str(tmp_path / "home" / ".ssh"): "azureml://absolute",
             os.path.join("..", "..", "escaped"): "azureml://parent",
             ".": "azureml://folder",
+            str(download_path / "NAMED-OUTPUTS"): "azureml://folder-other-case",
         }
         mocker.patch.object(mock_job_operation, "get", return_value=Mock(status="Completed", properties={}, tags={}))
         mocker.patch.object(mock_job_operation, "_get_named_output_uri", return_value=outputs)

@@ -170,8 +170,8 @@ def _strip_none_values(obj: Any) -> None:
 def _is_path_in_directory(path: Union[str, PathLike], directory: Union[str, PathLike]) -> bool:
     """Check whether a path is inside a directory, without accessing the file system.
 
-    Both paths are made absolute and their "." and ".." parts are removed first, so the check works the same way on
-    every platform and Python version, including for paths that don't exist yet.
+    Both paths are made absolute, their "." and ".." parts are removed and, on Windows, their case is normalized first,
+    so the check works the same way on every platform and Python version, including for paths that don't exist yet.
 
     :param path: The path to check.
     :type path: Union[str, PathLike]
@@ -180,8 +180,8 @@ def _is_path_in_directory(path: Union[str, PathLike], directory: Union[str, Path
     :return: True if the path is inside the directory and isn't the directory itself, False otherwise.
     :rtype: bool
     """
-    abs_path = os.path.abspath(path)
-    abs_directory = os.path.abspath(directory)
+    abs_path = os.path.normcase(os.path.abspath(path))
+    abs_directory = os.path.normcase(os.path.abspath(directory))
     try:
         return abs_path != abs_directory and os.path.commonpath([abs_directory, abs_path]) == abs_directory
     except ValueError:
