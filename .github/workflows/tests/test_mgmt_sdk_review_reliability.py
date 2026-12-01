@@ -1144,17 +1144,21 @@ class PublicSpecificationReadsTests(unittest.TestCase):
                     )
                 read.assert_not_called()
 
-    def test_only_sdk_collection_receives_repository_credentials(self):
+    def test_authorization_backstops_receive_step_scoped_repository_credentials(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         collector_job = source.split("  review_context:\n", 1)[1].split("\n  safe_outputs:", 1)[0]
         self.assertIn("GH_TOKEN: ${{ github.token }}", collector_job)
         for label in ("Validate and render management SDK review", "Start read-only evidence and preflight service"):
             env = source.split("name: " + label, 1)[0].rsplit("- env:", 1)[1]
-            self.assertNotIn("GH_TOKEN", env)
+            self.assertIn("GH_TOKEN: ${{ github.token }}", env)
         lock = WORKFLOW.with_suffix(".lock.yml").read_text(encoding="utf-8")
         publisher = lock.split("\n  safe_outputs:\n", 1)[1].split("\n    timeout-minutes:", 1)[0]
-        self.assertIn("permissions:\n      pull-requests: write", publisher)
-        self.assertNotIn("contents: read", publisher)
+        self.assertIn("pull-requests: write", publisher)
+        for permission in ("actions", "contents", "issues"):
+            self.assertIn(f"{permission}: read", publisher)
+        agent = lock.split("\n  agent:\n", 1)[1].split("\n    steps:", 1)[0]
+        for permission in ("actions", "contents", "issues", "pull-requests"):
+            self.assertIn(f"{permission}: read", agent)
 
 
 class ServiceAndPublicationTests(unittest.TestCase):
