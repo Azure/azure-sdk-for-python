@@ -177,14 +177,10 @@ def is_public_spec_repo(repo_url: str) -> bool:
 
 
 def check_client_name(package_path: Path, typespec_project: str) -> str:
-    checker = CheckFile(package_path)
-    client_name = checker.extract_client_title_from_init
+    client_name = CheckFile(package_path).extract_client_title_from_init
     if re.fullmatch(r".+(?:Mgmt|Management)Client", client_name):
         return ""
 
-    service_name = checker.pprint_name.replace(" ", "")
-    suggested_name = f"{service_name}MgmtClient"
-    alternative_name = f"{service_name}ManagementClient"
     expected = "'<Service>MgmtClient' or '<Service>ManagementClient'"
     reason = (
         f"Client name '{client_name}' does not match {expected}."
@@ -193,15 +189,18 @@ def check_client_name(package_path: Path, typespec_project: str) -> str:
     )
     return (
         f"[CLIENT-NAME] Validation failed for {package_path.name} 1.0.0b1: {reason}\n"
-        f"For SDK '{package_path.name}', use '{suggested_name}' or '{alternative_name}'.\n"
+        f"For SDK '{package_path.name}', choose <Service> to match the service name after 'azure-mgmt-'. "
+        "Use PascalCase with meaningful word boundaries and acronym casing; "
+        "the lowercase package name does not preserve them. Append 'MgmtClient' or 'ManagementClient'.\n"
         f"1. Create or update client.tsp beside main.tsp in '{typespec_project}' with:\n"
         'import "./main.tsp";\n'
         'import "@azure-tools/typespec-client-generator-core";\n'
         "using Azure.ClientGenerator.Core;\n"
-        f'@@clientName(YourServiceNamespace, "{suggested_name}", "python");\n'
-        "2. Replace YourServiceNamespace with the service namespace declared in main.tsp.\n"
+        '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");\n'
+        "2. Replace YourServiceNamespace with the service namespace declared in main.tsp "
+        "and <Service> with your chosen PascalCase service name.\n"
         '3. Ensure main.tsp contains: import "./client.tsp";\n'
-        "4. Commit the customization to the spec PR and regenerate the Python SDK. Do not edit generated Python files."
+        "4. Commit the customization to the spec PR."
     )
 
 

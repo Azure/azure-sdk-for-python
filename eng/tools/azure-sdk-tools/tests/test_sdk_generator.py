@@ -126,16 +126,19 @@ def test_check_client_name_explains_failure_and_customization(tmp_path, client_n
     else:
         assert "Cannot extract the client name" in message
     assert "beside main.tsp in 'Microsoft.Compute/Compute.Management'" in message
-    assert "For SDK 'azure-mgmt-compute', use 'ComputeMgmtClient' or 'ComputeManagementClient'." in message
-    assert '@@clientName(YourServiceNamespace, "ComputeMgmtClient", "python");' in message
-    assert "Replace YourServiceNamespace with the service namespace declared in main.tsp." in message
+    assert "For SDK 'azure-mgmt-compute', choose <Service> to match the service name after 'azure-mgmt-'." in message
+    assert '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");' in message
+    assert "Replace YourServiceNamespace with the service namespace declared in main.tsp" in message
+    assert "<Service> with your chosen PascalCase service name." in message
     assert 'Ensure main.tsp contains: import "./client.tsp";' in message
     assert "Contoso" not in message
-    assert "regenerate the Python SDK" in message
+    assert "4. Commit the customization to the spec PR." in message
+    assert "regenerate" not in message
+    assert "generated Python files" not in message
 
 
-@pytest.mark.parametrize("service", ["storage", "resource-graph"])
-def test_client_name_advice_uses_actual_package(tmp_path, service):
+@pytest.mark.parametrize("service", ["publicip", "resource-graph"])
+def test_client_name_advice_preserves_package_context_without_guessing_name(tmp_path, service):
     from packaging_tools.sdk_generator import check_client_name
 
     package_path = tmp_path / f"azure-mgmt-{service}"
@@ -145,9 +148,12 @@ def test_client_name_advice_uses_actual_package(tmp_path, service):
 
     message = check_client_name(package_path, "Service.Management")
 
-    suggested_prefix = "Storage" if service == "storage" else "ResourceGraph"
-    assert f"For SDK 'azure-mgmt-{service}', use '{suggested_prefix}MgmtClient'" in message
-    assert f'@@clientName(YourServiceNamespace, "{suggested_prefix}MgmtClient", "python");' in message
+    assert f"For SDK 'azure-mgmt-{service}', choose <Service>" in message
+    assert "Use PascalCase with meaningful word boundaries and acronym casing" in message
+    assert "the lowercase package name does not preserve them" in message
+    assert '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");' in message
+    assert "PublicipMgmtClient" not in message
+    assert "ResourceGraphMgmtClient" not in message
 
 
 @pytest.mark.parametrize("init_content", [None, "invalid python !"])
