@@ -228,7 +228,7 @@ namespace azure.batch
                 job: BatchJobCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -238,7 +238,7 @@ namespace azure.batch
                 job_schedule: BatchJobScheduleCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -250,7 +250,7 @@ namespace azure.batch
                 user: BatchNodeUserCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -260,7 +260,7 @@ namespace azure.batch
                 pool: BatchPoolCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -271,7 +271,7 @@ namespace azure.batch
                 task: BatchTaskCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -282,7 +282,7 @@ namespace azure.batch
                 task_collection: BatchTaskGroup, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchCreateTaskCollectionResult: ...
 
@@ -307,7 +307,7 @@ namespace azure.batch
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 recursive: Optional[bool] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -319,7 +319,7 @@ namespace azure.batch
                 user_name: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -334,7 +334,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -347,7 +347,7 @@ namespace azure.batch
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 recursive: Optional[bool] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -361,7 +361,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -373,7 +373,7 @@ namespace azure.batch
                 options: Optional[BatchNodeDisableSchedulingOptions] = None, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -383,7 +383,7 @@ namespace azure.batch
                 pool_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -398,7 +398,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 ocp_range: Optional[str] = ..., 
-                service_timeout: Optional[Union[int, timedelta]] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> Iterator[bytes]: ...
 
@@ -413,7 +413,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 ocp_range: Optional[str] = ..., 
-                service_timeout: Optional[Union[int, timedelta]] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> Iterator[bytes]: ...
 
@@ -427,7 +427,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -438,7 +438,7 @@ namespace azure.batch
                 node_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -453,7 +453,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -464,7 +464,7 @@ namespace azure.batch
                 evaluate_auto_scale_options: BatchPoolEvaluateAutoScaleOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AutoScaleRun: ...
 
@@ -474,7 +474,7 @@ namespace azure.batch
                 application_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchApplication: ...
 
@@ -490,7 +490,7 @@ namespace azure.batch
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchJob: ...
 
@@ -506,7 +506,7 @@ namespace azure.batch
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchJobSchedule: ...
 
@@ -516,7 +516,7 @@ namespace azure.batch
                 job_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchTaskCountsResult: ...
 
@@ -528,7 +528,7 @@ namespace azure.batch
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchNode: ...
 
@@ -541,7 +541,7 @@ namespace azure.batch
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchNodeVMExtension: ...
 
@@ -566,7 +566,7 @@ namespace azure.batch
                 node_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchNodeRemoteLoginSettings: ...
 
@@ -582,7 +582,7 @@ namespace azure.batch
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchPool: ...
 
@@ -599,7 +599,7 @@ namespace azure.batch
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchTask: ...
 
@@ -627,7 +627,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> bool: ...
 
@@ -637,7 +637,7 @@ namespace azure.batch
                 *, 
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchApplication]: ...
 
@@ -650,7 +650,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchJobPreparationAndReleaseTaskStatus]: ...
 
@@ -663,7 +663,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchJobSchedule]: ...
 
@@ -676,7 +676,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchJob]: ...
 
@@ -690,7 +690,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchJob]: ...
 
@@ -703,7 +703,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchNodeVMExtension]: ...
 
@@ -717,7 +717,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 recursive: Optional[bool] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchNodeFile]: ...
 
@@ -730,7 +730,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchNode]: ...
 
@@ -741,9 +741,22 @@ namespace azure.batch
                 filter: Optional[str] = ..., 
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchPoolNodeCounts]: ...
+
+        @distributed_trace
+        def list_pool_usage_metrics(
+                self, 
+                *, 
+                end_time: Optional[datetime] = ..., 
+                filter: Optional[str] = ..., 
+                max_results: Optional[int] = ..., 
+                ocp_date: Optional[datetime] = ..., 
+                service_timeout: Optional[int] = ..., 
+                start_time: Optional[datetime] = ..., 
+                **kwargs: Any
+            ) -> ItemPaged[BatchPoolUsageMetrics]: ...
 
         @distributed_trace
         def list_pools(
@@ -754,7 +767,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchPool]: ...
 
@@ -766,7 +779,7 @@ namespace azure.batch
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchSubtask]: ...
 
@@ -777,7 +790,7 @@ namespace azure.batch
                 filter: Optional[str] = ..., 
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchSupportedImage]: ...
 
@@ -791,7 +804,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 recursive: Optional[bool] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchNodeFile]: ...
 
@@ -805,7 +818,7 @@ namespace azure.batch
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[BatchTask]: ...
 
@@ -819,7 +832,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> bool: ...
 
@@ -834,7 +847,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -849,7 +862,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -864,7 +877,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -877,7 +890,7 @@ namespace azure.batch
                 update_options: BatchNodeUserReplaceOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -888,7 +901,7 @@ namespace azure.batch
                 pool: BatchPoolReplaceOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -904,7 +917,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -927,7 +940,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -942,7 +955,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -957,7 +970,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -972,7 +985,7 @@ namespace azure.batch
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -984,7 +997,7 @@ namespace azure.batch
                 upload_options: UploadBatchServiceLogsOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> UploadBatchServiceLogsResult: ...
 
@@ -1218,7 +1231,7 @@ namespace azure.batch.aio
                 job: BatchJobCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1228,7 +1241,7 @@ namespace azure.batch.aio
                 job_schedule: BatchJobScheduleCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1240,7 +1253,7 @@ namespace azure.batch.aio
                 user: BatchNodeUserCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1250,7 +1263,7 @@ namespace azure.batch.aio
                 pool: BatchPoolCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1261,7 +1274,7 @@ namespace azure.batch.aio
                 task: BatchTaskCreateOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1272,7 +1285,7 @@ namespace azure.batch.aio
                 task_collection: BatchTaskGroup, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchCreateTaskCollectionResult: ...
 
@@ -1297,7 +1310,7 @@ namespace azure.batch.aio
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 recursive: Optional[bool] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1309,7 +1322,7 @@ namespace azure.batch.aio
                 user_name: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1324,7 +1337,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1337,7 +1350,7 @@ namespace azure.batch.aio
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 recursive: Optional[bool] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1351,7 +1364,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1363,7 +1376,7 @@ namespace azure.batch.aio
                 options: Optional[BatchNodeDisableSchedulingOptions] = None, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1373,7 +1386,7 @@ namespace azure.batch.aio
                 pool_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1388,7 +1401,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 ocp_range: Optional[str] = ..., 
-                service_timeout: Optional[Union[int, timedelta]] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncIterator[bytes]: ...
 
@@ -1403,7 +1416,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 ocp_range: Optional[str] = ..., 
-                service_timeout: Optional[Union[int, timedelta]] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncIterator[bytes]: ...
 
@@ -1417,7 +1430,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1428,7 +1441,7 @@ namespace azure.batch.aio
                 node_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1443,7 +1456,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1454,7 +1467,7 @@ namespace azure.batch.aio
                 evaluate_auto_scale_options: BatchPoolEvaluateAutoScaleOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AutoScaleRun: ...
 
@@ -1464,7 +1477,7 @@ namespace azure.batch.aio
                 application_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchApplication: ...
 
@@ -1480,7 +1493,7 @@ namespace azure.batch.aio
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchJob: ...
 
@@ -1496,7 +1509,7 @@ namespace azure.batch.aio
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchJobSchedule: ...
 
@@ -1506,7 +1519,7 @@ namespace azure.batch.aio
                 job_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchTaskCountsResult: ...
 
@@ -1518,7 +1531,7 @@ namespace azure.batch.aio
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchNode: ...
 
@@ -1531,7 +1544,7 @@ namespace azure.batch.aio
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchNodeVMExtension: ...
 
@@ -1556,7 +1569,7 @@ namespace azure.batch.aio
                 node_id: str, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchNodeRemoteLoginSettings: ...
 
@@ -1572,7 +1585,7 @@ namespace azure.batch.aio
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchPool: ...
 
@@ -1589,7 +1602,7 @@ namespace azure.batch.aio
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> BatchTask: ...
 
@@ -1617,7 +1630,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> bool: ...
 
@@ -1627,7 +1640,7 @@ namespace azure.batch.aio
                 *, 
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchApplication]: ...
 
@@ -1640,7 +1653,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchJobPreparationAndReleaseTaskStatus]: ...
 
@@ -1653,7 +1666,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchJobSchedule]: ...
 
@@ -1666,7 +1679,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchJob]: ...
 
@@ -1680,7 +1693,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchJob]: ...
 
@@ -1693,7 +1706,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchNodeVMExtension]: ...
 
@@ -1707,7 +1720,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 recursive: Optional[bool] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchNodeFile]: ...
 
@@ -1720,7 +1733,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchNode]: ...
 
@@ -1731,9 +1744,22 @@ namespace azure.batch.aio
                 filter: Optional[str] = ..., 
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchPoolNodeCounts]: ...
+
+        @distributed_trace
+        def list_pool_usage_metrics(
+                self, 
+                *, 
+                end_time: Optional[datetime] = ..., 
+                filter: Optional[str] = ..., 
+                max_results: Optional[int] = ..., 
+                ocp_date: Optional[datetime] = ..., 
+                service_timeout: Optional[int] = ..., 
+                start_time: Optional[datetime] = ..., 
+                **kwargs: Any
+            ) -> AsyncItemPaged[BatchPoolUsageMetrics]: ...
 
         @distributed_trace
         def list_pools(
@@ -1744,7 +1770,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchPool]: ...
 
@@ -1756,7 +1782,7 @@ namespace azure.batch.aio
                 *, 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchSubtask]: ...
 
@@ -1767,7 +1793,7 @@ namespace azure.batch.aio
                 filter: Optional[str] = ..., 
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchSupportedImage]: ...
 
@@ -1781,7 +1807,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 recursive: Optional[bool] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchNodeFile]: ...
 
@@ -1795,7 +1821,7 @@ namespace azure.batch.aio
                 max_results: Optional[int] = ..., 
                 ocp_date: Optional[datetime] = ..., 
                 select: Optional[list[str]] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[BatchTask]: ...
 
@@ -1809,7 +1835,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> bool: ...
 
@@ -1824,7 +1850,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1839,7 +1865,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1854,7 +1880,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1867,7 +1893,7 @@ namespace azure.batch.aio
                 update_options: BatchNodeUserReplaceOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1878,7 +1904,7 @@ namespace azure.batch.aio
                 pool: BatchPoolReplaceOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1894,7 +1920,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1917,7 +1943,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1932,7 +1958,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1947,7 +1973,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1962,7 +1988,7 @@ namespace azure.batch.aio
                 if_unmodified_since: Optional[datetime] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1974,7 +2000,7 @@ namespace azure.batch.aio
                 upload_options: UploadBatchServiceLogsOptions, 
                 *, 
                 ocp_date: Optional[datetime] = ..., 
-                service_timeout: Optional[timedelta] = ..., 
+                service_timeout: Optional[int] = ..., 
                 **kwargs: Any
             ) -> UploadBatchServiceLogsResult: ...
 
@@ -2962,20 +2988,6 @@ namespace azure.batch.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.batch.models.BatchJobTerminateOptions(_Model):
-        termination_reason: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                termination_reason: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.batch.models.BatchJobUpdateOptions(_Model):
         all_tasks_complete_mode: Optional[Union[str, BatchAllTasksCompleteMode]]
         allow_task_preemption: Optional[bool]
@@ -3031,8 +3043,6 @@ namespace azure.batch.models
         is_dedicated: Optional[bool]
         last_boot_time: datetime
         node_agent_info: Optional[BatchNodeAgentInfo]
-        public_ip_address: Optional[str]
-        public_ipv6_address: Optional[str]
         recent_tasks: Optional[list[BatchTaskInfo]]
         running_task_slots_count: Optional[int]
         running_tasks_count: Optional[int]
@@ -3110,28 +3120,9 @@ namespace azure.batch.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.batch.models.BatchNodeDeallocateOption(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        REQUEUE = "requeue"
-        TASK_COMPLETION = "taskcompletion"
-        TERMINATE = "terminate"
-
-
-    class azure.batch.models.BatchNodeDeallocateOptions(_Model):
-        node_deallocate_option: Optional[Union[str, BatchNodeDeallocateOption]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                node_deallocate_option: Optional[Union[str, BatchNodeDeallocateOption]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.batch.models.BatchNodeDeallocationOption(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         REQUEUE = "requeue"
+        RETAINED_DATA = "retaineddata"
         TASK_COMPLETION = "taskcompletion"
         TERMINATE = "terminate"
 
@@ -3268,46 +3259,6 @@ namespace azure.batch.models
     class azure.batch.models.BatchNodePlacementPolicyType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         REGIONAL = "regional"
         ZONAL = "zonal"
-
-
-    class azure.batch.models.BatchNodeRebootKind(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        REQUEUE = "requeue"
-        TASK_COMPLETION = "taskcompletion"
-        TERMINATE = "terminate"
-
-
-    class azure.batch.models.BatchNodeRebootOptions(_Model):
-        node_reboot_kind: Optional[Union[str, BatchNodeRebootKind]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                node_reboot_kind: Optional[Union[str, BatchNodeRebootKind]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.batch.models.BatchNodeReimageOption(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        REQUEUE = "requeue"
-        TASK_COMPLETION = "taskcompletion"
-        TERMINATE = "terminate"
-
-
-    class azure.batch.models.BatchNodeReimageOptions(_Model):
-        node_reimage_option: Optional[Union[str, BatchNodeReimageOption]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                node_reimage_option: Optional[Union[str, BatchNodeReimageOption]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.batch.models.BatchNodeRemoteLoginSettings(_Model):
@@ -3482,7 +3433,6 @@ namespace azure.batch.models
         user_accounts: Optional[list[UserAccount]]
         virtual_machine_configuration: Optional[VirtualMachineConfiguration]
         vm_size: str
-        vm_sku_profile: Optional[VirtualMachineSkuProfile]
 
         @overload
         def __init__(
@@ -3517,7 +3467,6 @@ namespace azure.batch.models
         user_accounts: Optional[list[UserAccount]]
         virtual_machine_configuration: Optional[VirtualMachineConfiguration]
         vm_size: str
-        vm_sku_profile: Optional[VirtualMachineSkuProfile]
 
         @overload
         def __init__(
@@ -3542,8 +3491,7 @@ namespace azure.batch.models
                 upgrade_policy: Optional[UpgradePolicy] = ..., 
                 user_accounts: Optional[list[UserAccount]] = ..., 
                 virtual_machine_configuration: Optional[VirtualMachineConfiguration] = ..., 
-                vm_size: str, 
-                vm_sku_profile: Optional[VirtualMachineSkuProfile] = ...
+                vm_size: str
             ) -> None: ...
 
         @overload
@@ -3804,6 +3752,7 @@ namespace azure.batch.models
         resource_statistics: Optional[BatchPoolResourceStatistics]
         start_time: datetime
         url: str
+        usage_statistics: Optional[BatchPoolUsageStatistics]
 
         @overload
         def __init__(
@@ -3812,7 +3761,8 @@ namespace azure.batch.models
                 last_update_time: datetime, 
                 resource_statistics: Optional[BatchPoolResourceStatistics] = ..., 
                 start_time: datetime, 
-                url: str
+                url: str, 
+                usage_statistics: Optional[BatchPoolUsageStatistics] = ...
             ) -> None: ...
 
         @overload
@@ -3833,7 +3783,6 @@ namespace azure.batch.models
         user_accounts: Optional[list[UserAccount]]
         virtual_machine_configuration: Optional[VirtualMachineConfiguration]
         vm_size: Optional[str]
-        vm_sku_profile: Optional[VirtualMachineSkuProfile]
 
         @overload
         def __init__(
@@ -3851,8 +3800,47 @@ namespace azure.batch.models
                 upgrade_policy: Optional[UpgradePolicy] = ..., 
                 user_accounts: Optional[list[UserAccount]] = ..., 
                 virtual_machine_configuration: Optional[VirtualMachineConfiguration] = ..., 
-                vm_size: Optional[str] = ..., 
-                vm_sku_profile: Optional[VirtualMachineSkuProfile] = ...
+                vm_size: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.batch.models.BatchPoolUsageMetrics(_Model):
+        end_time: datetime
+        pool_id: str
+        start_time: datetime
+        total_core_hours: float
+        vm_size: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                end_time: datetime, 
+                pool_id: str, 
+                start_time: datetime, 
+                total_core_hours: float, 
+                vm_size: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.batch.models.BatchPoolUsageStatistics(_Model):
+        dedicated_core_time: timedelta
+        last_update_time: datetime
+        start_time: datetime
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                dedicated_core_time: timedelta, 
+                last_update_time: datetime, 
+                start_time: datetime
             ) -> None: ...
 
         @overload
@@ -4798,20 +4786,6 @@ namespace azure.batch.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.batch.models.HardwareProfile(_Model):
-        vm_size_properties: Optional[VMSizeProperties]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                vm_size_properties: Optional[VMSizeProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.batch.models.HostEndpointSettings(_Model):
         in_vm_access_control_profile_reference_id: Optional[str]
         mode: Optional[Union[str, HostEndpointSettingsModeTypes]]
@@ -4951,22 +4925,6 @@ namespace azure.batch.models
                 disk_encryption_set: Optional[DiskEncryptionSetParameters] = ..., 
                 security_profile: Optional[BatchVmDiskSecurityProfile] = ..., 
                 storage_account_type: Optional[Union[str, StorageAccountType]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.batch.models.MaxInstancePercentPerZonePolicy(_Model):
-        enabled: Optional[bool]
-        value: int
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                enabled: Optional[bool] = ..., 
-                value: int
             ) -> None: ...
 
         @overload
@@ -5185,20 +5143,6 @@ namespace azure.batch.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.batch.models.Placement(_Model):
-        zone_placement_policy: Union[str, ZonePlacementPolicyType]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                zone_placement_policy: Union[str, ZonePlacementPolicyType]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.batch.models.ProxyAgentSettings(_Model):
         enabled: Optional[bool]
         imds: Optional[HostEndpointSettings]
@@ -5227,20 +5171,6 @@ namespace azure.batch.models
                 *, 
                 id: Optional[str] = ..., 
                 url: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.batch.models.ResiliencyPolicy(_Model):
-        zone_allocation_policy: ZoneAllocationPolicy
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                zone_allocation_policy: ZoneAllocationPolicy
             ) -> None: ...
 
         @overload
@@ -5525,35 +5455,16 @@ namespace azure.batch.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.batch.models.VMSizeProperties(_Model):
-        v_cpus_available: Optional[int]
-        v_cpus_per_core: Optional[int]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                v_cpus_available: Optional[int] = ..., 
-                v_cpus_per_core: Optional[int] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.batch.models.VirtualMachineConfiguration(_Model):
         container_configuration: Optional[BatchContainerConfiguration]
         data_disks: Optional[list[DataDisk]]
         disk_encryption_configuration: Optional[DiskEncryptionConfiguration]
         extensions: Optional[list[VMExtension]]
-        hardware_profile: Optional[HardwareProfile]
         image_reference: BatchVmImageReference
         license_type: Optional[str]
         node_agent_sku_id: str
         node_placement_configuration: Optional[BatchNodePlacementConfiguration]
         os_disk: Optional[BatchOsDisk]
-        placement: Optional[Placement]
-        resiliency_policy: Optional[ResiliencyPolicy]
         security_profile: Optional[SecurityProfile]
         service_artifact_reference: Optional[ServiceArtifactReference]
         windows_configuration: Optional[WindowsConfiguration]
@@ -5566,14 +5477,11 @@ namespace azure.batch.models
                 data_disks: Optional[list[DataDisk]] = ..., 
                 disk_encryption_configuration: Optional[DiskEncryptionConfiguration] = ..., 
                 extensions: Optional[list[VMExtension]] = ..., 
-                hardware_profile: Optional[HardwareProfile] = ..., 
                 image_reference: BatchVmImageReference, 
                 license_type: Optional[str] = ..., 
                 node_agent_sku_id: str, 
                 node_placement_configuration: Optional[BatchNodePlacementConfiguration] = ..., 
                 os_disk: Optional[BatchOsDisk] = ..., 
-                placement: Optional[Placement] = ..., 
-                resiliency_policy: Optional[ResiliencyPolicy] = ..., 
                 security_profile: Optional[SecurityProfile] = ..., 
                 service_artifact_reference: Optional[ServiceArtifactReference] = ..., 
                 windows_configuration: Optional[WindowsConfiguration] = ...
@@ -5593,44 +5501,6 @@ namespace azure.batch.models
                 *, 
                 image_reference: Optional[BatchVmImageReference] = ..., 
                 scale_set_vm_resource_id: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.batch.models.VirtualMachineSkuAllocationStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        CAPACITY_OPTIMIZED = "capacityOptimized"
-        LOWEST_PRICE = "lowestPrice"
-        PRIORITIZED = "prioritized"
-
-
-    class azure.batch.models.VirtualMachineSkuProfile(_Model):
-        allocation_strategy: Optional[Union[str, VirtualMachineSkuAllocationStrategy]]
-        vm_sizes: Optional[list[VirtualMachineSkuProfileVmSize]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                allocation_strategy: Optional[Union[str, VirtualMachineSkuAllocationStrategy]] = ..., 
-                vm_sizes: Optional[list[VirtualMachineSkuProfileVmSize]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.batch.models.VirtualMachineSkuProfileVmSize(_Model):
-        name: str
-        rank: Optional[int]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                name: str, 
-                rank: Optional[int] = ...
             ) -> None: ...
 
         @overload
@@ -5663,26 +5533,6 @@ namespace azure.batch.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.batch.models.ZoneAllocationPolicy(_Model):
-        max_instance_percent_per_zone_policy: Optional[MaxInstancePercentPerZonePolicy]
-        max_zone_count: Optional[int]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                max_instance_percent_per_zone_policy: Optional[MaxInstancePercentPerZonePolicy] = ..., 
-                max_zone_count: Optional[int] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.batch.models.ZonePlacementPolicyType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        AUTO = "Auto"
 
 
 ```
