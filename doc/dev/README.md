@@ -6,6 +6,7 @@ This folder contains documentation for developers of SDKs: internal teams at Mic
 
 - [Developer Set-Up](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/dev_setup.md) - How to create a development environment for this repo
 - [Release](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/release.md) - How to release a package when ready
+- [Dev Feed Publishing](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/dev-feed.md) - How to publish development builds to the Azure Artifacts dev feed
 - [Packaging](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/packaging.md) - How to organize packaging information for packages under `azure`
 - [Changelog](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/changelog_updates.md) - How to document package changes using Chronus (for packages with `pyproject.toml`)
 - [Package Versioning](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/package_version/package_version_rule.md) - Version numbering rules
