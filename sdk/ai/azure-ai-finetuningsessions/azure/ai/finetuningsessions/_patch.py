@@ -1177,17 +1177,26 @@ class FineTuningSessionClient(FineTuningSessionClientGenerated):  # pylint: disa
                 self._completion_observer = _SyncCompletionObserver(self)
             return self._completion_observer
 
-    def _close_completion_observer(self) -> None:
+    def _close_with_observation(self, close_pipeline: Callable[[], None], *, body_failed: bool = False) -> None:
         with self._completion_observer_lock:
             self._observer_closed = True
             observer = self._completion_observer
-        if observer is not None:
-            observer.close()
+        if observer is None:
+            close_pipeline()
+            return
+        try:
+            observer.close(close_pipeline)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            if not body_failed:
+                raise
+            _logger.warning(
+                "[completion_feed] preserving context body exception after client cleanup failed (%s)",
+                type(exc).__name__,
+            )
 
     def close(self) -> None:
         """Drain completion observation before closing the synchronous pipeline."""
-        self._close_completion_observer()
-        super().close()
+        self._close_with_observation(super().close)
 
     def __exit__(self, *exc_details: object) -> None:
         """Drain completion observation on synchronous context exit.
@@ -1195,8 +1204,11 @@ class FineTuningSessionClient(FineTuningSessionClientGenerated):  # pylint: disa
         :param exc_details: Exception details supplied by the context manager.
         :type exc_details: object
         """
-        self._close_completion_observer()
-        super().__exit__(*exc_details)
+        exit_pipeline = super().__exit__
+        self._close_with_observation(
+            lambda: exit_pipeline(*exc_details),
+            body_failed=len(exc_details) > 1 and exc_details[1] is not None,
+        )
 
 
 class FineTuningSession:
@@ -1885,7 +1897,8 @@ class FineTuningSession:
         request_id = data["request_id"]
         if on_submit is not None and not protected_training:
             on_submit(request_id)
-        session_id = _resource_session_id(data.get("session_id", resource_session_id))
+        resource_session_id = _resource_session_id(data.get("session_id", resource_session_id))
+        session_id = self.session_id
         _logger.info(
             "[operation_timeline] submit_completed session_id=%s request_id=%s op=%s elapsed_ms=%.1f",
             session_id,
@@ -1902,11 +1915,11 @@ class FineTuningSession:
         # normalize, then deserialize.
         poll_req = _HttpRequest(
             "GET",
-            "{endpoint}" + f"/fine_tuning/sessions/{session_id}/request/{request_id}",
+            "{endpoint}" + f"/fine_tuning/sessions/{resource_session_id}/request/{request_id}",
             headers=_base_headers(),
             params={"api-version": _API_VERSION},
         )
-        poll_path = f"/fine_tuning/sessions/{session_id}/request/{request_id}"
+        poll_path = f"/fine_tuning/sessions/{resource_session_id}/request/{request_id}"
 
         # Short-poll the {status, result, error} envelope. The server returns
         # immediately on every call; we sleep with adaptive backoff (MIN doubling
@@ -2437,7 +2450,7 @@ class FineTuningSession:
         with self._client._sample_semaphore:  # pylint: disable=protected-access
             if getattr(self._client, "_completion_feed_enabled", {}).get(self.session_id) is True:
                 return self._client._get_completion_observer().sample(  # pylint: disable=protected-access
-                    self._resource_session_id,
+                    self.session_id,
                     prompt_tokens,
                     sampling_params,
                     checkpoint_id=checkpoint_id,

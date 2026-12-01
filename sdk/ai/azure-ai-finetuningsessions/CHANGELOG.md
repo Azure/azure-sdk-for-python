@@ -18,6 +18,8 @@
 
 - Preserve completion-feed cursor progress across reconnects, honor bounded server retry hints, and recover missed notifications through sparse result retrieval.
 - Drain completion observers during client shutdown and let idle streams finish their bounded window so newly submitted sampling work can reuse the stream.
+- Preserve normal synchronous sampling submission and result timeouts when completion feeds are enabled. If a close call times out, finish the shared cleanup after the workers drain.
+- Report the canonical session ID on sampling submission and result errors without changing request routing or retry behavior.
 - Report cumulative final sampling-call totals per client/session across reconnects and idle periods, rather than resetting counts or counting notifications and retry attempts.
 - Preserve typed terminal errors and canonical session identifiers when session close fails, including `engine_dead` and `worker_crashed` HTTP 409 responses. Conflicting, malformed, or nonterminal codes and generic busy/deadline messages remain HTTP errors rather than being inferred as engine death.
 

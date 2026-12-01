@@ -53,7 +53,7 @@ def test_sync_handshake_exact_value_aliases_and_legacy_polling(monkeypatch, valu
             poll = Mock(side_effect=AssertionError("Enabled sampling must use the observer"))
             monkeypatch.setattr(alias, "_post_and_poll", poll)
             assert alias.sample(**sample_kwargs) is observer.sample.return_value
-            assert observer.sample.call_args.args[0] == "model_test1234"
+            assert observer.sample.call_args.args[0] == "session_test1234"
             assert observer.sample.call_args.kwargs.get("text_only_input") == sample_kwargs.get("text_only_input")
             assert observer.sample.call_args.kwargs["num_samples"] == 2
             poll.assert_not_called()
@@ -89,16 +89,16 @@ def test_sync_close_cancels_waiting_samples_and_drains_loop(monkeypatch):
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
             waiting = executor.submit(owner.sample, "session_local")
             assert started.wait(5)
-            owner.close()
+            owner.close(lambda: None)
             with pytest.raises(RuntimeError, match="client is closed"):
                 waiting.result(timeout=5)
         assert not owner.thread.is_alive()
         assert owner.loop.is_closed()
-        owner.close()
+        owner.close(lambda: None)
         with pytest.raises(RuntimeError, match="client is closed"):
             owner.sample("session_local")
     finally:
-        owner.close()
+        owner.close(lambda: None)
 
 
 @pytest.mark.parametrize("close_fails", [False, True])
@@ -139,7 +139,7 @@ def test_sync_shutdown_closes_response_that_arrives_after_cancellation(monkeypat
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
             waiting = executor.submit(owner.sample, "session_local")
             assert started.wait(5)
-            closing = executor.submit(owner.close)
+            closing = executor.submit(owner.close, lambda: None)
             assert canceled.wait(5)
             release.set()
             closing.result(timeout=5)
@@ -151,7 +151,235 @@ def test_sync_shutdown_closes_response_that_arrives_after_cancellation(monkeypat
         assert "private transport details" not in caplog.text
     finally:
         release.set()
-        owner.close()
+        owner.close(lambda: None)
+
+
+async def test_sync_adapter_only_shortens_completion_feed_timeouts():
+    from azure.core.rest import HttpRequest
+    from azure.ai.finetuningsessions._completion_feed import _Transport
+
+    send = Mock(side_effect=lambda *args, **kwargs: Mock())
+    adapter = _Transport(
+        SimpleNamespace(
+            send_request=send,
+            _config=SimpleNamespace(),
+            _completion_feed_enabled={},
+            _session_resource_ids={},
+        )
+    )
+    sample = HttpRequest("POST", "https://local.test/fine_tuning/sessions/model_test/sample")
+    result = HttpRequest("GET", "https://local.test/fine_tuning/sessions/model_test/request/req")
+    feed = HttpRequest("POST", "https://local.test/fine_tuning_sessions/model_test/retrieve_futures")
+    try:
+        for timeout in (100, 150, 225):
+            await adapter.send_request(sample, connection_timeout=timeout)
+            send.assert_called_with(sample, connection_timeout=timeout, retry_total=0)
+        await adapter.send_request(result)
+        send.assert_called_with(result, retry_total=0)
+        await adapter.send_request(result, read_timeout=60)
+        send.assert_called_with(result, read_timeout=60, retry_total=0)
+        # Both the streamed observation round and cursor-only ACK use stream=True.
+        await adapter.send_request(feed, stream=True)
+        send.assert_called_with(feed, stream=True, connection_timeout=5, read_timeout=35, retry_total=0)
+    finally:
+        adapter.close()
+
+
+@pytest.mark.parametrize(("phase", "repeat_while_blocked"), [("drain", False), ("drain", True), ("observer", True)])
+def test_sync_close_timeout_keeps_one_drain_owner(monkeypatch, phase, repeat_while_blocked):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from azure.core.credentials import AzureKeyCredential
+    from azure.core.rest import HttpRequest
+    from azure.ai.finetuningsessions import FineTuningSessionClient, _completion_feed as sync_feed
+    from .test_raw_request_polling import Reply, Script, SyncTransport
+
+    started, release, closed = Event(), Event(), Event()
+    closed_before_release = []
+
+    class HeldTransport(SyncTransport):
+        def send(self, request, **kwargs):
+            started.set()
+            assert release.wait(5)
+            return super().send(request, **kwargs)
+
+        def close(self):
+            closed_before_release.append(not release.is_set())
+            closed.set()
+
+    request = HttpRequest("POST", "{endpoint}/fine_tuning/sessions/model_test/sample")
+
+    async def sample(adapter, *_args, **_kwargs):
+        return await adapter.send_request(request)
+
+    monkeypatch.setattr(patch, "sample", sample)
+    monkeypatch.setattr(sync_feed, "_SHUTDOWN_TIMEOUT", 0.1)
+    client = FineTuningSessionClient(
+        "https://local.test",
+        AzureKeyCredential("test-only"),
+        transport=HeldTransport(Script(Reply({"request_id": "req"}))),
+    )
+    observer = client._get_completion_observer()
+    if phase == "observer":
+        close_observation = observer._close
+
+        async def hold_observer_close():
+            await close_observation()
+            assert await asyncio.to_thread(release.wait, 5)
+
+        monkeypatch.setattr(observer, "_close", hold_observer_close)
+    with ThreadPoolExecutor(max_workers=2) as callers:
+        taking_sample = callers.submit(observer.sample, "session_test")
+        try:
+            assert started.wait(5)
+            with pytest.raises(RuntimeError, match="still shutting down"):
+                client.close()
+            with pytest.raises(RuntimeError, match="client is closed"):
+                taking_sample.result(5)
+            if repeat_while_blocked:
+                concurrent_close = callers.submit(client.close)
+                with pytest.raises(RuntimeError, match="still shutting down"):
+                    client.close()
+                with pytest.raises(RuntimeError, match="still shutting down"):
+                    concurrent_close.result(5)
+            assert not closed.is_set()
+        finally:
+            release.set()
+            if observer.shutdown is None:
+                client.close()
+            observer.thread.join(5)
+        assert not observer.thread.is_alive()
+        assert observer.loop.is_closed()
+        assert closed.is_set(), "A timed-out caller must not have to retry to close the transport"
+        client.close()
+        assert closed_before_release == [False]
+
+
+def test_sync_close_reports_cancelled_shutdown_after_transport_close(monkeypatch):
+    from concurrent.futures import CancelledError
+
+    from azure.ai.finetuningsessions import _completion_feed as sync_feed
+
+    observer = sync_feed._SyncCompletionObserver(
+        SimpleNamespace(
+            _config=SimpleNamespace(),
+            _completion_feed_enabled={},
+            _session_resource_ids={},
+        )
+    )
+    monkeypatch.setattr(sync_feed, "_SHUTDOWN_TIMEOUT", 1)
+    monkeypatch.setattr(observer, "_close", AsyncMock(side_effect=asyncio.CancelledError))
+    close_pipeline = Mock()
+    with pytest.raises(CancelledError):
+        observer.close(close_pipeline)
+    assert observer.loop.is_closed()
+    assert not observer.thread.is_alive()
+    close_pipeline.assert_called_once_with()
+
+
+@pytest.mark.parametrize("body_fails", [False, True])
+def test_sync_context_exit_preserves_caller_and_reports_cleanup_failure(caplog, body_fails):
+    from threading import get_ident
+
+    from azure.core.credentials import AzureKeyCredential
+    from azure.ai.finetuningsessions import FineTuningSessionClient, TrainingEngineError
+    from .test_raw_request_polling import Script, SyncTransport
+
+    cleanup_error = ValueError("private transport details")
+    body_error = TrainingEngineError("engine failed", session_id="session_test")
+    exits = []
+
+    class FailingTransport(SyncTransport):
+        def __exit__(self, *exc_details):
+            exits.append((get_ident(), exc_details[1]))
+            raise cleanup_error
+
+    client = FineTuningSessionClient(
+        "https://local.test", AzureKeyCredential("test-only"), transport=FailingTransport(Script())
+    )
+    expected = body_error if body_fails else cleanup_error
+    with pytest.raises(type(expected)) as caught:
+        with client:
+            client._get_completion_observer()
+            if body_fails:
+                raise body_error
+    assert caught.value is expected
+    assert exits == [(get_ident(), body_error if body_fails else None)]
+    with pytest.raises(ValueError) as repeated:
+        client.close()
+    assert repeated.value is cleanup_error
+    assert len(exits) == 1
+    assert "private transport details" not in caplog.text
+
+
+@pytest.mark.parametrize("mode", ["sync-observed", "sync-legacy", "async-bare-alias"])
+@pytest.mark.parametrize("stage", ["submission", "persisted", "resubmission"])
+@pytest.mark.parametrize("error_code", ["engine_dead", "worker_crashed"])
+async def test_sample_failures_preserve_canonical_session_identity(monkeypatch, mode, stage, error_code):
+    from urllib.parse import urlsplit
+
+    from azure.core.credentials import AzureKeyCredential
+    from azure.ai.finetuningsessions import FineTuningSession, FineTuningSessionClient, TrainingEngineError
+    from azure.ai.finetuningsessions import _patch as sync_patch
+    from azure.ai.finetuningsessions.aio import FineTuningSessionClient as AsyncClient
+    from .test_raw_request_polling import AsyncTransport, Reply, Script, SyncTransport
+
+    async def skip_notifications(_feed):
+        pass
+
+    async def retrieve_now(feed, _request_id, retrieve, registration):
+        feed.end(registration)
+        return await retrieve()
+
+    monkeypatch.setattr(module._CompletionFeed, "_run", skip_notifications)
+    monkeypatch.setattr(module._CompletionFeed, "wait", retrieve_now)
+    monkeypatch.setattr(FineTuningSession, "_start_heartbeat", lambda *_args: None)
+    monkeypatch.setattr(patch, "_retryable_resubmit_wait", lambda _hint: 0)
+    monkeypatch.setattr(sync_patch, "_retryable_resubmit_wait", lambda _hint: 0)
+
+    resource = "model_test1234"
+    prefix = "/fine_tuning/sessions"
+    terminal = {"error_code": error_code, "debug_ref": "debug_test"}
+    rejected = Reply({"detail": terminal}, status=409)
+    accepted = Reply({"request_id": "sample_req", "session_id": resource})
+    sample_path = f"{prefix}/{resource}/sample"
+    result_path = f"{prefix}/{resource}/request/sample_req"
+    expected = [("POST", sample_path)]
+    if stage == "submission":
+        replies = [rejected]
+    elif stage == "persisted":
+        replies = [accepted, Reply({**terminal, "status": "failed", "error": "engine failed"})]
+        expected.append(("GET", result_path))
+    else:
+        replies = [accepted, Reply({"status": "failed", "error": "retry", "should_retry": True}), rejected]
+        expected.extend([("GET", result_path), ("POST", sample_path)])
+
+    sample_kwargs = dict(prompt_tokens=[1], sampling_params=SamplingParams(max_tokens=1), checkpoint_id="local")
+    credential = AzureKeyCredential("test-only")
+    if mode.startswith("sync-"):
+        headers = {"X-Loom-Use-Completion-Feed": "true"} if mode == "sync-observed" else {}
+        script = Script(
+            Reply({"session_id": resource, "request_id": "load"}, headers=headers),
+            Reply({"status": "completed"}),
+            *replies,
+        )
+        with FineTuningSessionClient("https://local.test", credential, transport=SyncTransport(script)) as client:
+            session = FineTuningSession.create(client, base_model="local", lora_config=LoRAConfig(rank=1))
+            with pytest.raises(TrainingEngineError) as caught:
+                session.sample(**sample_kwargs)
+        expected[:0] = [("POST", prefix), ("GET", f"{prefix}/{resource}/request/load")]
+    else:
+        script = Script(*replies)
+        async with AsyncClient("https://local.test", credential, transport=AsyncTransport(script)) as client:
+            with pytest.raises(TrainingEngineError) as caught:
+                # Without a negotiated mapping, an unprefixed async input
+                # still has to resolve to model_test1234 on the wire.
+                await client.sample("test1234", **sample_kwargs)
+    assert caught.value.session_id == "session_test1234"
+    assert caught.value.error_code == error_code
+    assert caught.value.debug_ref == "debug_test"
+    assert [(req["method"], urlsplit(req["url"]).path) for req in script.requests] == expected
 
 
 async def spin_until(predicate):

@@ -737,6 +737,8 @@ async def _post_sample(
     subpath: str,
     body_model: Any,
     extra_params: Optional[dict] = None,
+    *,
+    session_id: str,
 ) -> tuple[str, str]:
     """Submit a ``sample()`` job, holding 429 backpressure in place.
 
@@ -756,13 +758,15 @@ async def _post_sample(
     individual send — never across a throttle sleep or fault backoff — so a
     throttled/backing-off sample never head-of-line-blocks other POSTs.
 
-    :param subpath: Sampling operation path relative to the configured endpoint.
+    :param subpath: Sampling operation path with the resolved wire ID.
     :type subpath: str
     :param body_model: Sampling request model or JSON-serializable request body.
     :type body_model: ~typing.Any
     :param extra_params: Additional query parameters merged with the default API version.
         Defaults to ``None``.
     :type extra_params: dict[str, ~typing.Any] or None
+    :keyword session_id: Canonical identifier of the session that owns this sample.
+    :paramtype session_id: str
     :return: The server-assigned request ID and the sampling operation type.
     :rtype: tuple[str, str]
     """
@@ -771,7 +775,6 @@ async def _post_sample(
     # pylint: disable=too-many-statements,too-many-locals
     _check_experimental_request(body_model, getattr(getattr(self, "_config", None), "experimental_settings", None))
     _ensure_async_state(self)
-    subpath = _client_resource_subpath(self, subpath)
     body_json = _json.dumps(body_model, cls=_SdkJSONEncoder, exclude_readonly=True)
     post_params: dict = {"api-version": _API_VERSION}
     if extra_params:
@@ -831,7 +834,7 @@ async def _post_sample(
 
         # --- Non-retryable: classify and raise immediately ---
         if sc in _NON_RETRYABLE:
-            _classify_and_raise(resp, sc)
+            _classify_and_raise(resp, sc, session_id=session_id)
             resp.raise_for_status()
 
         # --- Terminal 409 (engine dead): non-retryable ---
@@ -840,7 +843,7 @@ async def _post_sample(
         # fault budget on duplicate backend calls. An unclassified 409 returns
         # and falls through to the fault-retry branch below unchanged.
         if sc == 409:
-            _classify_and_raise(resp, sc)
+            _classify_and_raise(resp, sc, session_id=session_id)
 
         # --- Sample throttle: 429 held in-place, wall-clock bounded ---
         # Healthy backpressure, not a fault: retry until the throttle deadline,
@@ -873,7 +876,7 @@ async def _post_sample(
                 elapsed,
                 _SAMPLE_THROTTLE_TIMEOUT_SEC,
             )
-            _classify_and_raise(resp, sc)
+            _classify_and_raise(resp, sc, session_id=session_id)
             resp.raise_for_status()
 
         # --- Faults: 408/409/5xx, bounded retry (sleep OUTSIDE the semaphore) ---
@@ -902,7 +905,7 @@ async def _post_sample(
                 continue
 
             # Exhausted retries — classify before raising generic error.
-            _classify_and_raise(resp, sc)
+            _classify_and_raise(resp, sc, session_id=session_id)
 
         resp.raise_for_status()
         data = resp.json()
@@ -943,6 +946,8 @@ async def _poll(
     poll_max_sec: Optional[float] = None,
     protected_training: bool = False,
     _pending_once: bool = False,
+    *,
+    _wire_session_id: Optional[str] = None,
 ) -> OperationResult:
     """Short-poll the envelope endpoint until the request resolves.
 
@@ -984,6 +989,8 @@ async def _poll(
     :type protected_training: bool
     :param _pending_once: Return control to the observer after a healthy pending response.
     :type _pending_once: bool
+    :keyword _wire_session_id: Resource ID already resolved by the sampling caller, if supplied.
+    :paramtype _wire_session_id: str or None
     :return: The normalized and deserialized result of the completed operation.
     :rtype: ~azure.ai.finetuningsessions.models.OperationResult
     """
@@ -997,7 +1004,7 @@ async def _poll(
     if effective_poll_max < effective_poll_min:
         raise ValueError("poll_max_sec must be greater than or equal to poll_min_sec")
 
-    resource_session_id = _client_resource_session_id(self, session_id)
+    resource_session_id = _client_resource_session_id(self, session_id) if _wire_session_id is None else _wire_session_id
     poll_path = f"/fine_tuning/sessions/{resource_session_id}/request/{request_id}"
     conn_backoff = 1.0
     poll_backoff = effective_poll_min
@@ -1195,6 +1202,8 @@ async def _poll_with_resubmit(
     poll_max_sec: Optional[float] = None,
     _feed: _CompletionFeed | None = None,
     _registration: int = 0,
+    *,
+    _wire_session_id: Optional[str] = None,
 ) -> OperationResult:
     """Poll an already-POSTed request, resubmitting on retryable failures.
 
@@ -1242,6 +1251,8 @@ async def _poll_with_resubmit(
     :type _feed: ~azure.ai.finetuningsessions.aio._completion_feed._CompletionFeed or None
     :param _registration: Submission registration owned by the observer.
     :type _registration: int
+    :keyword _wire_session_id: Resource ID to reuse in result URLs without changing error identity.
+    :paramtype _wire_session_id: str or None
     :return: The completed operation result from the original request or a successful resubmission.
     :rtype: ~azure.ai.finetuningsessions.models.OperationResult
     """
@@ -1258,6 +1269,8 @@ async def _poll_with_resubmit(
                 poll_kwargs["poll_min_sec"] = poll_min_sec
             if poll_max_sec is not None:
                 poll_kwargs["poll_max_sec"] = poll_max_sec
+            if _wire_session_id is not None:
+                poll_kwargs["_wire_session_id"] = _wire_session_id
             if _is_protected_mutation(subpath, body_model):
                 poll_kwargs["protected_training"] = True
             if _feed is not None:
@@ -2811,7 +2824,12 @@ async def sample(
             seq_id=seq_id,
             prompt_logprobs=prompt_logprobs,
         )
-    subpath = f"/fine_tuning/sessions/{session_id}/sample"
+    canonical = _canonical_session_id(session_id)
+    # Resolve the original alias first: an uncached bare/model_ ID may route
+    # differently from the canonical ID, which is used only as operation context.
+    resource_id = _client_resource_session_id(self, session_id)
+    subpath = f"/fine_tuning/sessions/{resource_id}/sample"
+    submit = _partial(_post_sample, session_id=canonical)
     operation_started_at = _time.monotonic()
     # Hold the lifecycle-scoped permit across BOTH submit and poll: releasing it
     # after submit would let a queued burst starve slow/throttled in-flight
@@ -2822,7 +2840,6 @@ async def sample(
     async with self._sample_semaphore:  # pylint: disable=protected-access
         feed = None
         registration = 0
-        canonical = _canonical_session_id(session_id)
         if self._completion_feed_enabled.get(canonical, False):  # pylint: disable=protected-access
             feed = _get_or_create_completion_feed(self, session_id)
             registration = feed.begin()
@@ -2830,7 +2847,7 @@ async def sample(
         try:
             try:
                 submit_call = _partial(
-                    _post_sample,
+                    submit,
                     self,
                     subpath,
                     body,
@@ -2843,16 +2860,17 @@ async def sample(
                 raise
             result = await _poll_with_resubmit(
                 self,
-                session_id,
+                canonical,
                 request_id,
                 op_type,
                 subpath,
                 body,
                 extra_params={"checkpoint_id": checkpoint_id},
-                post_fn=_post_sample,
+                post_fn=submit,
                 operation_started_at=operation_started_at,
                 _feed=feed,
                 _registration=registration,
+                _wire_session_id=resource_id,
             )
         except Exception:
             if feed is not None:

@@ -35,7 +35,7 @@
     "generated_inventory_fingerprint_sha256": "5039312fea189438ba19ae53a47c40dd58c0ba267cb67a5479dbbd326ace1396",
     "runtime_files": 38,
     "runtime_python_modules": 37,
-    "runtime_fingerprint_sha256": "a4fb452486d311343fce8b7e182b26fc8f99be0561f30336ed2caf941d12258e",
+    "runtime_fingerprint_sha256": "f6ac3d027dc4c76c5218d1075c949e92cb40d42b14cffe19e425233897bdf87a",
     "maintained_modules": [
       "_capabilities.py",
       "_checkpoint_download.py",
@@ -60,7 +60,11 @@
     "method": "Seed maintained modules before independent official emissions; compare the complete generated and customized runtime without generated-source rewriting."
   },
   "validation": {
-    "scope": "Latest beta3 experimental native TIS and explicitly opted-in score centering, cumulative completion-feed totals and strict terminal HTTP409 error classification; previous beta3 sampling/checkpoint functionality and public checkpoint-file protections retained.",
+    "scope": "Validation before the subsequent sampling review fixes: beta3 experimental native TIS and explicitly opted-in score centering, cumulative completion-feed totals and strict terminal HTTP409 error classification; previous beta3 sampling/checkpoint functionality and public checkpoint-file protections retained.",
+    "sampling_review": {
+      "scope": "The handwritten sampling adapter and convenience methods own the short timeouts, worker drain and error session identity. The fixes preserve wire routing and retries without changes to the pinned TypeSpec or emitter.",
+      "generated_inventory_unchanged": true
+    },
     "initial_focused_tests_passed": 1084,
     "initial_focused_tests_skipped": 76,
     "mypy_passed": true,

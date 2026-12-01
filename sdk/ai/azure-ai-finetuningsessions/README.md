@@ -229,18 +229,29 @@ existing polling behavior.
 `session.sample()` remains blocking, and `await async_client.sample(...)`
 returns the same result models as before. Notifications trigger retrieval of
 the persisted result or error; they are not generated tokens or final results.
-Stream reconnects preserve progress without repeating inference. Only existing,
-explicitly authorized result-error recovery can resubmit sampling.
+Stream reconnects preserve progress without resubmitting sampling. A persisted
+failure triggers resubmission only when the service authorizes it. Ordinary
+submission retries are unchanged and do not guarantee deduplication if a reply
+is lost. Typed sampling errors that include a session ID report the canonical
+`session_` ID, even when requests use a different resource ID.
 
-Observation and acknowledgements are bounded. Missed notifications are recovered
+Short socket timeouts in the synchronous observer apply only to completion
+streams and acknowledgements. Sample submission and result retrieval use their
+normal request timeouts. Missed notifications are recovered
 by checking for a result after 10 minutes, then 5 minutes after each pending
 response. Feed outages keep that sparse schedule rather than switching to
 frequent polling. Existing heartbeats continue independently.
 
 When sampling becomes idle, an open stream can finish its current bounded
 window and be reused by new sampling in that window. Client close stops
-observation and drains owned tasks before closing the transport. Custom
-transports must honor socket timeouts for bounded synchronous shutdown.
+observation and drains owned tasks before closing the transport. If a
+synchronous close times out waiting for observation or its workers, it reports
+that shutdown is still in progress. Cleanup continues on the observer thread
+after outstanding requests finish, and repeated calls wait for the same cleanup. Caller-owned
+transport resources and credentials must remain available until cleanup
+finishes. A synchronous observation cleanup error does not replace an exception
+already raised in the client's `with` block. The close timeout cannot stop blocking I/O or guarantee
+that Python exits by a deadline.
 Canceling a local sampling call or closing the client does not cancel
 service-side inference or unload the session.
 

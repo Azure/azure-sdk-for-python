@@ -7,8 +7,10 @@ from __future__ import annotations
 import asyncio  # pylint: disable=do-not-import-asyncio
 import logging
 import threading
-from collections.abc import AsyncIterator
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import AsyncIterator, Callable
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
+from queue import SimpleQueue
 from typing import Any, cast
 
 _logger = logging.getLogger(__name__)
@@ -87,8 +89,9 @@ class _Transport:
         :rtype: ~typing.Any
         """
         stream = kwargs.get("stream", False)
-        kwargs["connection_timeout"] = min(kwargs.get("connection_timeout", 5), 5)
-        kwargs.setdefault("read_timeout", 35 if stream else 5)
+        if stream:  # Both observation and cursor-only ACK use the streamed path.
+            kwargs["connection_timeout"] = min(kwargs.get("connection_timeout", 5), 5)
+            kwargs.setdefault("read_timeout", 35)
         # The shared sampling state machine owns retries and error budgets.
         kwargs["retry_total"] = 0
 
@@ -148,6 +151,9 @@ class _SyncCompletionObserver:
         self.tasks: set[asyncio.Task] = set()
         self.lock = threading.Lock()
         self.shutdown: Future[None] | None = None
+        self._drained: Future[None] = Future()
+        self._closed: Future[None] = Future()
+        self._deferred_close: SimpleQueue[Callable[[], None] | None] = SimpleQueue()
         self.thread = threading.Thread(target=self._run, name="fts-sync-observer", daemon=True)
         self.thread.start()
 
@@ -155,9 +161,19 @@ class _SyncCompletionObserver:
         """Own and finalize the background event loop on its dedicated thread."""
         asyncio.set_event_loop(self.loop)
         try:
-            self.loop.run_forever()
-        finally:
-            self._shutdown_loop()
+            try:
+                self.loop.run_forever()
+            finally:
+                self._shutdown_loop()
+        except BaseException as exc:  # pylint: disable=broad-exception-caught
+            # Transport closure is unsafe if the worker drain itself failed.
+            self._close_failed(exc)
+            self._drained.set_exception(exc)
+            return
+        self._drained.set_result(None)
+        close_pipeline = self._deferred_close.get()
+        if close_pipeline is not None:
+            self._finish_close(close_pipeline)
 
     def _shutdown_loop(self) -> None:
         """Drain loop workers before releasing the transport and loop."""
@@ -215,16 +231,68 @@ class _SyncCompletionObserver:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         feeds = self.transport._completion_feeds  # pylint: disable=protected-access
-        await asyncio.gather(*(feed.close() for feed in feeds.values()))
+        results = await asyncio.gather(*(feed.close() for feed in feeds.values()), return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
 
-    def close(self) -> None:
-        """Join shared shutdown and stop the observer thread; safe to call again."""
+    def _stop_loop(self, _: Future[None]) -> None:
+        self.loop.call_soon_threadsafe(self.loop.stop)
+
+    def _close_failed(self, error: BaseException) -> None:
+        _logger.warning("[completion_feed] synchronous client cleanup failed (%s)", type(error).__name__)
+        self._closed.set_exception(error)
+
+    def _finish_close(self, close_pipeline: Callable[[], None]) -> None:
+        assert self.shutdown is not None
+        try:
+            try:
+                self.shutdown.result()
+            finally:
+                close_pipeline()
+        except BaseException as exc:  # pylint: disable=broad-exception-caught
+            # Report cleanup failures to all closers, including after a timeout.
+            self._close_failed(exc)
+        else:
+            self._closed.set_result(None)
+
+    @staticmethod
+    def _wait_for_phase(phase: Future[None]) -> None:
+        try:
+            phase.exception(timeout=_SHUTDOWN_TIMEOUT)
+        except FutureTimeoutError:
+            raise RuntimeError("Completion observer is still shutting down") from None
+        except CancelledError:
+            # Report a cancelled async phase only after draining and closing.
+            pass
+
+    def close(self, close_pipeline: Callable[[], None]) -> None:
+        """Drain observation and close its pipeline once, even if a waiter times out.
+
+        :param close_pipeline: Original transport cleanup hook, used by the first closer.
+        :type close_pipeline: ~typing.Callable[[], None]
+        """
         with self.lock:
-            if self.shutdown is None:
+            first_close = self.shutdown is None
+            if first_close:
                 self.shutdown = asyncio.run_coroutine_threadsafe(self._close(), self.loop)
-        self.shutdown.result(timeout=_SHUTDOWN_TIMEOUT)
-        if not self.loop.is_closed():
-            self.loop.call_soon_threadsafe(self.loop.stop)
-        self.thread.join(timeout=_SHUTDOWN_TIMEOUT)
-        if self.thread.is_alive():
-            raise RuntimeError("Completion observer is still shutting down")
+                self.shutdown.add_done_callback(self._stop_loop)
+            shutdown = self.shutdown
+        assert shutdown is not None
+        if first_close:
+            # Keep the normal transport hook on its calling thread. If the
+            # caller stops waiting, hand that hook to the draining thread.
+            deferred: Callable[[], None] | None = close_pipeline
+            try:
+                self._wait_for_phase(shutdown)
+                self._wait_for_phase(self._drained)
+                self._drained.result()
+                deferred = None
+                self._finish_close(close_pipeline)
+            finally:
+                self._deferred_close.put(deferred)
+        else:
+            self._wait_for_phase(shutdown)
+            self._wait_for_phase(self._closed)
+        self.thread.join()
+        self._closed.result()

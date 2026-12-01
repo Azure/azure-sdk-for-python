@@ -234,11 +234,13 @@ class TestAsyncEngineDead409NonRetryable:
                     mock_client,
                     "/fine_tuning/sessions/session_deadbeef/sample",
                     {},
+                    session_id="session_deadbeef",
                 )
 
         assert mock_client.send_request.call_count == 1
         assert not mock_sleep.called
         assert exc_info.value.error_code == "engine_dead"
+        assert exc_info.value.session_id == "session_deadbeef"
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
