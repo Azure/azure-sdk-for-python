@@ -1,10 +1,6 @@
 # Release History
 
-## 2.5.0b1 (Unreleased)
-
-### Features Added
-
-### Breaking Changes
+## 2.5.0b1 (2026-11-30)
 
 ### Bugs Fixed
 

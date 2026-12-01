@@ -70,8 +70,18 @@ def update_api_versions_in_changelog(package_path: Path, version: str) -> None:
         end = releases[1][0] if len(releases) > 1 else len(lines)
         release = [line for line in lines[start:end] if not re.match(r"^\s*[-*+]\s+Package API versions:", line)]
         versions = ", ".join(f"{service}: `{api_versions[service]}`" for service in sorted(api_versions))
-        note = f"- Package API versions: {versions}.\n"
         features = next((i for i, line in enumerate(release) if line.strip() == "### Features Added"), None)
+        feature_lines = []
+        if features is not None:
+            feature_end = next(
+                (i for i in range(features + 1, len(release)) if re.match(r"^###\s+", release[i])), len(release)
+            )
+            feature_lines = release[features + 1 : feature_end]
+        indents = [match.group(1) for line in feature_lines if (match := re.match(r"^([ \t]*)[-*+]\s+", line))] or [
+            match.group(1) for line in release if (match := re.match(r"^([ \t]*)[-*+]\s+", line))
+        ]
+        indent = min(indents, key=len) if indents else "  "
+        note = f"{indent}- Package API versions: {versions}.\n"
         if features is None:
             insert_at = next((i for i, line in enumerate(release) if re.match(r"^###\s+", line)), len(release))
             if insert_at and release[insert_at - 1].strip():
