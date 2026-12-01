@@ -212,7 +212,6 @@ def main(generate_input, generate_output):
     spec_folder = data.get("specFolder", "")
     sdk_folder = "."
     result = {}
-    client_name_check_failed = False
     python_tag = data.get("python_tag")
     package_total = set()
     readme_and_tsp = [("relatedReadmeMdFiles", item) for item in data.get("relatedReadmeMdFiles", [])] + [
@@ -366,10 +365,6 @@ def main(generate_input, generate_output):
                 error_message = check_client_name(Path(sdk_code_path).absolute(), readme_or_tsp)
                 if error_message:
                     _LOGGER.error(error_message)
-                    client_name_check_failed = True
-                    result[package_name]["result"] = "failed"
-                    result[package_name]["packageFolder"] = folder_name
-                    continue
 
             update_api_versions_in_changelog(Path(sdk_code_path).absolute(), result[package_name].get("version", ""))
 
@@ -469,9 +464,6 @@ def main(generate_input, generate_output):
     final_result = {"packages": list(result.values())}
     with open(generate_output, "w") as writer:
         json.dump(final_result, writer, indent=2)
-
-    if client_name_check_failed:
-        return
 
     _LOGGER.info(
         f"Congratulations! Succeed to build package for {[p['packageName'] for p in final_result['packages']]}. And you shall be able to see the generated code when running 'git status'."

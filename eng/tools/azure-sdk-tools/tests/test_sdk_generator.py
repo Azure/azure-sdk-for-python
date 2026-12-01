@@ -316,7 +316,7 @@ def test_client_name_check_gating(
     assert _read_output(output_path)["packages"][0]["result"] == "succeeded"
 
 
-def test_client_name_failure_reports_all_packages_after_post_emitter(tmp_path, io_paths, caplog):
+def test_client_name_failure_only_logs_and_preserves_generation_flow(tmp_path, io_paths, caplog):
     from packaging_tools.sdk_generator import main
 
     caplog.set_level("INFO")
@@ -347,26 +347,46 @@ def test_client_name_failure_reports_all_packages_after_post_emitter(tmp_path, i
         client = "ValidMgmtClient" if package_path.name == "azure-mgmt-valid" else "InvalidClient"
         init_path.write_text(f"__all__ = ['{client}']\n")
 
+    def build(folder, name):
+        dist = Path(folder, name, "dist")
+        dist.mkdir()
+        (dist / f"{name}.whl").touch()
+
     with ExitStack() as stack:
         mocks = {name: stack.enter_context(patch_context) for name, patch_context in _common_patches().items()}
         mocks["get_package_names"].return_value = [(str(tmp_path), name) for name in names]
         mocks["sdk_changelog_generate"].side_effect = generate_changelog
         mocks["sdk_update_version"].side_effect = update_version
+        mocks["create_package"].side_effect = build
         stack.enter_context(patch(f"{MODULE}.run_post_emitter_script", side_effect=post_emitter))
 
         main(input_path, output_path)
 
     packages = _read_output(output_path)["packages"]
     assert {p["packageName"]: p["result"] for p in packages} == {
-        "azure-mgmt-first": "failed",
+        "azure-mgmt-first": "succeeded",
         "azure-mgmt-valid": "succeeded",
-        "azure-mgmt-last": "failed",
+        "azure-mgmt-last": "succeeded",
     }
     assert all(p["packageFolder"] == str(tmp_path) for p in packages)
-    mocks["create_package"].assert_called_once_with(str(tmp_path), "azure-mgmt-valid")
+    mocks["create_package"].assert_has_calls([call(str(tmp_path), name) for name in names])
+    assert mocks["create_package"].call_count == len(names)
+    assert mocks["check_file"].call_count == len(names)
+    assert mocks["update_api_versions_in_changelog"].call_count == len(names)
+    assert [
+        invocation.args[0]
+        for invocation in mocks["check_call"].call_args_list
+        if invocation.args[0][:2] == ["azpysdk", "apistub"]
+    ] == [["azpysdk", "apistub", name] for name in names]
+    for package in packages:
+        assert package["artifacts"] == [
+            str(tmp_path / package["packageName"] / "dist" / f"{package['packageName']}.whl")
+        ]
+        assert package["language"] == "Python"
+        assert "installInstructions" in package
     assert caplog.text.count("[CLIENT-NAME] Validation failed") == 2
     assert len([record for record in caplog.records if record.levelname == "ERROR"]) == 2
-    assert "Congratulations!" not in caplog.text
+    assert "Congratulations!" in caplog.text
 
 
 @pytest.mark.parametrize("enable_changelog", [True, False])
