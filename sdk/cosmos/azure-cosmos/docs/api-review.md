@@ -3670,7 +3670,7 @@ pass it to `.by_page(continuation_token=saved_bookmark)` on a valid new feed.
 If the app stops halfway through a page, resuming from the last saved bookmark
 can deliver that page again.
 
-**Migrating a V4 reader ([Gap 39](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-39)).** V5 cannot resume from a V4 bookmark, a raw ETag,
+**Migrating a V4 reader (Gap 39).** V5 cannot resume from a V4 bookmark, a raw ETag,
 or an item-query token: it raises `ValueError` rather than silently restarting.
 Do not save `headers["etag"]` as the bookmark. When present, it is the service's
 change-feed ETag; `pages.continuation_token` is the SDK bookmark, also exposed

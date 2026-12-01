@@ -20,6 +20,10 @@ def _scalar(value: Any) -> PartitionKeyComponent:
     """Return the base scalar value, or the undefined-key marker for an empty dictionary.
 
     Normalize surrogate pairs in strings and reject unsupported component types.
+
+    :param Any value: The partition key component to normalize.
+    :return: The normalized scalar value, or the undefined-key marker.
+    :rtype: PartitionKeyComponent
     """
     if value is None:
         return None

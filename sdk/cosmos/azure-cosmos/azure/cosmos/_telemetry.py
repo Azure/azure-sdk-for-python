@@ -526,6 +526,8 @@ class _Contribution:
         incomplete_reason = None
         if payload is not None:
             try:
+                if not isinstance(payload, dict):
+                    raise ValueError("Invalid diagnostics payload")
                 total, _, attempts = _decode_payload(payload)
                 complete = payload["complete"]
                 reasons = payload["incomplete_reasons"]

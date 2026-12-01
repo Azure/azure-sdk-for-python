@@ -67,6 +67,8 @@ class _FeedRangesResult:
 
         :param continuation_token: Token passed to by_page; must be None.
         :type continuation_token: str or None
+        :return: A context manager that guards the fetch.
+        :rtype: Iterator[None]
         :raises ValueError: A continuation token was passed.
         :raises RuntimeError: Another fetch is running on this pager, or the fetch ended without ranges.
         """
@@ -142,7 +144,16 @@ def _container_rid(
     container_link: str,
     properties: Mapping[str, Any],
 ) -> str:
-    """Return the container resource ID used by the legacy routing map."""
+    """Return the container resource ID used by the legacy routing map.
+
+    :param client_connection: Connection that may hold a cached container resource ID.
+    :type client_connection: Any
+    :param str container_link: Container link in ``dbs/{db}/colls/{container}`` form.
+    :param properties: Container properties that may already include the resource ID.
+    :type properties: Mapping[str, Any]
+    :return: The container resource ID.
+    :rtype: str
+    """
     rid = properties.get("_rid")
     if isinstance(rid, str):
         return rid

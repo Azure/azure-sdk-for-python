@@ -47,7 +47,12 @@ _QUERY_OPTIONS = {
 
 
 def uses_rust(proxy: Any) -> bool:
-    """Return whether the container uses the Rust backend."""
+    """Return whether the container uses the Rust backend.
+
+    :param Any proxy: The ContainerProxy to check.
+    :return: True if the container uses the Rust backend.
+    :rtype: bool
+    """
     # A proxy without a client context uses the selection stored on its connection.
     context = proxy._client_context  # pylint: disable=protected-access
     backend = (
@@ -58,7 +63,13 @@ def uses_rust(proxy: Any) -> bool:
 
 
 def reject_rust_continuation_token(kwargs: dict[str, Any]) -> None:
-    """Reject query and change-feed token formats that the legacy query path cannot use."""
+    """Reject query and change-feed token formats that the legacy query path cannot use.
+
+    :param dict[str, Any] kwargs: The call keywords to check for a continuation token.
+    :return: None.
+    :rtype: None
+    :raises ValueError: The continuation token belongs to an incompatible backend.
+    """
     options = kwargs.get("request_options", kwargs.get("feed_options", {})) or {}
     token = kwargs.get("continuation", options.get("continuation"))
     if isinstance(token, str) and token.startswith(("q1.", "c1.", "c2.", "cf1.")):
@@ -350,7 +361,12 @@ class QueryPageState(FeedPageState):
         return self.accept(rows, deadline) if deliver else None
 
     def invalidate(self, error: BaseException) -> None:
-        """Attach the last delivered token to an AzureError without a token, then update iterator state."""
+        """Attach the last delivered token to an AzureError without a token, then update iterator state.
+
+        :param BaseException error: The error raised while fetching a page.
+        :return: None.
+        :rtype: None
+        """
         if isinstance(error, AzureError) and not error.continuation_token:
             error.continuation_token = self.last_delivered_continuation_token
         super().invalidate(error)

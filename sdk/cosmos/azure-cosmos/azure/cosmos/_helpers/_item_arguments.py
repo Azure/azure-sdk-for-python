@@ -78,7 +78,12 @@ def merge_create_item_explicit_kwargs(
 
 
 def get_selected_backend(client_connection: Any) -> Any:
-    """Return the backend already stored on the connection, without creating one."""
+    """Return the backend already stored on the connection, without creating one.
+
+    :param Any client_connection: The client connection to read the backend from.
+    :return: The backend stored on the connection.
+    :rtype: Any
+    """
     connection_dict = getattr(client_connection, "__dict__", None)
     if isinstance(connection_dict, dict):
         backend = connection_dict.get("_backend")

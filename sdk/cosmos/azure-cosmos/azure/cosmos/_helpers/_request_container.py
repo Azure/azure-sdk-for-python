@@ -239,7 +239,13 @@ def _container_change_options_error(
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
 ) -> Optional[str]:
-    """Return the reason a container create, replace or delete cannot use the options."""
+    """Return the reason a container create, replace or delete cannot use the options.
+
+    :param Mapping[str, Any] request_options: Internal options to check.
+    :param Mapping[str, Any] operation_kwargs: Remaining operation keywords to check.
+    :return: The reason the options are unsupported, or None if they are supported.
+    :rtype: str or None
+    """
     if request_options.get(Constants.ContainerRID) is not None:
         return "does not accept a container resource ID in the request options."
     return resource_request_options_error(request_options, operation_kwargs)
@@ -323,7 +329,14 @@ def container_change_routing(
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
 ) -> OperationRouting:
-    """Keep the reason the operation cannot use the supplied container options."""
+    """Keep the reason the operation cannot use the supplied container options.
+
+    :param str operation: The name of the container operation.
+    :param Mapping[str, Any] request_options: Internal options to check.
+    :param Mapping[str, Any] operation_kwargs: Remaining operation keywords to check.
+    :return: The routing decision for the operation.
+    :rtype: OperationRouting
+    """
     error = _container_change_options_error(request_options, operation_kwargs)
     return OperationRouting(
         operation, error is None,
