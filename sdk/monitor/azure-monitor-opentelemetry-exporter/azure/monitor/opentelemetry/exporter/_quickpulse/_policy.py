@@ -24,7 +24,10 @@ _DNS_AUTHORITY = re.compile(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*(?::[0-9]+)?")
 
 
 def _get_redirect_url(location: str) -> Optional[SplitResult]:
-    """Return a redirect with a canonical trusted authority, or None if it is invalid."""
+    """Return a redirect with a canonical trusted authority, or None if it is invalid.
+
+    :param str location: The URL from the Live Metrics redirect header.
+    """
     # Reject characters that URL parsers can strip or interpret as delimiters before parsing.
     if "\\" in location or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in location):
         return None
