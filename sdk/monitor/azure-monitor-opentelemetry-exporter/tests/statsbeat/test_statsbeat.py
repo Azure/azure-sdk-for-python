@@ -145,7 +145,10 @@ class TestStatsbeat(unittest.TestCase):
         connection_string = (
             "InstrumentationKey=4321abcd-5678-4efa-8abc-1234567890ab;IngestionEndpoint=https://custom.example"
         )
-        settings = {"DEFAULT_STATS_CONNECTION_STRING": connection_string}
+        settings = {
+            "FEATURE_SDK_STATS": json.dumps({"default": "enabled"}),
+            "DEFAULT_STATS_CONNECTION_STRING": connection_string,
+        }
         _STATSBEAT_STATE["CUSTOM_EVENTS_FEATURE_SET"] = True
 
         def respond(*args):
@@ -208,6 +211,32 @@ class TestStatsbeat(unittest.TestCase):
         config_manager._notify_callbacks({"FEATURE_SDK_STATS": json.dumps({"default": "enabled"})})
         self.assertTrue(manager.is_initialized())
 
+    def test_startup_settings_without_sdkstats_feature_keep_sdkstats_off(self):
+        """OneSettings settings that do not enable FEATURE_SDK_STATS keep SDKStats off at startup.
+
+        Only empty settings, from a failed or unusable first fetch, fall back to the built-in destination.
+        """
+        connection_string = (
+            "InstrumentationKey=4321abcd-5678-4efa-8abc-1234567890ab;IngestionEndpoint=https://custom.example"
+        )
+        for feature in (None, "not-json"):
+            with self.subTest(feature=feature):
+                exporter, manager, config_manager, timer, track = self._create_pending_exporter()
+                settings = {"DEFAULT_STATS_CONNECTION_STRING": connection_string}
+                if feature is not None:
+                    settings["FEATURE_SDK_STATS"] = feature
+                with mock.patch(
+                    "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
+                    return_value=OneSettingsResponse(settings=settings),
+                ):
+                    config_manager.get_configuration_and_refresh_interval()
+                self.assertFalse(manager.is_initialized())
+                timer.assert_not_called()
+                track.assert_not_called()
+                self.assertIsNotNone(exporter)
+                # Reset the shared configuration manager so the next case waits for its own first fetch.
+                config_manager.shutdown()
+
     def test_late_exporter_reuses_completed_config_without_default_setup(self):
         """An exporter created after the first fetch reuses its result without another request.
 
@@ -220,7 +249,12 @@ class TestStatsbeat(unittest.TestCase):
         )
         with mock.patch(
             "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
-            return_value=OneSettingsResponse(settings={"DEFAULT_STATS_CONNECTION_STRING": connection_string}),
+            return_value=OneSettingsResponse(
+                settings={
+                    "FEATURE_SDK_STATS": json.dumps({"default": "enabled"}),
+                    "DEFAULT_STATS_CONNECTION_STRING": connection_string,
+                }
+            ),
         ):
             _ConfigurationManager.get_configuration_and_refresh_interval(config_manager)
         with mock.patch(

@@ -43,16 +43,20 @@ def get_statsbeat_configuration_callback(settings: Dict[str, str], initial_confi
     This function handles dynamic enabling/disabling of statbeat based on configuration.
     Also updates statsbeat config if ingestion endpoint changes.
 
-    :param settings: Configuration settings from onesettings
+    :param settings: Configuration settings from onesettings. Empty when the first OneSettings
+        attempt failed or returned no usable configuration.
     :type settings: Dict[str, str]
     :param initial_config: Configuration to use before the first SDKStats initialization.
     :type initial_config: Optional[StatsbeatConfig]
     """
     manager = get_statsbeat_manager()
 
-    # Check if SDK stats should be enabled based on configuration
+    # Check if SDK stats should be enabled based on configuration. OneSettings settings must explicitly
+    # enable FEATURE_SDK_STATS; a missing or unreadable value disables SDKStats.
+    # Empty settings are the exception: they mean the first OneSettings attempt failed, and the spec
+    # requires SDKStats to start with the built-in destination in that case.
     sdk_stats_enabled = evaluate_feature(_ONE_SETTINGS_FEATURE_SDK_STATS, settings)
-    if sdk_stats_enabled is not False:
+    if not settings or sdk_stats_enabled:
         current_config = manager.get_current_config() or initial_config
         # Since config is preserved between shutdowns,
         # It will only be None if never initialized
