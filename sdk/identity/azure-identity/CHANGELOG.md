@@ -1,5 +1,15 @@
 # Release History
 
+## 1.27.2 (Unreleased)
+
+### Features Added
+
+### Breaking Changes
+
+### Bugs Fixed
+
+### Other Changes
+
 ## 1.27.1 (2026-11-17)
 
 ### Bugs Fixed
