@@ -212,6 +212,10 @@ class TestStatsbeatConfig(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_from_config_requires_its_own_key_and_endpoint(self):
+        """OneSettings destinations missing a key or a valid ingestion endpoint use the built-in destination.
+
+        The customer's environment connection string must not fill in the missing values.
+        """
         key = "4321abcd-5678-4efa-8abc-1234567890ab"
         invalid_destinations = (
             "invalid-connection-string",
@@ -435,6 +439,10 @@ class TestStatsbeatManager(unittest.TestCase):
     @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.time.monotonic")
     @patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.threading.Timer")
     def test_initial_export_delay_includes_onesettings_wait(self, timer, monotonic):
+        """Time spent waiting for OneSettings counts toward the 15-second initial export delay.
+
+        A 5-second wait leaves 10 seconds; a 20-second wait exports immediately.
+        """
         self.manager._start_time = 100
         self.manager._initialized = True
         self.manager._meter_provider = Mock()

@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional, Union
 import inspect
 import logging
 import weakref
@@ -51,7 +51,9 @@ class _ConfigurationManager(metaclass=Singleton):
         # Consecutive transient-error count for exponential backoff on change-detection (e2) calls
         self._backoff_attempts = 0
         self._callbacks = []
-        self._initial_fetch_callbacks = []
+        # Callbacks waiting for the first OneSettings attempt, stored like _callbacks (functions or
+        # WeakMethods for bound methods). They move to _callbacks once that attempt completes.
+        self._initial_fetch_callbacks: List[Union[Callable[[Dict[str, str]], Any], weakref.WeakMethod]] = []
         self._initial_fetch_complete = False
         self._initialized = False
 
@@ -87,6 +89,11 @@ class _ConfigurationManager(metaclass=Singleton):
         # singleton. This fixes the leak even when the exporter is dropped without calling shutdown().
         # Plain functions (module-level SDK callbacks) are stored as-is: they live for the process
         # anyway and are not weakref-friendly.
+        #
+        # With wait_for_initial_fetch=True, the callback is held back until the first OneSettings
+        # attempt completes, then invoked once with the fetched settings (or {} when the attempt
+        # failed) and registered for later changes. If that attempt has already completed, it is
+        # invoked immediately with the cached result, even when the cache is empty.
         if inspect.ismethod(callback):
             stored = weakref.WeakMethod(callback)
         else:
@@ -108,6 +115,13 @@ class _ConfigurationManager(metaclass=Singleton):
             self._invoke_callback(stored, cached_settings)
 
     def _complete_initial_fetch(self):
+        """Release callbacks waiting for the first OneSettings attempt.
+
+        Runs once per worker lifetime, after the first attempt succeeds, fails or returns no settings.
+        Waiting callbacks are moved to the change-notification list and invoked with the cached
+        settings; an empty dictionary tells them to use their built-in defaults. Later calls are no-ops
+        until shutdown() resets the state.
+        """
         with self._state_lock:
             if self._initial_fetch_complete:
                 return

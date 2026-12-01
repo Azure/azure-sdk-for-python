@@ -232,6 +232,10 @@ class TestConfigurationManager(unittest.TestCase):
 
     @patch("azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request")
     def test_initial_fetch_callbacks_wait_for_config_and_replay(self, request):
+        """Waiting callbacks run only after the first fetch, receive its settings and follow later changes.
+
+        A callback registered after that fetch receives the cached settings immediately.
+        """
         manager = _ConfigurationManager()
         callback = Mock()
         manager.register_callback(callback, wait_for_initial_fetch=True)
@@ -239,6 +243,7 @@ class TestConfigurationManager(unittest.TestCase):
         settings = {"DEFAULT_STATS_CONNECTION_STRING": "configured-destination"}
 
         def respond(url, *args):
+            # Simulate a CHANGE then CONFIG response, checking the callback has not run mid-fetch.
             callback.assert_not_called()
             if url == _ONE_SETTINGS_CHANGE_URL:
                 return OneSettingsResponse(etag="new")
@@ -259,6 +264,10 @@ class TestConfigurationManager(unittest.TestCase):
 
     @patch("azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request")
     def test_initial_fetch_callbacks_release_on_failure_or_empty_config(self, request):
+        """Failed, unchanged, empty or malformed first fetches still release callbacks with {}.
+
+        This lets SDKStats start with its built-in destination instead of waiting indefinitely.
+        """
         responses = (
             [OneSettingsResponse(has_exception=True)],
             [OneSettingsResponse(status_code=500)],
@@ -283,6 +292,7 @@ class TestConfigurationManager(unittest.TestCase):
 
     @patch("azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request")
     def test_initial_fetch_exception_releases_callbacks(self, request):
+        """An unexpected exception during the first fetch still releases waiting callbacks with {}."""
         manager = _ConfigurationManager()
         callback = Mock()
         manager.register_callback(callback, wait_for_initial_fetch=True)

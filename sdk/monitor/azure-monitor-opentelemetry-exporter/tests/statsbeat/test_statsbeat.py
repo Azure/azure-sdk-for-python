@@ -90,6 +90,13 @@ class TestStatsbeat(unittest.TestCase):
                     self.assertEqual(_get_stats_connection_string(endpoint), expected)
 
     def _create_pending_exporter(self):
+        """Create a real exporter whose SDKStats setup is waiting for the first OneSettings fetch.
+
+        The worker thread, warmup timer, VM metadata lookup and ingestion transport are mocked.
+
+        :return: The exporter, SDKStats manager, configuration manager, Timer mock and track mock.
+        :rtype: tuple
+        """
         patches = (
             mock.patch("azure.monitor.opentelemetry.exporter._configuration._worker._ConfigurationWorker"),
             mock.patch("azure.monitor.opentelemetry.exporter.statsbeat._manager.threading.Timer"),
@@ -122,6 +129,10 @@ class TestStatsbeat(unittest.TestCase):
         return exporter, StatsbeatManager(), config_manager, mocks[1], mocks[3]
 
     def test_startup_waits_for_config_and_first_export_uses_configured_route(self):
+        """No SDKStats setup or export happens before OneSettings responds.
+
+        The first export, including long-interval Attach and Feature metrics, uses the configured destination.
+        """
         exporter, manager, config_manager, timer, track = self._create_pending_exporter()
         self.assertFalse(manager.is_initialized())
         self.assertIsNone(manager._meter_provider)
@@ -134,6 +145,7 @@ class TestStatsbeat(unittest.TestCase):
         _STATSBEAT_STATE["CUSTOM_EVENTS_FEATURE_SET"] = True
 
         def respond(*args):
+            # Check that nothing is set up or exported while the request is in flight.
             self.assertFalse(manager.is_initialized())
             track.assert_not_called()
             return OneSettingsResponse(settings=settings)
@@ -157,6 +169,10 @@ class TestStatsbeat(unittest.TestCase):
         self.assertEqual(manager.get_current_config().endpoint, exporter._endpoint)
 
     def test_startup_failure_falls_back_to_effective_endpoint_boundary(self):
+        """A failed first fetch uses the built-in destination for the exporter's current endpoint.
+
+        An endpoint updated while waiting (here EU) selects the EU destination.
+        """
         exporter, manager, config_manager, timer, track = self._create_pending_exporter()
         exporter._endpoint = "https://westeurope-5.in.applicationinsights.azure.com"
         exporter._region = "westeurope"
@@ -171,6 +187,10 @@ class TestStatsbeat(unittest.TestCase):
         track.assert_called_once()
 
     def test_startup_disable_prevents_setup_and_can_be_reenabled(self):
+        """When OneSettings disables SDKStats at startup, nothing is set up or exported.
+
+        A later enable starts SDKStats without restarting the app.
+        """
         exporter, manager, config_manager, timer, track = self._create_pending_exporter()
         with mock.patch(
             "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
@@ -185,6 +205,10 @@ class TestStatsbeat(unittest.TestCase):
         self.assertTrue(manager.is_initialized())
 
     def test_late_exporter_reuses_completed_config_without_default_setup(self):
+        """An exporter created after the first fetch reuses its result without another request.
+
+        It never starts with the built-in destination first.
+        """
         exporter, manager, config_manager, timer, track = self._create_pending_exporter()
         config_manager.get_configuration_and_refresh_interval = mock.Mock()
         connection_string = (
