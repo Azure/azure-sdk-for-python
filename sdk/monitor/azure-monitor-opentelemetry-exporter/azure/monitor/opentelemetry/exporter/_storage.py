@@ -6,13 +6,17 @@ import json
 import logging
 import os
 import random
-import subprocess
+import stat
 import threading
 import errno
 from typing import Union, Optional, Any, Generator, Tuple, List, Type
 from enum import Enum
 
 from azure.monitor.opentelemetry.exporter._utils import PeriodicTask
+from azure.monitor.opentelemetry.exporter._storage_directory import (
+    _check_storage_subdirectory,
+    _ensure_storage_directory,
+)
 
 from azure.monitor.opentelemetry.exporter.statsbeat.customer._state import (
     get_local_storage_setup_state_exception,
@@ -23,7 +27,6 @@ from azure.monitor.opentelemetry.exporter.statsbeat.customer._state import (
 
 logger = logging.getLogger(__name__)
 
-ICACLS_PATH = os.path.join(os.environ.get("SYSTEMDRIVE", "C:"), r"\Windows\System32\icacls.exe")
 _CAPACITY_LOCKS: dict[str, threading.Lock] = {}
 _CAPACITY_LOCKS_GUARD = threading.Lock()
 
@@ -43,6 +46,14 @@ def _now() -> datetime.datetime:
 
 def _seconds(seconds: int) -> datetime.timedelta:
     return datetime.timedelta(seconds=seconds)
+
+
+def _is_storage_file(path: str) -> bool:
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    return stat.S_ISREG(info.st_mode) and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
 
 
 class StorageExportResult(Enum):
@@ -190,7 +201,7 @@ class LocalFileStorage:
             try:
                 for name in sorted(os.listdir(self._path)):
                     path = os.path.join(self._path, name)
-                    if not os.path.isfile(path):
+                    if not _is_storage_file(path):
                         continue  # skip if not a file
                     if path.endswith(".tmp"):
                         if name < timeout_deadline:
@@ -277,60 +288,10 @@ class LocalFileStorage:
         :rtype: bool
         """
         try:
-            # Create path if it doesn't exist
-            os.makedirs(self._path, exist_ok=True)
-            # Windows
-            if os.name == "nt":
-                user = self._get_current_user()
-                if not user:
-                    logger.warning("Failed to retrieve current user. Skipping folder permission setup.")
-                    return False
-                result = subprocess.run(
-                    [
-                        ICACLS_PATH,
-                        self._path,
-                        "/grant",
-                        "*S-1-5-32-544:(OI)(CI)F",  # Full permission for Administrators
-                        f"{user}:(OI)(CI)F",
-                        "/inheritance:r",
-                    ],
-                    check=False,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-                if result.returncode == 0:
-                    return True
-            # Unix
-            else:
-                open_flags = (
-                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW  # pylint: disable=no-member  # cspell:disable-line
-                )
-                dir_fd = os.open(self._path, open_flags)
-                try:
-                    dir_stat = os.fstat(dir_fd)
-                    owner_uid = dir_stat.st_uid
-                    current_uid = os.getuid()  # pylint: disable=no-member
-                    if owner_uid not in (current_uid, 0):
-                        if self._capacity_lock is not None:
-                            logger.error(
-                                "Storage setup failed. Configure a directory owned by the current user or admin."
-                            )
-                        else:
-                            logger.error(
-                                "Storage directory %s is owned by uid %d, not the current user (%d) or admin (uid 0). "
-                                "Refusing to use this directory.",
-                                self._path,
-                                owner_uid,
-                                current_uid,
-                            )
-                        set_local_storage_setup_state_exception(
-                            f"Directory owned by uid {owner_uid}, expected {current_uid} or 0"
-                        )
-                        return False
-                    os.fchmod(dir_fd, 0o700)  # pylint: disable=no-member  # cspell:disable-line
-                finally:
-                    os.close(dir_fd)
-                return True
+            if self._capacity_lock is not None:
+                _ensure_storage_directory(self._capacity_path)
+            _ensure_storage_directory(self._path)
+            return True
         except OSError as error:
             if getattr(error, "errno", None) == errno.EROFS:  # cspell:disable-line
                 set_local_storage_setup_state_readonly()
@@ -340,16 +301,28 @@ class LocalFileStorage:
             set_local_storage_setup_state_exception(str(ex))
         return False
 
+    def _walk_storage_files(self) -> Generator[Tuple[str, List[str]], None, None]:
+        for dirpath, dirnames, filenames in os.walk(self._capacity_path):
+            safe_dirs = []
+            for name in dirnames:
+                try:
+                    _check_storage_subdirectory(os.path.join(dirpath, name))
+                except OSError:
+                    logger.warning("Skipping an inaccessible or unsafe retry storage directory.")
+                else:
+                    safe_dirs.append(name)
+            dirnames[:] = safe_dirs
+            yield dirpath, filenames
+
     def _check_storage_size(self) -> bool:
         if self._capacity_lock is not None:
             self._cleanup_expired_capacity()
         size = 0
-        # pylint: disable=unused-variable
-        for dirpath, dirnames, filenames in os.walk(self._capacity_path):
+        for dirpath, filenames in self._walk_storage_files():
             for filename in filenames:
                 path = os.path.join(dirpath, filename)
                 # skip if it is symbolic link
-                if not os.path.islink(path):
+                if _is_storage_file(path):
                     try:
                         size += os.path.getsize(path)
                     except OSError:
@@ -374,10 +347,10 @@ class LocalFileStorage:
         lease_deadline = _fmt(now)
         retention_deadline = _fmt(now - _seconds(self._retention_period))
         timeout_deadline = _fmt(now - _seconds(self._write_timeout))
-        for dirpath, _, filenames in os.walk(self._capacity_path):
+        for dirpath, filenames in self._walk_storage_files():
             for filename in filenames:
                 path = os.path.join(dirpath, filename)
-                if os.path.islink(path):
+                if not _is_storage_file(path):
                     continue
                 if filename.endswith(".tmp"):
                     if filename < timeout_deadline:
@@ -403,13 +376,3 @@ class LocalFileStorage:
                             logger.warning("Data expired. Check storage_retention_period.")
                     except OSError:
                         pass
-
-    def _get_current_user(self) -> str:
-        user = ""
-        domain = os.environ.get("USERDOMAIN")
-        username = os.environ.get("USERNAME")
-        if domain and username:
-            user = f"{domain}\\{username}"
-        else:
-            user = os.getlogin()
-        return user

@@ -4,9 +4,11 @@
 import errno
 import os
 import shutil
+import sys
 import tempfile
 import threading
 import unittest
+from contextlib import contextmanager
 from unittest import mock
 
 from azure.monitor.opentelemetry.exporter._storage import (
@@ -19,11 +21,19 @@ from azure.monitor.opentelemetry.exporter._storage import (
 )
 
 from azure.monitor.opentelemetry.exporter.export._base import _get_storage_directory
+from azure.monitor.opentelemetry.exporter._storage_directory import _ensure_storage_directory
 
 TEST_FOLDER = os.path.abspath(".test.storage")
 DUMMY_INSTRUMENTATION_KEY = "00000000-0000-0000-0000-000000000000"
 TEST_USER = "multiuser-test"
 STORAGE_MODULE = "azure.monitor.opentelemetry.exporter._storage"
+
+
+@contextmanager
+def mock_unix():
+    with mock.patch("os.name", "posix"), mock.patch("sys.platform", "linux"):
+        yield
+
 
 # Ensure Unix-only constants exist for cross-platform testing.
 # These are used by the fd-based permission checks in the Unix code path;
@@ -742,7 +752,7 @@ class TestLocalFileStorage(unittest.TestCase):
         set_local_storage_setup_state_exception("")
 
         # Mock os.makedirs to raise OSError during folder permissions check
-        with mock.patch("os.makedirs", side_effect=OSError(test_error_message)):
+        with mock.patch(f"{STORAGE_MODULE}._ensure_storage_directory", side_effect=OSError(test_error_message)):
             stor = LocalFileStorage(os.path.join(TEST_FOLDER, "permission_error_test"))
 
             # Storage should be disabled due to permission error
@@ -774,7 +784,7 @@ class TestLocalFileStorage(unittest.TestCase):
         set_local_storage_setup_state_exception("")
 
         # Mock os.makedirs to raise a generic exception
-        with mock.patch("os.makedirs", side_effect=RuntimeError(test_error_message)):
+        with mock.patch(f"{STORAGE_MODULE}._ensure_storage_directory", side_effect=RuntimeError(test_error_message)):
             stor = LocalFileStorage(os.path.join(TEST_FOLDER, "generic_error_test"))
 
             # Storage should be disabled due to exception
@@ -810,7 +820,7 @@ class TestLocalFileStorage(unittest.TestCase):
         readonly_error.errno = errno.EROFS  # cspell:disable-line
 
         # Mock os.makedirs to raise READONLY error
-        with mock.patch("os.makedirs", side_effect=readonly_error):
+        with mock.patch(f"{STORAGE_MODULE}._ensure_storage_directory", side_effect=readonly_error):
             stor = LocalFileStorage(os.path.join(TEST_FOLDER, "readonly_fs_test"))
 
             # Storage should be disabled due to readonly filesystem
@@ -828,83 +838,76 @@ class TestLocalFileStorage(unittest.TestCase):
         # Clean up - note: cannot easily reset readonly state, but test isolation should handle this
         set_local_storage_setup_state_exception("")
 
-    def test_check_and_set_folder_permissions_windows_icacls_failure_sets_exception_state(self):
-        test_input = (1, 2, 3)
+    @unittest.skipUnless(os.name == "nt", "Windows access lists")
+    def test_windows_refuses_untrusted_access_list(self):
+        import win32file
+        import win32security
 
-        from azure.monitor.opentelemetry.exporter.statsbeat.customer._state import (
-            get_local_storage_setup_state_exception,
-            get_local_storage_setup_state_readonly,
-            set_local_storage_setup_state_exception,
-        )
+        path = os.path.join(TEST_FOLDER, "private")
+        _ensure_storage_directory(path)
+        everyone = win32security.CreateWellKnownSid(win32security.WinWorldSid, None)
+        original = win32security.GetSecurityInfo
+        with mock.patch.object(win32security, "GetSecurityInfo") as get_info:
 
-        # Clear any existing exception state (set to empty string, not None)
-        set_local_storage_setup_state_exception("")
+            def with_extra_grant(*args):
+                sd = original(*args)
+                if os.path.basename(win32file.GetFinalPathNameByHandle(args[0], 0)) != "private":
+                    return sd
+                acl = sd.GetSecurityDescriptorDacl()
+                acl.AddAccessAllowedAce(win32security.ACL_REVISION, 0x10000000, everyone)
+                sd.SetSecurityDescriptorDacl(True, acl, False)
+                return sd
 
-        # Mock Windows environment and icacls failure
-        with mock.patch("os.name", "nt"):  # Windows
-            with mock.patch("os.makedirs"):  # Allow directory creation
-                with mock.patch.object(LocalFileStorage, "_get_current_user", return_value="DOMAIN\\user"):
-                    # Mock subprocess.run to return failure (non-zero return code)
-                    mock_result = mock.MagicMock()
-                    mock_result.returncode = 1  # Failure
+            get_info.side_effect = with_extra_grant
+            with self.assertRaises(PermissionError):
+                _ensure_storage_directory(path)
 
-                    with mock.patch("subprocess.run", return_value=mock_result):
-                        stor = LocalFileStorage(os.path.join(TEST_FOLDER, "icacls_failure_test"))
+    @unittest.skipUnless(os.name == "nt", "Windows reparse attributes")
+    def test_windows_refuses_reparse_directory_before_creating_children(self):
+        import win32con
+        import win32file
 
-                        # Storage should be disabled due to icacls failure
-                        self.assertFalse(stor._enabled)
+        path = os.path.join(TEST_FOLDER, "not-created")
+        flags = win32con.FILE_ATTRIBUTE_DIRECTORY | win32con.FILE_ATTRIBUTE_REPARSE_POINT
+        with mock.patch.object(win32file, "GetFileInformationByHandle", return_value=(flags,)):
+            with self.assertRaises(PermissionError):
+                _ensure_storage_directory(path)
+        self.assertFalse(os.path.exists(path))
 
-                        # Exception state should still be empty string since icacls failure doesn't set exception
-                        exception_state = get_local_storage_setup_state_exception()
-                        self.assertEqual(exception_state, "")
+    @unittest.skipIf(os.name == "nt", "POSIX directory modes")
+    def test_refuses_writable_parent_without_creating_cache(self):
+        parent = os.path.join(os.path.realpath(TEST_FOLDER), "parent")
+        os.mkdir(parent, 0o700)
+        os.chmod(parent, 0o770)
+        path = os.path.join(parent, "retry")
+        with self.assertRaises(PermissionError):
+            _ensure_storage_directory(path)
+        self.assertFalse(os.path.exists(path))
+        self.assertEqual(os.stat(parent).st_mode & 0o777, 0o770)
 
-                        # When storage is disabled, put() behavior depends on readonly state
-                        result = stor.put(test_input)
-                        if get_local_storage_setup_state_readonly():
-                            # Readonly takes priority - readonly state may be set by previous tests
-                            self.assertEqual(result, StorageExportResult.CLIENT_READONLY)
-                        else:
-                            # If readonly not set, should return CLIENT_STORAGE_DISABLED
-                            self.assertEqual(result, StorageExportResult.CLIENT_STORAGE_DISABLED)
+    @unittest.skipIf(os.name == "nt", "POSIX directory modes")
+    def test_private_directories_below_sticky_parent(self):
+        parent = os.path.join(os.path.realpath(TEST_FOLDER), "shared")
+        os.mkdir(parent, 0o700)
+        os.chmod(parent, 0o1777)
+        intermediate = os.path.join(parent, "private")
+        cache = os.path.join(intermediate, "cache")
+        _ensure_storage_directory(cache)
+        self.assertEqual(os.stat(intermediate).st_mode & 0o777, 0o700)
+        self.assertEqual(os.stat(cache).st_mode & 0o777, 0o700)
 
-                        stor.close()
+    @unittest.skipUnless(sys.platform == "darwin", "Darwin extended access lists")
+    def test_macos_rejects_extended_write_grant_on_parent(self):
+        import getpass
+        import subprocess
 
-        # Clean up
-        set_local_storage_setup_state_exception("")
-
-    def test_check_and_set_folder_permissions_windows_user_retrieval_failure(self):
-        test_input = (1, 2, 3)
-
-        from azure.monitor.opentelemetry.exporter.statsbeat.customer._state import (
-            get_local_storage_setup_state_readonly,
-            set_local_storage_setup_state_exception,
-        )
-
-        # Clear any existing exception state (set to empty string, not None)
-        set_local_storage_setup_state_exception("")
-
-        # Mock Windows environment and user retrieval failure
-        with mock.patch("os.name", "nt"):  # Windows
-            with mock.patch("os.makedirs"):  # Allow directory creation
-                with mock.patch.object(LocalFileStorage, "_get_current_user", return_value=None):
-                    stor = LocalFileStorage(os.path.join(TEST_FOLDER, "user_failure_test"))
-
-                    # Storage should be disabled due to user retrieval failure
-                    self.assertFalse(stor._enabled)
-
-                    # When storage is disabled, put() behavior depends on readonly state
-                    result = stor.put(test_input)
-                    if get_local_storage_setup_state_readonly():
-                        # Readonly takes priority - readonly state may be set by previous tests
-                        self.assertEqual(result, StorageExportResult.CLIENT_READONLY)
-                    else:
-                        # If readonly not set, should return CLIENT_STORAGE_DISABLED
-                        self.assertEqual(result, StorageExportResult.CLIENT_STORAGE_DISABLED)
-
-                    stor.close()
-
-        # Clean up
-        set_local_storage_setup_state_exception("")
+        parent = os.path.join(TEST_FOLDER, "acl-parent")
+        os.mkdir(parent, 0o700)
+        subprocess.run(["/bin/chmod", "+a", f"user:{getpass.getuser()} allow add_file", parent], check=True)
+        path = os.path.join(parent, "retry")
+        with self.assertRaises(PermissionError):
+            _ensure_storage_directory(path)
+        self.assertFalse(os.path.exists(path))
 
     def test_check_and_set_folder_permissions_unix_chmod_exception_sets_exception_state(self):
         test_input = (1, 2, 3)
@@ -921,13 +924,14 @@ class TestLocalFileStorage(unittest.TestCase):
 
         mock_stat_result = mock.MagicMock()
         mock_stat_result.st_uid = 1000
+        mock_stat_result.st_mode = 0o700
 
         # Mock Unix environment and fchmod failure  # cspell:disable-line
-        with mock.patch("os.name", "posix"):  # Unix
+        with mock_unix():
             with mock.patch("os.makedirs"):  # Allow directory creation
                 with mock.patch("os.open", return_value=99):
                     with mock.patch("os.fstat", return_value=mock_stat_result):
-                        with mock.patch("os.getuid", create=True, return_value=1000):
+                        with mock.patch("os.geteuid", create=True, return_value=1000):
                             with mock.patch(
                                 "os.fchmod", create=True, side_effect=OSError(test_error_message)  # cspell:disable-line
                             ):
@@ -968,7 +972,7 @@ class TestLocalFileStorage(unittest.TestCase):
         set_local_storage_setup_state_exception("")
 
         # First storage instance that sets exception state
-        with mock.patch("os.makedirs", side_effect=OSError(test_error_message)):
+        with mock.patch(f"{STORAGE_MODULE}._ensure_storage_directory", side_effect=OSError(test_error_message)):
             stor1 = LocalFileStorage(os.path.join(TEST_FOLDER, "persistent_error_test1"))
             self.assertFalse(stor1._enabled)
             self.assertEqual(get_local_storage_setup_state_exception(), test_error_message)
@@ -1248,23 +1252,20 @@ class TestLocalFileStorage(unittest.TestCase):
 
         storage_abs_path = _get_storage_directory(DUMMY_INSTRUMENTATION_KEY)
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
+        with mock_unix():
             fchmod_calls = []  # cspell:disable-line
-            makedirs_calls = []
 
             def mock_fchmod(fd, mode):  # cspell:disable-line
                 fchmod_calls.append((fd, oct(mode)))  # cspell:disable-line
 
-            def mock_makedirs(path, mode=0o777, exist_ok=False):
-                makedirs_calls.append((path, oct(mode), exist_ok))
-
             mock_stat_result = mock.MagicMock()
             mock_stat_result.st_uid = 1000
+            mock_stat_result.st_mode = 0o700
 
-            with mock.patch(f"{STORAGE_MODULE}.os.makedirs", side_effect=mock_makedirs):
+            with mock.patch(f"{STORAGE_MODULE}.os.mkdir") as mkdir:
                 with mock.patch(f"{STORAGE_MODULE}.os.open", return_value=99):
                     with mock.patch(f"{STORAGE_MODULE}.os.fstat", return_value=mock_stat_result):
-                        with mock.patch(f"{STORAGE_MODULE}.os.getuid", create=True, return_value=1000):
+                        with mock.patch(f"{STORAGE_MODULE}.os.geteuid", create=True, return_value=1000):
                             with mock.patch(
                                 f"{STORAGE_MODULE}.os.fchmod",  # cspell:disable-line
                                 create=True,
@@ -1276,11 +1277,7 @@ class TestLocalFileStorage(unittest.TestCase):
 
                                         self.assertTrue(stor._enabled)
 
-                                        self.assertEqual(
-                                            makedirs_calls,
-                                            [(storage_abs_path, "0o777", True)],
-                                            f"Unexpected makedirs calls: {makedirs_calls}",
-                                        )
+                                        mkdir.assert_not_called()
 
                                         self.assertEqual(
                                             [(99, "0o700")],
@@ -1304,12 +1301,12 @@ class TestLocalFileStorage(unittest.TestCase):
 
         storage_abs_path = _get_storage_directory(DUMMY_INSTRUMENTATION_KEY)
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
+        with mock_unix():
 
-            def mock_makedirs(path, mode=0o777, exist_ok=False):
-                raise PermissionError("Operation not permitted on parent directory")
-
-            with mock.patch(f"{STORAGE_MODULE}.os.makedirs", side_effect=mock_makedirs):
+            with mock.patch(
+                f"{STORAGE_MODULE}._ensure_storage_directory",
+                side_effect=PermissionError("Operation not permitted on parent directory"),
+            ):
                 with mock.patch(f"{STORAGE_MODULE}.os.chmod"):
                     with mock.patch(f"{STORAGE_MODULE}.os.path.abspath", side_effect=lambda path: path):
                         stor = LocalFileStorage(storage_abs_path)
@@ -1337,18 +1334,19 @@ class TestLocalFileStorage(unittest.TestCase):
 
         storage_abs_path = _get_storage_directory(DUMMY_INSTRUMENTATION_KEY)
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
+        with mock_unix():
 
             def mock_fchmod(fd, mode):  # cspell:disable-line
                 raise PermissionError(test_error_message)
 
             mock_stat_result = mock.MagicMock()
             mock_stat_result.st_uid = 1000
+            mock_stat_result.st_mode = 0o700
 
             with mock.patch(f"{STORAGE_MODULE}.os.makedirs"):
                 with mock.patch(f"{STORAGE_MODULE}.os.open", return_value=99):
                     with mock.patch(f"{STORAGE_MODULE}.os.fstat", return_value=mock_stat_result):
-                        with mock.patch(f"{STORAGE_MODULE}.os.getuid", create=True, return_value=1000):
+                        with mock.patch(f"{STORAGE_MODULE}.os.geteuid", create=True, return_value=1000):
                             with mock.patch(
                                 f"{STORAGE_MODULE}.os.fchmod",  # cspell:disable-line
                                 create=True,
@@ -1379,12 +1377,13 @@ class TestLocalFileStorage(unittest.TestCase):
 
         mock_stat_result = mock.MagicMock()
         mock_stat_result.st_uid = 4242
+        mock_stat_result.st_mode = 0o700
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
+        with mock_unix():
             with mock.patch(f"{STORAGE_MODULE}.os.makedirs"):
                 with mock.patch(f"{STORAGE_MODULE}.os.open", return_value=99):
                     with mock.patch(f"{STORAGE_MODULE}.os.fstat", return_value=mock_stat_result):
-                        with mock.patch(f"{STORAGE_MODULE}.os.getuid", create=True, return_value=4242):
+                        with mock.patch(f"{STORAGE_MODULE}.os.geteuid", create=True, return_value=4242):
                             with mock.patch(
                                 f"{STORAGE_MODULE}.os.fchmod", create=True  # cspell:disable-line
                             ) as mock_fchmod:  # cspell:disable-line
@@ -1408,12 +1407,13 @@ class TestLocalFileStorage(unittest.TestCase):
 
         mock_stat_result = mock.MagicMock()
         mock_stat_result.st_uid = 0  # root
+        mock_stat_result.st_mode = 0o700
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
+        with mock_unix():
             with mock.patch(f"{STORAGE_MODULE}.os.makedirs"):
                 with mock.patch(f"{STORAGE_MODULE}.os.open", return_value=99):
                     with mock.patch(f"{STORAGE_MODULE}.os.fstat", return_value=mock_stat_result):
-                        with mock.patch(f"{STORAGE_MODULE}.os.getuid", create=True, return_value=4242):
+                        with mock.patch(f"{STORAGE_MODULE}.os.geteuid", create=True, return_value=4242):
                             with mock.patch(
                                 f"{STORAGE_MODULE}.os.fchmod", create=True  # cspell:disable-line
                             ) as mock_fchmod:  # cspell:disable-line
@@ -1439,11 +1439,11 @@ class TestLocalFileStorage(unittest.TestCase):
         mock_stat_result = mock.MagicMock()
         mock_stat_result.st_uid = 9999  # attacker
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
+        with mock_unix():
             with mock.patch(f"{STORAGE_MODULE}.os.makedirs"):
                 with mock.patch(f"{STORAGE_MODULE}.os.open", return_value=99):
                     with mock.patch(f"{STORAGE_MODULE}.os.fstat", return_value=mock_stat_result):
-                        with mock.patch(f"{STORAGE_MODULE}.os.getuid", create=True, return_value=4242):
+                        with mock.patch(f"{STORAGE_MODULE}.os.geteuid", create=True, return_value=4242):
                             with mock.patch(
                                 f"{STORAGE_MODULE}.os.fchmod", create=True  # cspell:disable-line
                             ) as mock_fchmod:  # cspell:disable-line
@@ -1477,12 +1477,12 @@ class TestLocalFileStorage(unittest.TestCase):
         mock_stat_result = mock.MagicMock()
         mock_stat_result.st_uid = 5000  # attacker's uid
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
+        with mock_unix():
             with mock.patch(f"{STORAGE_MODULE}.os.makedirs"):  # dir already exists
                 with mock.patch(f"{STORAGE_MODULE}.os.open", return_value=99):
                     with mock.patch(f"{STORAGE_MODULE}.os.fstat", return_value=mock_stat_result):
                         with mock.patch(
-                            f"{STORAGE_MODULE}.os.getuid", create=True, return_value=1000
+                            f"{STORAGE_MODULE}.os.geteuid", create=True, return_value=1000
                         ):  # legitimate user
                             with mock.patch(
                                 f"{STORAGE_MODULE}.os.fchmod", create=True  # cspell:disable-line
@@ -1524,8 +1524,8 @@ class TestLocalFileStorage(unittest.TestCase):
         # os.open with O_NOFOLLOW raises OSError (ELOOP) when path is a symlink  # cspell:disable-line
         symlink_error = OSError(errno.ELOOP, "Too many levels of symbolic links")  # cspell:disable-line
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
-            with mock.patch(f"{STORAGE_MODULE}.os.makedirs"):
+        with mock_unix():
+            with mock.patch("os.geteuid", create=True, return_value=1000):
                 with mock.patch(f"{STORAGE_MODULE}.os.open", side_effect=symlink_error):
                     with mock.patch(f"{STORAGE_MODULE}.os.path.abspath", side_effect=lambda path: path):
                         stor = LocalFileStorage(storage_abs_path)
@@ -1551,11 +1551,12 @@ class TestLocalFileStorage(unittest.TestCase):
         mock_stat_result = mock.MagicMock()
         mock_stat_result.st_uid = 1000
 
-        with mock.patch(f"{STORAGE_MODULE}.os.name", "posix"):
+        with mock_unix():
+            mock_stat_result.st_mode = 0o700
             with mock.patch(f"{STORAGE_MODULE}.os.makedirs"):
                 with mock.patch(f"{STORAGE_MODULE}.os.open", return_value=99):
                     with mock.patch(f"{STORAGE_MODULE}.os.fstat", return_value=mock_stat_result):
-                        with mock.patch(f"{STORAGE_MODULE}.os.getuid", create=True, return_value=1000):
+                        with mock.patch(f"{STORAGE_MODULE}.os.geteuid", create=True, return_value=1000):
                             with mock.patch(f"{STORAGE_MODULE}.os.fchmod", create=True):  # cspell:disable-line
                                 with mock.patch(f"{STORAGE_MODULE}.os.close"):
                                     with mock.patch(f"{STORAGE_MODULE}.os.path.abspath", side_effect=lambda path: path):

@@ -62,6 +62,7 @@ from azure.monitor.opentelemetry.exporter._connection_string_parser import (
 )
 from azure.monitor.opentelemetry.exporter._routing import _is_trusted_routed_redirect, _RoutedRedirectPolicy
 from azure.monitor.opentelemetry.exporter._storage import LocalFileStorage, StorageExportResult, _get_capacity_lock
+from azure.monitor.opentelemetry.exporter._storage_directory import _ensure_storage_directory
 from azure.monitor.opentelemetry.exporter._configuration._state import (
     get_configuration_manager,
 )
@@ -345,11 +346,12 @@ class BaseExporter:
         root = os.path.dirname(path)
         try:
             with _get_capacity_lock(os.path.normcase(os.path.realpath(root))):
-                if os.path.isdir(path):
+                _ensure_storage_directory(root)
+                if os.path.lexists(path):
+                    _ensure_storage_directory(path)
                     return True
-                os.makedirs(root, exist_ok=True)
                 with os.scandir(root) as entries:
-                    count = sum(entry.is_dir() for entry in entries)
+                    count = sum(entry.is_dir(follow_symlinks=False) for entry in entries)
                 if count >= _MAX_ROUTE_STORAGE_PARTITIONS:
                     logger.warning(
                         "Multi-endpoint routing: The %s offline storage partition limit has been reached. "
@@ -357,7 +359,7 @@ class BaseExporter:
                         _MAX_ROUTE_STORAGE_PARTITIONS,
                     )
                     return False
-                os.makedirs(path, exist_ok=True)
+                _ensure_storage_directory(path)
                 return True
         except OSError:
             logger.error(
