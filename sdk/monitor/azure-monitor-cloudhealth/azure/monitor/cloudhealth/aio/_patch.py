@@ -3,12 +3,41 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 # --------------------------------------------------------------------------
-"""Customize generated code here.
+"""CloudHealth asynchronous client customizations.
 
-Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
+See the synchronous client's _patch.py for the temporary emitter workaround.
+Remove this workaround once regenerated clients pass the API-version tests.
 """
 
-__all__: list[str] = []  # Add all objects you want publicly available to users at this package level
+from typing import Any, TYPE_CHECKING
+
+from ._client import DataPlaneClient as _GeneratedDataPlaneClient
+
+if TYPE_CHECKING:
+    from azure.core.credentials_async import AsyncTokenCredential
+
+
+class DataPlaneClient(_GeneratedDataPlaneClient):
+    """Asynchronous client for Azure Monitor Health Models."""
+
+    __doc__ = _GeneratedDataPlaneClient.__doc__
+
+    def __init__(self, endpoint: str, credential: "AsyncTokenCredential", **kwargs: Any) -> None:
+        """Initialize the client.
+
+        :param endpoint: The data-plane endpoint. Required.
+        :type endpoint: str
+        :param credential: Credential used to authenticate requests to the service. Required.
+        :type credential: ~azure.core.credentials_async.AsyncTokenCredential
+        :keyword api_version: API version to use. If omitted or None, use the operation's default version.
+        :paramtype api_version: str
+        """
+        if kwargs.get("api_version") is None:
+            kwargs.pop("api_version", None)
+        super().__init__(endpoint=endpoint, credential=credential, **kwargs)
+
+
+__all__ = ["DataPlaneClient"]
 
 
 def patch_sdk():

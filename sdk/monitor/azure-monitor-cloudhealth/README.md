@@ -50,6 +50,8 @@ The `DataPlaneClient` provides operations for querying entity health, health and
 
 ## Examples
 
+Query the status of an Azure Monitor Health Models instance:
+
 ```python
 >>> from azure.monitor.cloudhealth import DataPlaneClient
 >>> from azure.identity import DefaultAzureCredential
@@ -57,9 +59,11 @@ The `DataPlaneClient` provides operations for querying entity health, health and
 
 >>> client = DataPlaneClient(endpoint='<endpoint>', credential=DefaultAzureCredential())
 >>> try:
-        <!-- write test code here -->
-    except HttpResponseError as e:
-        print('service responds error: {}'.format(e.response.json()))
+...     response = client.model.status()
+...     print(response)
+... except HttpResponseError as error:
+...     print(f"Service request failed: {error}")
+...
 
 ```
 
