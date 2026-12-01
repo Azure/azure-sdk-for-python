@@ -21,6 +21,7 @@ from azure.monitor.opentelemetry.exporter.statsbeat._manager import StatsbeatMan
 from azure.monitor.opentelemetry.exporter.statsbeat._utils import _get_stats_connection_string
 from azure.monitor.opentelemetry.exporter.statsbeat._statsbeat_metrics import _StatsbeatFeature, _StatsbeatMetrics
 from azure.monitor.opentelemetry.exporter.statsbeat._state import (
+    _REQUESTS_MAP,
     _STATSBEAT_STATE,
     _STATSBEAT_STATE_LOCK,
 )
@@ -210,6 +211,34 @@ class TestStatsbeat(unittest.TestCase):
         self.assertIsNotNone(exporter)
         config_manager._notify_callbacks({"FEATURE_SDK_STATS": json.dumps({"default": "enabled"})})
         self.assertTrue(manager.is_initialized())
+
+    def test_startup_disable_pauses_request_counting_until_reenabled(self):
+        """A OneSettings disable before SDKStats starts pauses request counting; a later enable resumes it.
+
+        Requests sent while SDKStats is disabled are not counted, so they are not exported after re-enabling.
+        """
+        for patcher in (mock.patch.dict(_STATSBEAT_STATE), mock.patch.dict(_REQUESTS_MAP, clear=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        exporter, manager, config_manager, timer, track = self._create_pending_exporter()
+        self.assertTrue(exporter._should_collect_stats())
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
+            return_value=OneSettingsResponse(settings={"FEATURE_SDK_STATS": json.dumps({"default": "disabled"})}),
+        ):
+            config_manager.get_configuration_and_refresh_interval()
+        self.assertFalse(manager.is_initialized())
+        self.assertTrue(_STATSBEAT_STATE["SHUTDOWN"])
+        self.assertFalse(exporter._should_collect_stats())
+        exporter._transmit([TelemetryItem(name="Test", time=datetime.now())])
+        self.assertNotIn("count", _REQUESTS_MAP)
+
+        config_manager._notify_callbacks({"FEATURE_SDK_STATS": json.dumps({"default": "enabled"})})
+        self.assertTrue(manager.is_initialized())
+        self.assertFalse(_STATSBEAT_STATE["SHUTDOWN"])
+        self.assertTrue(exporter._should_collect_stats())
+        exporter._transmit([TelemetryItem(name="Test", time=datetime.now())])
+        self.assertEqual(_REQUESTS_MAP["count"], 1)
 
     def test_startup_settings_without_sdkstats_feature_keep_sdkstats_off(self):
         """OneSettings settings that do not enable FEATURE_SDK_STATS keep SDKStats off at startup.
@@ -971,6 +1000,8 @@ class TestStatsbeat(unittest.TestCase):
 
         # Assert
         self.assertFalse(result)  # Should return False when not initialized
+        # Request counting is paused even though nothing was running.
+        self.assertTrue(_STATSBEAT_STATE["SHUTDOWN"])
         self.assertFalse(manager.is_initialized())
         mock_get_manager.assert_called_once()
 

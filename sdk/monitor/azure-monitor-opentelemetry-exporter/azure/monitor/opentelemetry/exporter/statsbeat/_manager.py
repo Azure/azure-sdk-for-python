@@ -399,6 +399,10 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
 
             self._config = config
             self._initialized = True
+            # Resume request counting paused by an earlier shutdown, such as a OneSettings disable followed
+            # by an enable. A permanent shutdown (invalid customer key) keeps counting off.
+            if not is_statsbeat_permanently_disabled():
+                set_statsbeat_shutdown(False)
             # A completed warmup can schedule an immediate flush on another thread.
             self._schedule_initial_export_flush()
             return True
@@ -491,6 +495,11 @@ class StatsbeatManager(metaclass=Singleton):  # pylint: disable=too-many-instanc
         with self._lock:
             self._shutdown_generation += 1
             if not self._initialized:
+                # Nothing is running yet, for example when the first OneSettings response disables SDKStats
+                # before it starts. Still set SHUTDOWN so exporters stop counting requests that would never
+                # be sent, matching a shutdown of running SDKStats. _do_initialize resumes counting if
+                # SDKStats is started later.
+                set_statsbeat_shutdown(True)
                 return False
             self._shutdown_in_progress = True
             meter_provider = self._meter_provider

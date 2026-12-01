@@ -895,8 +895,11 @@ class TestStatsbeatManager(unittest.TestCase):
             self.assertEqual(self.manager.get_current_config().connection_string, custom)
             get_statsbeat_configuration_callback({"FEATURE_SDK_STATS": '{"default": "disabled"}'})
             self.assertFalse(self.manager.is_initialized())
+            # Disabling running SDKStats pauses request counting; re-enabling resumes it.
+            self.assertTrue(_STATSBEAT_STATE["SHUTDOWN"])
             get_statsbeat_configuration_callback(enabled)
         self.assertTrue(self.manager.is_initialized())
+        self.assertFalse(_STATSBEAT_STATE["SHUTDOWN"])
         self.assertIsNone(self.manager.get_current_config().region)
         self.assertEqual(self.manager.get_current_config().connection_string, custom)
         track.reset_mock()
