@@ -294,10 +294,38 @@ def test_arm64_stable_abi_uses_explicit_package_minimum(provision, monkeypatch, 
 
 
 @pytest.mark.parametrize(
+    "minimum,identifier,version,abi3,config_version,suffix",
+    [
+        ("3.11", "cp310-win_arm64", "3.10.11", "false", "3.10", ".cp310-win_arm64.pyd"),
+        ("3.11", "cp311-win_arm64", "3.11.9", "true", "3.11", ".cp311-win_arm64.pyd"),
+        ("3.11", "cp313-win_arm64", "3.13.5", "true", "3.11", ".cp313-win_arm64.pyd"),
+        ("3.11", "cp314t-win_arm64", "3.14.8", "false", "3.14", ".cp314t-win_arm64.pyd"),
+    ],
+)
+def test_arm64_stable_abi_minimum_applies_only_to_eligible_targets(
+    provision, monkeypatch, minimum, identifier, version, abi3, config_version, suffix
+):
+    package, calls = provision
+    write_config(package)
+    config = package / "pyproject.toml"
+    config.write_text(
+        config.read_text(encoding="utf-8") + f"\n[tool.azure-sdk-build]\npyo3-abi3-minimum = {minimum!r}\n",
+        encoding="utf-8",
+    )
+    configuration = SimpleNamespace(identifier=identifier, version=version, arch="ARM64")
+    monkeypatch.setattr(WINDOWS, "get_python_configurations", lambda *args: [configuration])
+    with windows_wheels.windows_wheel_config(package) as (arguments, kwargs):
+        options = selected_options(package, arguments[1], kwargs["env"])
+        environment = options.build_options(identifier).environment.as_dictionary({})
+        target = read_pyo3_config(Path(environment["PYO3_CONFIG_FILE"]))
+        assert target["abi3"] == abi3
+        assert target["version"] == config_version
+        assert target["ext_suffix"] == suffix
+
+
+@pytest.mark.parametrize(
     "minimum,identifier,version,message",
     [
-        ("3.10", "cp314t-win_arm64", "3.14.8", "incompatible with free-threaded"),
-        ("3.12", "cp310-win_arm64", "3.10.11", "exceeds the selected interpreter"),
         (3.10, "cp310-win_arm64", "3.10.11", "quoted Python version"),
         ("3.10.1", "cp310-win_arm64", "3.10.11", "quoted Python version"),
         ("", "cp310-win_arm64", "3.10.11", "quoted Python version"),

@@ -219,8 +219,10 @@ pyo3-abi3-minimum = "3.10"
 ```
 
 The helper does not read Cargo features: keep these settings aligned and retain
-your strict ABI audit. The minimum cannot exceed the target Python version or be
-combined with a free-threaded ARM64 target.
+your strict ABI audit. ARM64 targets older than the minimum, and free-threaded
+targets, get a version-specific configuration. A package can therefore build a
+version-specific wheel for older Python versions and enable its PyO3 `abi3`
+feature only for newer targets, for example through a cibuildwheel override.
 
 A package-owned `PYO3_CONFIG_FILE` is preserved and controls its own ABI settings.
 ARM64 runtime/import tests require an ARM64 runner.

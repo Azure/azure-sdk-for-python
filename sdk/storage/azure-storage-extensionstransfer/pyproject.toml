@@ -51,6 +51,8 @@ verifywhl = false
 sdist = false
 breaking = false
 suppressed_skip_warnings = ["*"]
+# Must match the Cargo `abi3` feature (pyo3/abi3-py311). Windows ARM64 targets below this build version-specific.
+pyo3-abi3-minimum = "3.11"
 
 [tool.azure-sdk-conda]
 in_bundle = false
@@ -58,6 +60,14 @@ in_bundle = false
 [tool.cibuildwheel]
 build = ["cp310*", "cp311*", "cp312*", "cp313*", "cp314*"]
 test-command = 'python -I "{project}/tests/test_wheel.py"'
+
+# CPython 3.10 gets a version-specific wheel because PyO3 exposes PyBuffer under the
+# limited API only from 3.11. One cp311-abi3 wheel serves 3.11+; cibuildwheel reuses
+# and tests it on 3.12-3.14 instead of rebuilding. Free-threaded builds (cp314t) don't match.
+[[tool.cibuildwheel.overrides]]
+select = "cp31[1-4]-*"
+inherit.environment = "append"
+environment = { MATURIN_PEP517_ARGS = "--features pyo3/extension-module,abi3" }
 
 [tool.cibuildwheel.linux]
 archs = "x86_64 aarch64"

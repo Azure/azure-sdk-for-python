@@ -8,6 +8,10 @@ publish = false
 name = "_native"
 crate-type = ["cdylib"]
 
+[features]
+# Enabled by the cibuildwheel override for CPython 3.11+; 3.10 and free-threaded builds are version-specific.
+abi3 = ["pyo3/abi3-py311"]
+
 [dependencies]
 pyo3 = { version = "0.29" }
 azure_storage_blob = "1.1.0"

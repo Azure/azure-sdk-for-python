@@ -34,10 +34,10 @@ def _write_pyo3_config(directory, configuration, libraries, abi3_minimum):
     if abi3_minimum is not None:
         if not isinstance(abi3_minimum, str) or not re.fullmatch(r"3\.(0|[1-9][0-9]*)", abi3_minimum):
             raise ValueError("tool.azure-sdk-build.pyo3-abi3-minimum must be a quoted Python version, e.g. '3.10'")
-        if free_threaded:
-            raise ValueError(f"{configuration.identifier}: pyo3-abi3-minimum is incompatible with free-threaded Python")
-        if tuple(map(int, abi3_minimum.split("."))) > (int(major), int(minor)):
-            raise ValueError(f"{configuration.identifier}: pyo3-abi3-minimum exceeds the selected interpreter version")
+        # Older and free-threaded targets build a version-specific extension; the package
+        # must enable PyO3's abi3 feature only for the remaining targets.
+        if free_threaded or tuple(map(int, abi3_minimum.split("."))) > (int(major), int(minor)):
+            abi3_minimum = None
     config = [
         "implementation=CPython",
         f"version={abi3_minimum if abi3_minimum is not None else f'{major}.{minor}'}",

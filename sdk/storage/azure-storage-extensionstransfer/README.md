@@ -84,6 +84,14 @@ ranged responses must include a valid `Content-Range` total; the response
 `[package].version` in `Cargo.toml`, which Maturin uses for distribution metadata.
 The installed-wheel smoke test checks that these versions agree.
 
+### Wheel ABI
+
+CPython 3.10 wheels are version-specific because PyO3 exposes `PyBuffer` under the
+limited API only from Python 3.11. CPython 3.11+ uses a single `cp311-abi3` wheel,
+built by enabling the Cargo `abi3` feature (`pyo3/abi3-py311`) through a cibuildwheel
+override in `pyproject.toml`. Keep `pyo3-abi3-minimum` in `[tool.azure-sdk-build]`
+aligned with that feature, and use only stable-ABI APIs in the Rust source.
+
 ### Rust source layout
 
 - `src/lib.rs`: Python module registration, PID-owned runtime/transport/cache state, client construction, and transfer defaults.
