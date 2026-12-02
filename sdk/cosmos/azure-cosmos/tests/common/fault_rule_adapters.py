@@ -26,7 +26,7 @@ _DOCUMENT_OPERATION_TYPES = (
 _REGION_DOWN = "region_down"
 
 _PPAF_SKIP_REASON = (
-    "driver-gap: fault rules cannot change the account details the client reads, so these tests "
+    "driver-gap: Gap 10 - fault rules cannot change the account details the client reads, so these tests "
     "cannot turn on per-partition automatic failover (PPAF)."
 )
 

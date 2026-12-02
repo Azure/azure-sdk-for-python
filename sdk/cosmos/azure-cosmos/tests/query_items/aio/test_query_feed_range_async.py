@@ -130,6 +130,7 @@ class TestQueryFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         )
         assert items[0] == 100 * len(PK_VALUES)
 
+    @pytest.mark.asyncio(loop_scope="class")
     async def test_query_with_avg_aggregate_single_partition_feed_range_succeeds_async_rust(self):
         """AVG scoped to a single-partition feed_range must still succeed."""
         # pylint: disable-next=line-too-long
@@ -193,7 +194,7 @@ async def trigger_split_async(container, throughput):
         offer = await container.get_throughput()
         if offer.properties['content'].get('isOfferReplacePending', False):
             if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("Partition split didn't complete in time")
+                raise unittest.SkipTest("environment-gap: Query ENV-1 - Partition split didn't complete in time")
             print("Waiting for split to complete")
             await asyncio.sleep(SLEEP_TIME)
         else:
@@ -472,7 +473,7 @@ class TestQueryFeedRangeAsyncRust:
         assert items[0] == len(PK_VALUES)
 
     @pytest.mark.skip(reason=(
-        "environment-gap: retains the original's unconditional skip "
+        "environment-gap: Query ENV-1 - retains the original's unconditional skip "
         "('will be moved to a new pipeline'); it needs two real partition splits"))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_feed_range_async_during_back_to_back_partition_splits_async_rust(self, container_id):
@@ -609,7 +610,7 @@ class TestQueryFeedRangeAsyncRust:
         print("Test 4 (sum aggregate with stale feed ranges) passed")
 
     @pytest.mark.skip(reason=(
-        "environment-gap: retains the original's unconditional real-split skip "
+        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
         "(covered by test_query_with_feed_range_async_during_partition_split_combined_async)"
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
@@ -635,7 +636,7 @@ class TestQueryFeedRangeAsyncRust:
         assert expected_pk_values == actual_pk_values
 
     @pytest.mark.skip(reason=(
-        "environment-gap: retains the original's unconditional real-split skip "
+        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
         "(covered by test_query_with_feed_range_async_during_partition_split_combined_async)"
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
@@ -663,7 +664,7 @@ class TestQueryFeedRangeAsyncRust:
         assert expected_pk_values == actual_pk_values
 
     @pytest.mark.skip(reason=(
-        "environment-gap: retains the original's unconditional real-split skip "
+        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
         "(covered by test_query_with_feed_range_async_during_partition_split_combined_async)"
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
@@ -710,7 +711,7 @@ class TestQueryFeedRangeAsyncRust:
         assert post_split_total_count == len(PK_VALUES)
 
     @pytest.mark.skip(reason=(
-        "environment-gap: retains the original's unconditional real-split skip "
+        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
         "(covered by test_query_with_feed_range_async_during_partition_split_combined_async)"
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
@@ -746,15 +747,12 @@ class TestQueryFeedRangeAsyncRust:
         assert initial_total_sum == post_split_total_sum
         assert post_split_total_sum == expected_total_sum
 
+    @pytest.mark.skip(reason='driver-gap: on a feed-range query the Rust driver rejects a service continuation token with 400/20116, while legacy resumes from it (known gap 30 item 7).')
     async def test_query_with_static_continuation_async_rust(self):
         # pylint: disable-next=line-too-long
         # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_static_continuation_async
         # Known gap 30 item 7
         # The legacy original passes without checking anything: its made-up token returns no pages.
-        pytest.skip(
-            "driver-gap: on a feed-range query the Rust driver rejects a service continuation token "
-            "with 400/20116, while legacy resumes from it (known gap 30 item 7)."
-        )
         container = self.get_container(SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
 

@@ -29,12 +29,15 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         # Key client owns the database and container; the data client does
         # item work, as in the original.
         self.key_client = create_setup_client_async(_backend="rust", timeout=30)
+        self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
         self.client = create_data_client_async(_backend="rust", timeout=30)
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "rust_read_all_none_opts_async_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         key_database = await self.key_client.create_database(self._db_id)
+        self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
         await key_database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
@@ -42,13 +45,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         self.container = self.client.get_database_client(
             self._db_id
         ).get_container_client(self._container_id)
-
-    async def asyncTearDown(self):
-        try:
-            await self.key_client.delete_database(self._db_id)
-        finally:
-            await self.client.close()
-            await self.key_client.close()
 
     async def _create_sample_item(self):
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}

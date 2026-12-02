@@ -301,13 +301,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
         setup = await self.setup_method_with_custom_transport(None, default_endpoint=self.host, **kwargs)
         return setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also "
-                              "requires a multi-region multi-write account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - Rust does not expose the legacy circuit-breaker failure counters.")
     @pytest.mark.parametrize("write_operation, error", write_operations_and_errors())
     async def test_write_consecutive_failure_threshold_async_rust(self, write_operation, error):
         # Source: tests/test_per_partition_circuit_breaker_mm_async.py::TestPerPartitionCircuitBreakerMMAsync.test_write_consecutive_failure_threshold_async
@@ -365,13 +359,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
         validate_unhealthy_partitions(global_endpoint_manager, 0)
         await cleanup_method([custom_setup, setup])
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also "
-                              "requires a multi-region multi-write account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - Rust does not expose the legacy circuit-breaker failure counters.")
     @pytest.mark.parametrize("write_operation, error", write_operations_and_errors())
     async def test_write_failure_rate_threshold_async_rust(self, write_operation, error):
         # Source: tests/test_per_partition_circuit_breaker_mm_async.py::TestPerPartitionCircuitBreakerMMAsync.test_write_failure_rate_threshold_async
@@ -411,13 +399,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
         await cleanup_method([custom_setup, setup])
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also "
-                              "requires a multi-region multi-write account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - Rust does not expose the legacy circuit-breaker failure counters.")
     async def test_stat_reset_async_rust(self):
         # Source: tests/test_per_partition_circuit_breaker_mm_async.py::TestPerPartitionCircuitBreakerMMAsync.test_stat_reset_async
         status_code = 500
@@ -465,13 +447,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
             _partition_health_tracker.REFRESH_INTERVAL_MS = 60 * 1000
             await cleanup_method([custom_setup, setup])
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also "
-                              "requires a multi-region multi-write account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - Rust does not expose the legacy circuit-breaker failure counters.")
     @pytest.mark.parametrize("read_operation, write_operation", operations())
     async def test_service_request_error_async_rust(self, read_operation, write_operation):
         # Source: tests/test_per_partition_circuit_breaker_mm_async.py::TestPerPartitionCircuitBreakerMMAsync.test_service_request_error_async

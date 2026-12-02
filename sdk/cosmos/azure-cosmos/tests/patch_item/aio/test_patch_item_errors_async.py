@@ -20,7 +20,7 @@ from azure.cosmos.exceptions import (
     CosmosHttpResponseError,
     CosmosResourceNotFoundError,
 )
-from common._rust_checks import run_on_rust_async
+from patch_item._native import assert_native_patch
 
 pytestmark = pytest.mark.cosmosEmulator
 
@@ -43,21 +43,37 @@ async def _seed(orders):
 
 
 @pytest.mark.asyncio
+async def test_eleven_operations_with_and_without_filter_async_rust(container):
+    _, orders = container
+    item = await _seed(orders)
+    operations = [{"op": "set", "path": f"/field{i}", "value": i} for i in range(11)]
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        await orders.patch_item(item["id"], item["pk"], operations, filter_predicate="FROM c WHERE c.n = 1")
+    assert caught.value.status_code == 400
+    assert (await orders.read_item(item["id"], item["pk"]))["_etag"] == item["_etag"]
+
+    await orders.patch_item(item["id"], item["pk"], operations)
+    stored = await orders.read_item(item["id"], item["pk"])
+    assert [stored[f"field{i}"] for i in range(11)] == list(range(11))
+
+
+@pytest.mark.asyncio
 async def test_patch_missing_id_raises_not_found_async_rust(container):
     """Async patch of an id that was never created raises CosmosResourceNotFoundError with status 404."""
-    client, orders = container
+    _, orders = container
     with pytest.raises(CosmosResourceNotFoundError) as caught:
-        await run_on_rust_async(client, lambda: orders.patch_item(
-            item="missing-" + uuid.uuid4().hex, partition_key="customerA",
-            patch_operations=[{"op": "set", "path": "/n", "value": 1}],
-        ))
+        with assert_native_patch(asynchronous=True):
+            await orders.patch_item(
+                item="missing-" + uuid.uuid4().hex, partition_key="customerA",
+                patch_operations=[{"op": "set", "path": "/n", "value": 1}],
+            )
     assert caught.value.status_code == 404
 
 
 @pytest.mark.asyncio
 async def test_patch_with_stale_etag_raises_precondition_failed_async_rust(container):
     """Async patch with an outdated etag and IfNotModified fails with 412 instead of overwriting a newer write."""
-    client, orders = container
+    _, orders = container
     created = await _seed(orders)
     await orders.patch_item(
         item=created["id"], partition_key="customerA",
@@ -65,11 +81,12 @@ async def test_patch_with_stale_etag_raises_precondition_failed_async_rust(conta
     )
 
     with pytest.raises(CosmosAccessConditionFailedError) as caught:
-        await run_on_rust_async(client, lambda: orders.patch_item(
-            item=created["id"], partition_key="customerA",
-            patch_operations=[{"op": "set", "path": "/n", "value": 999}],
-            etag=created["_etag"], match_condition=MatchConditions.IfNotModified,
-        ))
+        with assert_native_patch(asynchronous=True):
+            await orders.patch_item(
+                item=created["id"], partition_key="customerA",
+                patch_operations=[{"op": "set", "path": "/n", "value": 999}],
+                etag=created["_etag"], match_condition=MatchConditions.IfNotModified,
+            )
     assert caught.value.status_code == 412
     assert (await orders.read_item(created["id"], partition_key="customerA"))["n"] == 1
 
@@ -77,12 +94,13 @@ async def test_patch_with_stale_etag_raises_precondition_failed_async_rust(conta
 @pytest.mark.asyncio
 async def test_patch_incr_on_path_with_missing_parent_raises_bad_request_async_rust(container):
     """An async incr on a path whose parent does not exist fails with CosmosHttpResponseError status 400."""
-    client, orders = container
+    _, orders = container
     created = await _seed(orders)
 
     with pytest.raises(CosmosHttpResponseError) as caught:
-        await run_on_rust_async(client, lambda: orders.patch_item(
-            item=created["id"], partition_key="customerA",
-            patch_operations=[{"op": "incr", "path": "/definitely/not/here", "value": 1}],
-        ))
+        with assert_native_patch(asynchronous=True):
+            await orders.patch_item(
+                item=created["id"], partition_key="customerA",
+                patch_operations=[{"op": "incr", "path": "/definitely/not/here", "value": 1}],
+            )
     assert caught.value.status_code == 400

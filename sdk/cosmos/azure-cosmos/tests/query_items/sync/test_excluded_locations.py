@@ -34,7 +34,7 @@ L2 = settings.TestSettings.READ_LOCATION
 def _require_configured_regions():
     # Account inspection is excluded from the client API; use configured test regions.
     if not L1 or not L2:
-        pytest.skip("environment-gap: excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
+        pytest.skip("environment-gap: Query ENV-2 - excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
                     "regions.")
 L3 = "East US 2"
 

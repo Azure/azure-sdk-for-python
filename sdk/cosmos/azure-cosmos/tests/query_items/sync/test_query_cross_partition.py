@@ -23,7 +23,7 @@ import pytest
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import CosmosClient, DatabaseProxy, http_constants
-from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
+from query_items._distinct_helpers import check_mixed_distinct
 from azure.cosmos.partition_key import PartitionKey
 from common._test_helpers import ResponseHookCaller
 from config.clients import create_data_client
@@ -269,80 +269,10 @@ class TestCrossPartitionQuery(unittest.TestCase):
                                                             enable_cross_partition_query=True)
         self.assertListEqual(list(query_iterable), [])
 
+    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
     def test_distinct_on_different_types_and_field_orders_rust(self):
-        # pylint: disable-next=line-too-long
         # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_distinct_on_different_types_and_field_orders
-        self.payloads = [
-            {'f1': 1, 'f2': 'value', 'f3': 100000000000000000, 'f4': [1, 2, '3'], 'f5': {'f6': {'f7': 2}}},
-            {'f2': '\'value', 'f4': [1.0, 2, '3'], 'f5': {'f6': {'f7': 2.0}}, 'f1': 1.0, 'f3': 100000000000000000.00},
-            {'f3': 100000000000000000.0, 'f5': {'f6': {'f7': 2}}, 'f2': '\'value', 'f1': 1, 'f4': [1, 2.0, '3']}
-        ]
-        pytest.skip(
-            "internals-only: the original replaces the legacy Python "
-            "_QueryExecutionContextBase.__next__ with mocked payloads; Rust query execution never "
-            "calls that Python execution context, so the mocked rows cannot reach the results."
-        )
-        self.OriginalExecuteFunction = _QueryExecutionContextBase.__next__
-        _QueryExecutionContextBase.__next__ = self._MockNextFunction
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f1 from c",
-            expected_results=[1],
-            get_mock_result=lambda x, i: (None, x[i]["f1"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f2 from c",
-            expected_results=['value', '\'value'],
-            get_mock_result=lambda x, i: (None, x[i]["f2"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f2 from c order by c.f2",
-            expected_results=['\'value', 'value'],
-            get_mock_result=lambda x, i: (x[i]["f2"], x[i]["f2"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f3 from c",
-            expected_results=[100000000000000000],
-            get_mock_result=lambda x, i: (None, x[i]["f3"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f4 from c",
-            expected_results=[[1, 2, '3']],
-            get_mock_result=lambda x, i: (None, x[i]["f4"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct value c.f5.f6 from c",
-            expected_results=[{'f7': 2}],
-            get_mock_result=lambda x, i: (None, x[i]["f5"]["f6"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct c.f1, c.f2, c.f3 from c",
-            expected_results=[self.payloads[0], self.payloads[1]],
-            get_mock_result=lambda x, i: (None, x[i])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=self.created_container,
-            query="Select distinct c.f1, c.f2, c.f3 from c order by c.f1",
-            expected_results=[self.payloads[0], self.payloads[1]],
-            get_mock_result=lambda x, i: (i, x[i])
-        )
-
-        _QueryExecutionContextBase.__next__ = self.OriginalExecuteFunction
-        _QueryExecutionContextBase.next = self.OriginalExecuteFunction
+        check_mixed_distinct(self, self.created_container, enable_cross_partition_query=True)
 
     def test_paging_with_continuation_token_rust(self):
         # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_paging_with_continuation_token
@@ -391,22 +321,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
         self.assertEqual(second_page['id'], second_page_fetched_with_continuation_token['id'])
 
-    def _validate_distinct_on_different_types_and_field_orders(self, collection, query, expected_results,
-                                                               get_mock_result):
-        # pylint: disable-next=line-too-long
-        # Source helper: tests/test_query_cross_partition.py::TestCrossPartitionQuery._validate_distinct_on_different_types_and_field_orders
-        self.count = 0
-        self.get_mock_result = get_mock_result
-        query_iterable = collection.query_items(query, enable_cross_partition_query=True)
-        results = list(query_iterable)
-        for i in range(len(expected_results)):
-            if isinstance(results[i], dict):
-                self.assertDictEqual(results[i], expected_results[i])
-            elif isinstance(results[i], list):
-                self.assertListEqual(results[i], expected_results[i])
-            else:
-                self.assertEqual(results[i], expected_results[i])
-        self.count = 0
 
     @pytest.mark.skip(
         reason="driver-gap: Gap 30 - empty MAX returns [] instead of legacy [None]."
@@ -523,7 +437,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
     # TODO: migrate to AAD once service-side RBAC activation window (403/5302) fix ships.
     @pytest.mark.skipif(
         TestSettings.data_auth_mode == 'aad',
-        reason="environment-gap: post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
+        reason="environment-gap: Query ENV-4 - post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
     )
     def test_cross_partition_query_pagination_counting_results_rust(self):
         # pylint: disable-next=line-too-long
@@ -588,17 +502,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
         self.key_db.delete_container(created_collection.id)
 
-    def _MockNextFunction(self):
-        # Source helper: tests/test_query_cross_partition.py::TestCrossPartitionQuery._MockNextFunction
-        if self.count < len(self.payloads):
-            item, result = self.get_mock_result(self.payloads, self.count)
-            self.count += 1
-            if item is not None:
-                return {'orderByItems': [{'item': item}], '_rid': 'fake_rid', 'payload': result}
-            else:
-                return result
-        else:
-            raise StopIteration
 
     def test_offset_limit_rust(self):
         # pylint: disable-next=line-too-long

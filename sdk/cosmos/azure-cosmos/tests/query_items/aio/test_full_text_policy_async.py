@@ -68,7 +68,7 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
             pass
 
     # Skipped upstream until the testing pipeline supports full-text multi-language.
-    @pytest.mark.skip(reason="environment-gap: the original is skipped until the testing pipeline "
+    @pytest.mark.skip(reason="environment-gap: Query ENV-3 - the original is skipped until the testing pipeline "
                              "supports full-text multi-language; pt-BR and pt-PT items tie under "
                              "TOP 1 ORDER BY RANK.")
     async def test_default_language_fallback_async_rust(self):
@@ -116,7 +116,7 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.test_db.delete_container(container.id)
 
-    @pytest.mark.skip(reason="environment-gap: the original is skipped until the testing pipeline "
+    @pytest.mark.skip(reason="environment-gap: Query ENV-3 - the original is skipped until the testing pipeline "
                              "supports full-text multi-language.")
     async def test_multi_path_multi_language_policy_async_rust(self):
         # pylint: disable-next=line-too-long

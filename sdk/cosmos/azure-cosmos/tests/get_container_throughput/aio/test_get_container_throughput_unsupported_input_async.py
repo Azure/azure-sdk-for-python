@@ -16,8 +16,8 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 @pytest.mark.parametrize("options", [
     {"availability_strategy": True}, {"initial_headers": {"Accept": "unsupported"}},
 ], ids=["availability_strategy", "accept_header"])
-async def test_get_container_throughput_unsupported_input_raises_not_implemented_async_rust(monkeypatch, options):
-    """availability_strategy or an Accept header raises NotImplementedError pointing at the legacy Python path.
+async def test_get_container_throughput_unsupported_input_raises_type_error_async_rust(monkeypatch, options):
+    """Unsupported options raise TypeError before the read.
 
     Nothing reaches the Rust binding, container metadata, or a legacy QueryOffers fallback.
     """
@@ -32,6 +32,6 @@ async def test_get_container_throughput_unsupported_input_raises_not_implemented
         monkeypatch.setattr(client.client_connection, "QueryOffers", forbidden)
 
         before = _binding_operation_count()
-        with pytest.raises(NotImplementedError, match="container throughput read does not support"):
+        with pytest.raises(TypeError, match="container throughput read does not support"):
             await container.get_throughput(**options)
         assert _binding_operation_count() == before

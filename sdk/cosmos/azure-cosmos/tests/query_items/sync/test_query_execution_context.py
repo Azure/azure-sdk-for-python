@@ -7,9 +7,7 @@ with the original 20 documents and deletes the database in ``tearDownClass``.
 The original's key/data client split is kept (key client provisions, data
 client reads and queries). The
 ``setUp`` partition-range sanity check uses public ``read_feed_ranges()``
-instead of the legacy ``client_connection._ReadPartitionKeyRanges``. The
-public ``query_items`` assertion runs; the legacy
-``_DefaultQueryExecutionContext`` checks stop with an internals-only skip.
+and the public query pager checks row IDs, page size and exhaustion.
 Class and method names match ``tests/test_query_execution_context.py``; no
 original test module is imported.
 
@@ -24,22 +22,10 @@ import pytest
 
 from config.clients import create_data_client, create_setup_client
 
-import azure.cosmos._base as base
 from azure.cosmos import CosmosClient
-from azure.cosmos._execution_context import base_execution_context as base_execution_context
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
 
-
-
-def get_database_link(database):
-    # Source helper: tests/test_query_execution_context.py::get_database_link
-    return 'dbs/' + database.id
-
-
-def get_document_collection_link(database, document_collection):
-    # Source helper: tests/test_query_execution_context.py::get_document_collection_link
-    return get_database_link(database) + '/colls/' + document_collection.id
 
 
 @pytest.mark.cosmosEmulator
@@ -120,80 +106,25 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
             ]
         }
 
-        options = {'enableCrossPartitionQuery': True, 'maxItemCount': 2}
-
         res = self.created_collection.query_items(
             query=query,
             enable_cross_partition_query=True,
             max_item_count=2
         )
-        self.assertEqual(len(list(res)), 19)
-
-        pytest.skip("internals-only: the rest drives legacy _DefaultQueryExecutionContext with "
-                    "client_connection.QueryFeed, which the Rust-backed client does not use. "
-                    "The public query_items result count was verified.")
-        self._test_default_execution_context(options, query, 19)
-
-    def _test_default_execution_context(self, options, query, expected_number_of_results):
-        # pylint: disable-next=line-too-long
-        # Source helper: tests/test_query_execution_context.py::TestQueryExecutionContextEndToEnd._test_default_execution_context
-        page_size = options['maxItemCount']
-        collection_link = get_document_collection_link(self.created_db, self.created_collection)
-        path = base.GetPathFromLink(collection_link, 'docs')
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-
-        def fetch_fn(options):
-            return self.client.client_connection.QueryFeed(path,
-                                                           collection_id,
-                                                           query,
-                                                           options)
-
-        ######################################
-        # test next() behavior
-        ######################################
-        ex = base_execution_context._DefaultQueryExecutionContext(self.client.client_connection, options, fetch_fn)
-
-        it = ex.__iter__()
-
-        def invokeNext():
-            return next(it)
-
-        results = {}
-        # validate that invocations of next() produces the same results as expected
-        for _ in range(expected_number_of_results):
-            item = invokeNext()
-            results[item['id']] = item
-
-        self.assertEqual(len(results), expected_number_of_results)
-
-        # after the result set is exhausted, invoking next must raise a StopIteration exception
-        self.assertRaises(StopIteration, invokeNext)
-
-        ######################################
-        # test fetch_next_block() behavior
-        ######################################
-        ex = base_execution_context._DefaultQueryExecutionContext(self.client.client_connection, options, fetch_fn)
-
-        results = {}
-        cnt = 0
-        fetched_res = ex.fetch_next_block()
-        fetched_size = 0
-        while fetched_res is not None and len(fetched_res) > 0:
-            fetched_size = len(fetched_res)
-
-            for item in fetched_res:
-                results[item['id']] = item
-            cnt += fetched_size
-            fetched_res = ex.fetch_next_block()
-
-        # validate the number of collected results
-        self.assertEqual(len(results), expected_number_of_results)
-
-        self.assertTrue(fetched_size > 0, "fetched size is 0")
-        self.assertTrue(fetched_size <= page_size, "fetched page size greater than page size")
-
-        # no more results will be returned
-        self.assertEqual(ex.fetch_next_block(), [])
+        expected = {doc["id"] for doc in self.document_definitions} - {"5"}
+        iterator = iter(res)
+        self.assertCountEqual([next(iterator)["id"] for _ in expected], expected)
+        with self.assertRaises(StopIteration):
+            next(iterator)
+        ids = []
+        pages = res.by_page()
+        for page in pages:
+            rows = list(page)
+            self.assertLessEqual(len(rows), 2)
+            ids.extend(row["id"] for row in rows)
+        self.assertCountEqual(ids, expected)
+        with self.assertRaises(StopIteration):
+            next(pages)
 
     @classmethod
     def insert_doc(cls, document_definitions):

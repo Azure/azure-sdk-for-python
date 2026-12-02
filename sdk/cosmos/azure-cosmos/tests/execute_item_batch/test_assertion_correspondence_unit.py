@@ -52,7 +52,7 @@ def test_batch_assertion_ledger_matches_sources_rust():
 def test_batch_copies_preserve_annotations_and_configured_auth_rust(
     surface, filename, factory
 ):
-    original = ast.parse((ROOT / "tests" / filename).read_text(encoding="utf-8-sig"))
+    original = ast.parse(BUILDER.REF._read_file("tests\\" + filename)[0])
     copied = ast.parse(
         (ROOT / "tests" / "execute_item_batch" / surface / filename).read_text(
             encoding="utf-8-sig"
@@ -112,6 +112,7 @@ def test_batch_copies_preserve_annotations_and_configured_auth_rust(
     assert call.func.attr == factory
     assert not call.args
     assert [keyword.arg for keyword in call.keywords] == ["_backend"]
+    assert ast.literal_eval(call.keywords[0].value) == "rust"
 
 
 def test_batch_discovery_keeps_helper_assertions_and_serialization_rust():
@@ -121,7 +122,7 @@ def test_batch_discovery_keeps_helper_assertions_and_serialization_rust():
         for record in ledger["records"]
     }
     assert (r"tests\test_partition_key.py", "_assert_pk") in symbols
-    assert (r"tests\test_headers.py", "assert_request_throughput_bucket") in symbols
+    assert (r"tests\test_headers.py", "request_raw_response_hook") in symbols
     assert (
         r"tests\test_availability_strategy.py",
         "_validate_response_uris",
@@ -130,7 +131,7 @@ def test_batch_discovery_keeps_helper_assertions_and_serialization_rust():
         "test_batch_wire_shape_is_what_the_detector_keys_off" in symbol
         for _, symbol in symbols
     )
-    assert r"tests\test_config.py::assert_session_token" in ledger["external_helpers"]
+    assert r"tests\test_config.py::token_response_hook" in ledger["external_helpers"]
 
 
 @pytest.mark.parametrize(
@@ -149,9 +150,7 @@ def test_batch_discovery_keeps_helper_assertions_and_serialization_rust():
     ],
 )
 def test_shared_batch_cases_preserve_source_lanes_rust(family, target):
-    source = ast.parse(
-        (ROOT / "tests" / ("test_" + family + ".py")).read_text(encoding="utf-8-sig")
-    )
+    source = ast.parse(BUILDER.REF._read_file("tests\\test_" + family + ".py")[0])
     original = next(
         node
         for node in source.body

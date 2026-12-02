@@ -393,7 +393,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
     # TODO: migrate to AAD once service-side RBAC activation window (403/5302) fix ships.
     @pytest.mark.skipif(
         TestSettings.data_auth_mode == 'aad',
-        reason="environment-gap: post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
+        reason="environment-gap: Query ENV-4 - post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
     )
     async def test_cross_partition_query_pagination_counting_results_async_rust(self):
         # pylint: disable-next=line-too-long
@@ -497,6 +497,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
                                                  query='SELECT * from c ORDER BY c.pk OFFSET 100 LIMIT 1',
                                                  results=[])
 
+    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
     async def test_distinct_async_rust(self):
         # pylint: disable-next=line-too-long
         # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_distinct_async
@@ -562,6 +563,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
 
         await self.key_db.delete_container(created_collection_ref.id)
 
+    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
     async def test_distinct_on_different_types_and_field_orders_async_rust(self):
         # pylint: disable-next=line-too-long
         # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_distinct_on_different_types_and_field_orders_async

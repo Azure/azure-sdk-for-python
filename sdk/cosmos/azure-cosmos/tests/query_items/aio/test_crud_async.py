@@ -283,7 +283,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_timeout_for_paged_request_async
         """Test that timeout applies to each individual page request, not cumulatively"""
         if not HAS_AIOHTTP:
-            pytest.skip("aiohttp is not installed; this test builds an aiohttp-based delayed transport.")
+            pytest.skip("environment-gap: Query ENV-6 - aiohttp is not installed; this test builds an aiohttp-based delayed transport.")
 
         # Create container and add items
         created_container = await self._create_container_for_test(

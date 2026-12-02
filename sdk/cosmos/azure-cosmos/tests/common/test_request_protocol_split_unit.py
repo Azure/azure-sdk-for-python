@@ -59,7 +59,7 @@ def test_every_point_operation_has_only_headers_and_explicit_options_rust(async_
         "partitionKey": "p",
         "initialHeaders": {"x-customer": "value"},
     }
-    if op not in ("create_item", "read_item"):
+    if op == "patch_item":
         options["disableAutomaticIdGeneration"] = True
     before = deepcopy(options)
     response_options = {} if op == "read_item" else {"no_response": False}

@@ -23,7 +23,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from azure.cosmos import _base
-from azure.cosmos._backend.legacy import LEGACY_BACKEND
 from azure.cosmos._backend.operations import OP_REPLACE_THROUGHPUT, OP_TO_BINDING_FUNCTION_NAME
 from azure.cosmos._helpers._request_throughput import build_replace_throughput_request
 from azure.cosmos._helpers._throughput_rust_routing import (
@@ -37,7 +36,7 @@ _OFFER = {"id": "offer", "_self": "offers/AAAAAA==/", "content": {"offerThroughp
 @pytest.mark.parametrize(
     "backend,options,kwargs,expected",
     [
-        (LEGACY_BACKEND, {}, {}, False),
+        (SimpleNamespace(name="core-python"), {}, {}, False),
         (SimpleNamespace(name="rust"), {}, {}, True),
         (SimpleNamespace(name="rust"), {}, {"unknown": 1}, False),
         (SimpleNamespace(name="rust"), {"availabilityStrategy": True}, {}, False),
@@ -84,7 +83,7 @@ def test_replace_preparation_never_uses_core_python_transport_rust(monkeypatch, 
         "_get_authorization_header",
         "GenerateGuidId",
     ):
-        monkeypatch.setattr(_base, name, forbidden)
+        monkeypatch.setattr(_base, name, forbidden, raising=False)
     options = {
         "containerRID": "owner-rid",
         "excludedLocations": ["West US"],

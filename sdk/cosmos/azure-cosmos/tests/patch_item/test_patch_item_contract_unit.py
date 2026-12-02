@@ -45,14 +45,15 @@ from azure.cosmos.exceptions import (
     CosmosClientTimeoutError,
     CosmosHttpResponseError,
 )
-from read_item.test_read_item_contract_unit import point_read
+from common.point_read_fixture import make_point_read
 
-pytestmark = pytest.mark.parametrize(
-    "point_read",
-    [(False, True), (True, True)],
-    indirect=True,
-    ids=["sync-rust", "async-rust"],
-)
+point_read = pytest.fixture(name="point_read")(make_point_read)
+
+def pytest_generate_tests(metafunc):
+    if "point_read" in metafunc.fixturenames:
+        surfaces = [True] if metafunc.function is test_async_cancellation_drains_single_native_call_rust else [False, True]
+        metafunc.parametrize("point_read", [(surface, True) for surface in surfaces], indirect=True,
+                             ids=["async-rust" if surface else "sync-rust" for surface in surfaces])
 
 
 @pytest.fixture
@@ -177,7 +178,7 @@ def test_binding_patch_validates_target_before_rejecting_string_handle_rust(
 ):
     from azure.cosmos._helpers._request_item import build_patch_item_request
 
-    binding = pytest.importorskip("azure.cosmos._rust")
+    from azure.cosmos import _rust as binding
     prepared = build_patch_item_request(
         container_link="dbs/db/colls/c", item_id=None,
         body_bytes=b'{"operations":[{"op":"incr","path":"/n","value":1}]}',
@@ -214,6 +215,7 @@ def rust_patch(point_patch):
         ),
         ({"initial_headers": {"IF-MATCH": '"v1"'}}, '"v1"'),
         ({"request_options": {"If-Match": '"v1"'}}, '"v1"'),
+        ({"feed_options": {"accessCondition": {"type": "IfMatch", "condition": '"v1"'}}}, '"v1"'),
     ],
 )
 def test_if_match_reaches_patch_without_replay_rust(rust_patch, kwargs, etag):
@@ -242,6 +244,15 @@ def test_filter_condition_is_in_patch_body_without_replay_rust(rust_patch, neste
     assert "filterpredicate" not in wire_headers(rust_patch.prepared)
 
 
+def test_feed_filter_is_used_only_when_request_options_are_absent_rust(rust_patch):
+    options = {"filterPredicate": "FROM c WHERE c.n = 1"}
+    rust_patch.call(feed_options=options)
+    assert json.loads(rust_patch.prepared.body_bytes)["condition"] == options["filterPredicate"]
+    rust_patch.call(request_options={}, feed_options=options)
+    assert "condition" not in json.loads(rust_patch.prepared.body_bytes)
+    assert options == {"filterPredicate": "FROM c WHERE c.n = 1"}
+
+
 def test_filter_and_operations_are_snapshotted_before_metadata_rust(rust_patch):
     operations = [{"op": "incr", "path": "/n", "value": 1}]
     options = {"filterPredicate": "FROM c WHERE c.n = 1"}
@@ -263,16 +274,17 @@ def test_filter_and_operations_are_snapshotted_before_metadata_rust(rust_patch):
 @pytest.mark.parametrize(
     "kwargs,error",
     [
+        ({"misspelled_setting": True}, TypeError),
         ({"etag": '"v1"'}, ValueError),
         ({"if_match": ""}, ValueError),
         ({"match_condition": MatchConditions.IfNotModified}, ValueError),
-        ({"match_condition": MatchConditions.IfMissing}, NotImplementedError),
-        ({"if_none_match": '"v1"'}, NotImplementedError),
-        ({"initial_headers": {"If-None-Match": "*"}}, NotImplementedError),
-        ({"request_options": {"if-none-match": "*"}}, NotImplementedError),
+        ({"match_condition": MatchConditions.IfMissing}, TypeError),
+        ({"if_none_match": '"v1"'}, TypeError),
+        ({"initial_headers": {"If-None-Match": "*"}}, TypeError),
+        ({"request_options": {"if-none-match": "*"}}, TypeError),
         (
             {"access_condition": {"type": "IfNoneMatch", "condition": "*"}},
-            NotImplementedError,
+            TypeError,
         ),
         ({"access_condition": {"type": "invalid", "condition": "*"}}, ValueError),
         ({"access_condition": {"type": "IfMatch", "condition": 1}}, ValueError),
@@ -281,28 +293,30 @@ def test_filter_and_operations_are_snapshotted_before_metadata_rust(rust_patch):
         ({"filter_predicate": 1}, TypeError),
         ({"request_options": {"filterPredicate": {"condition": "FROM c"}}}, TypeError),
         ({"response_hook": False}, TypeError),
-        ({"retry_write": 0}, NotImplementedError),
+        ({"retry_write": 0}, TypeError),
+        ({"connection_timeout": 2}, TypeError),
+        ({"availability_strategy": True}, TypeError),
+        ({"feed_options": {"availabilityStrategy": {"threshold_ms": 10}}}, TypeError),
+        ({"initial_headers": {"User-Agent": "custom"}}, TypeError),
+        ({"request_options": {"retry_total": 1}}, TypeError),
+        ({"raw_response_hook": None}, TypeError),
+        ({"pre_trigger_include": None}, TypeError),
     ],
 )
 def test_invalid_or_unsupported_options_fail_before_io_rust(rust_patch, kwargs, error):
-    """Bad and not-yet-supported options raise before any request is sent.
-
-    Two kinds of failure, deliberately given different types:
-
-    * ``ValueError`` -- the argument is wrong. An ``etag`` with no
-      ``match_condition``, an empty ``if_match``, a malformed
-      ``access_condition``, or the same guard supplied twice with conflicting
-      values (the SDK must not silently pick a winner).
-    * ``NotImplementedError`` -- the argument is valid Cosmos usage that this
-      path does not support yet: any ``If-None-Match`` form, a
-      ``retry_write``.
-
-    The distinction matters to a customer: one says "fix your call", the
-    other says "this does not work here yet". Neither may reach the service,
-    which the empty ``events`` list proves.
-    """
+    """Reject invalid or unsupported options without sending the patch or replaying it."""
     with pytest.raises(error):
         rust_patch.call(**kwargs)
+    assert rust_patch.events == []
+    rust_patch.connection.PatchItem.assert_not_called()
+
+
+def test_async_response_hook_fails_before_io_rust(rust_patch):
+    async def hook(headers, body):
+        pytest.fail("The hook must not run.")
+
+    with pytest.raises(TypeError, match="patch_item response_hook must be synchronous"):
+        rust_patch.call(response_hook=hook)
     assert rust_patch.events == []
 
 
@@ -545,9 +559,6 @@ def test_async_cancellation_drains_single_native_call_rust(rust_patch):
     Assert one patch await, no metadata-entry call, and the coroutine's finally
     marker. No real driver task, socket cleanup, or service rollback is observed.
     """
-    if not inspect.iscoroutinefunction(rust_patch.proxy.patch_item):
-        pytest.skip("Async cancellation contract.")
-
     async def run():
         started, stopped = asyncio.Event(), asyncio.Event()
 

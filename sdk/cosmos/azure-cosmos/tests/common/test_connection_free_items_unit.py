@@ -396,8 +396,10 @@ def test_request_builder_gets_exact_arguments_for_each_operation_rust(monkeypatc
         "container_link": "dbs/Contoso/colls/Orders",
         "request_options": {"partitionKey": "customer-17"},
     }
-    if op != "read_item":
-        arguments.update(body=body, no_response=True, enable_automatic_id_generation=True)
+    if op not in ("read_item", "delete_item"):
+        arguments.update(body=body, no_response=True)
+        if op == "create_item":
+            arguments["enable_automatic_id_generation"] = True
     if op not in ("create_item", "upsert_item"):
         arguments["item_id"] = "order-42"
     if op == "patch_item":

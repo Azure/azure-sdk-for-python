@@ -18,6 +18,26 @@ from common.test_migration_enforcer_unit import _uses_shared_rust_setup
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# These originals still exist, so they do not belong in the retired-source registry.
+# The inventory checks their retained counterparts, not the legacy checkout.
+READ_COPIES = {
+    f"tests/{filename}{suffix}.py::{original_class}.{method}{suffix}": (
+        f"tests/{family}/{surface}/{filename}.py::{copy_class}.{method}{suffix}_rust"
+    )
+    for surface, suffix, cls_suffix in (("sync", "", ""), ("aio", "_async", "Async"))
+    for filename, family, original_class, copy_class, method in (
+        ("test_crud_container", "read_container", f"TestCRUDContainerOperations{cls_suffix}",
+         f"TestCRUDContainerOperations{cls_suffix}", "test_partitioned_collection"),
+        ("test_crud_response_payload_on_write_disabled", "get_container_throughput",
+         f"TestCRUDOperations{cls_suffix}ResponsePayloadOnWriteDisabled",
+         f"TestCRUDOperations{cls_suffix}ResponsePayloadOnWriteDisabled", "test_partitioned_collection"),
+        ("test_crud_subpartition", "get_container_throughput", f"TestSubpartitionCrud{cls_suffix}",
+         f"TestCRUDOperationsSubPartition{cls_suffix}", "test_partitioned_collection_subpartition"),
+        ("test_none_options", "get_container_throughput", f"TestNoneOptions{cls_suffix}",
+         f"TestNoneOptions{cls_suffix}", "test_get_throughput_none_options"),
+    )
+}
+
 
 def assertions(method, cls):
     nodes = list(ast.walk(method))
@@ -31,15 +51,61 @@ def assertions(method, cls):
     )
     return {
         ast.dump(node) for node in nodes if isinstance(node, ast.Assert) or (
-            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr.startswith("assert")
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and (node.func.attr.startswith("assert") or node.func.attr == "raises")
         )
     }
 
 
+def replacement_checks(method):
+    """Release expectations from main fc82f2781bad, with the reviewed ValueError change."""
+    name = method.name.removesuffix("_rust").removesuffix("_async")
+    asynchronous = isinstance(method, ast.AsyncFunctionDef)
+
+    def equal(left, right):
+        return f"assert {left} == {right}" if asynchronous else f"self.assertEqual({left}, {right})"
+
+    if "container_recreate" in name:
+        return [equal("offer.offer_throughput", "800"), equal("new_offer.offer_throughput", "new_throughput")]
+    if name == "test_offer_replace":
+        checks = [
+            equal("expected_offer.properties.get('content').get('offerThroughput') + 100",
+                  "replaced_offer.properties.get('content').get('offerThroughput')"),
+            equal("expected_offer.offer_throughput + 100", "replaced_offer.offer_throughput"),
+            equal("expected_coll_link.strip('/')", "offer.properties['resource'].strip('/')"),
+            equal("expected_offer_type", "offer.properties.get('offerType')"),
+        ]
+        identity = "offer.properties['_self'].find(offer.properties['id']) != -1"
+        checks.append(f"assert {identity}" if asynchronous else
+                      f"self.assertTrue({identity}, 'Offer id not contained in offer self link.')")
+        for field, label in (("id", "Id"), ("_rid", "Resource Id (Rid)"), ("_self", "Self Link"),
+                             ("resource", "Resource Link")):
+            value = f"offer.properties.get('{field}')"
+            if asynchronous:
+                checks.append(f"assert {value} is not None")
+            else:
+                value = "offer.properties['id']" if field == "id" else value
+                checks.append(f"self.assertIsNotNone({value}, '{label} cannot be null.')")
+        return checks
+    if name in ("test_replace_throughput_offer_with_int", "test_replace_throughput_offer_with_object"):
+        return ["assert getattr(retrieve_throughput, 'offer_throughput') == getattr(new_throughput, 'offer_throughput')"]
+    if name == "test_negative_replace_throughput_with_all_configs_set":
+        return ["pytest.raises(ValueError)"]
+    if name in ("test_autoscale_replace_throughput", "test_replace_throughput"):
+        return [
+            f"assert {owner}.{field} == {value}" for owner in ("created_db_properties", "created_container_properties")
+            for field, value in (("auto_scale_max_throughput", 7000), ("auto_scale_increment_percent", 20))
+        ]
+    assert name == "test_container_replace_throughput", name
+    result = "new_throughput" if asynchronous else "container.get_throughput()"
+    return ["assert len(first_response.get_response_headers()) > 0",
+            f"assert replace_throughput_value == {result}.offer_throughput"]
+
+
 @pytest.mark.parametrize("operation,expected", [("get", 27), ("replace", 18)])
 def test_same_original_selection_and_source_pins_rust(operation, expected):
-    observed = []
     references = []
+    retained = {**RETIRED_THROUGHPUT_SOURCES, **READ_COPIES}
     targets = [target for path in container_test_files(operation) for target in container_test_targets(path, operation)]
     assert len(targets) == len(set(targets)) == expected
     for target in targets:
@@ -54,17 +120,24 @@ def test_same_original_selection_and_source_pins_rust(operation, expected):
         cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == class_name)
         method = next(node for node in cls.body if getattr(node, "name", None) == method_name)
         reference, = re.findall(r"# Source: (tests/\S+)", ast.get_source_segment(text, method))
-        source, qualified = RETIRED_THROUGHPUT_SOURCES.get(reference, reference).split("::")
-        original_class, original_method = qualified.split(".")
-        original = ast.parse((ROOT / source).read_text(encoding="utf-8"))
-        original_cls = next(node for node in original.body if isinstance(node, ast.ClassDef) and node.name == original_class)
-        original_node = next(node for node in original_cls.body if getattr(node, "name", None) == original_method)
-        if method_name != "test_offer_methods":
-            assert assertions(original_node, original_cls) <= assertions(method, cls), reference
+        assert retained[reference] == f"{Path(filename).relative_to(ROOT).as_posix()}::{class_name}.{method_name}"
+        checks = assertions(method, cls)
+        assert checks, target
+        expected_checks = []
+        if operation == "replace":
+            expected_checks = replacement_checks(method)
+        elif reference in READ_COPIES:
+            if "test_none_options" in reference:
+                expected_checks = ["assert tp.offer_throughput > 0"]
+            elif isinstance(method, ast.AsyncFunctionDef):
+                expected_checks = ["assert expected_offer.offer_throughput == offer_throughput"]
+            else:
+                expected_checks = ["self.assertEqual(expected_offer.offer_throughput, offer_throughput)"]
+        for check in expected_checks:
+            statement = ast.parse(check).body[0]
+            assert ast.dump(statement.value if isinstance(statement, ast.Expr) else statement) in checks, (target, check)
         references.append(reference)
-    observed.extend(targets)
 
-    assert len(observed) == expected
     assert len(set(references)) == expected
     assert sum("container_recreate" in ref for ref in references) == 4
     assert sum("responses" in ref for ref in references) == 2
@@ -72,35 +145,16 @@ def test_same_original_selection_and_source_pins_rust(operation, expected):
 
 
 def test_explicit_none_original_calls_and_assertions_are_preserved_rust():
-    def calls(method):
-        return [
-            ast.dump(node) for node in ast.walk(method)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "get_throughput"
-        ]
-
-    for surface, suffix in (("sync", ""), ("aio", "_async")):
-        source_path = ROOT / "tests" / f"test_none_options{suffix}.py"
-        reference = (
-            f"tests/{source_path.name}::TestNoneOptions{'Async' if suffix else ''}"
-            f".test_get_throughput_none_options{suffix}"
-        )
-        filename, qualified = RETIRED_THROUGHPUT_SOURCES.get(reference, reference).split("::")
-        original_class, original_method = qualified.split(".")
-        original = ast.parse((ROOT / filename).read_text(encoding="utf-8"))
-        original_cls = next(
-            node for node in original.body if isinstance(node, ast.ClassDef) and node.name == original_class
-        )
-        original_node = next(node for node in original_cls.body if getattr(node, "name", None) == original_method)
+    for surface in ("sync", "aio"):
         copied = ROOT / "tests" / "get_container_throughput" / surface / "test_none_options.py"
         tree = ast.parse(copied.read_text(encoding="utf-8"))
-        assert calls(original_node) == calls(tree)
-        assert len(calls(tree)) == 1
-        assert any(
-            isinstance(node, ast.keyword) and node.arg == "response_hook"
-            and isinstance(node.value, ast.Constant) and node.value.value is None
-            for node in ast.walk(tree)
-        )
+        call, = [
+            node for node in ast.walk(tree) if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute) and node.func.attr == "get_throughput"
+        ]
+        assert not call.args
+        hook, = call.keywords
+        assert hook.arg == "response_hook" and isinstance(hook.value, ast.Constant) and hook.value.value is None
 
 
 @pytest.mark.parametrize("selection,expected", [("get", 27), ("replace", 18)])
@@ -133,6 +187,10 @@ class Counts:
         # Each copy keeps its original lane markers; the migration enforcer compares them with the original.
         assert all(any(mark.name.startswith("cosmos") for mark in item.iter_markers()) for item in session.items)
 import pytest
+from get_container_throughput import test_coverage_inventory_unit as inventory
+inventory.test_same_original_selection_and_source_pins_rust(selection, expected)
+if selection == "get":
+    inventory.test_explicit_none_original_calls_and_assertions_are_preserved_rust()
 raise SystemExit(pytest.main([
     "--noconftest", "--import-mode=importlib", "--collect-only", "-q",
     "-p", "no:cacheprovider", *targets,

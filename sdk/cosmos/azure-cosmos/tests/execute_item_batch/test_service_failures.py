@@ -8,105 +8,19 @@ establishes commit before timeout/cancellation. No account topology is modified.
 """
 
 import asyncio
-from contextlib import AsyncExitStack
 from copy import deepcopy
-import inspect
-from types import SimpleNamespace
 from unittest.mock import Mock
 import uuid
 
 import pytest
-import pytest_asyncio
 
 from azure.core.exceptions import ServiceResponseError
-from azure.cosmos import CosmosRuntime, PartitionKey, _rust, exceptions
-from common.throughput_fixtures import owned_database
-from config import clients, resources, settings
+from azure.cosmos import CosmosRuntime, _rust, exceptions
+from execute_item_batch._helpers import invoke, requires_fault_probes, rule
 from fault_injection._query_resume import set_rule
 
-pytestmark = [pytest.mark.cosmosSdkFaultInjection, pytest.mark.cosmosEmulator, pytest.mark.cosmosAADLong, pytest.mark.asyncio]
-
-
-async def invoke(method, *args, **kwargs):
-    if inspect.iscoroutinefunction(method):
-        return await method(*args, **kwargs)
-    return await asyncio.to_thread(method, *args, **kwargs)
-
-
-@pytest.fixture(scope="module", name="batch_database")
-def _batch_database_fixture():
-    with clients.create_setup_client(timeout=30) as client:
-        with owned_database(client, settings.unique_database_id("batch-failures")) as database:
-            yield database
-
-
-@pytest.fixture(name="observer")
-def _observer_fixture(batch_database):
-    identifier = "orders_" + uuid.uuid4().hex
-    owned = True
-    try:
-        try:
-            container = resources.create_owned_container(
-                batch_database, id=identifier, partition_key=PartitionKey("/pk")
-            )
-        except exceptions.CosmosResourceExistsError:
-            owned = False
-            raise
-        yield container
-    finally:
-        if owned:
-            try:
-                resources.retry_control_plane(batch_database.delete_container, identifier)
-            except exceptions.CosmosResourceNotFoundError:
-                pass
-
-
-@pytest.fixture(name="asynchronous", params=[False, True], ids=["sync", "async"])
-def _asynchronous_fixture(request):
-    return request.param
-
-
-@pytest_asyncio.fixture(name="fault_client")
-async def _fault_client_fixture(asynchronous, batch_database, observer, monkeypatch):
-    async with AsyncExitStack() as stack:
-
-        async def make(rules=(), **kwargs):
-            factory = clients.create_data_client_async if asynchronous else clients.create_data_client
-            client = factory(
-                _backend="rust",
-                consistency_level="Session",
-                timeout=30,
-                retry_throttle_total=0,
-                _fault_injection_rules=rules,
-                **kwargs
-            )
-            if asynchronous:
-                await stack.enter_async_context(client)
-            else:
-                stack.enter_context(client)
-            handle = await invoke(client._adapter._ensure_driver_handle)
-            container = client.get_database_client(batch_database.id).get_container_client(observer.id)
-            name = "execute_item_batch_async" if asynchronous else "execute_item_batch"
-            native = Mock(wraps=getattr(_rust, name))
-            monkeypatch.setattr(_rust, name, native)
-            monkeypatch.setattr(
-                client.client_connection,
-                "Batch",
-                Mock(side_effect=AssertionError("Rust batch called legacy Batch")),
-            )
-            return SimpleNamespace(client=client, container=container, handle=handle, native=native)
-
-        yield make
-
-
-def rule(observer, operation_type="BatchItem", **result):
-    return {
-        "id": uuid.uuid4().hex,
-        "operation_type": operation_type,
-        "container_id": observer.id,
-        "probability": 1.0,
-        **result,
-    }
+pytestmark = [pytest.mark.cosmosSdkFaultInjection, requires_fault_probes, pytest.mark.cosmosEmulator,
+              pytest.mark.cosmosAADLong, pytest.mark.asyncio]
 
 
 @pytest.fixture(name="transaction")
@@ -305,7 +219,7 @@ async def regional_case(fault_client, observer, transaction, case, *, require_mu
     writes, reads = _rust._debug_cached_account_regions(handle)
     assert writes, "Native account topology has no writable regions"
     if require_multiple and len(reads) < 2:
-        pytest.skip("Regional batch matrix requires at least two deployed readable regions")
+        pytest.skip("environment-gap: Batch ENV-1 - the regional routing matrix needs two readable regions.")
     preferred = list(reads[:2])
     first, second = preferred[0], preferred[-1]
     all_regions = list(dict.fromkeys([*reads, *writes]))

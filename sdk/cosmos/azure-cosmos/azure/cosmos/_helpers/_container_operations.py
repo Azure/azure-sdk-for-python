@@ -115,7 +115,9 @@ class ContainerHelperBase:
         if error is None or not routing.supported:
             return routing
         method = routing.capability or "ContainerProxy.read"
-        return replace(routing, supported=False, unsupported_message=routing.unsupported_message or f"{method}() {error}")
+        return replace(
+            routing, supported=False, unsupported_message=routing.unsupported_message or f"{method}() {error}"
+        )
 
 
 class ContainerHelper(ContainerHelperBase):
@@ -289,6 +291,7 @@ class ContainerHelper(ContainerHelperBase):
         *,
         response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]] = None,
         kwargs: Optional[Mapping[str, Any]] = None,
+        deadline: Optional[float] = None,
     ) -> CosmosDict:
         """Replace a container's properties and return the new properties.
 
@@ -297,6 +300,7 @@ class ContainerHelper(ContainerHelperBase):
         :param Any container_link: Container resource link.
         :param Mapping[str, Any] container_definition: Replacement container properties.
         :param Mapping[str, Any] request_options: Internal replacement options.
+        :keyword float or None deadline: End time shared with the source container lookup.
         :keyword callable or None response_hook: Synchronous callback receiving copied headers and properties.
         :keyword Mapping[str, Any] or None kwargs: Remaining operation keywords forwarded to execution.
         :return: Replaced container properties with response headers.
@@ -304,6 +308,7 @@ class ContainerHelper(ContainerHelperBase):
         """
         operation_kwargs = dict(kwargs or {})
         operation_kwargs.pop("response_hook", None)
+        remaining_timeout(deadline)
         result = self._backend.run_operation(
             build_request=lambda: build_replace_container_prepared(
                 container_link,
@@ -312,6 +317,7 @@ class ContainerHelper(ContainerHelperBase):
                 kwargs=operation_kwargs,
             ),
             routing=container_change_routing(OP_REPLACE_CONTAINER, request_options, operation_kwargs),
+            deadline=deadline,
             legacy_call=lambda: self._client_connection.ReplaceContainer(
                 container_link,
                 collection=container_definition,

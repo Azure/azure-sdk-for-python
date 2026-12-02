@@ -2,10 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Original full CRUD lifecycle from the shared-cache tests, on the Rust path.
 
-The CRUD steps and the deleted-item read check run unchanged. The final check
-inspected the legacy Python partition-key-range cache, which Rust operations
-never fill; Rust keeps that cache inside its driver with no way to inspect it,
-so that one step is skipped. Uses a test-owned database and container.
+The CRUD steps run separately from the legacy cache assertion.
 """
 
 import os
@@ -47,8 +44,18 @@ class TestSharedCacheIntegration(unittest.TestCase):
             pass
         cls.client1.close()
 
+    @pytest.mark.skip(reason="internals-only: LR-05 - Rust does not expose the legacy Python partition-routing cache.")
     def test_pkrange_survives_full_crud_lifecycle_rust(self):
         # Source: tests/test_shared_cache_integration.py::TestSharedCacheIntegration.test_pkrange_survives_full_crud_lifecycle
+        self._exercise_crud()
+        cache = self.client1.client_connection._routing_map_provider._collection_routing_map_by_item
+        self.assertTrue(len(cache) > 0)
+
+    def test_crud_results_rust(self):
+        # Source: (new) Customer-visible CRUD assertions from the shared-cache test.
+        self._exercise_crud()
+
+    def _exercise_crud(self):
         crud_id = f"crud-{uuid.uuid4()}"
 
         # Create
@@ -81,13 +88,3 @@ class TestSharedCacheIntegration(unittest.TestCase):
         self.container.delete_item(crud_id, partition_key="crud-pk")
         with self.assertRaises(Exception):
             self.container.read_item(crud_id, partition_key="crud-pk")
-
-        # Verify cache still has PKRange-based routing map
-        pytest.skip(
-            "internals-only: cache step not run on Rust: the partition-key-range routing map lives in the Rust driver, "
-            "which exposes no inspection hook (only _debug_cached_account_regions and attempt/retry "
-            "counters); client.client_connection._routing_map_provider is the legacy cache that Rust "
-            "operations never populate. All CRUD, delete and read-after-delete assertions above passed."
-        )
-        cache = self.client1.client_connection._routing_map_provider._collection_routing_map_by_item
-        self.assertTrue(len(cache) > 0)

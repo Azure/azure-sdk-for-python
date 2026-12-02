@@ -8,6 +8,7 @@ Keep missing values distinct from JSON null where the operation requires it.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Any, Sequence
 
 from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
@@ -20,6 +21,9 @@ def _scalar(value: Any) -> PartitionKeyComponent:
     """Return the base scalar value, or the undefined-key marker for an empty dictionary.
 
     Normalize surrogate pairs in strings and reject unsupported component types.
+
+    :param value: The partition key component to normalize.
+    :type value: Any
     """
     if value is None:
         return None
@@ -104,7 +108,7 @@ def query_partition_key_components(components: Sequence[Any]) -> BindingPartitio
 def normalize_feed_range_partition_key(value: Any) -> BindingPartitionKey:
     """Convert the partition key passed to ``feed_range_from_partition_key``.
 
-    A single value or an empty list is converted like ``normalize_partition_key``.
+    An empty mapping denotes a missing key, alone or as one component.
     In a non-empty list, ``NonePartitionKeyValue`` and ``_Undefined`` mean "no
     value" and ``_Empty`` means ``None``, so a level with no value gives a
     different feed range from a level set to JSON ``null``.
@@ -113,13 +117,19 @@ def normalize_feed_range_partition_key(value: Any) -> BindingPartitionKey:
     :return: The typed partition-key input.
     :rtype: ~azure.cosmos._backend.partition_key_input.BindingPartitionKey
     """
-    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not value:
+    if isinstance(value, Mapping):
+        value = (value,)
+    elif not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not value:
         return normalize_partition_key(value)
     return BindingPartitionKey(
         "components",
         tuple(
             UNDEFINED_PARTITION_KEY
-            if component is NonePartitionKeyValue or isinstance(component, _Undefined)
+            if (
+                component is NonePartitionKeyValue
+                or isinstance(component, _Undefined)
+                or (isinstance(component, Mapping) and not component)
+            )
             else None if isinstance(component, _Empty) else _scalar(component)
             for component in value
         ),

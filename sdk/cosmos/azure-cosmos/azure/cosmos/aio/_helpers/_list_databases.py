@@ -13,6 +13,7 @@ def list_databases(client: Any, kwargs: dict[str, Any]) -> AsyncItemPaged[dict[s
     """Return an async pager over every database in the account.
 
     :param client: The async CosmosClient.
+    :type client: ~azure.cosmos.aio.CosmosClient
     :param dict[str, Any] kwargs: The call keywords.
     :return: The databases as dicts.
     :rtype: AsyncItemPaged[dict[str, Any]]
@@ -24,8 +25,11 @@ def query_databases(client: Any, query: Any, parameters: Any, kwargs: dict[str, 
     """Return an async pager over the results of a query on the account's databases.
 
     :param client: The async CosmosClient.
+    :type client: ~azure.cosmos.aio.CosmosClient
     :param query: The query text, or a dict with "query" and optional "parameters".
+    :type query: str or dict
     :param parameters: Optional query parameters.
+    :type parameters: list[dict[str, Any]] or None
     :param dict[str, Any] kwargs: The call keywords.
     :return: The query results.
     :rtype: AsyncItemPaged[Any]

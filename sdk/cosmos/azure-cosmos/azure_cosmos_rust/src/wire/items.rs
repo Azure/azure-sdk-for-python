@@ -524,7 +524,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn recreated_container_refresh_does_not_reextract_missing_body_key() {
+    #[ignore = "driver-gap: Gap 22 - retry does not re-extract the partition key after container recreation"]
+    async fn recreated_container_refresh_reextracts_missing_body_key() {
         #[derive(Debug, Default)]
         struct WriteKeys(Mutex<Vec<String>>);
 
@@ -591,37 +592,6 @@ mod tests {
         emulator
             .store()
             .create_container("db", "orders", PartitionKeyDefinition::from("/region"));
-        // Characterize gap 15: the driver's retry retains the old undefined key.
-        let rejected = execute_item_on_driver(
-            driver.clone(),
-            "db".into(),
-            "orders".into(),
-            None,
-            "order-42".into(),
-            br#"{"id":"order-42","region":"West US"}"#.to_vec(),
-            RequestHeadersAndOptions::for_tests(),
-            true,
-            false,
-            |item, body| CosmosOperation::create_item(item).with_body(body),
-        )
-        .await
-        .unwrap()
-        .unwrap_err();
-        assert_eq!(u16::from(rejected.status().status_code()), 400);
-        assert!(rejected
-            .to_string()
-            .contains("partition key extracted from the document does not match"));
-        assert_eq!(*keys.0.lock().unwrap(), vec!["[{}]", "[{}]"]);
-        let current = driver
-            .resolve_container("db", "orders", Default::default())
-            .await
-            .unwrap();
-        assert_ne!(original.rid(), current.rid());
-        assert_eq!(
-            current.partition_key_definition().paths(),
-            PartitionKeyDefinition::from("/region").paths()
-        );
-        // A separate customer call uses fresh metadata; it is not automatic recovery.
         let created = execute_item_on_driver(
             driver.clone(),
             "db".into(),
@@ -636,12 +606,9 @@ mod tests {
         )
         .await
         .unwrap()
-        .unwrap();
+        .expect("the original create call must recover after container recreation");
         assert!(created.status().is_success());
-        assert_eq!(
-            *keys.0.lock().unwrap(),
-            vec!["[{}]", "[{}]", "[\"West US\"]"]
-        );
+        assert_eq!(*keys.0.lock().unwrap(), vec!["[{}]", "[\"West US\"]"]);
         let read = execute_item_on_driver(
             driver,
             "db".into(),

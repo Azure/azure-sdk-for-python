@@ -4,7 +4,7 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""``delete_container`` on Rust removes the container and reports a missing one as 404."""
+"""``delete_container`` removes the container, and deleting a container that doesn't exist raises a 404 error."""
 
 import os
 import uuid
@@ -46,12 +46,12 @@ def _target(database, name, kind):
     return name
 
 
-def _no_legacy_delete(client):
+def _fail_on_old_request_path(client):
     return patch.object(
         client.client_connection,
         "DeleteContainer",
         create=True,
-        side_effect=AssertionError("Rust deletion used legacy Python"),
+        side_effect=AssertionError("Rust delete_container fell back to the old request path"),
     )
 
 
@@ -59,13 +59,17 @@ def _no_legacy_delete(client):
 def test_delete_container_returns_none_and_repeat_delete_raises_not_found_rust(
     owned_database, target_kind
 ):
-    """Deleting by name, mapping or proxy returns None, calls the hook once with no body, and a repeat raises 404."""
+    """Deleting by name, by a dict with the id, or by a ContainerProxy returns None.
+
+    The response hook is called once with no body, and header changes it makes don't
+    leak into the client's saved response headers. Deleting again raises 404.
+    """
     name = "container_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
     calls = []
 
     class Hook:
-        # A falsy hook must still be called.
+        # The hook must be called even though it evaluates as False.
         def __bool__(self):
             return False
 
@@ -78,7 +82,7 @@ def test_delete_container_returns_none_and_repeat_delete_raises_not_found_rust(
     with _rust_client() as client:
         database = client.get_database_client(owned_database.id)
         target = _target(database, name, target_kind)
-        with _no_legacy_delete(client):
+        with _fail_on_old_request_path(client):
             assert (
                 run_on_rust(
                     client,
@@ -101,11 +105,14 @@ def test_delete_container_returns_none_and_repeat_delete_raises_not_found_rust(
         owned_database.get_container_client(name).read()
 
 
-@pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
-def test_delete_container_after_metadata_resolution_rust(owned_database, warm):
-    """A container already resolved by an item call is deleted with one hook call; a missing one raises 404 hookless."""
+@pytest.mark.parametrize("used", [False, True], ids=["missing", "used"])
+def test_delete_used_or_missing_container_rust(owned_database, used):
+    """If the client has already written an item to the container, deleting it returns None
+    and calls the hook once. If the container doesn't exist, the delete raises 404 and the
+    hook isn't called.
+    """
     name = "resolution_" + uuid.uuid4().hex
-    if warm:
+    if used:
         owned_database.create_container(name, PartitionKey(path="/id"))
     hooks = []
 
@@ -115,13 +122,13 @@ def test_delete_container_after_metadata_resolution_rust(owned_database, warm):
     def delete():
         with _rust_client() as client:
             database = client.get_database_client(owned_database.id)
-            if warm:
-                # An item operation resolves this container in the same Rust driver.
+            if used:
+                # Write an item first, so the client already knows about this container before deleting it.
                 item = database.get_container_client(name).create_item(
-                    {"id": "warm", "value": 42}
+                    {"id": "order-1", "value": 42}
                 )
-                assert item["id"] == "warm" and item["value"] == 42
-            with _no_legacy_delete(client):
+                assert item["id"] == "order-1" and item["value"] == 42
+            with _fail_on_old_request_path(client):
                 return run_on_rust(
                     client,
                     lambda: database.delete_container(
@@ -129,7 +136,7 @@ def test_delete_container_after_metadata_resolution_rust(owned_database, warm):
                     ),
                 )
 
-    if warm:
+    if used:
         assert delete() is None
         assert hooks == [None]
     else:

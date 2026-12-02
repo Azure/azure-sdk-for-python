@@ -19,7 +19,7 @@ from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
 
 CACHE_NOT_OBSERVABLE = (
-    "internals-only: cache step not run on Rust: the partition-key-range routing map lives in the Rust driver, "
+    "internals-only: Query TEST-1 - cache step not run on Rust: the partition-key-range routing map lives in the Rust driver, "
     "which exposes no inspection hook (only _debug_cached_account_regions and attempt/retry "
     "counters); client.client_connection._routing_map_provider is the legacy cache that Rust "
     "operations never populate."
@@ -36,8 +36,10 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.client1 = CosmosClient(self.host, self.master_key, _backend="rust")
+        self.addAsyncCleanup(self.client1.close)
         self.TEST_DATABASE_ID = "query_shared_cache_async_" + uuid.uuid4().hex
         self.db = await self.client1.create_database(self.TEST_DATABASE_ID)
+        self.addAsyncCleanup(self.client1.delete_database, self.TEST_DATABASE_ID)
         self.container = await self.db.create_container(
             id="MultiPartitionTestContainer-" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -48,13 +50,6 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
             await self.container.upsert_item(
                 {"id": f"async-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i}
             )
-
-    async def asyncTearDown(self):
-        try:
-            await self.client1.delete_database(self.TEST_DATABASE_ID)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        await self.client1.close()
 
     async def test_multi_client_shared_cache_queries_async_rust(self):
         # Source: tests/test_shared_cache_integration_async.py::TestSharedCacheIntegrationAsync.test_multi_client_shared_cache_queries_async

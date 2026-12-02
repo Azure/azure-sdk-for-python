@@ -33,7 +33,6 @@ import pytest
 import azure.cosmos
 from azure.cosmos import PartitionKey, _base
 from azure.cosmos._constants import _Constants
-from azure.cosmos._routing.aio import routing_map_provider
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.http_constants import HttpHeaders
@@ -274,15 +273,12 @@ class TestPkRangeChildUpdateLiveAsync(unittest.IsolatedAsyncioTestCase):
                     polls=polls, scans=self.scans, offer_pending=offer_pending, ranges=_range_state(self.routing_map),
                 )
 
+    @pytest.mark.skip(reason="internals-only: Query TEST-1 - the Rust client has no Python routing map to inspect.")
     async def test_existing_child_revision_does_not_full_reload_rust(self):
         # pylint: disable-next=line-too-long
         # Source: tests/test_pk_range_child_update_live_async.py::TestPkRangeChildUpdateLiveAsync.test_existing_child_revision_does_not_full_reload
-        # internals-only: the routing map is owned by the Rust driver.
-        pytest.skip(
-            "internals-only: this test validates the legacy Python routing-map provider's incremental "
-            "child-range merge (process_fetched_ranges / If-None-Match reloads); Rust queries use the Rust "
-            "driver's own partition-key-range cache and expose no inspection hook."
-        )
+        from azure.cosmos._routing.aio import routing_map_provider
+
         self.assertEqual(len(self.routing_map._rangeById), 1)
         await asyncio.wait_for(self._split_to(20000), timeout=600)
         _record("first_split_observations", ranges=_range_state(self.routing_map), scans=self.scans)

@@ -95,20 +95,16 @@ def test_body_bytes_round_trip_to_the_same_dict_rust():
 
 
 def test_missing_id_is_not_generated_or_added_to_input_body_rust():
-    """The input body and encoded upsert body both remain without an id.
-
-    This preparation-only test does not check the service's response.
-    """
     body = {"pk": "customerA", "total": 109.5}
-    prepared = prepare_upsert_item_request(
-        container_link="dbs/d/colls/c",
-        body=body,
-        partition_key_value="customerA",
-        container_rid=None,
-        kwargs={},
-    )
-    assert "id" not in body  # body untouched
-    assert b'"id"' not in prepared.body_bytes
+    with pytest.raises(ValueError, match="non-empty 'id'"):
+        prepare_upsert_item_request(
+            container_link="dbs/d/colls/c",
+            body=body,
+            partition_key_value="customerA",
+            container_rid=None,
+            kwargs={},
+        )
+    assert "id" not in body
 
 
 def test_options_build_always_disables_id_generation_rust():
@@ -259,18 +255,16 @@ def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
     assert settings_options(prepared)["timeout_seconds"] == 30
 
 
-def test_compose_consumes_recognised_kwargs_rust():
-    """The option-shortcut keyword arguments the prep recognises are removed
-    from the input dict, so the caller doesn't forward them again to the
-    legacy path."""
+def test_unknown_upsert_keyword_is_rejected_without_changing_caller_options_rust():
     kwargs = {"priority": "High", "extra_unknown": "left-alone"}
-    prepare_upsert_item_request(
-        container_link="dbs/d/colls/c",
-        body={"id": "x", "pk": "a"},
-        partition_key_value="a",
-        container_rid=None,
-        kwargs=kwargs,
-    )
+    with pytest.raises(TypeError, match="extra_unknown"):
+        prepare_upsert_item_request(
+            container_link="dbs/d/colls/c",
+            body={"id": "x", "pk": "a"},
+            partition_key_value="a",
+            container_rid=None,
+            kwargs=kwargs,
+        )
     assert kwargs == {"priority": "High", "extra_unknown": "left-alone"}
 
 

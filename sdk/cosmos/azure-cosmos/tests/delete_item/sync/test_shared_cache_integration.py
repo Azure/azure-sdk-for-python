@@ -1,12 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original full CRUD lifecycle from the shared-cache tests, on the Rust path.
-
-The CRUD steps and the deleted-item read check run unchanged. The final check
-inspected the legacy Python partition-key-range cache, which Rust operations
-never fill; Rust keeps that cache inside its driver with no way to inspect it,
-so that one step is skipped. Uses a test-owned database and container.
-"""
+"""Check that the item is gone and the container's feed ranges are still available."""
 
 import os
 import unittest
@@ -16,6 +10,7 @@ import pytest
 
 from config import settings
 from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 
 @pytest.mark.cosmosEmulator
@@ -79,15 +74,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
 
         # Delete
         self.container.delete_item(crud_id, partition_key="crud-pk")
-        with self.assertRaises(Exception):
+        with self.assertRaises(CosmosResourceNotFoundError):
             self.container.read_item(crud_id, partition_key="crud-pk")
 
-        # Verify cache still has PKRange-based routing map
-        pytest.skip(
-            "Cache step not run on Rust: the partition-key-range routing map lives in the Rust driver, "
-            "which exposes no inspection hook (only _debug_cached_account_regions and attempt/retry "
-            "counters); client.client_connection._routing_map_provider is the legacy cache that Rust "
-            "operations never populate. All CRUD, delete and read-after-delete assertions above passed."
-        )
-        cache = self.client1.client_connection._routing_map_provider._collection_routing_map_by_item
-        self.assertTrue(len(cache) > 0)
+        self.assertTrue(list(self.container.read_feed_ranges()))

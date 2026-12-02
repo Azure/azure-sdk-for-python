@@ -174,7 +174,10 @@ LEGACY_MODULES = frozenset({
     "common/test_delete_container_legacy_unit.py",
     "read_database/test_read_database_legacy_unit.py",
     "patch_item/sync/core_python/test_headers.py",
+    "patch_item/sync/core_python/test_container_patch_item_regression_unit.py",
     "patch_item/aio/core_python/test_headers.py",
+    "patch_item/aio/core_python/test_container_patch_item_regression_async_unit.py",
+    "patch_item/aio/core_python/test_item_helper_async_unit.py",
 })
 
 LOCAL_COMPARISON_MODULES = frozenset({

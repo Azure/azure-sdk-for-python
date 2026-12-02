@@ -386,7 +386,16 @@ def database_read_or_delete_routing(
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
 ) -> OperationRouting:
-    """Keep the reason a database read or delete cannot use the supplied options."""
+    """Keep the reason a database read or delete cannot use the supplied options.
+
+    :param str operation: Name of the database operation.
+    :param request_options: Options supplied in the request mapping.
+    :type request_options: Mapping[str, Any]
+    :param operation_kwargs: Keyword arguments supplied to the operation.
+    :type operation_kwargs: Mapping[str, Any]
+    :return: The routing decision, including the reason if the options are unsupported.
+    :rtype: OperationRouting
+    """
     error = resource_request_options_error(request_options, operation_kwargs)
     method = "DatabaseProxy.read" if operation == OP_READ_DATABASE else "delete_database"
     return OperationRouting(

@@ -34,16 +34,22 @@ This document covers customer-visible API decisions.
   - `ContainerProxy.read_all_items` - Reading every item
   - `ContainerProxy.query_items` - Query defaults and remaining migration decisions
   - `ContainerProxy.query_items_change_feed` - Polling item changes
+  - `ContainerProxy.upsert_item` - Creating or replacing an order
   - `ContainerProxy.replace_item` - Replacing an existing order
+  - [`ContainerProxy.delete_item`](#containerproxydelete_item) - Deleting one order
   - `ContainerProxy.patch_item` - Patch compatibility decisions
-  - `ContainerProxy.execute_item_batch` - Sending transactional batches through Rust
+  - [`ContainerProxy.execute_item_batch`](#containerproxyexecute_item_batch) - Submitting a transactional batch
 - Throughput management
-  - `DatabaseProxy.get_throughput` - Keeping database throughput results independent of response hooks
+  - [`DatabaseProxy.get_throughput`](#databaseproxyget_throughput) - Reading shared database throughput
   - `DatabaseProxy.read_offer` - Omitted throughput alias
-  - `ContainerProxy.get_throughput` - Reading container throughput without changing the result or execution path
+  - [`ContainerProxy.get_throughput`](#containerproxyget_throughput) - Reading dedicated container throughput
   - `ContainerProxy.read_offer` - Omitted throughput alias
+  - [`DatabaseProxy.replace_throughput`](#databaseproxyreplace_throughput) - Changing shared database capacity
+  - [`ContainerProxy.replace_throughput`](#containerproxyreplace_throughput) - Changing dedicated container capacity
 - Feed ranges and session consistency
-  - `ContainerProxy.read_feed_ranges` - Discovering ranges for parallel order reads
+  - [`ContainerProxy.read_feed_ranges`](#containerproxyread_feed_ranges) - Discovering ranges for parallel order reads
+  - [`ContainerProxy.get_latest_session_token`](#containerproxyget_latest_session_token) - Combining saved session tokens
+  - [`ContainerProxy.feed_range_from_partition_key`](#containerproxyfeed_range_from_partition_key) - Getting a feed range for one customer's orders
   - `ContainerProxy.is_feed_range_subset` - Rejecting unsupported subset inputs without legacy fallback
 - Cosmos database users
   - `DatabaseProxy.list_users` - Omitted
@@ -3464,177 +3470,57 @@ to `True` and provides that method.
 
 ### `ContainerProxy.query_items`
 
-Alpha Bank needs its existing queries, result handling and saved progress
-to keep working after migration. An unchanged method name does not establish
-that compatibility. This entry separates the execution default and input
-validation changes from unresolved behavior differences.
-
-The review uses the checked-out Rust driver
-`b485409baf6e24ce198b028fb6d1c5a54a0e6d4c`, with a rebuilt extension whose
-embedded revision was verified.
-
-#### Aligning the sync and async cross-partition default
-
-**Why the customer calls this API**
-
-The employee asks for orders across all customers. The existing `orders`
-container uses `/customerId` as its partition-key path. Suppose `order-1` and
-`order-2` belong to `customer-501`, and `order-3` belongs to `customer-502`.
-The customer app must not restrict this request to one customer's partition:
+**Which orders can the query return?** In V5, both clients can query across
+partitions by default. Previously, sync required explicit opt-in; async did
+not. For an `orders` container partitioned by `/customerId`:
 
 ```python
-for order in orders.query_items("SELECT * FROM orders"):
-    print(order["id"])
+query = "SELECT VALUE c.id FROM c"
+all_ids = orders.query_items(query)
+customer_ids = orders.query_items(query, partition_key="customer-501")
 ```
 
-Here, `orders` is the SDK object for the existing container. The customer app
-supplies the SQL without a partition key or feed range. The SDK enables execution
-over the required partitions so the service backend can supply their orders.
-For this illustrative data, the expected result contains all three IDs, with
-no promised ordering.
+If `customer-501` has `order-1` and `order-2`, and `customer-502` has `order-3`,
+iterating `all_ids` returns all three IDs. Iterating `customer_ids` returns
+only the first customer's two IDs. Neither query promises an order.
 
-**Implemented behavior and compatibility change**
+Set `enable_cross_partition_query=False` to reject a query that needs to
+search multiple partitions (HTTP 400). A query restricted to one complete
+key can still run, including when the SQL identifies that key. Passing `None`
+for the flag or partition key does not override a value in the options dictionary.
+The change to the sync default is implemented and remains under review.
 
-The older synchronous legacy Python API did not automatically enable
-cross-partition execution when the flag was omitted. Legacy async did.
-The current Rust driver path uses the same default on both surfaces when
-neither a partition key nor a feed range is supplied:
+**Arguments and paging.** The [query parameter rules](#database-query-parameters)
+apply. A malformed parameter or a value such as `NaN` now raises `ValueError`
+at the call, rather than HTTP 400 during iteration. Unsupported options raise
+`TypeError`; see the [explicit-error rule](#unsupported-settings-no-longer-silently-change-the-selected-backend)
+and [custom header restrictions](#create-item-custom-headers). Page-size hints,
+per-page timeouts, async iteration and clearing a reused response hook follow
+[the read-all rules](#containerproxyread_all_items).
 
-| `enable_cross_partition_query` input | Current Rust driver path, sync and async |
-|---|---|
-| Omitted or `None` | Automatically enable cross-partition execution |
-| `True` | Explicitly enable cross-partition execution |
-| `False` | Keep cross-partition execution disabled |
+**Saving progress.** For a resumable query, save the continuation token after
+consuming a whole page. Pass it to `.by_page(continuation_token=saved_token)`
+on the same container with the same SQL, parameters and partition scope. V4
+query tokens are not supported. For a query that can be read but not resumed,
+accessing the page iterator's `continuation_token` raises `ValueError`;
+continue reading the same iterator instead.
 
-This is an intentional change from the older synchronous default: a request
-that previously needed explicit opt-in can now execute. Explicit `False`
-remains available to prevent automatic opt-in if the customer app accidentally
-omits its partition scope. Enabling execution does not broaden a supplied scope;
-`partition_key="customer-501"` still restricts this example to `order-1` and
-`order-2`. Existing feed-range behavior is unchanged.
+**Aggregate results.** V5 also accepts simple aggregates without `VALUE`.
+With the three orders above, `SELECT COUNT(1) FROM c` returns one row,
+`{"$1": 3}`; `SELECT VALUE COUNT(1) FROM c` returns the number `3` as its row.
+This does not extend to `SELECT COUNT(1) + 5 FROM c`, which returns HTTP 400.
 
-Explicit `False` does **not** require the caller to supply `partition_key`
-as a separate argument in every case. The current binding also admits a
-SQL predicate whose query plan identifies one complete key, and it respects
-an explicitly supplied key or feed range. An unscoped query requiring
-fan-out is rejected with status 400. The original claim that the binding
-cannot infer a key from SQL is stale.
+**Accepted change: unordered `DISTINCT`.** V4 could return every distinct
+value across partitions. In V5, iterating `SELECT DISTINCT VALUE c.status FROM c`
+without a total-result limit raises `ValueError` (400/20125), even with
+`max_item_count=1`. Page size controls delivery, not the total result.
+Use a supported `TOP` or `LIMIT` only if a partial answer is acceptable:
+`TOP 2` can omit a third status. See [Azure/azure-sdk-for-rust#5675, item 1](https://github.com/Azure/azure-sdk-for-rust/issues/5675).
 
-**Review disposition:** The automatic default and explicit opt-out are implemented; approval is not recorded. The DISTINCT restriction below remains a separate open compatibility decision.
-
-#### Rejecting malformed query parameters before sending the query
-
-Alpha Bank looks up an order by its ID. Each SQL parameter is a dictionary
-containing its `@`-prefixed name and its value:
-
-```python
-orders.query_items(
-    "SELECT * FROM c WHERE c.id = @id",
-    parameters=[{"name": "@id", "value": "order-1"}],
-)
-```
-
-**Implemented behavior and compatibility change**
-
-The Rust-backed Python wrapper checks parameter shape and serializes the query
-before returning its result iterator. It rejects the following inputs locally,
-without sending the query to the service backend:
-
-| `parameters` input | Rust-backed sync/async | Legacy sync/async |
-|---|---|---|
-| `[{"name": "@id", "value": float("nan")}]` | `ValueError` during `query_items()` | Sends the query; iteration raises `CosmosHttpResponseError` with status 400 |
-| `[("@id", "order-1")]` | `ValueError` during `query_items()` | Sends the query; iteration raises `CosmosHttpResponseError` with status 400 |
-
-Use a finite number instead of `NaN`, and represent each parameter with a
-`{"name": ..., "value": ...}` dictionary rather than a tuple pair. This does
-**not** reject an outer tuple containing valid parameter dictionaries:
-`parameters=({"name": "@id", "value": "order-1"},)` remains accepted on both paths.
-
-The customer app must handle `ValueError` around the `query_items()` call
-itself if these inputs can occur. Catching only `CosmosHttpResponseError`
-while iterating no longer covers them. This is earlier validation, not a new
-service-side restriction or a reason to fall back to legacy execution.
-
-**Verification:** Both rejected inputs and the accepted tuple-of-dictionaries
-control were checked against the local emulator on sync/async clients with
-explicit Rust and legacy selection. The existing no-dispatch unit checks also
-passed. Azure live-account execution was not verified.
-
-#### Requiring a finite window for unordered DISTINCT
-
-**Why the customer calls this API**
-
-The customer wants every category represented in its orders, without repeats:
-
-```python
-categories = orders.query_items(
-    "SELECT DISTINCT VALUE c.category FROM c",
-    enable_cross_partition_query=True,
-    max_item_count=2,
-)
-```
-
-Two results per page does not mean only two categories in total. The customer
-expects to keep reading until every matching category has been returned.
-
-**Difference introduced by the driver update**
-
-The legacy Python path can enumerate this unbounded unordered DISTINCT
-query. The checked-out Rust driver requires a finite TOP or LIMIT for
-cross-partition unordered DISTINCT. With the binding's current
-planning defaults, OFFSET plus the result limit cannot exceed 1,000; when
-both TOP and LIMIT apply, the smaller value is used.
-
-The original example therefore fails during result fetching with a planning
-error rather than returning all categories. Adding `TOP 1000` might omit
-categories and is not an equivalent migration. `max_item_count=2` controls
-page size and does not satisfy the global limit requirement.
-
-**Required ownership and decision**
-
-The driver team owns support for the required unbounded execution or an
-explicitly approved restriction. The Python wrapper already forwards an
-explicit `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` environment setting
-as the driver's finite buffer allowance, captured when a new query is
-created. There is no corresponding per-query keyword. Increasing that
-allowance does not restore an unbounded query. The Python wrapper must
-not silently insert a result limit or switch to legacy execution.
-
-**Review disposition:** Open compatibility gap, not an approved removal.
-Bounded DISTINCT enumeration and its lack of resumable bookmarks are
-separate from whether the original unbounded query is supported.
-
-#### Other migration decisions are still open
-
-| Customer requirement | Current difference |
-|---|---|
-| Preserve aggregate result/error behavior | Broader-scope aggregate execution is integrated. Empty MAX and the compared mixed-type AVG/SUM queries return `[]` instead of `[None]`; full-range AVG succeeds instead of raising the legacy `ValueError`. |
-| Remove duplicates while ranking by vector similarity | A finite TOP/LIMIT does not make the DISTINCT-plus-vector combination supported. |
-| Observe the individual responses used by buffered searches | The compared Rust vector and hybrid queries return results but call `response_hook` fewer times. |
-| Handle mixed numeric/string ORDER BY values | Legacy Python can raise `ValueError`; Rust returns ordered values instead. Approval of that compatibility change is not recorded. |
-| Resume saved V5 progress under an equivalent scope | Transferring an ordered V5 bookmark from a key-derived feed range to the equivalent complete hierarchical key fails. Same-scope V5 resumption passes. V4 tokens are intentionally unsupported, not an open gap. |
-| Catch an unlimited vector query with `except ValueError` | The default Rust path raises `ServiceResponseError` instead. |
-
-These are not approved removals. Query advice and transport-specific
-diagnostic options remain separate open gaps.
-
-**Aggregate error wording:** Recognized Rust aggregate rejections now explain:
-"This aggregate query is not supported by this SDK for the requested query
-scope." The formatted service error no longer tells the customer to upgrade
-without identifying a supported version. Exception types and status codes
-are unchanged; the original service response or driver cause remains available
-for diagnostics. This wording change does not close Gap 30.
-
-**Supported for the compared cases:** the requested `value` property is
-preserved for DISTINCT/OFFSET/LIMIT; broader-scope aggregates execute;
-ordinary TOP/ORDER BY respects the tested page size. Simple non-`VALUE`
-aggregates now return projected objects, an accepted V5 expansion. Composite
-expressions such as `COUNT(1) + 5` still raise status 400. Obsolete aggregate
-skips have been removed; unresolved result/error differences remain explicit.
-
-The local comparisons do not establish AAD, multi-region, real-split or
-cloud Gateway V2 parity. Copying a test or preserving its marker does not
-mean its assertions executed.
+**Open differences.** See [Gap 30](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-30)
+for aggregate, vector search, response-hook, sort and continuation-token differences.
+For query advice and Gateway V2 diagnostics, see
+[Gap 36](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-36).
 
 <a id="20---polling-item-changes"></a>
 <a id="containerproxyquery_items_change_feed"></a>
@@ -3670,7 +3556,7 @@ pass it to `.by_page(continuation_token=saved_bookmark)` on a valid new feed.
 If the app stops halfway through a page, resuming from the last saved bookmark
 can deliver that page again.
 
-**Migrating a V4 reader ([Gap 39](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-39)).** V5 cannot resume from a V4 bookmark, a raw ETag,
+**Migrating a V4 reader (Gap 39).** V5 cannot resume from a V4 bookmark, a raw ETag,
 or an item-query token: it raises `ValueError` rather than silently restarting.
 Do not save `headers["etag"]` as the bookmark. When present, it is the service's
 change-feed ETag; `pages.continuation_token` is the SDK bookmark, also exposed
@@ -3711,111 +3597,110 @@ starting from `Now` can miss changes since the last V4 poll; starting from
   arguments for scope and progress: a raw header cannot override the SDK's
   own value, and `x-ms-continuation` in a request header is not a bookmark input.
 
+<a id="containerproxyupsert_item"></a>
+
+### `ContainerProxy.upsert_item`
+
+An upsert still creates the order if its ID is new in that partition, or
+replaces the whole order if it already exists. Unlike `create_item`, an upsert
+does not generate an ID. It still accepts `etag` and `match_condition` for
+conditional writes.
+
+**What changes for callers**
+
+- **Dictionary-like bodies work on both clients.** The `body` parameter now
+  accepts `Mapping[str, Any]`. For example, `orders.upsert_item(order)` accepts
+  a `collections.UserDict` without requiring `dict(order)`. This preserves
+  existing sync behavior and also works with `await orders.upsert_item(order)`.
+- **A missing or empty ID raises `ValueError` before the write.** Both
+  `{"pk": "north"}` and `{"pk": "north", "id": ""}` previously raised
+  `CosmosHttpResponseError` (HTTP 400). If the app catches that exception to
+  handle a missing ID, it must now handle `ValueError` for this case.
+- **The trigger parameters are removed.** This includes the positional
+  `pre_trigger_include` and `post_trigger_include` arguments on the sync client.
+  The deprecated sync `populate_query_metrics` argument still warns and does
+  not return query metrics. On the async client, `response_hook` is now an
+  explicit keyword parameter.
+
+The [shared item-write restrictions](#create-item-other-changes),
+[reusable request-option rules](#create-item-option-mappings), and
+[custom header rules](#create-item-custom-headers) apply to upsert as well.
+See also the [exception to handle when all regions are unavailable](#regional-outage-exception-compatibility).
+
 <a id="29---replacing-an-existing-order"></a>
 <a id="containerproxyreplace_item"></a>
 
 ### `ContainerProxy.replace_item`
 
-**Customer motivation and retained behavior**
+**Disposition:** Partial migration. Approval of the remaining restrictions is not recorded.
 
-The customer wants to replace the complete contents of an existing order:
+**What stays the same**
 
-```python
-replacement = {
-    "id": "order-42", "tenant": "northwind", "status": "shipped"
-}
-saved = orders.replace_item("order-42", replacement)
-```
-
-An omitted property, such as `deliveryNote`, is removed rather than retained
-by a merge. Missing orders are not created. The SDK normally extracts the
-partition key from the replacement body, using cached or fetched container
-metadata, then sends the replacement.
-
-An ETag is the service backend's version marker. Supplying the previously
-read `_etag` with `MatchConditions.IfNotModified` guards against intervening
-edits. A failed condition raises `CosmosAccessConditionFailedError`; a missing
-order raises `CosmosResourceNotFoundError`. `no_response=True` returns an empty
-dictionary with available response metadata, not confirmation that no write
-occurred.
-
-**Disposition:** Partial migration; this entry does not record board approval
-of the remaining restrictions.
-
-**Addressing is preserved, not intentionally changed**
+Replacing an order saves its complete new contents. Omitted properties are removed;
+a missing order is not created. Pass an ID to select the order by name, or pass the
+address (`_self`) returned by a previous read to select that specific order:
 
 ```python
-saved_order = orders.read_item("order-42", partition_key="northwind")
-orders.replace_item(saved_order, replacement)
+order = orders.read_item("order-42", partition_key="northwind")
+order["status"] = "shipped"
+saved = orders.replace_item(item={"_self": order["_self"]}, body=order)
 ```
 
-The dictionary returned by the read contains `_self`, an address shaped as
-`dbs/<database-resource-ID>/colls/<container-resource-ID>/docs/<item-resource-ID>/`.
-These IDs are generated by the service backend; they are not the customer's
-names.
+Only the target's `_self` is needed in this form; the replacement body still needs
+the order's `id`. If someone deletes the order and creates another with the same
+ID, the old address raises `CosmosResourceNotFoundError` rather than overwriting
+the new order. To guard against edits to the *same* order, pass its `_etag` with
+`match_condition=MatchConditions.IfNotModified`. A stale version raises
+`CosmosAccessConditionFailedError`.
 
-```text
-Caller A reads order-42 and retains its dictionary.
-Caller B deletes that order and creates a new order-42 in the same partition.
-Caller A submits the retained dictionary as the replacement target.
-```
+**What changes for callers**
 
-Legacy Python targets the old resource address. The Rust-backed path previously
-discarded that address and targeted the current item by name. Our binding now
-preserves `_self` using an existing driver capability. Passing an ID string
-continues to deliberately select by name. This correction is not a proposal
-to approve retargeting stale dictionaries.
+- **Trigger arguments are removed.** This includes the two positional trigger
+  arguments previously accepted by the sync method. The sync method still accepts
+  its deprecated third argument, `populate_query_metrics`; it does not return query
+  metrics. See [item-write restrictions](#create-item-other-changes) for triggers,
+  write hedging, retry and transport controls, raw hooks, older containers, and
+  response-header availability.
+- **Async `response_hook` is now an explicit keyword parameter.** On either client,
+  the hook receives the response headers and the replacement result as a plain
+  dictionary. With `no_response=True`, the hook receives an empty dictionary;
+  the method itself returns an empty `CosmosDict` with response headers.
+- The [single timeout budget](#create-item-operation-timeout),
+  [reusable option dictionary](#create-item-option-mappings),
+  [custom header restrictions](#create-item-custom-headers), and
+  [rejection of unsupported settings without fallback](#unsupported-settings-no-longer-silently-change-the-selected-backend)
+  also apply to replacement. For example, `patch_operations` and a separate
+  `partition_key` keyword raise `TypeError`; neither changes which order is replaced.
 
-**Other Python/binding corrections**
+The [write retry rule](#container-write-retry-setting) has one consequence for a
+conditional replacement: if the write succeeded but its response was lost,
+retrying with the old ETag can report a stale version. Read the order before
+deciding whether to write again.
 
-The customer may exclude West US on one replacement. Previously the exclusion
-reached the write but not the binding's preliminary container-resolution call.
-Both driver calls now receive it, without applying item-only ETag conditions
-to container metadata. The driver still performs any required service lookup.
-Region exclusions retain their fallback semantics, not a strict network boundary.
+<a id="containerproxydelete_item"></a>
 
-Replacement also now carries one remaining timeout budget. With `timeout=5`,
-two seconds of initialization and two of metadata work leave one second for
-replacement. The Rust-backed public timeout must be finite and at least one
-second. The acquisition wait is bounded
-by that same budget; the shared worker is not forcibly interrupted. Timeout or
-cancellation does not roll back a write already accepted by the service backend.
-Legacy ID validation is restored: for example, `"order/42"` in the replacement
-body fails locally rather than proceeding into driver acquisition.
+### `ContainerProxy.delete_item`
 
-**Customer-visible restrictions requiring migration treatment**
+`orders.delete_item("order-42", partition_key="customer-17")` still returns
+`None` on success and raises `CosmosResourceNotFoundError` if the order is
+missing. To delete only the version the app read, use the same
+[ETag condition as for replacement](#containerproxyreplace_item).
 
-| Existing customer behavior | Rust-backed restriction and impact |
-|---|---|
-| Replace orders in a legacy container with no partition key, or with a service-created system key | This compatibility mode is excluded from the release; driver reconsideration depends on customer need. These older containers cannot be declared equivalent to a normal `/tenant` container. |
-| Control ambiguous write retries through `retry_write` | The per-call option is rejected. The driver's retry policy does not preserve legacy opt-in. A replacement guarded by ETag V1 can commit as V2, lose its response, and then receive a stale-condition error if retried with V1. The customer-visible failure does not prove the first write failed. |
-| Set connection or read-inactivity limits on one replacement | Per-call `connection_timeout` and `read_timeout` are rejected. The overall `timeout` does not provide the same controls. |
-| Inspect all original service response headers | The driver reconstructs selected headers. A customer can receive ETag and request charge but lose a header that it does not model, such as `date`. A response hook cannot recover discarded information. |
-| Inspect or modify the outgoing HTTP request with `raw_request_hook` | Removed from both backends; supplying it raises `TypeError`. Supported options/static headers and observability do not preserve arbitrary request mutation. |
-| Inspect the legacy HTTP pipeline response with `raw_response_hook` | Removed from both backends; supplying it raises `TypeError`. Use supported results, headers, tracing, and diagnostics. Customer code reading `pipeline_response.http_response.status_code` cannot migrate unchanged to `response_hook`, which receives headers and a parsed result. |
-| Override SDK-generated protocol headers through `initial_headers` | Overrides of `accept`, `cache-control`, `user-agent`, and `x-ms-version` are rejected. Supported application headers are distinct from replacing driver-owned headers. |
+**What changes for callers**
 
-Removing an unsupported argument is only a migration path when the customer
-does not need its behavior. None of these restrictions silently invokes legacy
-Python. The shared section "Older containers need their existing partition-key
-representation" explains why the partition-key restrictions require two
-related fixes rather than a change to the customer's order body.
-
-**Remaining verification and decisions**
-
-The following service-level outcomes remain unverified. Compare synchronous
-and asynchronous clients against legacy Python using isolated test resources.
-
-| Scenario | Required confirmation |
-|---|---|
-| Replace using a read document's resource-ID address | Replacement succeeds while the original order exists. After Caller B deletes and recreates it, Caller A's stale dictionary must not overwrite Caller B's new order. Omit an ETag condition so it cannot hide an addressing error; record the actual service error and final stored document. |
-| Request a replacement trigger | The Rust-backed API rejects the excluded trigger input before replacing the order. Legacy trigger effects are no longer a parity acceptance criterion for this release. |
-| Exclude West US with a cold container cache | Observe the metadata lookup and replacement destinations separately, then repeat with a warm cache. Account bootstrap and all-regions-excluded fallback are not covered by a blanket no-traffic promise. |
-| Lose connectivity before delivery versus lose the response after commit | Record attempts, regions, the customer-visible result, and the stored order separately for both cases. Repeat the committed-write case with an ETag condition: a retry can report a stale condition even though the first write succeeded. |
-
-The SDK team owns Python/binding integration and verification; driver capability
-work belongs to the driver team. The recorded retry-policy difference does not
-close other capability gaps or approve the raw response-hook contract.
+- As with [upsert](#containerproxyupsert_item), the trigger arguments are
+  removed. The sync client still accepts `populate_query_metrics` as its third
+  argument and warns if it is not `None`. The async client rejects that keyword
+  with `TypeError`.
+- `response_hook` is now an explicit keyword on the async client. Both clients
+  apply the [synchronous hook validation rule](#create-item-callback-validation)
+  before deleting the item. On success the hook receives `(headers, None)`:
+  there is no deleted item in the response.
+- The [item-write restrictions](#create-item-other-changes) and
+  [custom header rules](#create-item-custom-headers) apply. Unsupported
+  options raise `TypeError` before the delete. As with
+  [create](#create-item-option-mappings), the SDK does not modify the
+  caller's options dictionary.
 
 <a id="33---persisting-patch-tracking-information-in-the-customers-order"></a>
 <a id="34---accepting-more-than-ten-patch-instructions"></a>
@@ -3823,105 +3708,63 @@ close other capability gaps or approve the raw response-hook contract.
 
 ### `ContainerProxy.patch_item`
 
-**Compatibility decisions pending.**
+**What changes for callers**
 
-#### Tracking information in the stored order
+- `patch_operations` must be a non-empty list of dictionaries. An empty list
+  raises `ValueError`; a different collection type or a non-dictionary entry
+  raises `TypeError`. Unknown keyword arguments also raise `TypeError`.
+- To patch only the version you read, use the [ETag condition for
+  replacement](#containerproxyreplace_item). Conflicting If-Match values raise
+  `ValueError`. [If-None-Match](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-16)
+  raises `TypeError`.
+- Without `filter_predicate`, a patch can now contain more than ten operations.
+  With `filter_predicate`, the limit is still ten: an eleventh operation causes
+  the whole patch to fail with HTTP 400, leaving the item unchanged.
+- As with [delete](#containerproxydelete_item), the trigger arguments are
+  removed and `response_hook` is now an explicit keyword on the async client.
+  See the [response-hook snapshot rule](#create-item-callback-snapshots),
+  [item-write restrictions](#create-item-other-changes),
+  [operation timeout](#create-item-operation-timeout), and
+  [custom header rules](#create-item-custom-headers).
 
-Alpha Bank increments `refund_attempts` from 5 to 6. On the reviewed Rust
-path, the stored and returned order also contains `_azsdkPatchTracking`.
-Legacy Python does not add that property when incrementing the same field.
+**Open compatibility decision on both clients**
 
-The SDK uses the added property to recognize a patch after a lost response. An application that restricts stored fields could be affected; that impact has not been established. Hiding the property in the returned value would not remove it from the stored order or later reads.
-
-Decide whether to accept and document the added property or require a
-different retained contract. This is not approval to remove the driver's
-retry-safety information. Broader lost-response behavior remains open.
-
-**Bounded local verification:** On October 18, 2026 (UTC), the selected isolated
-snapshot recovered a tracked increment after an independent read confirmed
-counter one while returning traffic was held, followed by a 20,000-byte
-cutoff. Sync and async returned the complete order; independent and later
-same-client reads still found counter one. The test distinguishes a committed
-write response from the driver's preliminary read. PATCH attempt diagnostics
-are unavailable in this snapshot, so no exact retry sequence is claimed.
-This does not approve tracking-property compatibility, establish general
-exactly-once behavior, or validate concurrent SDK changes.
-
-The test-harness review follow-up
-repeated both committed-response cutoffs with synchronized observation.
-Both calls still recovered with counter one; PATCH attempt diagnostics
-remain unavailable.
-
-#### More than ten patch instructions
-
-Alpha Bank submits one patch list containing eleven instructions. Legacy Python rejects the list with status 400; the Rust path accepts it on both synchronous and asynchronous clients.
-
-The Rust-backed SDK can apply that list.
-The driver is not missing the ability to perform the update. The compatibility
-question is whether the Python SDK should preserve rejection of lists longer
-than ten instructions or intentionally allow these calls.
-
-Accepting the larger list changes which customer calls succeed. Retaining
-the legacy limit would require explicit validation on the Rust path.
-Neither choice has been approved. Accepting the call does not establish equivalence with legacy behavior.
+- Incrementing an order's `refund_attempts` from `5` to `6` now adds
+  `_azsdkPatchTracking` to the returned order and to later reads. Previously,
+  only the counter changed among the order's application fields. For counters
+  that already contain a fraction, see the separate
+  [integer increment limitation](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-17).
 
 <a id="containerproxyexecute_item_batch"></a>
 
 ### `ContainerProxy.execute_item_batch`
 
-#### Why the customer needs one batch
+On both clients, operations with the same partition key still succeed or fail
+together. Success returns a `CosmosList` in the order submitted. If an operation
+fails, none of the writes commit. `CosmosBatchOperationError.error_index` gives
+the zero-based position of the failing operation, and `operation_responses`
+contains the individual results.
 
-Contoso Bank stores two account records under the same partition key. The
-customer app submits their updates together so the service backend applies
-both or neither. This is a **transactional batch**. It is not the separate
-API that deletes every item with a particular partition key.
+**What changes for callers**
 
-Selecting Rust must also select the Rust execution path for this batch.
-Previously, both Python client types called legacy `Batch` directly even
-when the client selected Rust.
+- An entry must be `(operation, args)` or `(operation, args, options)`.
+  A fourth field, previously ignored, now raises `ValueError`. An unknown
+  operation name or the wrong number of arguments raises `AttributeError`
+  identifying the entry. The SDK rejects the whole batch before sending it.
+- An unsupported per-operation option now raises `TypeError` instead of being
+  ignored. For example, `filter_predicate` is valid for `patch`, not `delete`.
+  Put an ETag condition in the third field:
+  `("delete", ("order-42",), {"if_match_etag": etag})`. The SDK no longer
+  removes the condition from the caller's dictionary, so reusing it for a
+  second entry keeps the condition on both.
 
-#### How the SDK now sends the request
+Both clients apply the [synchronous response-hook rule](#create-item-callback-validation)
+before sending the batch. On success the hook receives the headers and the ordered results.
 
-The Python wrapper formats the existing operation tuples into one request,
-retaining per-operation ETag conditions and patch filters. It registers
-`execute_item_batch` as a native capability without legacy fallback, then
-calls the synchronous or asynchronous binding entry point.
-
-The binding resolves the container through the selected Rust driver and
-executes `CosmosOperation::batch` with the supplied partition key and body.
-Metadata resolution and execution share the remaining operation budget.
-The Python wrapper returns `CosmosList` on success or constructs
-`CosmosBatchOperationError` with the failing index and per-operation results.
-An execution, parsing, or response-hook failure does not replay the batch
-through legacy Python.
-
-An explicitly selected `core-python` client retains the legacy path for
-comparison. This integration does not implement partition-wide deletion or
-close the separately documented Rust driver gaps.
-
-#### What remains to prove
-
-The original nine synchronous and nine asynchronous functional test bodies
-are copied under `tests/execute_item_batch/sync` and
-`tests/execute_item_batch/aio`. Only setup, resource cleanup, backend
-selection, and the `_rust` method-name suffix change. An offline comparison
-checks that the copied test bodies still match the originals.
-
-Run those copies with `COSMOS_BACKEND=core-python`, then with
-`COSMOS_BACKEND=rust`, using `--noconftest`. Their setup creates uniquely named
-databases and deletes only resources it owns. The Rust runs reject calls to
-legacy `Batch`. (The operation-capture plugin previously described here was
-retired with the parity framework.)
-
-The native extension has been built and its two batch exports loaded.
-Offline routing and result-contract checks passed. **Live functional parity
-is not established:** the first legacy probe failed during container
-creation with emulator status `503`, substatus `1007`. An async test-guard
-import was corrected, but terminal execution subsequently became unavailable
-before both surfaces could be rerun against both backends. None of those
-probes reached a batch operation. Atomic rollback, mixed-operation results,
-conditions, patch filters, size limits, and hierarchical keys still require
-the service-backed comparisons; matching setup failures would not prove them.
+For batch-wide options, see the [item-write restrictions](#create-item-other-changes)
+for triggers, raw hooks, retries and write hedging, the
+[operation timeout](#create-item-operation-timeout), and the
+[custom header rules](#create-item-custom-headers).
 
 ## Throughput management
 
@@ -3930,42 +3773,30 @@ the service-backed comparisons; matching setup failures would not prove them.
 
 ### `DatabaseProxy.get_throughput`
 
-**Why does the customer read throughput?**
+Alpha Bank calls `database.get_throughput()` to read the manual or autoscale
+capacity shared by its `sales` database. On the asynchronous client, use
+`await database.get_throughput()`.
 
-The customer app checks the shared capacity of its database before
-accepting a larger order workload.
+**What changes if the database has no shared throughput?**
 
-**Why this needs a public decision**
+Previously, reading an existing database with no shared throughput could
+raise `AttributeError`. Both clients now raise `CosmosResourceNotFoundError`
+(HTTP 404). A missing database also raises that error, so a 404 from this
+call alone does not mean the database is missing.
 
-Reading database throughput is already supported by the Rust driver. Removing
-the deprecated public alias and applying the common response-hook contract
-are Python wrapper cleanup and compatibility decisions; neither requires a
-new Rust driver capability.
+**What does the response hook receive?**
 
-Throttle retry metadata remains an open requirement.
-The wrapper cleanup does not settle that contract. Timeout scope follows
-the shared runtime/operation model; generic success-header preservation is
-excluded by design, not pending driver implementation.
+On success, `response_hook(headers, offers)` receives a list containing the
+database's throughput record. The call itself returns one `ThroughputProperties`
+object, not that list. See the [proposed response-hook snapshot rule](#database-create-callback-snapshots)
+for how edits inside the hook affect the result.
 
-**Which response-hook rules apply?**
-
-The common response-hook contract and required customer changes are explained
-in `CosmosClient.create_database`. The same rules apply here.
-
-Here, an *offer* is the record containing the database's throughput settings,
-such as manual throughput of 4,000 RU/s. `response_hook(headers, offers)`
-receives response headers and a list containing that record. The method
-itself returns one `ThroughputProperties` object, not a list. The response
-hook runs once after a successful read.
-
-Use `get_throughput` to read capacity. The removed `read_offer` aliases have their own entries below.
-
-**What happens to an unsupported input?**
-
-The shared rule under
-Unsupported settings must not silently run legacy Python
-applies. For this API, rejection happens before database metadata or offer
-requests on both synchronous and asynchronous clients.
+**Related changes:** [Removal of `DatabaseProxy.read_offer`](#databaseproxyread_offer)
+is approved. See the [operation timeout](#database-create-operation-timeout)
+and [unsupported settings](#unsupported-settings-no-longer-silently-change-the-selected-backend) sections for
+the shared argument rules. For response headers, see the
+[success-header decision](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-12) and
+the [open throttle-retry totals gap](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-29).
 
 **Async signature for review**
 
@@ -3981,11 +3812,7 @@ async def get_throughput(
     ...
 ```
 
-This is the current implementation's signature. The synchronous client
-accepts the same arguments using `def`; its call is not awaited. Both return
-one `ThroughputProperties` object.
-
-**Review disposition:** The alias removal is approved. The response-hook contract remains a separate review decision; this read does not resolve the timeout or response-header restrictions.
+The synchronous client accepts the same arguments.
 
 <a id="databaseproxyread_offer"></a>
 
@@ -3998,87 +3825,30 @@ one `ThroughputProperties` object.
 
 ### `ContainerProxy.get_throughput`
 
-**What does the customer need?**
-
-The customer app reads the capacity reserved for its `orders` container.
-For a container configured at 4,000 RU/s:
-
-```python
-throughput = container.get_throughput()
-print(throughput.offer_throughput)  # 4000
-```
-
-**Why this needs a public decision**
-
-The Rust driver already supports reading throughput. This review covers
-Python wrapper integration corrections for missing throughput and recreated
-containers, plus the common response-hook compatibility change. These do
-not require a new Rust driver capability.
-
-Throttle retry metadata remains an open requirement.
-The wrapper corrections do not settle that contract. Timeout scope follows
-the shared runtime/operation model; generic success-header preservation is
-excluded by design, not pending driver implementation.
-
-**Which response-hook rules apply?**
-
-The common contract and required customer changes follow
-`CosmosClient.create_database`. The throughput-specific response-hook
-arguments are explained in
-`DatabaseProxy.get_throughput`.
+Alpha Bank calls `container.get_throughput()` to read the manual or autoscale
+capacity reserved for `orders`. Use `await container.get_throughput()` on
+the asynchronous client.
 
 **What happens when the container uses shared throughput?**
 
-If `orders` uses the database's shared capacity, it has no dedicated
-throughput configuration to return. Both implementations now raise
-`CosmosResourceNotFoundError`, status 404 and substatus 10004, instead of the
-observed `IndexError` or `AttributeError`. The customer app must read the
-database's throughput to inspect that shared capacity.
+If `orders` shares the capacity of the `sales` database, the call previously
+could raise `AttributeError`. Both clients now raise `CosmosResourceNotFoundError`
+(HTTP 404, substatus 10004): the container exists but has no dedicated
+throughput. Use `database.get_throughput()` on `sales` to read its shared capacity.
 
 **What happens after container recreation?**
 
-If `orders` is deleted and recreated at 8,000 RU/s, the customer app needs
-the new configuration rather than a failure caused by the SDK's saved
-properties for the old container.
+If `orders` is deleted and recreated with 800 RU/s instead of 600, the
+customer app can reuse its existing container client. The read still returns
+800 RU/s, the capacity of the new container.
 
-After a missing throughput record or a container-recreation error, the Python
-wrapper can refresh container properties once. It retries the throughput read
-only if the container's internal identity changed. Recovery still uses Rust;
-unrelated request failures and response-hook failures do not trigger it.
-The same pre-write lookup recovery now applies to container throughput
-replacement; the write itself is not replayed.
+**Shared contract:** See [`DatabaseProxy.get_throughput`](#databaseproxyget_throughput)
+for the signature, return type, response-hook arguments, and response-header
+limits. The same [operation timeout](#database-create-operation-timeout) applies.
+Unsupported request options raise `TypeError` before the read; see the
+[shared rule for unsupported settings](#unsupported-settings-no-longer-silently-change-the-selected-backend).
 
-One operation deadline covers cache-lock waiting, cold metadata, the complete
-offer query and any refresh/retry. Both clients inherit the client timeout
-unless the call overrides it, without restarting the budget at each phase.
-
-**What happens to unsupported inputs?**
-
-The shared rule under
-Unsupported settings must not silently run legacy Python
-applies. For this API, rejection happens before container metadata or
-throughput requests on both synchronous and asynchronous clients.
-
-**Async signature for review**
-
-```python
-async def get_throughput(
-    self,
-    *,
-    response_hook: Optional[
-        Callable[[Mapping[str, Any], list[dict[str, Any]]], None]
-    ] = None,
-    **kwargs: Any,
-) -> ThroughputProperties:
-    ...
-```
-
-This is the current implementation's signature. The synchronous client
-accepts the same arguments using `def`; its call is not awaited. Both return
-one `ThroughputProperties` object.
-
-**Review disposition:** The read changes are approved. Replacement has its own
-decision below; the retry-information contract remains open under gap 30.
+**Review disposition:** The container read changes are approved.
 
 <a id="containerproxyread_offer"></a>
 
@@ -4087,78 +3857,65 @@ decision below; the retry-information contract remains open under gap 30.
 **Omitted.** Use `ContainerProxy.get_throughput` instead. Accessing the removed alias raises `AttributeError`.
 
 <a id="databaseproxyreplace_throughput"></a>
-<a id="containerproxyreplace_throughput"></a>
 
-### `DatabaseProxy.replace_throughput` and `ContainerProxy.replace_throughput`
+### `DatabaseProxy.replace_throughput`
 
-**What does the customer change?**
-
-Alpha Bank raises `orders` from 400 to 1,000 RU/s before a larger workload:
+Alpha Bank raises the capacity shared by its `sales` database to 2,000 RU/s:
 
 ```python
-updated = container.replace_throughput(1000)
-print(updated.offer_throughput)  # 1000
+updated = database.replace_throughput(2000)
+print(updated.offer_throughput)  # 2000
 ```
 
-The database method changes shared database capacity instead. Both return
-`ThroughputProperties`; their asynchronous counterparts accept the same
-settings and are awaited.
+The call returns the updated `ThroughputProperties`; await it on the asynchronous client.
 
-**Why are two throughput requests needed?**
+**What changes for database autoscale?**
 
-The service stores capacity in a separate record called an offer. The SDK
-first finds the offer belonging to the database or container. That lookup
-cannot change capacity, so the SDK copies the returned record, applies the
-new settings and sends a replacement. Both requests use Rust. An unsupported
-input is rejected before metadata lookup; failure in either request never
-causes a legacy retry.
+Previously, the database could save a new autoscale maximum but return a
+manual throughput value. The returned settings now match what was saved:
+read `auto_scale_max_throughput` and `auto_scale_increment_percent`;
+`offer_throughput` is `None`. Setting the increment to `0` now clears a
+previous nonzero increment instead of leaving it unchanged.
 
-For database and container replacement, one operation deadline covers cold
-metadata, the complete offer lookup and the replacement. Container cache-lock
-waiting and any pre-write identity refresh/retry use that same deadline.
-The coordinators inherit the client timeout unless overridden, stop before
-starting a later phase after expiration, and await asynchronous cancellation
-cleanup. Internal remaining budgets can be below the one-second public minimum;
-they are not treated as new public timeout inputs.
+Choose manual throughput or autoscale, not both. Mixing them in a database
+replacement raises `ValueError`, not the previous `KeyError`.
 
-**What changes for a customer using callbacks or autoscale?**
+**What changes for a response hook?**
 
-Supported caller options apply to both requests, consistently across sync
-and async. A successful replacement calls `response_hook(headers, offer)`
-once with the updated offer dictionary, not the lookup's list. The common
-response-hook contract applies: invalid callbacks fail before requests,
-callback exceptions propagate, and callback mutation cannot change the
-returned settings or their available headers.
+A successful replacement calls `response_hook(headers, offer)` once on either
+client. Only the asynchronous **database** replacement previously could call it
+twice. `offer` is the updated throughput record, not the list passed by
+[`get_throughput`](#databaseproxyget_throughput). For edits inside the hook,
+see the [response-hook snapshot rule](#database-create-callback-snapshots).
+An `async def` hook now raises `TypeError` before capacity changes, rather
+than letting the write succeed without running the hook.
 
-For an autoscale resource, replacing its maximum returns the service's
-autoscale maximum and increment percentage. An explicitly supplied zero
-increment is retained. Caller-owned options and the looked-up offer are not
-modified. Supplying manual and autoscale settings together raises `KeyError`
-before requests.
+**What if there is no capacity to replace?**
 
-**What happens when no throughput configuration exists?**
+Replacement changes existing capacity; it cannot provision it for the first
+time. A database without shared capacity now raises the same
+[404 as a database throughput read](#databaseproxyget_throughput), rather
+than `AttributeError`.
 
-The SDK raises `CosmosResourceNotFoundError` without sending a replacement.
-For a container using shared database throughput, the error has status 404
-and substatus 10004; change shared capacity through the database instead.
+For database replacement, the [operation timeout](#database-create-operation-timeout)
+covers the whole call. Unsupported request options raise `TypeError`; see the
+[shared rule for unsupported settings](#unsupported-settings-no-longer-silently-change-the-selected-backend).
+The [response-header limits and open retry-totals question](#databaseproxyget_throughput)
+are unchanged.
 
-**What was approved, and what remains open?**
+<a id="containerproxyreplace_throughput"></a>
 
-The session decision approves Rust-only throughput execution without
-automatic fallback and the internal names `get_throughput` and
-`replace_throughput`. It does not reinstate public offer aliases or rename
-the external Rust driver's offer API. Explicit legacy selection remains
-only as a comparison reference. This is not a claim of formal API-board
-approval or complete response-header parity. The database correction passed
-all eight original-derived replacement methods on each backend and nine paired
-live comparisons, including callback isolation. These live results are
-distinct from binding-boundary failure/deadline
-checks. The container correction passed 25 original-derived read tests and
-18 replacement tests on each backend, plus 18 live read/rejection checks and
-14 paired replacement comparisons. Two replacement rejections and four
-Rust-only input rejections occur before native entry; they are not native
-execution evidence. Gap 30 remains open; accepted generic-header differences
-do not reopen gap 29.
+### `ContainerProxy.replace_throughput`
+
+Use `container.replace_throughput(1000)` to set an existing container's
+dedicated manual throughput to 1,000 RU/s. For autoscale or async calls, see
+[`DatabaseProxy.replace_throughput`](#databaseproxyreplace_throughput): the
+returned settings, zero increment, `ValueError` for mixed settings, response
+hook, timeout, and unsupported-option rules are the same.
+
+If the container uses shared database throughput, replacement now raises the
+same [404 as a container throughput read](#containerproxyget_throughput)
+rather than `AttributeError`. Change the shared capacity on the database instead.
 
 ## Feed ranges and session consistency
 
@@ -4167,115 +3924,116 @@ do not reopen gap 29.
 
 ### `ContainerProxy.read_feed_ranges`
 
-**Why the customer calls this API**
+Alpha Bank divides its nightly `orders` scan among workers. A **feed range**
+is a dictionary that identifies which part of the container to read. Pass it
+unchanged to a query or change-feed operation that accepts `feed_range`.
 
-The customer wants to divide a large `orders` container into parts that can
-be read separately. A **feed range** describes which part of the container
-a supported query or change-feed operation should read. This API discovers
-the ranges; it does not read the orders or start the parallel work.
-
-```text
-Discover ranges for orders
-    -> range A: one part of the container
-    -> range B: another part
-    -> range C: the remaining part
-Pass each range unchanged to a separate supported read operation.
+```python
+worker_ranges = list(orders.read_feed_ranges(force_refresh=True, timeout=10))
 ```
 
-Discovery begins during iteration and returns range dictionaries. These
-describe where to read, not how far a previous read progressed.
+**When can discovery fail?** Both clients start discovery when iteration
+begins. Previously, a missing container could raise `CosmosResourceNotFoundError`
+(404) on the synchronous call itself. Catch the error around `list(...)` or
+the loop. On the async client, use `async for`; do not await the call itself.
+The [operation timeout](#database-create-operation-timeout) starts at iteration
+and covers the whole discovery, rather than each fetch separately.
 
-**Why this needs a public decision**
+**Can the app reuse or resume the result?** The result is `CosmosItemPaged`
+or `CosmosAsyncItemPaged`. Reading its page again returns independent copies
+of the same ranges. Make a new call to discover ranges again; use separate
+results for concurrent discoveries. Overlapping fetches on one result raise
+`RuntimeError`. Discovery has no page-size control or resume token: a
+non-`None` token passed to `by_page` now raises `ValueError` on iteration
+instead of silently starting over.
 
-The SDK caches a **partition map**, information describing the container's
-physical storage ranges. If B splits into B1 and B2, the customer can request
-`force_refresh=True` to discover the new divisions. Legacy Python reports
-an error if that refresh fails. The Rust driver can instead return cached
-A, B, and C successfully without indicating that the refresh failed.
+**Which options changed?** `force_refresh` must be `True` or `False`; passing
+a string such as `"false"` raises `TypeError` on the call. For unsupported
+keywords, see the [shared argument rule](#unsupported-settings-no-longer-silently-change-the-selected-backend)
+and [raw-hook removal](#raw-pipeline-hooks-are-removed-from-both-backends).
+`response_hook` used to receive each successful range response; supplying it
+now raises `TypeError` on iteration. Custom `headers` and per-call
+`connection_timeout` are also unsupported. `initial_headers` and
+`excluded_locations` are rejected rather than accepted without effect.
 
-The customer might therefore keep three read assignments instead of four
-and receive no refresh error on which to base another discovery attempt.
-This does not by itself mean orders are missed: the old B still covers the
-part now served by B1 and B2. The decision is whether a successful refresh
-call may hide that its requested update failed.
+**Open for review:** `force_refresh=True` requests updated ranges but does
+not guarantee they are fresh: a failed refresh can return the previous ranges
+without an error. When no ranges are available, the original service error
+details can be lost. `get_response_headers()` exposes available headers, not
+the charge and activity ID for every fetch. These limitations and the missing
+response hook remain open under [Gap 20](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-20).
 
-**Compatibility:** Preserve the existing lazy iteration and dictionary values.
-The legacy Python lookup accepted extra keywords, but did not apply every one
-to its metadata requests:
+<a id="containerproxyget_latest_session_token"></a>
 
-| Legacy setting | What the customer previously received |
-|---|---|
-| `timeout` | A limit for each partition-range fetch and its retries, not one budget for complete discovery. |
-| `connection_timeout` | Legacy per-call connection-setup control on those fetches. |
-| `response_hook` | Headers and body for each successful partition-range response; no callback when cached ranges avoided the requests. |
-| `raw_request_hook`, `raw_response_hook` | Access to the outgoing pipeline request or HTTP response object; the request hook could also modify the request. |
-| `headers` | Custom headers on partition-range requests. |
-| `initial_headers`, `excluded_locations` | Accepted keywords, but no corresponding custom-header or region-exclusion behavior on partition-range requests. |
+### `ContainerProxy.get_latest_session_token`
 
-The legacy controls above did not apply to the preliminary container-property
-lookup. A timeout spanning that lookup and all range fetches would be a new
-guarantee, not restoration of the old per-fetch limit.
+This preview method combines saved `(feed_range, session_token)` pairs from one
+container. Pass the result as `session_token` on a later read or query. For
+the feed ranges to supply, see [`read_feed_ranges`](#containerproxyread_feed_ranges).
+Both clients use only observations that overlap the target; neither fetches
+newer writes nor requires full coverage. As before, no overlap raises
+`ValueError`. On the async client, await the call.
 
-The Rust lookup supports `timeout` as one overall discovery budget, including
-first-use driver acquisition and metadata resolution. For example, with
-`CosmosClient(..., timeout=5)`, creating `ranges = container.read_feed_ranges()`
-does not start the timer. Iterating `ranges` starts the five-second budget.
-If acquisition consumes one second, the binding receives four seconds, not
-another five. A per-call `timeout=10` replaces the default for that discovery;
-`timeout=None` inherits the default. Expiry raises `CosmosClientTimeoutError`,
-and a result completing after expiry is not cached as a successful discovery.
+Three outcomes have changed:
 
-Other unsupported per-call settings still raise instead of silently losing
-their behavior. The driver must expose the remaining request controls and
-response details through the binding; the Python wrapper owns invoking the
-customer's callbacks. Timeout support does not close those separate gaps.
+| Supplied observations | Previously | Now |
+|---|---|---|
+| Two simple tokens for the same partition, such as `0:9` and `0:10` | The merge raised `AttributeError`. | Returns `0:10`, the larger value. If one token is simple and the other is a vector token (such as `0:1#10`), returns the vector token instead of raising `AttributeError`. |
+| A malformed token string such as `0:bad` | The malformed string could be returned for use on a later request. | Raises `ValueError` if its range overlaps the target. Tokens outside the target are still ignored. |
+| A parent range and newer tokens for child ranges that leave a gap | The result could drop the parent token. | Keeps the parent token so progress for the uncovered part is not lost. |
 
-| Area | New contract and customer reason |
-|---|---|
-| Refresh flag | Require `True` or `False`. Other values raise `TypeError` when the iterable is constructed; `"false"` is not a boolean setting. |
-| Timeout | Support the client default and per-call override as one lazy discovery budget, not the legacy per-fetch limit. Replaying an already successful result uses its cached list, not a new discovery or deadline. |
-| Extra options | Apart from `timeout`, the current Rust lookup rejects additional per-call options with `NotImplementedError` when fetching. Restore remaining confirmed legacy request controls and the response callback without running legacy Python. Separately decide compatibility for `initial_headers` and `excluded_locations`, which this legacy API did not apply as header or routing settings. |
-| Iteration | Preserve lazy discovery and return dictionaries. One iterable retains one complete range list; requesting its page again gives independent copies. Make a new API call for another discovery. |
-| Continuation | Reject a non-`None` token passed to `by_page` with `ValueError` rather than ignore it and start again. There is no public resumable range enumeration or page-size control. |
-| Parallel calls | Separate result iterators are independent. Concurrent fetches on one result iterator raise `RuntimeError` rather than race two discoveries. |
-| Response details | Return types are `CosmosItemPaged` and `CosmosAsyncItemPaged`, exposing available metadata through `get_response_headers()`. Copies are independent of other calls, but these are not the complete metadata HTTP response headers. |
+<a id="containerproxyfeed_range_from_partition_key"></a>
 
-**Pending decisions:** Agree on the refresh-failure behavior, required per-call
-controls, and which metadata response details customers must receive.
-The driver can also discard a partition-metadata error: without a usable map,
-the customer may receive a generic lookup failure rather than the original
-service status and headers. Losing the distinction between a permission
-failure (HTTP 403) and a temporary service failure (HTTP 503) changes how
-the customer can recover. Preserving that information and each metadata
-response's charge and activity ID remains required work. These limitations
-are not approved feature exclusions; this entry is a draft, not board approval.
+### `ContainerProxy.feed_range_from_partition_key`
+
+For an `orders` container partitioned by `/customerId`,
+`orders.feed_range_from_partition_key("customer-17")` returns that customer's
+feed range, not their orders. On the async client, await the call. For how to
+use the returned range unchanged, see [`read_feed_ranges`](#containerproxyread_feed_ranges).
+As before, `None` means the key field is JSON null; an empty mapping such as
+`{}` means the field is missing. The [shared rule for unsupported settings](#unsupported-settings-no-longer-silently-change-the-selected-backend)
+applies when calling this method, not when reading orders later.
+
+**What changed on containers with version-one partition keys?** Previously,
+a query using the range for the integer `-42` or `4294967297` could miss an
+order stored under that key. It now finds the order, just as it does for
+`-42.0` or `4294967297.0`. For `None`, the returned range also changed, but
+a query using it still selects orders with a null key, not a missing key.
+
+**What if the key has more than one field?** For a container partitioned
+by customer and region, pass `["customer-17"]` for all of that customer's
+regions or `["customer-17", "west"]` for just the west region. Previously,
+passing `"customer-17"` alone produced a different range from passing the
+one-element list. The two forms now produce the same range. Whether that
+equivalence should be guaranteed is still under review; use the list when
+you mean a prefix.
 
 <a id="35---rejecting-unsupported-subset-inputs-without-legacy-fallback"></a>
 <a id="containerproxyis_feed_range_subset"></a>
 
 ### `ContainerProxy.is_feed_range_subset`
 
-**Review disposition:** Strict-input rejection approved and implemented.
-Boundary-comparison changes are deferred.
+`is_feed_range_subset(parent_feed_range, child_feed_range)` checks whether
+the **entire** child range fits inside the parent. Both clients return a
+Boolean; await the call on the async client. For how to obtain and pass
+feed ranges, see [`read_feed_ranges`](#containerproxyread_feed_ranges).
 
-Alpha Bank asks whether a customer's range fits inside a worker's assigned
-range. A valid call returns `True` or `False`. If the customer app instead
-passes a hand-edited range with reversed bounds or an invalid dictionary
-shape, the SDK raises `ValueError` before calling the Rust binding. This is
-input validation, not a missing Rust capability.
+**Approved change: invalid ranges raise `ValueError`.** Previously, adding
+a label to a range dictionary could still produce a Boolean answer. Now an
+extra field, a missing range field, a non-Boolean inclusion flag, or an
+invalid bound (reversed, non-hexadecimal, or odd-length) raises `ValueError`
+on either argument. Keep application labels separate from the range.
 
-Previously, the wrapper sent those inputs to the local legacy Python
-comparison. It could therefore return an answer without executing the selected
-Rust path. The approved decision removes that fallback rather than preserving
-every legacy-accepted input.
+**Boundary results:** If a worker's parent range excludes `3F` but the
+child includes it, the answer is now `False`, not `True`: the worker's
+range does not contain that point. An inclusive upper bound such as `FF`
+also no longer prevents a range strictly inside it from matching. An empty
+child is considered contained even when its endpoints lie outside the parent.
 
-For example, a parent starting at `"7F"` and ending before `"3F"` has its bounds
-reversed. Legacy Python returns `False` against a child from `"3F"` to `"7F"`;
-the Rust-backed SDK now rejects the parent explicitly. Extra dictionary fields,
-non-Boolean inclusion flags, and invalid hexadecimal boundary strings are
-also rejected. Customers should pass SDK-returned range dictionaries unchanged.
-
-This input decision does not settle trailing-zero EPK equality or excluded-boundary behavior; those remain separate open questions.
+**Still under review:** The current comparison treats `20` and `2000` as
+the same endpoint. A parent ending before `20` can therefore contain a child
+ending before `2000` where previously it did not. This padding rule is not
+an approved compatibility guarantee.
 
 ## Cosmos database users
 
@@ -4597,9 +4355,7 @@ option only if the application does not need its behavior; otherwise that
 application cannot migrate until the capability or its replacement is resolved.
 `response_hook` is different: it observes a returned response.
 
-Database and container `get_throughput` adopt this rule. Throughput replacement
-still has option-dependent legacy paths; do not treat those pending differences
-as resolved or generalize one API's behavior to every operation.
+This rule applies to database and container throughput reads and replacements.
 
 ### Throttle retry waiting follows the driver policy
 

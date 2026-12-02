@@ -266,7 +266,11 @@ def _copy_response_headers(headers: Mapping[str, Any]) -> CaseInsensitiveDict:
 
 
 def apply_request_charge_format(headers: CaseInsensitiveDict) -> None:
-    """Format a numeric request charge as header text. Leave strings and missing charges unchanged."""
+    """Format a numeric request charge as header text. Leave strings and missing charges unchanged.
+
+    :param headers: Response headers to update in place.
+    :type headers: CaseInsensitiveDict
+    """
     raw = headers.get(_REQUEST_CHARGE_HEADER)
     if raw is None or isinstance(raw, str):
         return

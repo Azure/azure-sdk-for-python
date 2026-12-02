@@ -41,13 +41,13 @@ METHOD_BODIES = {
     },
     "sync/test_latest_session_token_real_split.py": {
         "test_change_feed_session_token_and_read_items_after_split":
-            "33a5b1ab449fc391e82b3421ef54c6de0ac85bdec4c0a503a3b18ba06f43b603",
+            "bdf37f636bc329f52925cb7f5f74bfd56b7f10d1a72401d455a2c19290f62a57",
         "test_change_feed_resumes_after_split":
             "ac56a8354a98bfce842e369019b6d7a7b98c1a02853bd1a8800800a38d493db5",
     },
     "aio/test_latest_session_token_real_split_async.py": {
         "test_change_feed_session_token_and_read_items_after_split_async":
-            "7fd7973524e08085320aae182daadf85a02997d40a34278012c91b61d9d8c6e7",
+            "cf37c41bdacfaa25b6e3d97f4e0a2c70aabce7fd279c49bc6de02627a206a8ee",
         "test_change_feed_resumes_after_split_async":
             "e09c84ae3648cf43e53a17db364e86821cb37fdf3f9cd094a77ca05dc24138a0",
     },
@@ -172,6 +172,11 @@ def guard(event, args):
             raise AssertionError("Retained suite read a legacy test: " + name)
 sys.addaudithook(guard)
 import pytest
+
+if sys.argv[1] == "collection":
+    import azure.cosmos.aio
+    vars(azure.cosmos).pop("_base", None)
+    sys.modules["azure.cosmos._base"] = None
 
 class Counts:
     def pytest_collection_finish(self, session):

@@ -81,7 +81,7 @@ class TestAAD(unittest.TestCase):
     credential = CosmosEmulatorCredential()
     _skip_on_non_emulator = pytest.mark.skipif(
         not configs.is_emulator,
-        reason="environment-gap: emulator credential tests are emulator-specific (localhost audience), "
+        reason="environment-gap: Query ENV-5 - emulator credential tests are emulator-specific (localhost audience), "
                "and the target account is not the emulator (original emulator-only gate from tests/test_aad.py)."
     )
 

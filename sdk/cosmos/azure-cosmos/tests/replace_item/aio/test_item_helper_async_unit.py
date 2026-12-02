@@ -110,7 +110,6 @@ class TestAsyncReplaceItem(unittest.TestCase):
         async def _run():
             return await AsyncItemHelper(_async_dispatch_backend(response)).replace_item(
                 container_link="dbs/db/colls/c",
-                document_link="dbs/db/colls/c/docs/order-42",
                 item_id="order-42",
                 body={"id": "order-42", "pk": "customerA", "total": 129.0},
             )

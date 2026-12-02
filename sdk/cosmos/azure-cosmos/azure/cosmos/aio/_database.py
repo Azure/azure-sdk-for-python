@@ -58,12 +58,12 @@ from .._helpers._response_parse import (
 )
 from .._helpers._request_container import (
     container_creation_read_options,
+    container_write_deadline,
     parse_container_create_args,
     preflight_create_container,
     prepare_container_get_or_create_read,
     validate_container_retry_write_kwargs,
 )
-from .._helpers._request_settings import validate_operation_timeout
 from ._helpers._database_operations import AsyncDatabaseHelper
 from .._helpers._request_database import validate_obsolete_resource_options
 from .._helpers._database_throughput import (
@@ -485,10 +485,7 @@ class DatabaseProxy(object):
             raise TypeError("create_container response_hook must be callable or None.")
         validate_response_hook_is_synchronous(response_hook, "create_container")
         if get_selected_backend(self.client_connection).name == "rust":
-            timeout = kwargs.get("timeout")
-            validate_operation_timeout(timeout)
-            if deadline is None and timeout is not None:
-                deadline = started + float(timeout)
+            deadline = container_write_deadline(started, kwargs.get("timeout"), deadline)
         remaining_timeout(deadline)
         indexing_policy = kwargs.pop('indexing_policy', None)
         offer_throughput = kwargs.pop('offer_throughput', None)
@@ -1369,12 +1366,16 @@ class DatabaseProxy(object):
                 :caption: Reset the TTL property on a container, and display the updated properties:
                 :name: reset_container_properties
         """
+        started = time.monotonic()
+        deadline = kwargs.pop("_item_operation_deadline", None)
         prepare_operation_kwargs(self, kwargs)
 
         container, partition_key = parse_container_create_args(
             args, kwargs, method_name="replace_container", target_parameter="container",
         )
         validate_obsolete_resource_options(kwargs, "replace_container")
+        if get_selected_backend(self.client_connection).name == "rust":
+            deadline = container_write_deadline(started, kwargs.get("timeout"), deadline)
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
         conflict_resolution_policy = kwargs.pop('conflict_resolution_policy', None)
@@ -1410,14 +1411,15 @@ class DatabaseProxy(object):
             if value is not None
         }
         if global_secondary_index is not None:
-            gsi_dict = await self._resolve_gsi_definition(global_secondary_index)
+            remaining_timeout(deadline)
+            gsi_dict = await self._resolve_gsi_definition(global_secondary_index, deadline=deadline)
             parameters["globalSecondaryIndexDefinition"] = gsi_dict
             parameters["materializedViewDefinition"] = gsi_dict
 
         container_properties = await AsyncContainerHelper(
             self.client_connection, get_selected_backend(self.client_connection),
         ).replace_container(
-            container_link, parameters, request_options, response_hook=response_hook, kwargs=kwargs,
+            container_link, parameters, request_options, response_hook=response_hook, kwargs=kwargs, deadline=deadline,
         )
         _normalize_gsi_container_properties(container_properties)
 
@@ -1517,7 +1519,7 @@ class DatabaseProxy(object):
             The database does not exist or has no shared throughput.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The throughput could not be retrieved.
         :raises ValueError: The timeout is not valid.
-        :raises NotImplementedError: An availability strategy is set, a header the SDK sets
+        :raises TypeError: An availability strategy is set, a header the SDK sets
             itself is overridden, or an unsupported keyword is passed.
         :rtype: ~azure.cosmos.ThroughputProperties
         """

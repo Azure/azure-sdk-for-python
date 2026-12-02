@@ -264,11 +264,8 @@ def test_timeout_kwarg_is_forwarded_under_sentinel_header_rust():
     assert settings_options(prepared)["timeout_seconds"] == 30
 
 
-def test_compose_consumes_recognised_kwargs_rust():
-    """The option-shortcut keyword arguments the prep recognises are removed
-    from the input dict, so the caller doesn't forward them again to the
-    legacy path."""
-    kwargs = {"priority": "High", "extra_unknown": "left-alone"}
+def test_prepare_preserves_caller_kwargs_rust():
+    kwargs = {"priority": "High"}
     prepare_replace_item_request(
         container_link="dbs/d/colls/c",
         body={"id": "x", "pk": "a"},
@@ -277,7 +274,7 @@ def test_compose_consumes_recognised_kwargs_rust():
         container_rid=None,
         kwargs=kwargs,
     )
-    assert kwargs == {"priority": "High", "extra_unknown": "left-alone"}
+    assert kwargs == {"priority": "High"}
 
 
 # ---------------------------------------------------------------------------

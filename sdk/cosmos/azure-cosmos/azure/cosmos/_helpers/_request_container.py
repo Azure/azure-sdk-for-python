@@ -17,8 +17,18 @@ from .._base import _validate_resource, build_options, _set_throughput_options
 from .._constants import _Constants as Constants
 from ..offer import ThroughputProperties
 from ._request_database import _database_id_from_link, resource_request_options_error
-from ._request_settings import OPTION_HEADER_NAMES, account_request_settings, build_customer_headers
+from ._request_settings import (
+    OPTION_HEADER_NAMES, account_request_settings, build_customer_headers, validate_operation_timeout,
+)
 from ._wire_encoding import serialize_body_to_bytes
+
+
+def container_write_deadline(started: float, timeout: Any, deadline: Optional[float]) -> Optional[float]:
+    """Keep the caller's deadline or start one budget for source lookup and write."""
+    validate_operation_timeout(timeout)
+    if deadline is None and timeout is not None:
+        return started + float(timeout)
+    return deadline
 
 
 def parse_container_create_args(
@@ -239,7 +249,15 @@ def _container_change_options_error(
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
 ) -> Optional[str]:
-    """Return the reason a container create, replace or delete cannot use the options."""
+    """Return the reason a container create, replace or delete cannot use the options.
+
+    :param request_options: Options supplied in the request mapping.
+    :type request_options: Mapping[str, Any]
+    :param operation_kwargs: Keyword arguments supplied to the operation.
+    :type operation_kwargs: Mapping[str, Any]
+    :return: The reason the options are unsupported, or None if they are supported.
+    :rtype: str or None
+    """
     if request_options.get(Constants.ContainerRID) is not None:
         return "does not accept a container resource ID in the request options."
     return resource_request_options_error(request_options, operation_kwargs)
@@ -323,7 +341,16 @@ def container_change_routing(
     request_options: Mapping[str, Any],
     operation_kwargs: Mapping[str, Any],
 ) -> OperationRouting:
-    """Keep the reason the operation cannot use the supplied container options."""
+    """Keep the reason the operation cannot use the supplied container options.
+
+    :param str operation: Name of the container operation.
+    :param request_options: Options supplied in the request mapping.
+    :type request_options: Mapping[str, Any]
+    :param operation_kwargs: Keyword arguments supplied to the operation.
+    :type operation_kwargs: Mapping[str, Any]
+    :return: The routing decision, including the reason if the options are unsupported.
+    :rtype: OperationRouting
+    """
     error = _container_change_options_error(request_options, operation_kwargs)
     return OperationRouting(
         operation, error is None,

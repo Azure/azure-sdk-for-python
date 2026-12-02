@@ -40,13 +40,11 @@ from azure.cosmos._backend.errors import (
     PagePreflightError,
     UnsupportedQueryError,
 )
-from azure.cosmos._backend.legacy import LEGACY_BACKEND
 from azure.cosmos._backend.contracts import BackendResponse, PreparedPageRequest, BackendPage
 from azure.cosmos._backend.operations import (
     OP_LIST_CONTAINERS, OP_LIST_DATABASES, OP_QUERY_CONTAINERS,
     OP_QUERY_DATABASES, OP_QUERY_ITEMS, OP_READ_ALL_ITEMS,
 )
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 from azure.cosmos._backend.binding_adapter import build_binding_request_from_page as _sync_binding_request_from_page
 from azure.cosmos.aio._backend.binding_adapter import (
     build_binding_request_from_page as _async_binding_request_from_page,
@@ -460,28 +458,8 @@ async def test_database_feed_hook_errors_propagate_without_replay_rust(listing_c
     conn._CosmosClientConnection__Post.assert_not_called()
 
 
-@pytest.mark.parametrize("option", ["session_token", "populate_query_metrics", "availability_strategy"])
-@pytest.mark.parametrize("value", [None, False, True, "unused", CrossRegionHedgingStrategy()])
-@pytest.mark.parametrize("use_legacy_backend", [False, True], ids=["rust", "core-python"])
-def test_database_feed_rejects_irrelevant_arguments_before_iteration_rust(
-    listing_client, database_feed, option, value, use_legacy_backend
-):
-    """Options that mean nothing for a database feed are rejected at the call, on both backends.
-
-    ``session_token``, ``populate_query_metrics`` and
-    ``availability_strategy`` do not apply to listing or querying databases.
-    Each is refused with a ``TypeError`` naming the option, for every value
-    tried -- including ``None``, since even passing it explicitly is a sign
-    the caller expects it to do something.
-
-    The rejection happens while building the iterable, before any pager
-    exists, and behaves the same whether the client is on Rust or core-python.
-    Accepting and ignoring them would leave a customer believing they had set
-    a session token on a call that never sends one.
-    """
-    _, conn, backend, is_async = listing_client
-    if use_legacy_backend:
-        conn._backend = ASYNC_LEGACY_BACKEND if is_async else LEGACY_BACKEND
+def _database_feed_rejects_irrelevant_arguments_before_iteration(listing_client, database_feed, option, value):
+    _, conn, backend, _ = listing_client
     conn.ReadDatabases = MagicMock(side_effect=AssertionError("must reject before constructing the pager"))
     conn.QueryDatabases = MagicMock(side_effect=AssertionError("must reject before constructing the pager"))
     hook = MagicMock()
@@ -493,6 +471,12 @@ def test_database_feed_rejects_irrelevant_arguments_before_iteration_rust(
     backend.execute_pages.assert_not_called()
     conn._CosmosClientConnection__Get.assert_not_called()
     conn._CosmosClientConnection__Post.assert_not_called()
+
+
+@pytest.mark.parametrize("option", ["session_token", "populate_query_metrics", "availability_strategy"])
+@pytest.mark.parametrize("value", [None, False, True, "unused", CrossRegionHedgingStrategy()])
+def test_database_feed_rejects_irrelevant_arguments_before_iteration_rust(listing_client, database_feed, option, value):
+    _database_feed_rejects_irrelevant_arguments_before_iteration(listing_client, database_feed, option, value)
 
 
 @pytest.mark.parametrize("args", [(2,), (2, False)])
@@ -639,45 +623,8 @@ def test_container_feeds_support_page_timeouts_rust(is_query):
     assert supported is True
 
 
-def _configure_legacy_database_feed(conn, is_async):
-    conn._backend = ASYNC_LEGACY_BACKEND if is_async else LEGACY_BACKEND
-
-    def response(*_args, **_kwargs):
-        headers = CaseInsensitiveDict({
-            "x-ms-continuation": "next-db-page",
-            "x-ms-activity-id": "legacy-page",
-        })
-        conn.last_response_headers = headers
-        return {"Databases": [{"id": "db-1"}]}, headers
-
-    conn._CosmosClientConnection__Get.side_effect = response
-    conn._CosmosClientConnection__Post.side_effect = response
-    conn._UpdateSessionIfRequired = MagicMock()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("use_legacy", [False, True], ids=["rust", "core-python"])
-async def test_database_feed_timeout_resets_per_page_and_replay_rust(
-    listing_client, database_feed, monkeypatch, use_legacy
-):
-    """``timeout`` bounds each page, so time spent in the caller's own code never counts.
-
-    The clock jumps 100 seconds three times: after building the iterable,
-    between two pages, and before resuming from a token. With a 3.5 second
-    timeout, none of that causes a failure.
-
-    This is the difference between a per-page budget and a whole-enumeration
-    one. A customer looping over databases and doing real work for each must
-    not have iteration die because their processing took longer than the
-    timeout. Building the iterable does not start any clock either.
-
-    Every page is sent the full 3.5 seconds, and the behaviour is the same on
-    Rust and core-python -- each staying on its own transport.
-    """
-    _, conn, backend, is_async = listing_client
-    if use_legacy:
-        _configure_legacy_database_feed(conn, is_async)
-        listing_client[0]._adapter = conn._backend
+async def _database_feed_timeout_resets_per_page_and_replay(listing_client, database_feed, monkeypatch):
+    _, _, _, is_async = listing_client
     clock = [100.0]
     monkeypatch.setattr(time, "time", lambda: clock[0])
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
@@ -690,37 +637,20 @@ async def test_database_feed_timeout_resets_per_page_and_replay_rust(
     assert await _next_listing_page(pager, is_async)
     clock[0] += 100
     assert await _next_listing_page(iterable.by_page(continuation), is_async)
-    if use_legacy:
-        backend.execute_pages.assert_not_called()
-        assert conn._CosmosClientConnection__Get.call_count + conn._CosmosClientConnection__Post.call_count == 3
-    else:
-        assert backend.execute_pages.call_count == 3
-        assert settings_options(backend.prepared)["timeout_seconds"] == 3.5
-        conn._CosmosClientConnection__Get.assert_not_called()
-        conn._CosmosClientConnection__Post.assert_not_called()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("use_legacy", [False, True], ids=["rust", "core-python"])
-@pytest.mark.parametrize("fetch_first", [False, True])
-async def test_database_feed_retains_existing_operation_scope_checks_rust(
-    listing_client, database_feed, monkeypatch, use_legacy, fetch_first
-):
-    """Asking for an operation-wide timeout brings back the stricter, older behaviour.
+async def test_database_feed_timeout_resets_per_page_and_replay_rust(listing_client, database_feed, monkeypatch):
+    _, conn, backend, _ = listing_client
+    await _database_feed_timeout_resets_per_page_and_replay(listing_client, database_feed, monkeypatch)
+    assert backend.execute_pages.call_count == 3
+    assert settings_options(backend.prepared)["timeout_seconds"] == 3.5
+    conn._CosmosClientConnection__Get.assert_not_called()
+    conn._CosmosClientConnection__Post.assert_not_called()
 
-    Per-page budgets are the default, but a caller can request that the
-    timeout cover the whole operation. With that set, the clock passing the
-    deadline ends the enumeration with a timeout error -- whether or not a
-    page was fetched first.
 
-    Both backends behave the same and neither crosses to the other's
-    transport. A timeout is the caller's
-    deadline expiring, not a sign the backend was incapable.
-    """
-    _, conn, backend, is_async = listing_client
-    if use_legacy:
-        _configure_legacy_database_feed(conn, is_async)
-        listing_client[0]._adapter = conn._backend
+async def _database_feed_retains_existing_operation_scope_checks(listing_client, database_feed, monkeypatch, fetch_first):
+    _, _, _, is_async = listing_client
     clock = [100.0]
     monkeypatch.setattr(time, "time", lambda: clock[0])
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
@@ -732,13 +662,16 @@ async def test_database_feed_retains_existing_operation_scope_checks_rust(
     clock[0] += 4
     with pytest.raises(CosmosClientTimeoutError):
         await _next_listing_page(pager, is_async)
-    if use_legacy:
-        backend.execute_pages.assert_not_called()
-        assert conn._CosmosClientConnection__Get.call_count + conn._CosmosClientConnection__Post.call_count == int(fetch_first)
-    else:
-        assert backend.execute_pages.call_count == int(fetch_first)
-        conn._CosmosClientConnection__Get.assert_not_called()
-        conn._CosmosClientConnection__Post.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fetch_first", [False, True])
+async def test_database_feed_retains_existing_operation_scope_checks_rust(listing_client, database_feed, monkeypatch, fetch_first):
+    _, conn, backend, _ = listing_client
+    await _database_feed_retains_existing_operation_scope_checks(listing_client, database_feed, monkeypatch, fetch_first)
+    assert backend.execute_pages.call_count == int(fetch_first)
+    conn._CosmosClientConnection__Get.assert_not_called()
+    conn._CosmosClientConnection__Post.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -945,23 +878,8 @@ async def test_query_databases_accepts_positional_or_named_query_with_keyword_se
     connection._CosmosClientConnection__Post.assert_not_called()
 
 
-@pytest.mark.parametrize("value", [None, False, True])
-@pytest.mark.parametrize("query", [None, "SELECT * FROM root r"])
-@pytest.mark.parametrize("use_legacy_backend", [False, True], ids=["rust", "core-python"])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_query_databases_rejects_cross_partition_option_before_iteration_rust(
-    listing_client, value, query, use_legacy_backend, source
-):
-    """Enforce the approved database-query option removal, not a legacy test copy.
-
-    Reject every supplied value, including None/False, in keywords and settings
-    dictionaries, for SQL and query=None on both clients and backend selections.
-    No request or hook runs; the removed option is not silently ignored.
-    """
-    client, conn, backend, is_async = listing_client
-    if use_legacy_backend:
-        conn._backend = ASYNC_LEGACY_BACKEND if is_async else LEGACY_BACKEND
-        client._adapter = conn._backend
+def _query_databases_rejects_cross_partition_option_before_iteration(listing_client, value, query, source):
+    client, conn, backend, _ = listing_client
     conn.QueryDatabases = MagicMock(side_effect=AssertionError("pager must not be constructed"))
     conn.ReadDatabases = MagicMock(side_effect=AssertionError("pager must not be constructed"))
     hook = MagicMock()
@@ -977,6 +895,13 @@ def test_query_databases_rejects_cross_partition_option_before_iteration_rust(
     backend.execute_pages.assert_not_called()
     conn._CosmosClientConnection__Get.assert_not_called()
     conn._CosmosClientConnection__Post.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [None, False, True])
+@pytest.mark.parametrize("query", [None, "SELECT * FROM root r"])
+@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
+def test_query_databases_rejects_cross_partition_option_before_iteration_rust(listing_client, value, query, source):
+    _query_databases_rejects_cross_partition_option_before_iteration(listing_client, value, query, source)
 
 
 @pytest.mark.asyncio
@@ -1051,7 +976,6 @@ def _new_sync_connection() -> SyncConnection:
     conn = SyncConnection.__new__(SyncConnection)
     conn._setup_complete = True
     conn._response_state = ClientLastResponseHeaders()
-    conn._backend = LEGACY_BACKEND
     conn._query_compatibility_mode = SyncConnection._QueryCompatibilityMode.Query
     conn.default_headers = {}
     conn.connection_policy = ConnectionPolicy()
@@ -1075,7 +999,6 @@ def _new_async_connection() -> AsyncConnection:
     conn = AsyncConnection.__new__(AsyncConnection)
     conn._setup_complete = True
     conn._response_state = ClientLastResponseHeaders()
-    conn._backend = ASYNC_LEGACY_BACKEND
     conn._query_compatibility_mode = AsyncConnection._QueryCompatibilityMode.Query
     conn.default_headers = {}
     conn.connection_policy = ConnectionPolicy()
@@ -1330,12 +1253,7 @@ def test_rust_feed_header_and_paging_precedence_is_case_insensitive_rust(typed):
     assert options["initialHeaders"]["X-MS-MAX-ITEM-COUNT"] == "7"
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("is_async", [False, True])
-@pytest.mark.parametrize("route", ["legacy", "preflight-rejection", "ineligible", "query-plan"])
-async def test_query_core_python_preparation_is_lazy_but_preserved_rust(monkeypatch, is_async, route):
-    """Only explicit legacy selection builds legacy headers or sends a legacy query."""
-    conn = _new_async_connection() if is_async else _new_sync_connection()
+async def _check_query_preparation(conn, monkeypatch, is_async, route):
     backend_type = _CapturingAsyncSender if is_async else _CapturingSender
     backend = backend_type(BackendResponse(status_code=200, body=b'{"Documents":[]}'))
     if route != "legacy":
@@ -1357,7 +1275,7 @@ async def test_query_core_python_preparation_is_lazy_but_preserved_rust(monkeypa
         options["initialHeaders"]["User-Agent"] = "customer-agent"
     call = _run_async_query_feed if is_async else _run_sync_query_feed
     if route != "legacy":
-        error = PagePreflightError if route == "preflight-rejection" else NotImplementedError
+        error = PagePreflightError if route == "preflight-rejection" else TypeError
         with pytest.raises(error):
             result = call(
                 conn, query={"query": "SELECT * FROM c"}, options=options, is_query_plan=route == "query-plan",
@@ -1378,6 +1296,14 @@ async def test_query_core_python_preparation_is_lazy_but_preserved_rust(monkeypa
     assert session_spy.call_count == (0 if route == "query-plan" else 1)
     assert post.call_args.args[3]["x-application"] == "caller"
     assert "x-ms-activity-id" in post.call_args.args[3]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("route", ["preflight-rejection", "ineligible", "query-plan"])
+async def test_query_core_python_preparation_is_lazy_but_preserved_rust(monkeypatch, is_async, route):
+    conn = _new_async_connection() if is_async else _new_sync_connection()
+    await _check_query_preparation(conn, monkeypatch, is_async, route)
 
 
 @pytest.mark.parametrize(
@@ -1895,112 +1821,6 @@ def test_async_list_databases_backend_uses_default_headers_without_initial_heade
 
         assert result == []
         assert wire_headers(backend.prepared)["x-default-header"] == "yes"
-
-    asyncio.run(_run())
-
-
-def test_list_databases_core_python_path_sends_initial_headers_rust(monkeypatch):
-    """When the call runs on the old path, ``initial_headers`` still works.
-
-    A customer passing ``initial_headers`` can override one of the client's own
-    headers for that one call. This checks the override is applied to the
-    request and that the client's stored headers are left alone afterwards, so
-    the next call is unaffected.
-    """
-    conn = _new_sync_connection()
-    conn.default_headers = {"x-default-header": "default", "x-override": "default"}
-    captured_headers = []
-
-    monkeypatch.setattr(
-        base_helpers,
-        "GetHeaders",
-        lambda _conn, initial_headers, *args, **kwargs: dict(initial_headers),
-    )
-    monkeypatch.setattr(base_helpers, "set_session_token_header", lambda *args, **kwargs: None)
-
-    def _get(_path, _request_params, headers, **kwargs):
-        captured_headers.append(dict(headers))
-        return {"Databases": []}, CaseInsensitiveDict()
-
-    monkeypatch.setattr(conn, "_CosmosClientConnection__Get", _get)
-    monkeypatch.setattr(conn, "_UpdateSessionIfRequired", lambda *args, **kwargs: None)
-
-    conn._CosmosClientConnection__QueryFeed(
-        "/dbs",
-        http_constants.ResourceType.Database,
-        "",
-        lambda result: result["Databases"],
-        lambda _, body: body,
-        None,
-        {
-            "initialHeaders": {
-                "x-customer-header": "sent",
-                "x-override": "customer",
-            }
-        },
-    )
-
-    assert captured_headers == [
-        {
-            "x-default-header": "default",
-            "x-customer-header": "sent",
-            "x-override": "customer",
-        }
-    ]
-    assert conn.default_headers == {"x-default-header": "default", "x-override": "default"}
-
-
-def test_async_list_databases_core_python_path_sends_initial_headers_rust(monkeypatch):
-    """The async legacy database feed honors the same initial_headers contract."""
-    async def _run() -> None:
-        conn = _new_async_connection()
-        conn.default_headers = {"x-default-header": "default", "x-override": "default"}
-        captured_headers = []
-
-        async def _set_session_token_header(*args, **kwargs):
-            return None
-
-        monkeypatch.setattr(
-            base_helpers,
-            "GetHeaders",
-            lambda _conn, initial_headers, *args, **kwargs: dict(initial_headers),
-        )
-        monkeypatch.setattr(
-            base_helpers,
-            "set_session_token_header_async",
-            _set_session_token_header,
-        )
-
-        async def _capturing_get(_path, _request_params, headers, **kwargs):
-            captured_headers.append(dict(headers))
-            return {"Databases": []}, CaseInsensitiveDict()
-
-        monkeypatch.setattr(conn, "_CosmosClientConnection__Get", _capturing_get)
-        monkeypatch.setattr(conn, "_UpdateSessionIfRequired", lambda *args, **kwargs: None)
-
-        await conn._CosmosClientConnection__QueryFeed(
-            "/dbs",
-            http_constants.ResourceType.Database,
-            "",
-            lambda result: result["Databases"],
-            lambda _, body: body,
-            None,
-            {
-                "initialHeaders": {
-                    "x-customer-header": "sent",
-                    "x-override": "customer",
-                }
-            },
-        )
-
-        assert captured_headers == [
-            {
-                "x-default-header": "default",
-                "x-customer-header": "sent",
-                "x-override": "customer",
-            }
-        ]
-        assert conn.default_headers == {"x-default-header": "default", "x-override": "default"}
 
     asyncio.run(_run())
 
@@ -2549,7 +2369,7 @@ def test_async_empty_page_iterator_is_not_replayed_rust():
 def test_sync_missing_backend_attribute_is_not_silently_treated_as_core_python_rust():
     """A broken connection state raises its public error instead of using Python."""
     conn = _new_sync_connection()
-    del conn._backend
+    assert not hasattr(conn, "_backend")
 
     with pytest.raises(AttributeError, match="_backend"):
         _run_sync_read_feed(
@@ -2563,7 +2383,7 @@ def test_async_missing_backend_attribute_is_not_silently_treated_as_core_python_
     """A broken async connection state raises instead of using Python."""
     async def _run():
         conn = _new_async_connection()
-        del conn._backend
+        assert not hasattr(conn, "_backend")
 
         with pytest.raises(AttributeError, match="_backend"):
             await _run_async_read_feed(

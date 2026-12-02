@@ -7,8 +7,8 @@ from urllib.parse import urlsplit
 
 from fault_injection._regional_routing import native_records
 
-WRITE_LOCATION = os.environ.get("LEGACY_WRITE_LOCATION", "West US")
-READ_LOCATION = os.environ.get("LEGACY_READ_LOCATION", "East US")
+WRITE_LOCATION = os.environ.get("COSMOS_TEST_WRITE_LOCATION", "West US")
+READ_LOCATION = os.environ.get("COSMOS_TEST_READ_LOCATION", "East US")
 THIRD_LOCATION = "East US 2"
 DEFAULT_LOCATION = "Default"
 PREFERRED_LOCATIONS = [WRITE_LOCATION, READ_LOCATION]
@@ -16,8 +16,8 @@ PREFERRED_LOCATIONS = [WRITE_LOCATION, READ_LOCATION]
 # Each row: (regions excluded on the client, regions excluded on the request,
 # expected write region on a multi-write account). "Default" means the account's
 # first write region. On a single-write account every row expects that one write
-# region. The region of the container lookup is checked by the Rust test
-# create_exclusion_matrix_observes_metadata_and_write_routes.
+# region. The region used for the container lookup is checked by the Rust tests,
+# not here.
 CREATE_ITEM_TEST_DATA = [
     ([], None, WRITE_LOCATION),
     ([WRITE_LOCATION], None, READ_LOCATION),

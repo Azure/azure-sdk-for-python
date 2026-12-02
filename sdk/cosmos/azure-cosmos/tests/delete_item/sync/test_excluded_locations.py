@@ -12,9 +12,10 @@ import uuid
 
 import pytest
 from config import clients, settings
-from delete_item._routing import DELETE_ITEM_TEST_DATA, DeleteRoutingCapture
+from delete_item._routing import DELETE_ITEM_TEST_DATA, DeleteRoutingCapture, requires_account_regions
 
 from azure.cosmos import _rust
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 CONFIG = settings.TestSettings()
 DATABASE_ID = CONFIG.TEST_DATABASE_ID
@@ -35,9 +36,18 @@ def create_item_with_excluded_locations(container, body, excluded_locations):
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
+    @requires_account_regions
     @pytest.mark.parametrize("test_data", DELETE_ITEM_TEST_DATA)
     def test_delete_item_rust(self, test_data, monkeypatch):
         # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_delete_item
+        self._delete(test_data, monkeypatch, check_region=True)
+
+    @pytest.mark.parametrize("test_data", DELETE_ITEM_TEST_DATA)
+    def test_delete_item_result_with_excluded_locations_rust(self, test_data, monkeypatch):
+        # Source: (new) Check the delete result independently of the serving region.
+        self._delete(test_data, monkeypatch, check_region=False)
+
+    def _delete(self, test_data, monkeypatch, *, check_region):
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # The original repeated this for multiple_write_locations in [True, False]. Rust-backed
@@ -57,7 +67,6 @@ class TestExcludedLocations:
             body = {"id": item_id}
             body.update(PARTITION_KEY_ITEMS)
             create_item_with_excluded_locations(container, body, request_excluded_locations)
-            capture.reset()
 
             # API call: delete_item
             container.upsert_item(body)
@@ -67,11 +76,9 @@ class TestExcludedLocations:
                 container.delete_item(item_id, PARTITION_KEY_VALUES, excluded_locations=request_excluded_locations)
 
             # Verify endpoint locations: Rust attempt regions replace the legacy logged request URLs.
-            regions = _rust._debug_cached_account_regions(client._adapter._ensure_driver_handle())
-            capture.assert_destination(
-                f"dbs/{DATABASE_ID}/colls/{CONTAINER_ID}",
-                item_id,
-                request_excluded_locations,
-                regions,
-                expected_locations[-1],
-            )
+            capture.assert_delete(container.container_link, item_id, request_excluded_locations)
+            if check_region:
+                regions = _rust._debug_cached_account_regions(client._adapter._ensure_driver_handle())
+                capture.assert_destination(regions, expected_locations[-1])
+            with pytest.raises(CosmosResourceNotFoundError):
+                container.read_item(item_id, PARTITION_KEY_VALUES)

@@ -4,7 +4,7 @@
 # license information.
 # -------------------------------------------------------------------------
 # Rust behavior test
-"""Conditional ``delete_container`` on Rust keeps the service's precondition behavior."""
+"""``delete_container`` with ``etag`` and ``match_condition``: a condition that isn't met raises 412 and keeps the container; a condition that is met deletes it."""
 
 import os
 import uuid
@@ -46,7 +46,7 @@ def _delete(database_id, name, **options):
             client.client_connection,
             "DeleteContainer",
             create=True,
-            side_effect=AssertionError("Rust deletion used legacy Python"),
+            side_effect=AssertionError("Rust delete_container fell back to the old request path"),
         ):
             return run_on_rust(
                 client, lambda: database.delete_container(name, timeout=30, **options)
@@ -58,7 +58,7 @@ def test_delete_container_with_stale_etag_raises_precondition_failed_rust(
     owned_database,
 ):
     # Source: (new) Rejected conditional deletion preserves the container.
-    """A delete with a stale If-Match etag fails with 412 and leaves the container in place."""
+    """A delete with an etag the container no longer has and ``IfNotModified`` fails with 412, and the container is kept."""
     name = "conditional_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
 
@@ -76,8 +76,8 @@ def test_delete_container_with_stale_etag_raises_precondition_failed_rust(
 
 @pytest.mark.cosmosLong
 @pytest.mark.skip(
-    reason="driver-gap: rejected container deletion corrupts later item-read session state; "
-    "https://github.com/Azure/azure-sdk-for-rust/issues/5669"
+    reason="driver-gap: after the service rejects a container delete with 412, later item reads "
+    "on the same client fail with 503 even though the item still exists. Re-enable once this is fixed."
 )
 def test_item_read_after_rejected_container_delete_preserves_session_rust(
     owned_database,
@@ -101,7 +101,7 @@ def test_item_read_after_rejected_container_delete_preserves_session_rust(
             client.client_connection,
             "DeleteContainer",
             create=True,
-            side_effect=AssertionError("Rust deletion used legacy Python"),
+            side_effect=AssertionError("Rust delete_container fell back to the old request path"),
         ):
             with pytest.raises(exceptions.CosmosHttpResponseError) as raised:
                 run_on_rust(
@@ -124,7 +124,7 @@ def test_item_read_after_rejected_container_delete_preserves_session_rust(
 @pytest.mark.cosmosLong
 def test_delete_container_with_if_missing_deletes_container_rust(owned_database):
     # Source: (new) IfMissing deletion succeeds and subsequent reads return 404.
-    """A delete with IfMissing succeeds (204) and removes the container."""
+    """A delete with ``IfMissing`` succeeds and removes the container."""
     name = "conditional_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
 
@@ -140,9 +140,8 @@ def test_delete_container_with_if_missing_deletes_container_rust(owned_database)
 def test_delete_container_with_nonmatching_etag_if_modified_deletes_container_rust(
     owned_database,
 ):
-    """Preserve main's IfModified deletion and subsequent container-read 404."""
+    """A delete with ``IfModified`` and an etag that doesn't match the container's deletes it, and a later read returns 404."""
     # Source: tests/test_backwards_compatibility.py::TestBackwardsCompatibility.test_etag_match_condition_compatibility
-    # Deletion assertions verified against main 589ec311.
     container = owned_database.create_container(
         "conditional_" + uuid.uuid4().hex, PartitionKey(path="/pk")
     )

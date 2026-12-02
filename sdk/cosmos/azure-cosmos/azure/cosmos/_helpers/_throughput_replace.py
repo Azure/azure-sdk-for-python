@@ -7,7 +7,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Callable, Mapping, Optional, Union
 
-from .._backend.capabilities import OperationRouting, REPLACE_THROUGHPUT
+from .._backend.capabilities import OperationRouting
 from .._base import _deserialize_throughput
 from .._cosmos_responses import CosmosDict
 from ..offer import ThroughputProperties
@@ -50,7 +50,7 @@ def replace_routing(read_routing: OperationRouting) -> OperationRouting:
     :return: Routing for writing the offer back.
     :rtype: ~azure.cosmos._backend.capabilities.OperationRouting
     """
-    return OperationRouting("replace_throughput", read_routing.supported, capability=REPLACE_THROUGHPUT)
+    return OperationRouting("replace_throughput", read_routing.supported, capability=read_routing.capability)
 
 
 def finish_replacement(

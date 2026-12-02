@@ -1,16 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Copy of tests/test_transactional_batch.py; original test bodies are retained.
+"""Sync Rust batch tests with key-based setup and configured data authentication."""
 
-Run with --noconftest. COSMOS_BACKEND selects rust (default) or core-python
-for the same assertions. Setup owns a unique database and always cleans it up.
-"""
-
-import os
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
@@ -50,22 +44,14 @@ class TestTransactionalBatch(unittest.TestCase):
                 "You must specify your Azure Cosmos account values for "
                 "'masterKey' and 'host' at the top of this class to run the "
                 "tests.")
-        cls.backend = os.environ.get("COSMOS_BACKEND", "rust")
         cls.TEST_DATABASE_ID = settings.unique_database_id("batch-parity")
-        cls.key_client = CosmosClient(cls.host, cls.masterKey, _backend="core-python")
+        cls.key_client = clients.create_setup_client(_backend="rust")
         cls.addClassCleanup(cls.key_client.close)
         cls.key_database = cls.key_client.create_database(cls.TEST_DATABASE_ID)
         cls.addClassCleanup(cls.key_client.delete_database, cls.TEST_DATABASE_ID)
-        cls.client = clients.create_data_client(_backend=cls.backend)
+        cls.client = clients.create_data_client(_backend="rust")
         cls.addClassCleanup(cls.client.close)
         cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
-        if cls.backend == "rust":
-            guard = patch(
-                "azure.cosmos._cosmos_client_connection.CosmosClientConnection.Batch",
-                side_effect=AssertionError("Rust batch called the legacy transport"),
-            )
-            guard.start()
-            cls.addClassCleanup(guard.stop)
 
     def setUp(self):
         self._owned_containers = set()

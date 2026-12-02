@@ -2,6 +2,10 @@
 # Licensed under the MIT License.
 """Self-contained feed-range builders copied from tests/test_config.py."""
 
+import base64
+import binascii
+import json
+
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 
@@ -19,3 +23,12 @@ def create_range(range_min: str, range_max: str, is_min_inclusive: bool = True, 
 
 def create_feed_range_in_dict(feed_range):
     return FeedRangeInternalEpk(feed_range).to_dict()
+
+
+def decode_composite_checkpoint(token):
+    """Distinguish a versioned composite checkpoint from an opaque service token."""
+    try:
+        value = json.loads(base64.b64decode(token, validate=True).decode("utf-8"))
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return value if isinstance(value, dict) and "v" in value else None

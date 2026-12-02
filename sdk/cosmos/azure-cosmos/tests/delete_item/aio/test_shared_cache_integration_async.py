@@ -1,12 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Async original full CRUD lifecycle from the shared-cache tests, on the Rust path.
-
-The CRUD steps and the deleted-item read check run unchanged. The final check
-filled and inspected the legacy Python partition-key-range cache, which Rust
-operations never use; Rust keeps that cache inside its driver with no way to
-inspect it, so that one step is skipped. Uses a test-owned database and container.
-"""
+"""Check that the item is gone and the container's feed ranges are still available."""
 
 import os
 import unittest
@@ -17,6 +11,7 @@ import pytest
 from config import settings
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
 
 
 @pytest.mark.cosmosEmulator
@@ -29,8 +24,10 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.client1 = CosmosClient(self.host, self.master_key, _backend="rust")
+        self.addAsyncCleanup(self.client1.close)
         self.TEST_DATABASE_ID = "delete_shared_cache_async_" + uuid.uuid4().hex
         self.db = await self.client1.create_database(self.TEST_DATABASE_ID)
+        self.addAsyncCleanup(self.client1.delete_database, self.TEST_DATABASE_ID)
         self.container = await self.db.create_container(
             id="MultiPartitionTestContainer-" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -40,13 +37,6 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
             await self.container.upsert_item(
                 {"id": f"async-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i}
             )
-
-    async def asyncTearDown(self):
-        try:
-            await self.client1.delete_database(self.TEST_DATABASE_ID)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        await self.client1.close()
 
     async def test_pkrange_survives_full_crud_lifecycle_async_rust(self):
         # Source: tests/test_shared_cache_integration_async.py::TestSharedCacheIntegrationAsync.test_pkrange_survives_full_crud_lifecycle_async
@@ -75,17 +65,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(upserted["data"], "upserted")
 
         await self.container.delete_item(crud_id, partition_key="crud-pk")
-        with self.assertRaises(Exception):
+        with self.assertRaises(CosmosResourceNotFoundError):
             await self.container.read_item(crud_id, partition_key="crud-pk")
 
-        # The original filled the legacy routing-map cache via _populate_cache, then checked it.
-        pytest.skip(
-            "Cache step not run on Rust: the partition-key-range routing map lives in the Rust driver, "
-            "which exposes no inspection hook (only _debug_cached_account_regions and attempt/retry "
-            "counters); client.client_connection._routing_map_provider is the legacy cache that Rust "
-            "operations never populate. All CRUD, delete and read-after-delete assertions above passed."
-        )
-        provider = self.client1.client_connection._routing_map_provider
-        await provider.get_routing_map(self.container.container_link, feed_options=None)
-        cache = provider._collection_routing_map_by_item
-        self.assertTrue(len(cache) > 0)
+        self.assertTrue([r async for r in self.container.read_feed_ranges()])

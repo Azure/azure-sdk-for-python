@@ -3,39 +3,18 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""In-process unit tests for ``AsyncItemHelper.patch_item`` -- no network.
+"""Rust dispatch tests for patch_item."""
 
-``AsyncItemHelper`` shares the option-build, request-prep, and merge helpers
-with the sync ``ItemHelper``, so the wire shape is already pinned by the sync
-tests in ``tests/patch_item/sync/``. This file covers the async-specific
-points:
-
-1. ``PatchItem`` is awaited through the explicit ``AsyncLegacyBackend``, with the resolved
-   ``document_link``, the operations forwarded unchanged, and id generation
-   disabled.
-2. A wired backend's ``BackendResponse`` is parsed into a ``CosmosDict`` and
-   ``PatchItem`` is not awaited.
-3. Caller If-Match and filter conditions use Rust without replay
-   through legacy ``PatchItem``.
-
-The partition key arrives as ``request_options={"partitionKey": ...}`` in
-kwargs, the way the container method seeds it.
-"""
 import asyncio
 import json
 import unittest
 from unittest.mock import AsyncMock, MagicMock
-
 from azure.core import MatchConditions
 from azure.core.utils import CaseInsensitiveDict
-
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
-from azure.cosmos.aio._helpers._legacy_item_operations import AsyncLegacyItemHelper
 
 
 _OPERATIONS = [
@@ -79,32 +58,6 @@ def _connection_with_cache(rid="rid"):
 
 
 class TestAsyncPatchItem(unittest.TestCase):
-    """The core-python and Rust-dispatch paths for async patch."""
-
-    def test_async_dispatch_falls_through_to_patch_item_rust(self):
-        """The explicit core-Python backend awaits ``PatchItem`` and returns
-        its value; the resolved ``document_link`` and the ``operations`` are
-        forwarded unchanged and id generation is disabled (a patch never
-        generates an id)."""
-        cc = _connection_with_cache()
-
-        async def _run():
-            return await AsyncLegacyItemHelper(cc).patch_item(
-                container_link="dbs/db/colls/c",
-                document_link="dbs/db/colls/c/docs/patch_item",
-                item_id="patch_item",
-                patch_operations=_OPERATIONS,
-                request_options={"partitionKey": "a"},
-            )
-
-        result = asyncio.run(_run())
-        self.assertEqual(result, "async-patch-result")
-        cc.PatchItem.assert_awaited_once()
-        call = cc.PatchItem.call_args
-        self.assertEqual(call.kwargs["document_link"], "dbs/db/colls/c/docs/patch_item")
-        self.assertEqual(call.kwargs["operations"], _OPERATIONS)
-        self.assertIs(call.kwargs["options"]["disableAutomaticIdGeneration"], True)
-
     def test_async_backend_dispatch_parses_response_and_skips_core_python_rust(self):
         """When the backend returns a ``BackendResponse`` (Rust path), the
         helper parses it into a ``CosmosDict`` and never awaits the legacy
@@ -120,7 +73,6 @@ class TestAsyncPatchItem(unittest.TestCase):
         async def _run():
             return await AsyncItemHelper(_async_dispatch_backend(response)).patch_item(
                 container_link="dbs/db/colls/c",
-                document_link="dbs/db/colls/c/docs/patch_item",
                 item_id="patch_item",
                 patch_operations=_OPERATIONS,
                 request_options={"partitionKey": "a"},
@@ -141,7 +93,6 @@ class TestAsyncPatchItem(unittest.TestCase):
         async def _run():
             await AsyncItemHelper(backend).patch_item(
                 container_link="dbs/db/colls/c",
-                document_link="dbs/db/colls/c/docs/patch_item",
                 item_id="patch_item",
                 patch_operations=_OPERATIONS,
                 filter_predicate="from root where root.number = 3",
@@ -172,7 +123,6 @@ class TestAsyncPatchItem(unittest.TestCase):
         async def _run():
             await AsyncItemHelper(backend).patch_item(
                 container_link="dbs/db/colls/c",
-                document_link="dbs/db/colls/c/docs/patch_item",
                 item_id="patch_item",
                 patch_operations=_OPERATIONS,
                 etag="abc",
@@ -186,34 +136,3 @@ class TestAsyncPatchItem(unittest.TestCase):
         self.assertEqual(prepared.settings.item.if_match, "abc")
         self.assertNotIn("if-match", prepared.headers)
         cc.PatchItem.assert_not_awaited()
-
-    def test_async_cache_miss_awaits_refresh_and_adds_container_resource_id_rust(self):
-        """Async cache miss: ``_refresh_container_properties_cache`` is
-        awaited and the refreshed rid is written into the options."""
-        cc = MagicMock()
-        cache = {}
-
-        async def refresh(link):
-            cache[link] = {"_rid": "rid-after-async-refresh"}
-
-        cc._container_properties_cache = cache
-        cc._refresh_container_properties_cache = AsyncMock(side_effect=refresh)
-        cc.PatchItem = AsyncMock(return_value="ok")
-
-        async def _run():
-            await AsyncLegacyItemHelper(cc).patch_item(
-                container_link="dbs/db/colls/c",
-                document_link="dbs/db/colls/c/docs/x",
-                item_id="x",
-                patch_operations=_OPERATIONS,
-                request_options={"partitionKey": "a"},
-            )
-
-        asyncio.run(_run())
-        cc._refresh_container_properties_cache.assert_awaited_once_with("dbs/db/colls/c")
-        options = cc.PatchItem.call_args.kwargs["options"]
-        self.assertEqual(options[Constants.ContainerRID], "rid-after-async-refresh")
-
-
-if __name__ == "__main__":
-    unittest.main()

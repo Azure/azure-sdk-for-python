@@ -179,7 +179,9 @@ def response_exception_from_binding(error: BaseException) -> CosmosHttpResponseE
         raise BindingProtocolError("The error response had an unexpected format.")
     response = build_backend_response(*error.args[0])
     if response.status_code < 400:
-        raise BindingProtocolError("The operation reported a failure, but the HTTP status code did not indicate an error.")
+        raise BindingProtocolError(
+            "The operation reported a failure, but the HTTP status code did not indicate an error."
+        )
     headers = CaseInsensitiveDict(response.headers or {})
     apply_request_charge_format(headers)
     apply_response_diagnostics(headers, response.diagnostics)

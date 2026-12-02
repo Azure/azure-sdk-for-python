@@ -22,7 +22,6 @@ from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
 
 
-pytestmark = pytest.mark.cosmosSdkFaultInjection
 
 HPK_CONTAINER = "TestContainerHPK"
 SINGLE_PARTITION_CONTAINER = "TestSinglePartitionContainer"
@@ -138,6 +137,7 @@ class TestRetryableWritesAsync:
         "to fail without retrying when retry_write is omitted. Rust decides which write "
         "failures to retry automatically, so omitting retry_write does not disable retries."
     )
+    @pytest.mark.cosmosSdkFaultInjection
     async def test_retryable_writes_request_level_async_rust(self, setup):
         # Source: tests/test_retryable_writes_async.py::TestRetryableWritesAsync.test_retryable_writes_request_level_async
         container = setup['container']
@@ -159,8 +159,6 @@ class TestRetryableWritesAsync:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
-            pytest.skip("Per-call retry_write is not supported on the Rust backend (known gap 13).")
             try:
                 await me.container.upsert_item(test_item, retry_write=2)
             except exceptions.CosmosHttpResponseError as e:
@@ -299,6 +297,7 @@ class TestRetryableWritesAsync:
         "Rust decides which write failures to retry automatically, so it does not "
         "preserve this legacy no-retry guarantee."
     )
+    @pytest.mark.cosmosSdkFaultInjection
     async def test_retryable_writes_client_level_write_rust(self, setup):
         # Source: tests/test_retryable_writes_async.py::TestRetryableWritesAsync.test_retryable_writes_client_level_write
         """Test retryable writes for a container with retry_write set at the client level."""
@@ -396,6 +395,7 @@ class TestRetryableWritesAsync:
         "to fail without retrying when retry_write is omitted. Rust decides which write "
         "failures to retry automatically, so omitting retry_write does not disable retries."
     )
+    @pytest.mark.cosmosSdkFaultInjection
     async def test_retryable_writes_hpk_request_level_async_rust(self, setup):
         # Source: tests/test_retryable_writes_async.py::TestRetryableWritesAsync.test_retryable_writes_hpk_request_level_async
         """Test retryable writes for a container with hierarchical partition keys."""
@@ -418,8 +418,6 @@ class TestRetryableWritesAsync:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
-            pytest.skip("Per-call retry_write is not supported on the Rust backend (known gap 13).")
             try:
                 await me.container.upsert_item(test_item, retry_write=2)
             except exceptions.CosmosHttpResponseError as e:

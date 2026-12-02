@@ -3509,7 +3509,7 @@ def test_container_read_feed_ranges_with_unsupported_option_raises_rust(monkeypa
             lambda: {container.container_link: {"_rid": "rid-1"}},
         )
 
-        with pytest.raises(NotImplementedError, match="read_feed_ranges"):
+        with pytest.raises(TypeError, match="read_feed_ranges"):
             list(container.read_feed_ranges(force_refresh=True, excluded_locations=["West US"]))
         assert not fake_module.read_feed_ranges.called
         container._get_properties_with_options.assert_not_called()
@@ -3619,7 +3619,7 @@ def test_async_container_read_feed_ranges_with_unsupported_option_raises_rust(mo
                 )
             ]
 
-        with pytest.raises(NotImplementedError, match="read_feed_ranges"):
+        with pytest.raises(TypeError, match="read_feed_ranges"):
             asyncio.run(_run())
         assert fake_module.read_feed_ranges_async.await_count == 0
         container._get_properties_with_options.assert_not_called()

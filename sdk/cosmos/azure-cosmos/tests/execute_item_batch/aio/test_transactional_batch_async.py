@@ -1,22 +1,15 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Copy of tests/test_transactional_batch_async.py with unchanged test bodies.
+"""Async Rust batch tests with key-based setup and configured data authentication."""
 
-Run with --noconftest. COSMOS_BACKEND selects rust (default) or core-python.
-Each test owns a unique database and registers cleanup before executing batches.
-"""
-
-import os
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
 from config import clients, settings
 from azure.cosmos import exceptions, PartitionKey
-from azure.cosmos.aio import CosmosClient
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 
 
@@ -50,26 +43,18 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         # Key-auth client for control-plane (container create/delete)
-        self.backend = os.environ.get("COSMOS_BACKEND", "rust")
         self.TEST_DATABASE_ID = settings.unique_database_id("batch-parity-async")
-        self.key_client = CosmosClient(self.host, self.masterKey, _backend="core-python")
+        self.key_client = clients.create_setup_client_async(_backend="rust")
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
         self.key_database = await self.key_client.create_database(self.TEST_DATABASE_ID)
         self.addAsyncCleanup(self.key_client.delete_database, self.TEST_DATABASE_ID)
 
-        self.client = clients.create_data_client_async(_backend=self.backend)
+        self.client = clients.create_data_client_async(_backend="rust")
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self.test_database = self.client.get_database_client(self.TEST_DATABASE_ID)
         self._owned_containers = set()
-        if self.backend == "rust":
-            guard = patch(
-                "azure.cosmos.aio._cosmos_client_connection_async.CosmosClientConnection.Batch",
-                side_effect=AssertionError("Rust batch called the legacy transport"),
-            )
-            guard.start()
-            self.addCleanup(guard.stop)
 
     async def _create_container_for_test(self, container_id, partition_key):
         """Create container via key-auth, return AAD data-plane proxy."""

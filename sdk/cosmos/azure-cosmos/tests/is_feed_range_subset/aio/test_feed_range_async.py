@@ -3,7 +3,7 @@
 """Async ``is_feed_range_subset`` test against the ``_backend="rust"`` path.
 
 Self-contained: builds its own database + container in ``asyncSetUp`` and deletes
-them in ``asyncTearDown``. The class name and method name match the source (apart from
+them during cleanup. The class name and method name match the source (apart from
 the method's ``_rust`` suffix) at
 ``tests/test_feed_range_async.py`` so test IDs differ by path and method suffix.
 
@@ -16,7 +16,6 @@ Run with::
 
     pytest --noconftest tests/is_feed_range_subset/aio/test_feed_range_async.py -v
 """
-import os
 import unittest
 import uuid
 
@@ -25,36 +24,25 @@ import pytest
 from azure.cosmos import PartitionKey
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
-from azure.cosmos.aio import CosmosClient
-
-
-HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
-KEY = os.environ.get(
-    "ACCOUNT_KEY",
-    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
-)
+from config.clients import create_data_client_async, create_setup_client_async
 
 
 @pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADLong
+@pytest.mark.asyncio
 class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
-        await self.client.__aenter__()
-        self._db_id = "legacy_is_feed_range_subset_async_" + uuid.uuid4().hex[:8]
-        self._container_id = "c_" + uuid.uuid4().hex[:8]
-        self.database = await self.client.create_database(self._db_id)
-        self.container = await self.database.create_container(
-            id=self._container_id,
-            partition_key=PartitionKey(path="/id"),
-        )
-
-    async def asyncTearDown(self):
-        try:
-            await self.client.delete_database(self._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        await self.client.close()
+        admin = create_setup_client_async()
+        self.addAsyncCleanup(admin.close)
+        await admin.__aenter__()
+        db = await admin.create_database("subset_async_" + uuid.uuid4().hex)
+        self.addAsyncCleanup(admin.delete_database, db.id)
+        container = await db.create_container("orders", PartitionKey(path="/id"))
+        data = create_data_client_async(_backend="rust")
+        self.addAsyncCleanup(data.close)
+        await data.__aenter__()
+        self.container = data.get_database_client(db.id).get_container_client(container.id)
 
     async def test_feed_range_is_subset_from_pk_async_rust(self):
         """A range built from a partition key sits inside the full range.

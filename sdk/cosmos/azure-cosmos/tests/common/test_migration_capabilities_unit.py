@@ -126,8 +126,7 @@ def test_every_operation_has_a_support_policy_rust():
 @pytest.mark.parametrize("paged", [False, True])
 def test_unsupported_request_is_refused_before_anything_is_built_rust(adapter, op, paged):
     """For every operation, a request the SDK cannot run is refused before the request
-    is built or sent. Database and container operations raise `TypeError`; the
-    others raise `NotImplementedError`. The old request path is not used.
+    is built or sent, without using the old request path.
     """
     policy = CAPABILITIES[op]
     first_step = sorted(policy.operations)[0]
@@ -136,12 +135,24 @@ def test_unsupported_request_is_refused_before_anything_is_built_rust(adapter, o
         TypeError
         if op in {
             "read_database",
+            "get_database_throughput",
+            "get_container_throughput",
+            "read_feed_ranges",
+            "feed_range_from_partition_key",
+            "replace_database_throughput",
+            "replace_throughput",
             "read_container",
             "delete_database",
             "create_container",
             "create_container_if_not_exists",
             "delete_container",
             "replace_container",
+            "upsert_item",
+            "replace_item",
+            "delete_item",
+            "execute_item_batch",
+            "patch_item",
+            "query_items",
         }
         else NotImplementedError
     )
@@ -279,7 +290,7 @@ def test_throughput_replacement_policy_applies_to_both_steps_rust(monkeypatch):
         OpCapability(frozenset({"get_throughput"}), unsupported_message="single-step policy"),
     )
     for op in ("get_throughput", "replace_throughput"):
-        with pytest.raises(NotImplementedError, match="throughput replacement"):
+        with pytest.raises(TypeError, match="throughput replacement"):
             OperationRouting(op, False, capability=REPLACE_THROUGHPUT).require_rust_support()
         OperationRouting(op, True, capability=REPLACE_THROUGHPUT).require_rust_support()
 

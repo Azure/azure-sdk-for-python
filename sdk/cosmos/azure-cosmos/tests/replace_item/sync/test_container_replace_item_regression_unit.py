@@ -200,11 +200,7 @@ class TestContainerReplaceItemPreservesLegacyBehaviour(unittest.TestCase):
         lock_use_recorder.__enter__.assert_called()
 
     def test_backend_path_uses_item_id_from_item_not_body_rust(self):
-        """On the Rust backend path, the id the binding puts on the wire URL
-        is resolved from ``item`` (a string id as-is, a dict's ``id`` field)
-        and carried on ``PreparedRequest.item_id`` -- never re-derived from
-        the body. Pins the parity fix: a body whose id disagrees with
-        ``item`` must not retarget the write to the wrong item."""
+        """A replacement targets the supplied string ID or dictionary's _self link, not the body's ID."""
         from azure.core.utils import CaseInsensitiveDict
 
         from azure.cosmos._backend.cosmos_backend import CosmosBackend
@@ -238,11 +234,10 @@ class TestContainerReplaceItemPreservesLegacyBehaviour(unittest.TestCase):
         self.assertEqual(captured["prepared"].item_id, "A")
         cc.ReplaceItem.assert_not_called()
 
-        # Document dict whose body carries a *different* id -> the URL still
-        # targets the dict's id ("A"); the body keeps its own id ("B").
         item = {"id": "A", "pk": "a", "_self": "dbs/db/colls/c/docs/rid-A"}
         proxy.replace_item(item, {"id": "B", "pk": "a"})
-        self.assertEqual(captured["prepared"].item_id, "A")
+        self.assertIsNone(captured["prepared"].item_id)
+        self.assertEqual(captured["prepared"].item_self_link, item["_self"])
         self.assertEqual(json.loads(captured["prepared"].body_bytes)["id"], "B")
 
 

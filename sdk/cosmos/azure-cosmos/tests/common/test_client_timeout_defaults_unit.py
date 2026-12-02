@@ -140,7 +140,7 @@ def test_async_item_call_times_out_while_client_is_still_connecting_rust(
         "delete_item": ("order-42",),
     }
     options = {} if client_default else {"timeout": 1}
-    if operation not in ("create_item", "upsert_item"):
+    if operation in ("read_item", "patch_item", "delete_item"):
         options["partition_key"] = "A"
     if operation == "patch_item":
         options["patch_operations"] = [{"op": "set", "path": "/value", "value": 1}]
@@ -481,9 +481,9 @@ def item_call(client_setup, request):
         kwargs = dict(options)
         if operation in ("create_item", "upsert_item"):
             return _await_if_needed(getattr(container, operation)(body, **kwargs))
-        kwargs["partition_key"] = "A"
         if operation == "replace_item":
             return _await_if_needed(container.replace_item("order-42", body, **kwargs))
+        kwargs["partition_key"] = "A"
         if operation == "patch_item":
             kwargs["patch_operations"] = [{"op": "set", "path": "/value", "value": 1}]
         return _await_if_needed(getattr(container, operation)("order-42", **kwargs))

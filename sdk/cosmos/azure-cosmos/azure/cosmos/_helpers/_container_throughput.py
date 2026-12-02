@@ -29,6 +29,7 @@ from .._constants import _Constants as Constants
 from .._cosmos_responses import CosmosDict
 from ..offer import ThroughputProperties
 from .._operation_deadline import remaining_timeout, run_with_deadline
+from ._response_parse import validate_response_hook_is_synchronous
 from ._throughput_rust_routing import (
     can_use_rust_backend_for_get_throughput,
     can_use_rust_replace_throughput,
@@ -338,6 +339,7 @@ def replace_container_throughput(
     """
     started = time.monotonic()
     validate_replacement_throughput(throughput)
+    validate_response_hook_is_synchronous(response_hook, "ContainerProxy.replace_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
     backend, options, leftover_kwargs = gather_throughput_call_inputs(client_connection, kwargs)
     supported = can_use_rust_replace_throughput(
@@ -408,6 +410,7 @@ async def replace_container_throughput_async(
     """
     started = time.monotonic()
     validate_replacement_throughput(throughput)
+    validate_response_hook_is_synchronous(response_hook, "ContainerProxy.replace_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
     backend, options, leftover_kwargs = gather_throughput_call_inputs(client_connection, kwargs)
     supported = can_use_rust_replace_throughput(

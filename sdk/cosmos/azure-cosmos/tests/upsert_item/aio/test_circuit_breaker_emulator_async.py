@@ -25,7 +25,6 @@ from azure.cosmos._partition_health_tracker import HEALTH_STATUS, UNHEALTHY_TENT
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 
-pytestmark = pytest.mark.cosmosSdkFaultInjection
 
 
 REGION_1 = os.getenv("WRITE_LOCATION", "")
@@ -87,7 +86,7 @@ class _RustFaultInjection(object):
 
     def rules(self):
         pytest.skip("driver-gap: Rust fault injection cannot rewrite the emulator account topology or target "
-                    "delete_all_items_by_partition_key requests (known gaps 10 and 19).")
+                    "delete_all_items_by_partition_key requests (Gap 10 and Gap 19).")
 
     @property
     def faults(self):
@@ -270,19 +269,12 @@ class TestCircuitBreakerEmulatorAsync:
         setup = await self.setup_method_with_custom_transport(None, default_endpoint=self.host)
         return setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also needs "
-                              "an emulator topology rewrite and collection-Delete fault (known gap 10) and Rust "
-                              "delete_all_items_by_partition_key support (known gap 19).")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - the Rust client does not expose the Python circuit breaker counters.")
     @pytest.mark.parametrize("error", create_errors())
     async def test_write_failure_rate_threshold_delete_all_items_by_pk_mm_async_rust(self, setup_teardown, error):
         # Source: tests/test_circuit_breaker_emulator_async.py::TestCircuitBreakerEmulatorAsync.test_write_failure_rate_threshold_delete_all_items_by_pk_mm_async
         if hasattr(error, "status_code") and error.status_code == 503:
-            pytest.skip("ServiceUnavailableError will do a cross-region retry, so it has to be special cased.")
+            pytest.skip("Gap 38 - a regional retry does not exercise this circuit breaker threshold.")
         setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate = await self.setup_info(error, mm=True)
         fault_injection_container = custom_setup['col']
         container = setup['col']
@@ -321,14 +313,7 @@ class TestCircuitBreakerEmulatorAsync:
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
         await cleanup_method([custom_setup, setup])
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also needs "
-                              "an emulator topology rewrite and collection-Delete fault (known gap 10) and Rust "
-                              "delete_all_items_by_partition_key support (known gap 19).")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - the Rust client does not expose the Python circuit breaker counters.")
     @pytest.mark.parametrize("error", create_errors())
     async def test_write_failure_rate_threshold_delete_all_items_by_pk_sm_async_rust(self, setup_teardown, error):
         # Source: tests/test_circuit_breaker_emulator_async.py::TestCircuitBreakerEmulatorAsync.test_write_failure_rate_threshold_delete_all_items_by_pk_sm_async

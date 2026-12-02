@@ -18,7 +18,7 @@ from config import settings
 from azure.cosmos import CosmosClient, PartitionKey
 
 CACHE_NOT_OBSERVABLE = (
-    "internals-only: cache step not run on Rust: the partition-key-range routing map lives in the Rust driver, "
+    "internals-only: Query TEST-1 - cache step not run on Rust: the partition-key-range routing map lives in the Rust driver, "
     "which exposes no inspection hook (only _debug_cached_account_regions and attempt/retry "
     "counters); client.client_connection._routing_map_provider is the legacy cache that Rust "
     "operations never populate."

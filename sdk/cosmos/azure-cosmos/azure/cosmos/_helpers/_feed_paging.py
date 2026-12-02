@@ -129,8 +129,7 @@ class FeedConfig:
         :param bool supports_cache_staleness: Whether this feed accepts max_integrated_cache_staleness_in_ms.
         :return: None.
         :rtype: None
-        :raises TypeError: An option has the wrong type or this feed does not accept it.
-        :raises NotImplementedError: The call passed options or initial headers this feed does not support.
+        :raises TypeError: An option has the wrong type, or this feed does not accept the option or header.
         """
         self._validate_option_mapping(kwargs, self.options, supports_cache_staleness)
 
@@ -175,10 +174,7 @@ class FeedConfig:
                 f"initial_headers[{name!r}]" for name in (initial or {}) if name.lower() in reserved
             )
         if unsupported:
-            message = f"{operation} does not support these options: {', '.join(sorted(unsupported))}."
-            if operation in ("read_all_items", "query_items_change_feed"):
-                raise TypeError(message)
-            raise NotImplementedError(message)
+            raise TypeError(f"{operation} does not support these options: {', '.join(sorted(unsupported))}.")
 
     def deadline(self) -> Optional[float]:
         """Return the time (monotonic clock) by which one page fetch must finish.
@@ -239,11 +235,9 @@ class ClientFeedConfig(FeedConfig):
         context = proxy._client_context
         if context is None or not is_rust_backend(context.adapter):
             message = f"{operation} requires a container client created from a CosmosClient."
-            if operation == "read_all_items":
-                if context is None:
-                    raise RuntimeError(message)
-                raise ValueError(message)
-            raise NotImplementedError(message)
+            if context is None:
+                raise RuntimeError(message)
+            raise ValueError(message)
         context.defaults.apply_timeout(kwargs)
         reject_unsupported_arguments(kwargs)
         super().__init__(proxy, kwargs, operation=operation, backend=context.adapter)

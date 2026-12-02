@@ -26,7 +26,6 @@ from _fault_injection_transport import FaultInjectionTransport
 from config.diagnostics import fault_rule_hit_count
 
 
-pytestmark = pytest.mark.cosmosSdkFaultInjection
 
 HPK_CONTAINER = "TestContainerHPK"
 SINGLE_PARTITION_CONTAINER = "TestSinglePartitionContainer"
@@ -201,8 +200,7 @@ class TestRetryableWrites:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
-            pytest.skip("accepted-vnext-change: per-call retry_write is not supported on the Rust backend (known gap 13).")
+            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is not supported for these writes before any request is sent.
             try:
                 me.container.upsert_item(test_item, retry_write=2)
             except exceptions.CosmosHttpResponseError as e:
@@ -451,8 +449,7 @@ class TestRetryableWrites:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
-            pytest.skip("accepted-vnext-change: per-call retry_write is not supported on the Rust backend (known gap 13).")
+            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is not supported for these writes before any request is sent.
             try:
                 me.container.upsert_item(test_item, retry_write=2)
             except exceptions.CosmosHttpResponseError as e:
@@ -672,6 +669,7 @@ class TestRetryableWrites:
     @pytest.mark.parametrize("injected_error", [FaultInjectionTransport.error_request_timeout(),
                              FaultInjectionTransport.error_internal_server_error(),
                              FaultInjectionTransport.error_service_response()])
+    @pytest.mark.skip(reason='driver-gap: Gap 10 - the test needs a custom transport to simulate regional failures.')
     def test_retryable_writes_mrw_request_level_rust(self, injected_error):
         # Source: tests/test_retryable_writes.py::TestRetryableWrites.test_retryable_writes_mrw_request_level
         # Verify cross regional retries when using retryable writes at request level with multiple write locations.
@@ -709,10 +707,7 @@ class TestRetryableWrites:
 
         # Known gap 10: Closed by design: client-level proxy configuration, custom CA, client certificate, and transport options are excluded. The Rust client cannot take the custom transport that fakes the multi-write topology and fails the first region, so the client cannot be built.
         # Known gap 6: Closed by design: `raw_request_hook` removed from both backends. The Rust-sent request is not exposed as get_response_headers()["_request"], so the region URL checks cannot run.
-        # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend.
-        pytest.skip("accepted-vnext-change: custom transport (multi-write topology and regional fault injection) "
-                    "is not accepted by the Rust client (known gap 10); the request URL is not observable "
-                    "(known gap 6); per-call retry_write is not supported (known gap 13).")
+        # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is not supported for these writes.
         initialized_objects = self.setup_method_with_custom_transport(
             custom_transport,
             preferred_locations=["First Region", "Second Region"],
@@ -741,6 +736,7 @@ class TestRetryableWrites:
     @pytest.mark.parametrize("injected_error", [FaultInjectionTransport.error_request_timeout(),
                              FaultInjectionTransport.error_internal_server_error(),
                              FaultInjectionTransport.error_service_response()])
+    @pytest.mark.skip(reason='driver-gap: Gap 10 - the test needs a custom transport to simulate regional failures.')
     def test_retryable_writes_mrw_client_level_rust(self, injected_error):
         # Source: tests/test_retryable_writes.py::TestRetryableWrites.test_retryable_writes_mrw_client_level
         # Verify cross regional retries when using retryable writes at client level with multiple write locations.
@@ -778,9 +774,6 @@ class TestRetryableWrites:
 
         # Known gap 10: Closed by design: client-level proxy configuration, custom CA, client certificate, and transport options are excluded. The Rust client cannot take the custom transport that fakes the multi-write topology and fails the first region, so the client cannot be built.
         # Known gap 6: Closed by design: `raw_request_hook` removed from both backends. The Rust-sent request is not exposed as get_response_headers()["_request"], so the region URL checks cannot run.
-        pytest.skip("accepted-vnext-change: custom transport (multi-write topology and regional fault injection) "
-                    "is not accepted by the Rust client (known gap 10); the request URL is not observable "
-                    "(known gap 6).")
         initialized_objects = self.setup_method_with_custom_transport(
             custom_transport,
             preferred_locations=["First Region", "Second Region"],

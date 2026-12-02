@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from azure.core import MatchConditions
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.cosmos_backend import CosmosBackend
 from azure.cosmos._backend.errors import BindingProtocolError
@@ -122,6 +123,25 @@ def test_extra_batch_field_is_not_silently_discarded_rust(batch_client):
     call, backend, _ = batch_client
     with pytest.raises(ValueError, match=r"Too many fields at batch index 1\b"):
         call([("read", ("a",)), ("delete", ("b",), {}, {"if_match_etag": "expected-version"})])
+    backend.send.assert_not_called()
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"etag": "old"},
+    {"match_condition": MatchConditions.IfNotModified},
+    {"match_condition": MatchConditions.IfModified},
+])
+def test_incomplete_batch_condition_does_not_send_rust(batch_client, kwargs):
+    call, backend, _ = batch_client
+    with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="specified without"):
+        call(**kwargs)
+    backend.send.assert_not_called()
+
+
+def test_unknown_batch_keyword_does_not_send_rust(batch_client):
+    call, backend, _ = batch_client
+    with pytest.raises(TypeError, match="unrecognized_option"):
+        call(unrecognized_option=1)
     backend.send.assert_not_called()
 
 
@@ -255,11 +275,22 @@ def test_hook_failure_is_not_replayed_rust(batch_client):
 
 
 @pytest.mark.parametrize(
-    "options", [{"retry_write": 2}, {"connection_timeout": 2}, {"timeout": 0}]
+    "options,error,name", [
+        ({"retry_write": 0}, TypeError, "retry_write"),
+        ({"connection_timeout": 2}, TypeError, "connection_timeout"),
+        ({"initial_headers": {"User-Agent": "custom"}}, TypeError, "initial_headers"),
+        ({"availability_strategy": True}, TypeError, "availability_strategy"),
+        ({"request_options": {"availabilityStrategy": {"threshold_ms": 10}}}, TypeError, "availability_strategy"),
+        ({"feed_options": {"retry_total": 1}}, TypeError, "retry_total"),
+        ({"request_options": {"raw_request_hook": None}}, TypeError, "raw_request_hook"),
+        ({"raw_response_hook": None}, TypeError, "raw_response_hook"),
+        ({"post_trigger_include": ["trigger"]}, TypeError, "trigger"),
+        ({"timeout": 0}, ValueError, "timeout"),
+    ]
 )
-def test_unsupported_options_fail_before_dispatch_rust(batch_client, options):
+def test_unsupported_options_fail_before_dispatch_rust(batch_client, options, error, name):
     call, backend, _ = batch_client
-    with pytest.raises((NotImplementedError, ValueError)):
+    with pytest.raises(error, match=name):
         call(**options)
     backend.send.assert_not_called()
 

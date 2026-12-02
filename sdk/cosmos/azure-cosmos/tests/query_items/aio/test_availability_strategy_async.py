@@ -93,7 +93,7 @@ def availability_strategy_resources(request):
     # The originals use conftest-provisioned shared containers; the copy owns its database.
     write_locations, read_locations = _configured_regions()
     if not write_locations or _select_primary_and_failover_region(write_locations, read_locations)[1] is None:
-        pytest.skip("environment-gap: availability strategy tests need two distinct regions in WRITE_LOCATION/READ_LOCATION.")
+        pytest.skip("environment-gap: Query ENV-2 - availability strategy tests need two distinct regions in WRITE_LOCATION/READ_LOCATION.")
     setup_client = create_setup_client(_backend="rust")
     database = setup_client.create_database("availability_strategy_async_query_rust_" + uuid.uuid4().hex)
     try:
@@ -123,7 +123,7 @@ async def setup(availability_strategy_resources):
     if region_2 is None:
         await test_client.close()
         logger.removeHandler(TestAsyncAvailabilityStrategy.MOCK_HANDLER)
-        pytest.skip("environment-gap: availability strategy tests need two distinct regions in WRITE_LOCATION/READ_LOCATION.")
+        pytest.skip("environment-gap: Query ENV-2 - availability strategy tests need two distinct regions in WRITE_LOCATION/READ_LOCATION.")
 
     # Use first writable location as primary region and second as failover
     account_location_with_client = {

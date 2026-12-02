@@ -7,7 +7,7 @@
 (input validation / prepared-request builder / payload parser).
 
 These tests do not need the emulator. The native boundary regression uses the
-compiled binding when available; other cases use fakes. They lock in the request
+compiled binding; other cases use fakes. They lock in the request
 shape, parsed answer, and malformed-input handling without network requests.
 Without them, a regression in the request shape or the payload parser would surface
 only in a slow emulator run.
@@ -26,8 +26,6 @@ from azure.core.utils import CaseInsensitiveDict
 
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos._backend.legacy import LEGACY_BACKEND
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 from azure.cosmos._backend.operations import OP_IS_FEED_RANGE_SUBSET
 from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
@@ -47,25 +45,6 @@ def _feed_range(range_min, range_max, is_min_inclusive=True, is_max_inclusive=Fa
 # ---------------------------------------------------------------------------
 # Input validation
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("async_mode", [False, True])
-def test_legacy_comparison_keeps_its_original_validation(async_mode, monkeypatch):
-    from azure.cosmos._helpers import _feed_range_operations as operations
-
-    monkeypatch.setattr(
-        operations, "build_feed_range_subset_request",
-        Mock(side_effect=AssertionError("Legacy must not build a Rust request")),
-    )
-    connection = SimpleNamespace(_backend=ASYNC_LEGACY_BACKEND if async_mode else LEGACY_BACKEND)
-    result = (operations.is_feed_range_subset_async if async_mode else operations.is_feed_range_subset)(
-        client_connection=connection,
-        parent_feed_range=_feed_range("7F", "3F"),
-        child_feed_range=_feed_range("3F", "7F"),
-    )
-    if async_mode:
-        result = asyncio.run(result)
-    assert result is False
 
 
 @pytest.mark.parametrize(
@@ -181,7 +160,7 @@ def test_parser_rejects_non_boolean_is_subset_rust():
     (_feed_range("40", "80", True, True), _feed_range("80", "8001"), False),
 ])
 def test_native_subset_preserves_endpoint_meaning_rust(parent, child, expected):
-    binding = pytest.importorskip("azure.cosmos._rust")
+    from azure.cosmos import _rust as binding
     prepared = build_feed_range_subset_request(
         parent_feed_range=parent, child_feed_range=child,
     )

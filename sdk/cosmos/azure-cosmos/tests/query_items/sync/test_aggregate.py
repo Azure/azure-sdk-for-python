@@ -179,7 +179,7 @@ class TestAggregateQuery(unittest.TestCase):
     @pytest.mark.cosmosAADLong
     @pytest.mark.skipif(
         DATA_AUTH_MODE != "aad",
-        reason="environment-gap: AAD-only smoke subset; full coverage runs under cosmosQuery (key auth).",
+        reason="environment-gap: Query ENV-4 - AAD-only smoke subset; full coverage runs under cosmosQuery (key auth).",
     )
     def test_aad_aggregate_subset_rust(self):
         # Source: tests/test_aggregate.py::TestAggregateQuery.test_aad_aggregate_subset

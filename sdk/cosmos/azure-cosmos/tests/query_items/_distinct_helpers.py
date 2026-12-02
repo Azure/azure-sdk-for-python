@@ -90,3 +90,22 @@ class DistinctConfig:
         else:
             res = collections.OrderedDict.fromkeys(str(doc[field1]) + "," + str(doc[field2]) for doc in documents_param)
         return list(res)
+
+
+def check_mixed_distinct(case, created_collection, **scope):
+    payloads = [
+        {'f1': 1, 'f2': 'value', 'f3': 100000000000000000, 'f4': [1, 2, '3'], 'f5': {'f6': {'f7': 2}}},
+        {'f2': '\'value', 'f4': [1.0, 2, '3'], 'f5': {'f6': {'f7': 2.0}}, 'f1': 1.0, 'f3': 100000000000000000.00},
+        {'f3': 100000000000000000.0, 'f5': {'f6': {'f7': 2}}, 'f2': '\'value', 'f1': 1, 'f4': [1, 2.0, '3']}
+    ]
+    for i, body in enumerate(payloads):
+        created_collection.create_item(dict(body, id=str(i), pk="test"))
+    for field, expected in (("f1", [1]), ("f2", ["value", "'value"]), ("f3", [100000000000000000]),
+                            ("f4", [[1, 2, "3"]]), ("f5.f6", [{"f7": 2}])):
+        rows = list(created_collection.query_items(f"SELECT DISTINCT VALUE c.{field} FROM c", **scope))
+        case.assertCountEqual(rows, expected)
+    rows = list(created_collection.query_items("SELECT DISTINCT VALUE c.f2 FROM c ORDER BY c.f2", **scope))
+    case.assertEqual(rows, ["'value", "value"])
+    for order_by in ("", " ORDER BY c.f1"):
+        rows = list(created_collection.query_items("SELECT DISTINCT c.f1, c.f2, c.f3 FROM c" + order_by, **scope))
+        case.assertCountEqual(rows, [{k: d[k] for k in ("f1", "f2", "f3")} for d in payloads[:2]])

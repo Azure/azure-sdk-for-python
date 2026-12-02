@@ -95,8 +95,6 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
         assert len(batch_response) == 6
 
         # try to use incomplete key
-        # Known divergence (unnumbered; "Transactional batch review", confirmed wrapper defect): on Rust the incomplete-key batch returns an invalid statusCode=-1 that Python accepts as success, so no 400 is raised and self.fail runs.
-        pytest.skip("driver-gap: an incomplete hierarchical-partition-key batch is accepted on Rust instead of raising 400 (Transactional batch review).")
         try:
             await container.execute_item_batch(batch_operations=batch, partition_key=["WA", "Redmond"])
             self.fail("Request should have failed.")

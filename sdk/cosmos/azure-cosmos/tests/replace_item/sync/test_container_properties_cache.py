@@ -57,6 +57,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             stale.append(container)
         return stale
 
+    @pytest.mark.skip(reason="driver-gap: Gap 22 - the retry uses the old partition key after container recreation.")
     def test_container_recreate_create_upsert_replace_item_rust(self):
         # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_create_upsert_replace_item
         client = self.client
@@ -115,6 +116,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.assertEqual(e.status_code, 400)
         self._delete_container_for_test(container_name)
 
+    @pytest.mark.skip(reason="driver-gap: Gap 22 - the retry uses the old partition key after container recreation.")
     def test_container_recreate_create_upsert_replace_item_sub_partitioning_rust(self):
         # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_create_upsert_replace_item_sub_partitioning
         client = self.client

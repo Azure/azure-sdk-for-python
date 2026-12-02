@@ -33,14 +33,16 @@ def test_upsert_copy_preserves_complete_original_method_rust():
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize(
-    "item_id,error_type,message",
-    [(7, TypeError, "Id type must be a string."),
-     (True, TypeError, "Id type must be a string."),
-     (["doc"], TypeError, "Id type must be a string."),
-     ("bad/id", ValueError, "Id contains illegal chars."),
-     ("trailing ", ValueError, "Id ends with a space or newline.")],
+    "id_fields,error_type,message",
+    [({}, ValueError, "upsert_item requires a non-empty 'id' in the item body."),
+     ({"id": ""}, ValueError, "upsert_item requires a non-empty 'id' in the item body."),
+     ({"id": 7}, TypeError, "Id type must be a string."),
+     ({"id": True}, TypeError, "Id type must be a string."),
+     ({"id": ["doc"]}, TypeError, "Id type must be a string."),
+     ({"id": "bad/id"}, ValueError, "Id contains illegal chars."),
+     ({"id": "trailing "}, ValueError, "Id ends with a space or newline.")],
 )
-def test_upsert_rejects_invalid_id_before_execution_rust(asynchronous, item_id, error_type, message):
+def test_upsert_rejects_invalid_id_before_execution_rust(asynchronous, id_fields, error_type, message):
     from azure.cosmos._helpers._item_operations import ItemHelper
     from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
 
@@ -48,7 +50,7 @@ def test_upsert_rejects_invalid_id_before_execution_rust(asynchronous, item_id, 
     execute = AsyncMock() if asynchronous else MagicMock()
     execute.side_effect = AssertionError("Invalid ID reached backend execution")
     backend.execute = execute
-    body = {"id": item_id, "pk": "pk"}
+    body = {"pk": "pk", **id_fields}
     original = copy.deepcopy(body)
     helper = AsyncItemHelper(backend) if asynchronous else ItemHelper(backend)
     with pytest.raises(error_type) as caught:

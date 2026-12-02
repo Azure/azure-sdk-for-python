@@ -2386,7 +2386,7 @@ def test_feed_range_discovery_does_not_run_for_construction_or_rejected_inputs(r
                 else:
                     next(pages)
         elif case in ("unsupported", "disabled-option"):
-            with pytest.raises(NotImplementedError, match="read_feed_ranges"):
+            with pytest.raises(TypeError, match="read_feed_ranges"):
                 harness.collect(pager)
     assert not harness.calls
     assert len(seen) == int(case in ("unsupported", "disabled-option"))
@@ -4056,7 +4056,7 @@ def test_database_throughput_replace_disabled_masks_internal_read_rust(database_
     ],
 )
 def test_database_throughput_replace_preflight_precedes_metadata_rust(database_throughput_replace, throughput, kwargs):
-    with pytest.raises((TypeError, ValueError, NotImplementedError)):
+    with pytest.raises((TypeError, ValueError)):
         database_throughput_replace.replace_throughput(throughput, **kwargs)
     assert not database_throughput_replace.calls
 
@@ -4559,7 +4559,7 @@ def test_container_throughput_disabled_masks_internal_reads_rust(container_throu
 
 @pytest.mark.parametrize("kwargs", [{"unsupported": True}, {"timeout": 0.5}, {"response_hook": 17}])
 def test_container_throughput_preflight_precedes_lookup_rust(container_throughput, kwargs):
-    with pytest.raises((TypeError, ValueError, NotImplementedError)):
+    with pytest.raises(ValueError if "timeout" in kwargs else TypeError):
         container_throughput.run_throughput(**kwargs)
     assert not container_throughput.calls
 
@@ -5051,7 +5051,7 @@ def test_database_throughput_reporting_never_replays_rust(database_throughput, r
 @pytest.mark.parametrize("kwargs", [{"unsupported": True}, {"timeout": 0.5}, {"response_hook": 17}])
 def test_database_throughput_preflight_precedes_metadata_rust(database_throughput, kwargs):
     harness = database_throughput
-    with pytest.raises((TypeError, ValueError, NotImplementedError)):
+    with pytest.raises((TypeError, ValueError)):
         harness.get_throughput(**kwargs)
     assert not harness.calls
     assert harness.database._properties is None

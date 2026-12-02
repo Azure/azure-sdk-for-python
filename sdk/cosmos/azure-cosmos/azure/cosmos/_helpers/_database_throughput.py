@@ -18,7 +18,7 @@ from typing import Any, Awaitable, Callable, Mapping, Optional, Union
 from azure.cosmos._backend.capabilities import (
     GET_DATABASE_THROUGHPUT,
     OperationRouting,
-    REPLACE_THROUGHPUT,
+    REPLACE_DATABASE_THROUGHPUT,
 )
 
 from .._base import _replace_throughput
@@ -27,6 +27,7 @@ from ..exceptions import CosmosResourceNotFoundError
 from ..http_constants import StatusCodes as _StatusCodes
 from ..offer import ThroughputProperties
 from .._operation_deadline import remaining_timeout, run_with_deadline
+from ._response_parse import validate_response_hook_is_synchronous
 from ._throughput_rust_routing import (
     can_use_rust_backend_for_get_throughput,
     can_use_rust_replace_throughput,
@@ -299,6 +300,7 @@ def replace_database_throughput(
     """
     started = time.monotonic()
     validate_replacement_throughput(throughput)
+    validate_response_hook_is_synchronous(response_hook, "DatabaseProxy.replace_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
     backend, options, leftover_kwargs = gather_throughput_call_inputs(client_connection, kwargs)
     supported = can_use_rust_replace_throughput(
@@ -307,7 +309,7 @@ def replace_database_throughput(
         kwargs=leftover_kwargs,
     )
     routing = read_routing(
-        backend, options, supported=supported, capability=REPLACE_THROUGHPUT,
+        backend, options, supported=supported, capability=REPLACE_DATABASE_THROUGHPUT,
     )
     timeout = options.get("timeout")
     deadline = None if timeout is None else started + float(timeout)
@@ -370,6 +372,7 @@ async def replace_database_throughput_async(
     """
     started = time.monotonic()
     validate_replacement_throughput(throughput)
+    validate_response_hook_is_synchronous(response_hook, "DatabaseProxy.replace_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
     backend, options, leftover_kwargs = gather_throughput_call_inputs(client_connection, kwargs)
     supported = can_use_rust_replace_throughput(
@@ -378,7 +381,7 @@ async def replace_database_throughput_async(
         kwargs=leftover_kwargs,
     )
     routing = read_routing(
-        backend, options, supported=supported, capability=REPLACE_THROUGHPUT,
+        backend, options, supported=supported, capability=REPLACE_DATABASE_THROUGHPUT,
     )
     timeout = options.get("timeout")
     deadline = None if timeout is None else started + float(timeout)

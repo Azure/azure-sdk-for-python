@@ -14,7 +14,7 @@ use crate::wire::ItemTarget;
 use azure_core::http::headers::HeaderName;
 use azure_data_cosmos_driver::models::{ItemReference, Precondition};
 use azure_data_cosmos_driver::options::PatchStrategy;
-use pyo3::exceptions::{PyNotImplementedError, PyValueError};
+use pyo3::exceptions::{PyTypeError, PyValueError};
 
 /// Choose which item to target. Use the item's `_self` link when the SDK has it
 /// (the customer passed the item as a dict). Otherwise use the item id.
@@ -43,7 +43,7 @@ fn extract_read_item_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemInputs>
 
 /// Check the patch conditions and return the If-Match condition, if any.
 ///
-/// - An If-None-Match header raises NotImplementedError.
+/// - An If-None-Match header raises TypeError.
 /// - A body `"condition"` must be a string, and it makes the patch always run
 ///   on the service backend.
 /// - An If-Match header is taken out of the custom headers and returned as a
@@ -56,7 +56,7 @@ fn patch_precondition(
         .custom_headers
         .contains_key(&HeaderName::from_static("if-none-match"))
     {
-        return Err(PyNotImplementedError::new_err(
+        return Err(PyTypeError::new_err(
             "patch_item does not support If-None-Match.",
         ));
     }
@@ -274,16 +274,17 @@ pub(crate) fn replace_item<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "replace_item")?;
-    let ItemBodyInputs {
+    let BodyInputs {
         container_link,
         partition_key,
         mut modifiers,
-        item_id,
         body_bytes,
-    } = extract_replace_item_inputs(prepared, REPLACE_ITEM_ID_REQUIRED)?;
+    } = extract_body_inputs(prepared)?;
+    let target = item_target(prepared, || {
+        extract_required_item_id(prepared, REPLACE_ITEM_ID_REQUIRED)
+    })?;
     modifiers.remaining_binding_timeout =
         crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
-    let target = item_target(prepared, || Ok(item_id))?;
 
     execute_item_operation_sync(
         py,
@@ -642,16 +643,17 @@ pub(crate) fn replace_item_async<'py>(
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "replace_item")?;
-    let ItemBodyInputs {
+    let BodyInputs {
         container_link,
         partition_key,
         mut modifiers,
-        item_id,
         body_bytes,
-    } = extract_replace_item_inputs(prepared, REPLACE_ITEM_ID_REQUIRED)?;
+    } = extract_body_inputs(prepared)?;
+    let target = item_target(prepared, || {
+        extract_required_item_id(prepared, REPLACE_ITEM_ID_REQUIRED)
+    })?;
     modifiers.remaining_binding_timeout =
         crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
-    let target = item_target(prepared, || Ok(item_id))?;
 
     execute_item_operation_async(
         py,
@@ -1022,7 +1024,7 @@ mod tests {
                         include_attempts
                     )
                     .unwrap_err()
-                    .is_instance_of::<PyNotImplementedError>(py));
+                    .is_instance_of::<PyTypeError>(py));
                     assert!(patch_item_async(
                         py,
                         pyo3::types::PyString::new_bound(py, "unused-handle").as_any(),
@@ -1031,7 +1033,7 @@ mod tests {
                         include_attempts
                     )
                     .unwrap_err()
-                    .is_instance_of::<PyNotImplementedError>(py));
+                    .is_instance_of::<PyTypeError>(py));
                 }
             }
         });

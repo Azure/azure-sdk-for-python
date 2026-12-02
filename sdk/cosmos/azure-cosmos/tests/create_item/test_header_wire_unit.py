@@ -84,7 +84,7 @@ def _check_create_headers(surface, client_options, request_options, expected):
             async def create():
                 async with AsyncCosmosClient(server.endpoint, "ZmFrZQ==", **options) as client:
                     with patch.object(client.client_connection, "CreateItem",
-                                      side_effect=AssertionError("Legacy create must not run")):
+                                      side_effect=AssertionError("Rust create fell back to the old request path")):
                         container = client.get_database_client("db").get_container_client("coll")
                         return await container.create_item(body, **request_options)
 
@@ -92,7 +92,7 @@ def _check_create_headers(surface, client_options, request_options, expected):
         else:
             with CosmosClient(server.endpoint, "ZmFrZQ==", **options) as client:
                 with patch.object(client.client_connection, "CreateItem",
-                                  side_effect=AssertionError("Legacy create must not run")):
+                                  side_effect=AssertionError("Rust create fell back to the old request path")):
                     container = client.get_database_client("db").get_container_client("coll")
                     created = container.create_item(body, **request_options)
         assert created["id"] == body["id"]

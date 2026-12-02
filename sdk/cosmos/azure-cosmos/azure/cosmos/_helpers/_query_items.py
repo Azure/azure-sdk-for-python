@@ -37,6 +37,7 @@ from ._feed_paging import ClientFeedConfig, FeedPageState, normalize_feed_range
 from ._read_items import partition_key_components
 from ._wire_encoding import serialize_body_to_bytes
 from ._request_settings import normalize_query_specification
+from ._response_parse import validate_response_hook_is_synchronous
 
 _QUERY_OPTIONS = {
     "populate_query_metrics": "populateQueryMetrics",
@@ -47,7 +48,13 @@ _QUERY_OPTIONS = {
 
 
 def uses_rust(proxy: Any) -> bool:
-    """Return whether the container uses the Rust backend."""
+    """Return whether the container uses the Rust backend.
+
+    :param proxy: Container whose backend is checked.
+    :type proxy: Any
+    :return: True if the selected backend is Rust.
+    :rtype: bool
+    """
     # A proxy without a client context uses the selection stored on its connection.
     context = proxy._client_context  # pylint: disable=protected-access
     backend = (
@@ -58,7 +65,11 @@ def uses_rust(proxy: Any) -> bool:
 
 
 def reject_rust_continuation_token(kwargs: dict[str, Any]) -> None:
-    """Reject query and change-feed token formats that the legacy query path cannot use."""
+    """Reject query and change-feed token formats that the legacy query path cannot use.
+
+    :param kwargs: Query arguments that may contain a continuation token.
+    :type kwargs: dict[str, Any]
+    """
     options = kwargs.get("request_options", kwargs.get("feed_options", {})) or {}
     token = kwargs.get("continuation", options.get("continuation"))
     if isinstance(token, str) and token.startswith(("q1.", "c1.", "c2.", "cf1.")):
@@ -95,15 +106,17 @@ class QueryConfig(ClientFeedConfig):
             kwargs.pop("request_options", kwargs.pop("feed_options", {})) or {}
         )
         for public, internal in _QUERY_OPTIONS.items():
-            if public in kwargs:
-                options[internal] = kwargs.pop(public)
+            if (value := kwargs.pop(public, None)) is not None:
+                options[internal] = value
             if (
                 internal in options
                 and options[internal] is not None
                 and not isinstance(options[internal], bool)
             ):
                 raise TypeError(f"{public} must be a bool or None.")
-        key = kwargs.pop("partition_key", options.pop("partitionKey", None))
+        key = options.pop("partitionKey", None)
+        if (explicit_key := kwargs.pop("partition_key", None)) is not None:
+            key = explicit_key
         feed = kwargs.pop("feed_range", None)
         _utils.verify_exclusive_arguments(
             ["feed_range", "partition_key"], feed_range=feed, partition_key=key
@@ -122,10 +135,9 @@ class QueryConfig(ClientFeedConfig):
                 )
             partition = query_partition_key_components(components)
         interval = normalize_feed_range(feed) if feed is not None else None
-        cross = kwargs.pop(
-            "enable_cross_partition_query",
-            options.pop("enableCrossPartitionQuery", None),
-        )
+        cross = options.pop("enableCrossPartitionQuery", None)
+        if (explicit_cross := kwargs.pop("enable_cross_partition_query", None)) is not None:
+            cross = explicit_cross
         if cross is not None and not isinstance(cross, bool):
             raise TypeError("enable_cross_partition_query must be a bool or None.")
         if empty_key and cross is not True:
@@ -135,10 +147,9 @@ class QueryConfig(ClientFeedConfig):
             feed_range=(interval[0], interval[1]) if interval is not None else None,
             allow_cross_partition=cross is not False,
         )
-        limit = kwargs.pop(
-            "continuation_token_limit",
-            options.pop("responseContinuationTokenLimitInKb", None),
-        )
+        limit = options.pop("responseContinuationTokenLimitInKb", None)
+        if (explicit_limit := kwargs.pop("continuation_token_limit", None)) is not None:
+            limit = explicit_limit
         if limit is not None:
             if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
                 raise ValueError(
@@ -146,13 +157,16 @@ class QueryConfig(ClientFeedConfig):
                 )
             if limit:
                 options["responseContinuationTokenLimitInKb"] = limit
-        scope = kwargs.pop("full_text_score_scope", options.pop("fullTextScoreScope", None))
+        scope = options.pop("fullTextScoreScope", None)
+        if (explicit_scope := kwargs.pop("full_text_score_scope", None)) is not None:
+            scope = explicit_scope
         if scope is not None and scope not in ("Local", "Global"):
             raise ValueError("full_text_score_scope must be 'Local' or 'Global'.")
         self.full_text_score_scope = scope
         options["correlatedActivityId"] = str(uuid4())
         kwargs["request_options"] = options
         super().__init__(proxy, kwargs, operation=OP_QUERY_ITEMS)
+        validate_response_hook_is_synchronous(self.hook, OP_QUERY_ITEMS)
         self._prepare_query_settings()
         payload: dict[str, Any] = {"query": self.query}
         if self.parameters:
@@ -166,6 +180,10 @@ class QueryConfig(ClientFeedConfig):
             Constants.HS_MAX_ITEMS_CONFIG, str(Constants.HS_MAX_ITEMS_CONFIG_DEFAULT)
         )
         self.vector_search_max_items = os.environ.get(Constants.MAX_ITEM_BUFFER_VS_CONFIG)
+        if self.hook:
+            clear = getattr(self.hook, "clear", None)
+            if callable(clear):
+                clear()
 
     def _prepare_query_settings(self) -> None:
         """Finish the availability strategy and page size, and reject reserved headers.
@@ -175,7 +193,7 @@ class QueryConfig(ClientFeedConfig):
 
         :return: None.
         :rtype: None
-        :raises NotImplementedError: initial_headers sets a query routing, paging or planning header.
+        :raises TypeError: initial_headers sets a query routing, paging or planning header.
         """
         strategy = self.options.get("availabilityStrategy")
         if strategy is not None:
@@ -212,7 +230,7 @@ class QueryConfig(ClientFeedConfig):
             }
             for name in initial
         ):
-            raise NotImplementedError(
+            raise TypeError(
                 "query_items cannot set query routing, paging or planning headers in initial_headers; "
                 "the SDK sets these headers itself."
             )
@@ -350,7 +368,10 @@ class QueryPageState(FeedPageState):
         return self.accept(rows, deadline) if deliver else None
 
     def invalidate(self, error: BaseException) -> None:
-        """Attach the last delivered token to an AzureError without a token, then update iterator state."""
+        """Attach the last delivered token to an AzureError without a token, then update iterator state.
+
+        :param BaseException error: The error raised while fetching a page.
+        """
         if isinstance(error, AzureError) and not error.continuation_token:
             error.continuation_token = self.last_delivered_continuation_token
         super().invalidate(error)
@@ -428,10 +449,10 @@ class QueryPageIterator(Iterator[Iterator[Any]]):
 
         :return: The token, or None when no page has been delivered and the call had no token.
         :rtype: str or None
-        :raises NotImplementedError: This query cannot be resumed from a token.
+        :raises ValueError: This query cannot be resumed from a token.
         """
         if not self.state.resumable:
-            raise NotImplementedError(
+            raise ValueError(
                 "This query cannot be resumed from a continuation token; continue using this iterator."
             )
         return self.state.last_delivered_continuation_token

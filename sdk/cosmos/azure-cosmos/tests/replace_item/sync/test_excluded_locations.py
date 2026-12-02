@@ -4,7 +4,7 @@
 
 Uses the shared test database and prefix-key container, like the original.
 The original verified each request's region from Python request logs, which
-Rust requests never reach, so that final check is skipped after the replace.
+Rust requests never reach, so region parity and successful replacements are reported separately.
 """
 
 import time
@@ -12,6 +12,7 @@ import time
 import pytest
 
 from config import clients, settings
+from common.request_regions import assert_request_regions
 
 CONFIG = settings.TestSettings()
 DATABASE_ID = CONFIG.TEST_DATABASE_ID
@@ -32,7 +33,7 @@ L2 = settings.TestSettings.READ_LOCATION
 def _require_configured_regions():
     # Account inspection is excluded from the client API; use configured test regions.
     if not L1 or not L2:
-        pytest.skip("environment-gap: excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
+        pytest.skip("test setup for Gap 33: excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
                     "regions.")
 L3 = "East US 2"
 
@@ -55,14 +56,6 @@ CLIENT_AND_REQUEST_TEST_DATA = [
     [[L1, L2], [L1, L2], [L3]],
     [[L1, L2], [L1, L2], []],
 ]
-
-# Known gap 33: serving region not visible. Rust logs and diagnostics do not name the region that served each attempt.
-REGION_NOT_OBSERVABLE = (
-    "driver-gap: the Rust replace_item binding does not report the region of each attempt; "
-    "the original read request URLs from a Python logging handler that Rust requests never "
-    "reach, and client.client_connection._global_endpoint_manager does not exist on Rust. "
-    "The replace call above ran with these exclusions and succeeded."
-)
 
 
 def get_test_data_with_expected_output(_client_only_output_data, _client_and_request_output_data):
@@ -95,11 +88,12 @@ def read_and_write_item_test_data():
     return read_item
 
 
-def init_container(preferred_locations, client_excluded_locations):
+def init_container(preferred_locations, client_excluded_locations, **client_options):
     client = clients.create_data_client(
         _backend="rust",
         preferred_locations=preferred_locations,
         excluded_locations=client_excluded_locations,
+        **client_options,
     )
     db = client.get_database_client(DATABASE_ID)
     container = db.get_container_client(CONTAINER_ID)
@@ -120,23 +114,33 @@ def setup_and_teardown():
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
+    @pytest.mark.skip(reason="driver-gap: Gap 33 - per-attempt request URLs are not available in Python logs.")
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
-    def test_replace_item_rust(self, test_data):
+    def test_replace_item_rust(self, test_data, caplog):
         # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_replace_item
-        # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
+        caplog.set_level("INFO", logger="azure")
+        for multi_write in (True, False):
+            caplog.clear()
+            _, client = self._replace_item(test_data, multiple_write_locations=multi_write)
+            expected = list(test_data[-1])
+            if not multi_write:
+                expected[-1] = L1
+            assert_request_regions(caplog.messages, client, expected)
 
-        # The original repeated this for multiple_write_locations in [True, False]. Rust-backed
-        # clients reject that switch ("Closed by design: Rust owns endpoint discovery and
-        # multi-write routing"), so one pass runs.
+    @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
+    def test_replace_item_result_with_excluded_locations_rust(self, test_data):
+        # Source: (new) Verify the replacement result independently of per-attempt routing.
+        result, _ = self._replace_item(test_data)
+        assert result["id"] == ITEM_ID
+
+    def _replace_item(self, test_data, **client_options):
+        # Init test variables
+        preferred_locations, client_excluded_locations, request_excluded_locations, _ = test_data
+
         # Client setup and create an item
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
+        client, _, container = init_container(preferred_locations, client_excluded_locations, **client_options)
         with client:
             # API call: replace_item
             if request_excluded_locations is None:
-                container.replace_item(ITEM_ID, body=TEST_ITEM)
-            else:
-                container.replace_item(ITEM_ID, body=TEST_ITEM, excluded_locations=request_excluded_locations)
-
-            # Verify endpoint locations
-            pytest.skip(REGION_NOT_OBSERVABLE)
+                return container.replace_item(ITEM_ID, body=TEST_ITEM), client
+            return container.replace_item(ITEM_ID, body=TEST_ITEM, excluded_locations=request_excluded_locations), client

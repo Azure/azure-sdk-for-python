@@ -46,15 +46,29 @@ _READ_ITEM_KWARGS = frozenset({
 _READ_ITEM_UNSUPPORTED_HEADERS = frozenset(
     header for option, header in OPTION_HEADER_NAMES.items() if option not in _READ_ITEM_OPTIONS
 )
+_WRITE_OPTIONS = (_READ_ITEM_OPTIONS - {"maxIntegratedCacheStaleness"}) | {"responsePayloadOnWriteDisabled"}
+_WRITE_KWARGS = (_READ_ITEM_KWARGS - {"max_integrated_cache_staleness_in_ms", "item_id", "_item_self_link"}) | {
+    "body", "no_response", "populate_query_metrics",
+}
+_WRITE_UNSUPPORTED_HEADERS = frozenset(header for option, header in OPTION_HEADER_NAMES.items() if option not in _WRITE_OPTIONS)
 _PATCH_IF_NONE_MATCH_ERROR = "patch_item does not support If-None-Match."
 _ITEM_ARGUMENT_RULES = {
     "create_item": (_CREATE_ITEM_OPTIONS, _CREATE_ITEM_KWARGS, _CREATE_ITEM_UNSUPPORTED_HEADERS),
     "read_item": (_READ_ITEM_OPTIONS, _READ_ITEM_KWARGS, _READ_ITEM_UNSUPPORTED_HEADERS),
+    "upsert_item": (_WRITE_OPTIONS, _WRITE_KWARGS, _WRITE_UNSUPPORTED_HEADERS),
+    "replace_item": (_WRITE_OPTIONS, _WRITE_KWARGS | {"item_id", "_item_self_link"}, _WRITE_UNSUPPORTED_HEADERS),
+    "patch_item": (
+        _WRITE_OPTIONS | {"filterPredicate"},
+        (_WRITE_KWARGS - {"body", "populate_query_metrics"}) | {"item_id", "_item_self_link", "patch_operations", "filter_predicate"},
+        _WRITE_UNSUPPORTED_HEADERS,
+    ),
+    "delete_item": (_WRITE_OPTIONS, (_WRITE_KWARGS - {"body", "populate_query_metrics"}) | {"item_id", "_item_self_link"},
+                    _WRITE_UNSUPPORTED_HEADERS),
 }
 
 
 def validate_item_arguments(operation: str, arguments: Mapping[str, Any]) -> None:
-    """Reject keyword, option and header names that ``create_item`` or ``read_item`` does not accept.
+    """Reject keyword, option and header names that the item operation does not accept.
 
     Only names are checked here. Values are checked later; for example,
     ``retry_write`` is an accepted name, but any value other than None is
@@ -64,7 +78,7 @@ def validate_item_arguments(operation: str, arguments: Mapping[str, Any]) -> Non
     ``if-match`` and ``if-none-match`` are allowed unless the operation does
     not accept them.
 
-    :param str operation: "create_item" or "read_item".
+    :param str operation: Item operation whose argument names are checked.
     :param Mapping[str, Any] arguments: The call's keywords, including the option mappings.
     :return: None.
     :rtype: None
@@ -287,17 +301,17 @@ def prepare_patch_item_kwargs(kwargs: dict[str, Any]) -> None:
     :param dict[str, Any] kwargs: Working keywords; receives ``if_match`` and ``_item_operation_deadline``.
     :return: None.
     :rtype: None
-    :raises TypeError: The response hook is not callable.
-    :raises NotImplementedError: An If-None-Match condition is given.
+    :raises TypeError: The response hook is not a synchronous callable or an If-None-Match condition is given.
     :raises ValueError: The If-Match value is empty or not a string, or ``match_condition`` has no ``etag``.
     """
     hook = kwargs.get("response_hook")
     if hook is not None and not callable(hook):
         raise TypeError("patch_item response_hook must be callable.")
+    validate_response_hook_is_synchronous(hook, "patch_item")
     if_match, if_none_match = get_match_headers(kwargs)
     kwargs.pop("etag", None)
     if if_none_match is not None:
-        raise NotImplementedError(_PATCH_IF_NONE_MATCH_ERROR)
+        raise TypeError(_PATCH_IF_NONE_MATCH_ERROR)
     if if_match is not None:
         if not isinstance(if_match, str) or not if_match.strip():
             raise ValueError("patch_item If-Match must be a non-empty ETag string.")
@@ -319,9 +333,8 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
     :param dict[str, Any] options: Working request options; updated in place.
     :return: None.
     :rtype: None
-    :raises NotImplementedError: An If-None-Match condition is given.
     :raises ValueError: An If-Match value is empty, or two values differ.
-    :raises TypeError: ``access_condition`` or ``initial_headers`` is not a mapping.
+    :raises TypeError: An If-None-Match condition is given, or ``access_condition`` or ``initial_headers`` is not a mapping.
     """
     matches = []
     condition = options.get("accessCondition")
@@ -330,7 +343,7 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
             raise TypeError("patch_item access_condition must be a mapping.")
         kind = condition.get("type")
         if kind == "IfNoneMatch":
-            raise NotImplementedError(_PATCH_IF_NONE_MATCH_ERROR)
+            raise TypeError(_PATCH_IF_NONE_MATCH_ERROR)
         if kind != "IfMatch":
             raise ValueError("patch_item access_condition must specify IfMatch.")
         matches.append(condition.get("condition"))
@@ -344,7 +357,7 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
             if not isinstance(name, str):
                 raise TypeError("Request header names must be strings.")
             if name.lower() == "if-none-match":
-                raise NotImplementedError(_PATCH_IF_NONE_MATCH_ERROR)
+                raise TypeError(_PATCH_IF_NONE_MATCH_ERROR)
             if name.lower() == "if-match":
                 matches.append(headers.pop(name))
     if matches:

@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Retain the async database-deletion part of the legacy ETag compatibility sweep."""
+"""Async ``delete_database`` with an etag and ``MatchConditions.IfModified`` deletes the database, and a later read returns 404."""
 
 import unittest
 import uuid
@@ -19,7 +19,8 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
     async def test_delete_database_etag_match_condition_compatibility_async_rust(self):
         # Source: tests/test_backwards_compatibility_async.py::TestBackwardsCompatibilityAsync.test_etag_match_condition_compatibility_async
         async with CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust") as client:
-            # Creation omits the removed options so the original delete and 404 checks still run.
+            # ``create_database`` rejects etag and match_condition, so the database is created without them;
+            # only ``delete_database`` gets them.
             async with owned_database_async(client, unique_database_id("delete-backcompat")) as database:
                 assert database is not None
                 await client.delete_database(

@@ -2424,13 +2424,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+        "symbol": "test_retired_options_are_rejected_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+            "symbol": "test_retired_options_are_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 116,
             "end_line": 116,
@@ -2440,7 +2440,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+            "symbol": "test_retired_options_are_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 117,
             "end_line": 117,
@@ -2534,7 +2534,7 @@
               "line": 25,
               "end_line": 32,
               "column": 0,
-              "ast_sha256": "b882f0e6f44a1ec07f6c62153b2f1e0b8dd2a81460067e5d9ea437a8a599f4de",
+              "ast_sha256": "419c144a1b8270e94f3cbc635438748cd45c598214f65a9013d377dcdbfa3386",
               "snippet": "rust_create"
             },
             "decorators": [
@@ -2560,7 +2560,7 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-        "symbol": "test_container_identity_is_resolved_by_driver_rust",
+        "symbol": "test_create_ignores_saved_container_settings_rust",
         "module_marks": [
           {
             "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
@@ -2577,7 +2577,7 @@
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-            "symbol": "test_container_identity_is_resolved_by_driver_rust",
+            "symbol": "test_create_ignores_saved_container_settings_rust",
             "kind": "function-decorator",
             "line": 35,
             "end_line": 35,
@@ -2608,7 +2608,7 @@
               "line": 25,
               "end_line": 32,
               "column": 0,
-              "ast_sha256": "b882f0e6f44a1ec07f6c62153b2f1e0b8dd2a81460067e5d9ea437a8a599f4de",
+              "ast_sha256": "419c144a1b8270e94f3cbc635438748cd45c598214f65a9013d377dcdbfa3386",
               "snippet": "rust_create"
             },
             "decorators": [
@@ -12540,7 +12540,7 @@
         "line": 25,
         "end_line": 32,
         "column": 0,
-        "ast_sha256": "b882f0e6f44a1ec07f6c62153b2f1e0b8dd2a81460067e5d9ea437a8a599f4de",
+        "ast_sha256": "419c144a1b8270e94f3cbc635438748cd45c598214f65a9013d377dcdbfa3386",
         "snippet": "rust_create"
       },
       {
@@ -14771,13 +14771,13 @@
         "replacement_tests": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+            "symbol": "test_retired_options_are_rejected_before_sending_rust",
             "kind": "function",
             "line": 118,
             "end_line": 128,
             "column": 0,
-            "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-            "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+            "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+            "snippet": "test_retired_options_are_rejected_before_sending_rust"
           }
         ],
         "annotations": [
@@ -14813,13 +14813,13 @@
         "replacement_tests": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+            "symbol": "test_retired_options_are_rejected_before_sending_rust",
             "kind": "function",
             "line": 118,
             "end_line": 128,
             "column": 0,
-            "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-            "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+            "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+            "snippet": "test_retired_options_are_rejected_before_sending_rust"
           }
         ],
         "annotations": [
@@ -14845,7 +14845,7 @@
           "replacement": [
             {
               "path": "tests\\create_item\\test_create_item_contract_unit.py",
-              "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+              "symbol": "test_retired_options_are_rejected_before_sending_rust",
               "classes": [],
               "module_marks": []
             }
@@ -14867,13 +14867,13 @@
         "replacement_tests": [
           {
             "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-            "symbol": "test_container_identity_is_resolved_by_driver_rust",
+            "symbol": "test_create_ignores_saved_container_settings_rust",
             "kind": "function",
             "line": 36,
-            "end_line": 50,
+            "end_line": 54,
             "column": 0,
-            "ast_sha256": "47bbe4284d8be018b6fe39a496350ca92752acdf8b904346d7348a9faca2cf04",
-            "snippet": "test_container_identity_is_resolved_by_driver_rust"
+            "ast_sha256": "305ecc9cd5e3176fa7b66ab792a556e7e041111fc4d9672be8bf0fcd1b8d8fdd",
+            "snippet": "test_create_ignores_saved_container_settings_rust"
           }
         ],
         "annotations": [
@@ -15016,13 +15016,13 @@
         "replacement_tests": [
           {
             "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-            "symbol": "test_container_identity_is_resolved_by_driver_rust",
+            "symbol": "test_create_ignores_saved_container_settings_rust",
             "kind": "function",
             "line": 36,
-            "end_line": 50,
+            "end_line": 54,
             "column": 0,
-            "ast_sha256": "47bbe4284d8be018b6fe39a496350ca92752acdf8b904346d7348a9faca2cf04",
-            "snippet": "test_container_identity_is_resolved_by_driver_rust"
+            "ast_sha256": "305ecc9cd5e3176fa7b66ab792a556e7e041111fc4d9672be8bf0fcd1b8d8fdd",
+            "snippet": "test_create_ignores_saved_container_settings_rust"
           }
         ],
         "annotations": [
@@ -15063,7 +15063,7 @@
           "replacement": [
             {
               "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-              "symbol": "test_container_identity_is_resolved_by_driver_rust",
+              "symbol": "test_create_ignores_saved_container_settings_rust",
               "classes": [],
               "module_marks": [
                 {
@@ -20434,13 +20434,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\sync\\test_item_helper_unit.py",
-          "symbol": "TestItemHelperMetadataIndependence.test_item_does_not_call_python_metadata_getter_rust",
+          "symbol": "TestItemHelperSkipsContainerLookup.test_helper_does_not_look_up_container_rust",
           "kind": "function",
           "line": 224,
           "end_line": 232,
           "column": 4,
-          "ast_sha256": "f896c92eb50389601aa12da86834eb8fcd183dda985c2837b236e94ec80176f2",
-          "snippet": "test_item_does_not_call_python_metadata_getter_rust"
+          "ast_sha256": "a57ebf4ffcf1d4cb5060139e41dd4637d13126632c2815473273b76d797e5f48",
+          "snippet": "test_helper_does_not_look_up_container_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -20942,13 +20942,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -20956,13 +20956,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retry_policy_controls_are_rejected_before_create_dispatch_rust",
+          "symbol": "test_retry_policy_controls_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 140,
           "end_line": 156,
           "column": 0,
-          "ast_sha256": "663e7fcccee12577bb129a5b785ccd364287aa26e8677e8614cf59c7174e8b76",
-          "snippet": "test_retry_policy_controls_are_rejected_before_create_dispatch_rust"
+          "ast_sha256": "3e52ecfcb3f2fce1fb4320f5b04eea690dc4f585f96e913a94ed7fdc1bfaa86f",
+          "snippet": "test_retry_policy_controls_are_rejected_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -20970,13 +20970,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_unknown_and_transport_create_options_fail_before_dispatch_rust",
+          "symbol": "test_unknown_and_transport_create_options_fail_before_sending_rust",
           "kind": "function",
           "line": 169,
           "end_line": 185,
           "column": 0,
-          "ast_sha256": "f7f895f41e54456b362d286204206c79212deaa89626d73ec7750a0e78bf764e",
-          "snippet": "test_unknown_and_transport_create_options_fail_before_dispatch_rust"
+          "ast_sha256": "1db45e50d1fa84a9231f450db86eb9b4db4825f53b27b6896082d2f1995ecc4d",
+          "snippet": "test_unknown_and_transport_create_options_fail_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -20984,13 +20984,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_inapplicable_create_options_fail_before_dispatch_rust",
+          "symbol": "test_inapplicable_create_options_fail_before_sending_rust",
           "kind": "function",
           "line": 207,
           "end_line": 227,
           "column": 0,
-          "ast_sha256": "0dc8ad1eeaf6dc01fb7d801021a7bb3935298f14a833090fdad0265630ed11ce",
-          "snippet": "test_inapplicable_create_options_fail_before_dispatch_rust"
+          "ast_sha256": "fd099b24b485728a86340c2ea15816e17dd18c37de42ae3add8206687449bd2e",
+          "snippet": "test_inapplicable_create_options_fail_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -20998,13 +20998,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_inapplicable_create_header_aliases_fail_before_dispatch_rust",
+          "symbol": "test_inapplicable_create_header_aliases_fail_before_sending_rust",
           "kind": "function",
           "line": 237,
           "end_line": 251,
           "column": 0,
-          "ast_sha256": "3907ea28104709b2c9b0bf0243b610f894406d024f8972eddf7a1c8d89138ad9",
-          "snippet": "test_inapplicable_create_header_aliases_fail_before_dispatch_rust"
+          "ast_sha256": "9d8345b508249dc29fdf120afefc28fac4c4fbf485ea357b61e6660e63c9f13f",
+          "snippet": "test_inapplicable_create_header_aliases_fail_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21026,13 +21026,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_supported_nested_create_options_still_dispatch_rust",
+          "symbol": "test_supported_nested_create_options_still_send_rust",
           "kind": "function",
           "line": 273,
           "end_line": 297,
           "column": 0,
-          "ast_sha256": "7cebcd28da8c28f81065227ec3019ba0e7aa941826dd5993b8b9b13827278c06",
-          "snippet": "test_supported_nested_create_options_still_dispatch_rust"
+          "ast_sha256": "ed4263ec6f4a444d337191f5262f7c85e5516390e4c86a6506c08bede9f08382",
+          "snippet": "test_supported_nested_create_options_still_send_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21040,13 +21040,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_supported_create_request_and_telemetry_options_still_dispatch_rust",
+          "symbol": "test_supported_create_request_and_telemetry_options_still_send_rust",
           "kind": "function",
           "line": 303,
           "end_line": 325,
           "column": 0,
-          "ast_sha256": "d1d0dc4ed33b31f53973ffbfe1c66f710dbbdbdd9ef1bf6922228c992a94aa63",
-          "snippet": "test_supported_create_request_and_telemetry_options_still_dispatch_rust"
+          "ast_sha256": "84aff0e519bd060c1df57d04c3e4c3eaf78c74208aa62028fb5a1f0aca7b9064",
+          "snippet": "test_supported_create_request_and_telemetry_options_still_send_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21068,13 +21068,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_unsupported_create_settings_raise_type_error_before_dispatch_rust",
+          "symbol": "test_unsupported_create_settings_raise_type_error_before_sending_rust",
           "kind": "function",
           "line": 361,
           "end_line": 377,
           "column": 0,
-          "ast_sha256": "b08e65c3a7ccc1683c576493ec47253c1da902c61bd9d81c478d8ef0cf5e129d",
-          "snippet": "test_unsupported_create_settings_raise_type_error_before_dispatch_rust"
+          "ast_sha256": "17bd90b10aaf962dd8ac18209e6889550a64e9f0efeac97849e8bfbc9eec5388",
+          "snippet": "test_unsupported_create_settings_raise_type_error_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21082,13 +21082,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_create_without_unsupported_overrides_still_dispatches_rust",
+          "symbol": "test_create_without_unsupported_overrides_still_sends_rust",
           "kind": "function",
           "line": 385,
           "end_line": 402,
           "column": 0,
-          "ast_sha256": "0d335dac1437cc2c9cbfd42eab6a8d8dcfc9db56fa05ed92ff115e0da06cbe37",
-          "snippet": "test_create_without_unsupported_overrides_still_dispatches_rust"
+          "ast_sha256": "e7db4b265ce77fb899855a9b1ea8db8575ab3cb62afee6ef3092e086626de786",
+          "snippet": "test_create_without_unsupported_overrides_still_sends_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21180,13 +21180,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_invalid_hook_is_rejected_before_metadata_rust",
+          "symbol": "test_invalid_hook_is_rejected_before_sending_rust",
           "kind": "function",
           "line": 548,
           "end_line": 552,
           "column": 0,
-          "ast_sha256": "c2b2c69df84a6b4a97ccd89dbd3e185cb37915c26364fdc7d37d9509a92e19ed",
-          "snippet": "test_invalid_hook_is_rejected_before_metadata_rust"
+          "ast_sha256": "89321722191cff9f090a03accff95a36dab913c2874e2a546bcf6e32eccfa954",
+          "snippet": "test_invalid_hook_is_rejected_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21194,13 +21194,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_async_hook_is_rejected_before_create_dispatch_rust",
+          "symbol": "test_async_hook_is_rejected_before_sending_rust",
           "kind": "function",
           "line": 558,
           "end_line": 587,
           "column": 0,
-          "ast_sha256": "8980ba858969e4a5099a1a8d5399f7f1ac514d63a96c01c798568dbf7241e532",
-          "snippet": "test_async_hook_is_rejected_before_create_dispatch_rust"
+          "ast_sha256": "8ba28ff60ee1fbb0a5a3265c4342dd990d8020d7ab759f329e2cf3549b55b914",
+          "snippet": "test_async_hook_is_rejected_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21264,13 +21264,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_invalid_feed_timeout_is_rejected_before_metadata_rust",
+          "symbol": "test_invalid_feed_timeout_is_rejected_before_sending_rust",
           "kind": "function",
           "line": 660,
           "end_line": 664,
           "column": 0,
-          "ast_sha256": "e16b6e0faa2460989d099f694171d8bb6e010ec47087936f5260db3a8867acbe",
-          "snippet": "test_invalid_feed_timeout_is_rejected_before_metadata_rust"
+          "ast_sha256": "e1f27b50b34fe4b9a5724848c03e740930772ae3dcc8c104a69b419f8bbf686a",
+          "snippet": "test_invalid_feed_timeout_is_rejected_before_sending_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21376,13 +21376,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_create_serializes_once_before_metadata_rust",
+          "symbol": "test_create_serializes_body_once_rust",
           "kind": "function",
           "line": 786,
           "end_line": 793,
           "column": 0,
-          "ast_sha256": "0fe8cf69cc40055b430fc1ddcf305e55af8e3bc4e39175d85cbec91958e9465a",
-          "snippet": "test_create_serializes_once_before_metadata_rust"
+          "ast_sha256": "bcc9e019887477ccdea3972ef9d7508a9d41af2e03818bcc508bf63c149feb79",
+          "snippet": "test_create_serializes_body_once_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21432,13 +21432,13 @@
       {
         "replacement": {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "function",
           "line": 36,
-          "end_line": 50,
+          "end_line": 54,
           "column": 0,
-          "ast_sha256": "47bbe4284d8be018b6fe39a496350ca92752acdf8b904346d7348a9faca2cf04",
-          "snippet": "test_container_identity_is_resolved_by_driver_rust"
+          "ast_sha256": "305ecc9cd5e3176fa7b66ab792a556e7e041111fc4d9672be8bf0fcd1b8d8fdd",
+          "snippet": "test_create_ignores_saved_container_settings_rust"
         },
         "source": null,
         "classification": "offline-helper-or-guard"
@@ -21448,8 +21448,8 @@
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
           "symbol": "test_excluded_regions_reach_rust_create_rust",
           "kind": "function",
-          "line": 54,
-          "end_line": 62,
+          "line": 58,
+          "end_line": 66,
           "column": 0,
           "ast_sha256": "3f5e197197a1882f32658029e4d2faee191fe777c0d4e3e0be2b7807e6c46885",
           "snippet": "test_excluded_regions_reach_rust_create_rust"
@@ -21462,8 +21462,8 @@
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
           "symbol": "test_startup_lookup_and_create_share_time_limit_rust",
           "kind": "function",
-          "line": 70,
-          "end_line": 91,
+          "line": 74,
+          "end_line": 95,
           "column": 0,
           "ast_sha256": "7e9e7208eb0bf3807cbadf1c23952f35a946fdae9014660b2cc3a015fb6b6d6c",
           "snippet": "test_startup_lookup_and_create_share_time_limit_rust"
@@ -36023,11 +36023,11 @@
       },
       {
         "path": "tests\\create_item\\sync\\test_item_helper_unit.py",
-        "symbol": "TestItemHelperMetadataIndependence.test_item_does_not_call_python_metadata_getter_rust",
+        "symbol": "TestItemHelperSkipsContainerLookup.test_helper_does_not_look_up_container_rust",
         "module_marks": [],
         "classes": [
           {
-            "symbol": "TestItemHelperMetadataIndependence",
+            "symbol": "TestItemHelperSkipsContainerLookup",
             "bases": [
               "unittest.TestCase"
             ],
@@ -36987,13 +36987,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+        "symbol": "test_retired_options_are_rejected_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+            "symbol": "test_retired_options_are_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 116,
             "end_line": 116,
@@ -37003,7 +37003,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+            "symbol": "test_retired_options_are_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 117,
             "end_line": 117,
@@ -37049,13 +37049,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_retry_policy_controls_are_rejected_before_create_dispatch_rust",
+        "symbol": "test_retry_policy_controls_are_rejected_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retry_policy_controls_are_rejected_before_create_dispatch_rust",
+            "symbol": "test_retry_policy_controls_are_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 131,
             "end_line": 133,
@@ -37065,7 +37065,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retry_policy_controls_are_rejected_before_create_dispatch_rust",
+            "symbol": "test_retry_policy_controls_are_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 134,
             "end_line": 137,
@@ -37075,7 +37075,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retry_policy_controls_are_rejected_before_create_dispatch_rust",
+            "symbol": "test_retry_policy_controls_are_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 138,
             "end_line": 138,
@@ -37085,7 +37085,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_retry_policy_controls_are_rejected_before_create_dispatch_rust",
+            "symbol": "test_retry_policy_controls_are_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 139,
             "end_line": 139,
@@ -37131,13 +37131,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_unknown_and_transport_create_options_fail_before_dispatch_rust",
+        "symbol": "test_unknown_and_transport_create_options_fail_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_unknown_and_transport_create_options_fail_before_dispatch_rust",
+            "symbol": "test_unknown_and_transport_create_options_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 159,
             "end_line": 161,
@@ -37147,7 +37147,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_unknown_and_transport_create_options_fail_before_dispatch_rust",
+            "symbol": "test_unknown_and_transport_create_options_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 162,
             "end_line": 167,
@@ -37157,7 +37157,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_unknown_and_transport_create_options_fail_before_dispatch_rust",
+            "symbol": "test_unknown_and_transport_create_options_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 168,
             "end_line": 168,
@@ -37203,13 +37203,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_inapplicable_create_options_fail_before_dispatch_rust",
+        "symbol": "test_inapplicable_create_options_fail_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_inapplicable_create_options_fail_before_dispatch_rust",
+            "symbol": "test_inapplicable_create_options_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 188,
             "end_line": 190,
@@ -37219,7 +37219,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_inapplicable_create_options_fail_before_dispatch_rust",
+            "symbol": "test_inapplicable_create_options_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 191,
             "end_line": 204,
@@ -37229,7 +37229,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_inapplicable_create_options_fail_before_dispatch_rust",
+            "symbol": "test_inapplicable_create_options_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 205,
             "end_line": 205,
@@ -37239,7 +37239,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_inapplicable_create_options_fail_before_dispatch_rust",
+            "symbol": "test_inapplicable_create_options_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 206,
             "end_line": 206,
@@ -37285,13 +37285,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_inapplicable_create_header_aliases_fail_before_dispatch_rust",
+        "symbol": "test_inapplicable_create_header_aliases_fail_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_inapplicable_create_header_aliases_fail_before_dispatch_rust",
+            "symbol": "test_inapplicable_create_header_aliases_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 230,
             "end_line": 232,
@@ -37301,7 +37301,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_inapplicable_create_header_aliases_fail_before_dispatch_rust",
+            "symbol": "test_inapplicable_create_header_aliases_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 233,
             "end_line": 235,
@@ -37311,7 +37311,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_inapplicable_create_header_aliases_fail_before_dispatch_rust",
+            "symbol": "test_inapplicable_create_header_aliases_fail_before_sending_rust",
             "kind": "function-decorator",
             "line": 236,
             "end_line": 236,
@@ -37409,13 +37409,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_supported_nested_create_options_still_dispatch_rust",
+        "symbol": "test_supported_nested_create_options_still_send_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_supported_nested_create_options_still_dispatch_rust",
+            "symbol": "test_supported_nested_create_options_still_send_rust",
             "kind": "function-decorator",
             "line": 269,
             "end_line": 271,
@@ -37425,7 +37425,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_supported_nested_create_options_still_dispatch_rust",
+            "symbol": "test_supported_nested_create_options_still_send_rust",
             "kind": "function-decorator",
             "line": 272,
             "end_line": 272,
@@ -37471,13 +37471,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_supported_create_request_and_telemetry_options_still_dispatch_rust",
+        "symbol": "test_supported_create_request_and_telemetry_options_still_send_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_supported_create_request_and_telemetry_options_still_dispatch_rust",
+            "symbol": "test_supported_create_request_and_telemetry_options_still_send_rust",
             "kind": "function-decorator",
             "line": 300,
             "end_line": 302,
@@ -37585,13 +37585,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_unsupported_create_settings_raise_type_error_before_dispatch_rust",
+        "symbol": "test_unsupported_create_settings_raise_type_error_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_unsupported_create_settings_raise_type_error_before_dispatch_rust",
+            "symbol": "test_unsupported_create_settings_raise_type_error_before_sending_rust",
             "kind": "function-decorator",
             "line": 341,
             "end_line": 343,
@@ -37601,7 +37601,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_unsupported_create_settings_raise_type_error_before_dispatch_rust",
+            "symbol": "test_unsupported_create_settings_raise_type_error_before_sending_rust",
             "kind": "function-decorator",
             "line": 344,
             "end_line": 359,
@@ -37611,7 +37611,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_unsupported_create_settings_raise_type_error_before_dispatch_rust",
+            "symbol": "test_unsupported_create_settings_raise_type_error_before_sending_rust",
             "kind": "function-decorator",
             "line": 360,
             "end_line": 360,
@@ -37657,13 +37657,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_create_without_unsupported_overrides_still_dispatches_rust",
+        "symbol": "test_create_without_unsupported_overrides_still_sends_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_create_without_unsupported_overrides_still_dispatches_rust",
+            "symbol": "test_create_without_unsupported_overrides_still_sends_rust",
             "kind": "function-decorator",
             "line": 380,
             "end_line": 382,
@@ -37673,7 +37673,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_create_without_unsupported_overrides_still_dispatches_rust",
+            "symbol": "test_create_without_unsupported_overrides_still_sends_rust",
             "kind": "function-decorator",
             "line": 383,
             "end_line": 383,
@@ -37683,7 +37683,7 @@
           },
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_create_without_unsupported_overrides_still_dispatches_rust",
+            "symbol": "test_create_without_unsupported_overrides_still_sends_rust",
             "kind": "function-decorator",
             "line": 384,
             "end_line": 384,
@@ -38029,13 +38029,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_invalid_hook_is_rejected_before_metadata_rust",
+        "symbol": "test_invalid_hook_is_rejected_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_invalid_hook_is_rejected_before_metadata_rust",
+            "symbol": "test_invalid_hook_is_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 547,
             "end_line": 547,
@@ -38081,13 +38081,13 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_async_hook_is_rejected_before_create_dispatch_rust",
+        "symbol": "test_async_hook_is_rejected_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_contract_unit.py",
-            "symbol": "test_async_hook_is_rejected_before_create_dispatch_rust",
+            "symbol": "test_async_hook_is_rejected_before_sending_rust",
             "kind": "function-decorator",
             "line": 555,
             "end_line": 557,
@@ -38341,7 +38341,7 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_invalid_feed_timeout_is_rejected_before_metadata_rust",
+        "symbol": "test_invalid_feed_timeout_is_rejected_before_sending_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [],
@@ -38701,7 +38701,7 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_contract_unit.py",
-        "symbol": "test_create_serializes_once_before_metadata_rust",
+        "symbol": "test_create_serializes_body_once_rust",
         "module_marks": [],
         "classes": [],
         "function_decorators": [],
@@ -38907,7 +38907,7 @@
       },
       {
         "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-        "symbol": "test_container_identity_is_resolved_by_driver_rust",
+        "symbol": "test_create_ignores_saved_container_settings_rust",
         "module_marks": [
           {
             "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
@@ -38924,7 +38924,7 @@
         "function_decorators": [
           {
             "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-            "symbol": "test_container_identity_is_resolved_by_driver_rust",
+            "symbol": "test_create_ignores_saved_container_settings_rust",
             "kind": "function-decorator",
             "line": 35,
             "end_line": 35,
@@ -38955,7 +38955,7 @@
               "line": 25,
               "end_line": 32,
               "column": 0,
-              "ast_sha256": "b882f0e6f44a1ec07f6c62153b2f1e0b8dd2a81460067e5d9ea437a8a599f4de",
+              "ast_sha256": "419c144a1b8270e94f3cbc635438748cd45c598214f65a9013d377dcdbfa3386",
               "snippet": "rust_create"
             },
             "decorators": [
@@ -39000,8 +39000,8 @@
             "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
             "symbol": "test_excluded_regions_reach_rust_create_rust",
             "kind": "function-decorator",
-            "line": 53,
-            "end_line": 53,
+            "line": 57,
+            "end_line": 57,
             "column": 1,
             "ast_sha256": "4bad395f7b8b01028d05a50e4525630305bc94a38862d95a6f677db9ef858bec",
             "snippet": "pytest.mark.parametrize(\"excluded\", [[], [\"West US\"], [\"West US\", \"East US\"]])"
@@ -39029,7 +39029,7 @@
               "line": 25,
               "end_line": 32,
               "column": 0,
-              "ast_sha256": "b882f0e6f44a1ec07f6c62153b2f1e0b8dd2a81460067e5d9ea437a8a599f4de",
+              "ast_sha256": "419c144a1b8270e94f3cbc635438748cd45c598214f65a9013d377dcdbfa3386",
               "snippet": "rust_create"
             },
             "decorators": [
@@ -39074,8 +39074,8 @@
             "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
             "symbol": "test_startup_lookup_and_create_share_time_limit_rust",
             "kind": "function-decorator",
-            "line": 65,
-            "end_line": 69,
+            "line": 69,
+            "end_line": 73,
             "column": 1,
             "ast_sha256": "29c7b408a1402da3796ed2d914973b569f17a8e78fc0e57ea388053bef0b1583",
             "snippet": "pytest.mark.parametrize(\"init_delay,metadata_delay,write_delay,expires,events\", [\n    (0.25, 0.5, 0.125, False, [(\"metadata\", 0.75), (\"write\", 0.25)]),\n    (0.25, 0.75, 0, True, [(\"metadata\", 0.75)]),\n    (0.25, 0.5, 0.5, True, [(\"metadata\", 0.75), (\"write\", 0.25)]),\n])"
@@ -39103,7 +39103,7 @@
               "line": 25,
               "end_line": 32,
               "column": 0,
-              "ast_sha256": "b882f0e6f44a1ec07f6c62153b2f1e0b8dd2a81460067e5d9ea437a8a599f4de",
+              "ast_sha256": "419c144a1b8270e94f3cbc635438748cd45c598214f65a9013d377dcdbfa3386",
               "snippet": "rust_create"
             },
             "decorators": [
@@ -46160,8 +46160,8 @@
         "line": 10,
         "end_line": 10,
         "column": 0,
-        "ast_sha256": "e6337699e817c1b34c4214783abedd622841e00860d84408edec238242998312",
-        "snippet": "WRITE_LOCATION = os.environ.get(\"LEGACY_WRITE_LOCATION\", \"West US\")"
+        "ast_sha256": "bcca02d2fc1fb99fafd63d40231ba7dca8bbbe6ffa296ed0b04a60c3346afe5d",
+        "snippet": "WRITE_LOCATION = os.environ.get(\"COSMOS_TEST_WRITE_LOCATION\", \"West US\")"
       },
       {
         "path": "tests\\create_item\\_routing.py",
@@ -46170,8 +46170,8 @@
         "line": 11,
         "end_line": 11,
         "column": 0,
-        "ast_sha256": "c3b39549e45b7a79243a135a62e1dd2b4347f13ba8426a203df9396fa5bd1f43",
-        "snippet": "READ_LOCATION = os.environ.get(\"LEGACY_READ_LOCATION\", \"East US\")"
+        "ast_sha256": "5c9022de67eedf4ba22aa663de8f3e5484541f94032a057082eb724f09210fe8",
+        "snippet": "READ_LOCATION = os.environ.get(\"COSMOS_TEST_READ_LOCATION\", \"East US\")"
       },
       {
         "path": "tests\\create_item\\_routing.py",
@@ -54191,7 +54191,7 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion",
           "line": 128,
           "end_line": 128,
@@ -54201,7 +54201,7 @@
         },
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion-call",
           "line": 126,
           "end_line": 126,
@@ -54214,13 +54214,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -54250,7 +54250,7 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion",
           "line": 128,
           "end_line": 128,
@@ -54260,7 +54260,7 @@
         },
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion-call",
           "line": 126,
           "end_line": 126,
@@ -54273,13 +54273,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -54331,7 +54331,7 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion",
           "line": 128,
           "end_line": 128,
@@ -54341,7 +54341,7 @@
         },
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion-call",
           "line": 126,
           "end_line": 126,
@@ -54354,13 +54354,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -54390,7 +54390,7 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion",
           "line": 128,
           "end_line": 128,
@@ -54400,7 +54400,7 @@
         },
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion-call",
           "line": 126,
           "end_line": 126,
@@ -54413,13 +54413,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -54845,7 +54845,7 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion",
           "line": 128,
           "end_line": 128,
@@ -54855,7 +54855,7 @@
         },
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion-call",
           "line": 126,
           "end_line": 126,
@@ -54868,13 +54868,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -54904,7 +54904,7 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion",
           "line": 128,
           "end_line": 128,
@@ -54914,7 +54914,7 @@
         },
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion-call",
           "line": 126,
           "end_line": 126,
@@ -54927,13 +54927,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -54985,7 +54985,7 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion",
           "line": 128,
           "end_line": 128,
@@ -54995,7 +54995,7 @@
         },
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion-call",
           "line": 126,
           "end_line": 126,
@@ -55008,13 +55008,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -55044,7 +55044,7 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion",
           "line": 128,
           "end_line": 128,
@@ -55054,7 +55054,7 @@
         },
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "assertion-call",
           "line": 126,
           "end_line": 126,
@@ -55067,13 +55067,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_contract_unit.py",
-          "symbol": "test_retired_options_are_rejected_before_metadata_rust",
+          "symbol": "test_retired_options_are_rejected_before_sending_rust",
           "kind": "function",
           "line": 118,
           "end_line": 128,
           "column": 0,
-          "ast_sha256": "ea97263a80e60e15821996379623fc498516ef4ec06e77c60ec903f7adbea6f1",
-          "snippet": "test_retired_options_are_rejected_before_metadata_rust"
+          "ast_sha256": "d81a05bc3dff6a6a35ef84977ca6600686c537c6c2fad3c23298d5ff594c4674",
+          "snippet": "test_retired_options_are_rejected_before_sending_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -55257,70 +55257,70 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 43,
-          "end_line": 43,
+          "line": 47,
+          "end_line": 47,
           "column": 4,
           "ast_sha256": "4547df8ab06790bfb64eda30df4e76d5f19eacefdab81ba6a15e452b721dcfb3",
           "snippet": "assert created[\"id\"] == \"item\""
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 44,
-          "end_line": 44,
+          "line": 48,
+          "end_line": 48,
           "column": 4,
           "ast_sha256": "5ad3d9e7c36a51d34ce50eeb37d93725bb66a47d48458e12a2ce5c7a2db517f6",
           "snippet": "assert rust_create.compiled_calls == 1"
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 46,
-          "end_line": 46,
+          "line": 50,
+          "end_line": 50,
           "column": 4,
           "ast_sha256": "24a0c7dae92824377d6794356e6f6cea8fff58e9a8da8864bea1d71d1ea30525",
           "snippet": "assert prepared.op == \"create_item\""
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 47,
-          "end_line": 47,
+          "line": 51,
+          "end_line": 51,
           "column": 4,
           "ast_sha256": "9fd94d51f9568d7a0756af0d5798e8fbe95dc4797b7996cdbba282d2c84196d5",
           "snippet": "assert prepared.container_link == \"dbs/db/colls/c\""
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 48,
-          "end_line": 48,
+          "line": 52,
+          "end_line": 52,
           "column": 4,
           "ast_sha256": "9ba88e70ee2e3456584db66523762979933bad4f7ca4489d4abf057e6cef56c6",
           "snippet": "assert prepared.partition_key.kind == \"extract\""
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 49,
-          "end_line": 49,
+          "line": 53,
+          "end_line": 53,
           "column": 4,
           "ast_sha256": "7a0955ebb3f126ed163764a881c59b170d9c98675b5c66a6b15b85287ed9b544",
           "snippet": "assert prepared.settings.resource.container_rid is None"
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 50,
-          "end_line": 50,
+          "line": 54,
+          "end_line": 54,
           "column": 4,
           "ast_sha256": "223dd3a65cab6a7ba207bf1ca3fd856a347187e55f053c3433e3428260028fc7",
           "snippet": "assert \"x-ms-cosmos-intended-collection-rid\" not in prepared.headers"
@@ -55330,13 +55330,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "function",
           "line": 36,
-          "end_line": 50,
+          "end_line": 54,
           "column": 0,
-          "ast_sha256": "47bbe4284d8be018b6fe39a496350ca92752acdf8b904346d7348a9faca2cf04",
-          "snippet": "test_container_identity_is_resolved_by_driver_rust"
+          "ast_sha256": "305ecc9cd5e3176fa7b66ab792a556e7e041111fc4d9672be8bf0fcd1b8d8fdd",
+          "snippet": "test_create_ignores_saved_container_settings_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -56151,70 +56151,70 @@
       "replacements": [
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 43,
-          "end_line": 43,
+          "line": 47,
+          "end_line": 47,
           "column": 4,
           "ast_sha256": "4547df8ab06790bfb64eda30df4e76d5f19eacefdab81ba6a15e452b721dcfb3",
           "snippet": "assert created[\"id\"] == \"item\""
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 44,
-          "end_line": 44,
+          "line": 48,
+          "end_line": 48,
           "column": 4,
           "ast_sha256": "5ad3d9e7c36a51d34ce50eeb37d93725bb66a47d48458e12a2ce5c7a2db517f6",
           "snippet": "assert rust_create.compiled_calls == 1"
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 46,
-          "end_line": 46,
+          "line": 50,
+          "end_line": 50,
           "column": 4,
           "ast_sha256": "24a0c7dae92824377d6794356e6f6cea8fff58e9a8da8864bea1d71d1ea30525",
           "snippet": "assert prepared.op == \"create_item\""
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 47,
-          "end_line": 47,
+          "line": 51,
+          "end_line": 51,
           "column": 4,
           "ast_sha256": "9fd94d51f9568d7a0756af0d5798e8fbe95dc4797b7996cdbba282d2c84196d5",
           "snippet": "assert prepared.container_link == \"dbs/db/colls/c\""
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 48,
-          "end_line": 48,
+          "line": 52,
+          "end_line": 52,
           "column": 4,
           "ast_sha256": "9ba88e70ee2e3456584db66523762979933bad4f7ca4489d4abf057e6cef56c6",
           "snippet": "assert prepared.partition_key.kind == \"extract\""
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 49,
-          "end_line": 49,
+          "line": 53,
+          "end_line": 53,
           "column": 4,
           "ast_sha256": "7a0955ebb3f126ed163764a881c59b170d9c98675b5c66a6b15b85287ed9b544",
           "snippet": "assert prepared.settings.resource.container_rid is None"
         },
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "assertion",
-          "line": 50,
-          "end_line": 50,
+          "line": 54,
+          "end_line": 54,
           "column": 4,
           "ast_sha256": "223dd3a65cab6a7ba207bf1ca3fd856a347187e55f053c3433e3428260028fc7",
           "snippet": "assert \"x-ms-cosmos-intended-collection-rid\" not in prepared.headers"
@@ -56224,13 +56224,13 @@
       "replacement_context": [
         {
           "path": "tests\\create_item\\test_create_item_rust_regression_unit.py",
-          "symbol": "test_container_identity_is_resolved_by_driver_rust",
+          "symbol": "test_create_ignores_saved_container_settings_rust",
           "kind": "function",
           "line": 36,
-          "end_line": 50,
+          "end_line": 54,
           "column": 0,
-          "ast_sha256": "47bbe4284d8be018b6fe39a496350ca92752acdf8b904346d7348a9faca2cf04",
-          "snippet": "test_container_identity_is_resolved_by_driver_rust"
+          "ast_sha256": "305ecc9cd5e3176fa7b66ab792a556e7e041111fc4d9672be8bf0fcd1b8d8fdd",
+          "snippet": "test_create_ignores_saved_container_settings_rust"
         }
       ],
       "execution_level": "public-boundary-fake-extension",
@@ -65205,7 +65205,7 @@
           "line": 73,
           "end_line": 109,
           "column": 0,
-          "ast_sha256": "e61e74268097a4670794d281890f243a830e54f49cbe86691b383365186dbcc6",
+          "ast_sha256": "eaea65eaf6b1666c21e1a3ff44a60482c8d1f097ac59f162b3f6a457456d6f36",
           "snippet": "_check_create_headers"
         },
         {
@@ -65323,7 +65323,7 @@
           "line": 73,
           "end_line": 109,
           "column": 0,
-          "ast_sha256": "e61e74268097a4670794d281890f243a830e54f49cbe86691b383365186dbcc6",
+          "ast_sha256": "eaea65eaf6b1666c21e1a3ff44a60482c8d1f097ac59f162b3f6a457456d6f36",
           "snippet": "_check_create_headers"
         },
         {
@@ -65441,7 +65441,7 @@
           "line": 73,
           "end_line": 109,
           "column": 0,
-          "ast_sha256": "e61e74268097a4670794d281890f243a830e54f49cbe86691b383365186dbcc6",
+          "ast_sha256": "eaea65eaf6b1666c21e1a3ff44a60482c8d1f097ac59f162b3f6a457456d6f36",
           "snippet": "_check_create_headers"
         },
         {
@@ -65655,7 +65655,7 @@
           "line": 73,
           "end_line": 109,
           "column": 0,
-          "ast_sha256": "e61e74268097a4670794d281890f243a830e54f49cbe86691b383365186dbcc6",
+          "ast_sha256": "eaea65eaf6b1666c21e1a3ff44a60482c8d1f097ac59f162b3f6a457456d6f36",
           "snippet": "_check_create_headers"
         },
         {
@@ -65773,7 +65773,7 @@
           "line": 73,
           "end_line": 109,
           "column": 0,
-          "ast_sha256": "e61e74268097a4670794d281890f243a830e54f49cbe86691b383365186dbcc6",
+          "ast_sha256": "eaea65eaf6b1666c21e1a3ff44a60482c8d1f097ac59f162b3f6a457456d6f36",
           "snippet": "_check_create_headers"
         },
         {
@@ -65891,7 +65891,7 @@
           "line": 73,
           "end_line": 109,
           "column": 0,
-          "ast_sha256": "e61e74268097a4670794d281890f243a830e54f49cbe86691b383365186dbcc6",
+          "ast_sha256": "eaea65eaf6b1666c21e1a3ff44a60482c8d1f097ac59f162b3f6a457456d6f36",
           "snippet": "_check_create_headers"
         },
         {
@@ -66009,7 +66009,7 @@
           "line": 73,
           "end_line": 109,
           "column": 0,
-          "ast_sha256": "e61e74268097a4670794d281890f243a830e54f49cbe86691b383365186dbcc6",
+          "ast_sha256": "eaea65eaf6b1666c21e1a3ff44a60482c8d1f097ac59f162b3f6a457456d6f36",
           "snippet": "_check_create_headers"
         },
         {

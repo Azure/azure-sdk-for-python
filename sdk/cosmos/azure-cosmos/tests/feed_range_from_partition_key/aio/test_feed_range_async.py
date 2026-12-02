@@ -36,25 +36,21 @@ KEY = os.environ.get(
 
 
 @pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
 class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "legacy_feed_range_pk_async_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = await self.client.create_database(self._db_id)
+        self.addAsyncCleanup(self.client.delete_database, self._db_id)
         self.container = await self.database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/id"),
         )
-
-    async def asyncTearDown(self):
-        try:
-            await self.client.delete_database(self._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        await self.client.close()
 
     async def test_partition_key_to_feed_range_async_rust(self):
         """Pin the normalized effective-key range for the sample key '1'.

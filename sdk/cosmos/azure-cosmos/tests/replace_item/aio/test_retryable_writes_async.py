@@ -27,7 +27,6 @@ from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
 
 
-pytestmark = pytest.mark.cosmosSdkFaultInjection
 
 # The whl_no_aio CI check uninstalls aiohttp. Only the two multi-write tests need it,
 # so the other tests in this file must still load and run without it.
@@ -57,7 +56,7 @@ def _injected_errors():
     """Build the multi-write test errors, or one skipped case when aiohttp is missing."""
     if not HAS_AIOHTTP:
         return [pytest.param(None, marks=pytest.mark.skip(
-            reason="aiohttp is not installed; this test builds an aiohttp-based fault injection transport."))]
+            reason="driver-gap: Gap 10 - the test needs a custom aiohttp transport."))]
     return [FaultInjectionTransportAsync.error_request_timeout(),
             FaultInjectionTransportAsync.error_internal_server_error(),
             FaultInjectionTransportAsync.error_service_response()]
@@ -206,8 +205,7 @@ class TestRetryableWritesAsync:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
-            pytest.skip("accepted-vnext-change: per-call retry_write is not supported on the Rust backend (known gap 13).")
+            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is not supported for these writes before any request is sent.
             try:
                 await me.container.upsert_item(test_item, retry_write=2)
             except exceptions.CosmosHttpResponseError as e:
@@ -340,12 +338,12 @@ class TestRetryableWritesAsync:
             for mock in mocks:
                 await mock.close()
 
+    @pytest.mark.skip(reason='driver-gap: Gap 13 - the test needs caller-controlled write retries.')
     async def test_retryable_writes_client_level_write_rust(self, setup):
         # Source: tests/test_retryable_writes_async.py::TestRetryableWritesAsync.test_retryable_writes_client_level_write
         """Test retryable writes for a container with retry_write set at the client level."""
 
         # Known gap 13: Closed: Rust owns automatic write retries. Rust-backed clients reject client-level retry_write with TypeError before any request is sent.
-        pytest.skip("accepted-vnext-change: client-level retry_write is not supported on the Rust backend (known gap 13).")
         # Create a client with retry_write enabled
         client_with_retry = CosmosClient(_host(), credential=_key(), retry_write=2, _backend="rust")
         await client_with_retry.__aenter__()
@@ -461,8 +459,7 @@ class TestRetryableWritesAsync:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
-            pytest.skip("accepted-vnext-change: per-call retry_write is not supported on the Rust backend (known gap 13).")
+            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is not supported for these writes before any request is sent.
             try:
                 await me.container.upsert_item(test_item, retry_write=2)
             except exceptions.CosmosHttpResponseError as e:
@@ -697,6 +694,7 @@ class TestRetryableWritesAsync:
             await client_with_retry.close()
 
     @pytest.mark.parametrize("injected_error", _injected_errors())
+    @pytest.mark.skip(reason='driver-gap: Gap 10 - the test needs a custom transport to simulate regional failures.')
     async def test_retryable_writes_mrw_request_level_async_rust(self, injected_error):
         # Source: tests/test_retryable_writes_async.py::TestRetryableWritesAsync.test_retryable_writes_mrw_request_level_async
         first_region_uri: str = _LOCAL_HOST.replace("localhost", "127.0.0.1")
@@ -733,10 +731,7 @@ class TestRetryableWritesAsync:
 
         # Known gap 10: Closed by design: client-level proxy configuration, custom CA, client certificate, and transport options are excluded. The Rust client cannot take the custom transport that fakes the multi-write topology and fails the first region, so the client cannot be built.
         # Known gap 6: Closed by design: `raw_request_hook` removed from both backends. The Rust-sent request is not exposed as get_response_headers()["_request"], so the region URL checks cannot run.
-        # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend.
-        pytest.skip("accepted-vnext-change: custom transport (multi-write topology and regional fault injection) "
-                    "is not accepted by the Rust client (known gap 10); the request URL is not observable "
-                    "(known gap 6); per-call retry_write is not supported (known gap 13).")
+        # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is not supported for these writes.
         initialized_objects = await self.setup_method_with_custom_transport(
             custom_transport,
             preferred_locations=["First Region", "Second Region"],
@@ -769,6 +764,7 @@ class TestRetryableWritesAsync:
             await self.cleanup_method(initialized_objects)
 
     @pytest.mark.parametrize("injected_error", _injected_errors())
+    @pytest.mark.skip(reason='driver-gap: Gap 10 - the test needs a custom transport to simulate regional failures.')
     async def test_retryable_writes_mrw_client_level_async_rust(self, injected_error):
         # Source: tests/test_retryable_writes_async.py::TestRetryableWritesAsync.test_retryable_writes_mrw_client_level_async
         first_region_uri: str = _LOCAL_HOST.replace("localhost", "127.0.0.1")
@@ -804,9 +800,6 @@ class TestRetryableWritesAsync:
 
         # Known gap 10: Closed by design: client-level proxy configuration, custom CA, client certificate, and transport options are excluded. The Rust client cannot take the custom transport that fakes the multi-write topology and fails the first region, so the client cannot be built.
         # Known gap 6: Closed by design: `raw_request_hook` removed from both backends. The Rust-sent request is not exposed as get_response_headers()["_request"], so the region URL checks cannot run.
-        pytest.skip("accepted-vnext-change: custom transport (multi-write topology and regional fault injection) "
-                    "is not accepted by the Rust client (known gap 10); the request URL is not observable "
-                    "(known gap 6).")
         initialized_objects = await self.setup_method_with_custom_transport(
             custom_transport,
             preferred_locations=["First Region", "Second Region"],

@@ -70,6 +70,7 @@ def replacement(request, monkeypatch):
         return asyncio.run(result) if asynchronous else result
 
     context.call = call
+    context.connection = connection
     context.native_call = native_call
     context.initialize_call = initialize_call
     yield context
@@ -88,6 +89,26 @@ def test_replace_passes_only_remaining_timeout_rust(replacement, source):
     assert kwargs == ({"timeout": 5} if source == "keyword" else {source: {"timeout": 5}})
 
 
+@pytest.mark.parametrize("kwargs, option", [
+    ({"retry_write": False}, "retry_write"),
+    ({"feed_options": {"retry_write": 1}}, "retry_write"),
+    ({"connection_timeout": 2}, "connection_timeout"),
+    ({"request_options": {"read_timeout": 2}}, "read_timeout"),
+    ({"raw_request_hook": lambda _: None}, "raw_request_hook"),
+    ({"raw_response_hook": lambda _: None}, "raw_response_hook"),
+    ({"pre_trigger_include": None}, "pre_trigger_include"),
+    ({"initial_headers": {"User-Agent": "custom"}}, "user-agent"),
+    ({"availability_strategy": True}, "availability_strategy"),
+    ({"request_options": {"availabilityStrategy": {"threshold_ms": 5}}}, "availability_strategy"),
+])
+def test_unsupported_replace_options_do_not_send_or_fall_back_rust(replacement, kwargs, option):
+    with pytest.raises(TypeError, match=option):
+        replacement.call(**kwargs)
+    replacement.initialize_call.assert_not_called()
+    replacement.native_call.assert_not_called()
+    replacement.connection.ReplaceItem.assert_not_called()
+
+
 def test_expired_initialization_does_not_send_replacement_rust(replacement):
     replacement.initialization_delay = 6
     with pytest.raises(CosmosClientTimeoutError):
@@ -101,6 +122,8 @@ def test_native_timeout_uses_public_timeout_exception_without_success_hook_rust(
     with pytest.raises(CosmosClientTimeoutError):
         replacement.call(timeout=5, response_hook=hook)
     hook.assert_not_called()
+    replacement.native_call.assert_called_once()
+    replacement.connection.ReplaceItem.assert_not_called()
 
 
 @pytest.mark.parametrize("item_id", ["bad/id", "bad\\id", "bad#id", "bad?id", "trailing ", 42])
@@ -117,14 +140,13 @@ def test_valid_body_id_is_not_used_to_retarget_replacement_rust(replacement):
     assert b'"id":"different-order"' in replacement.prepared.body_bytes
 
 
-def test_dictionary_target_preserves_self_link_not_just_customer_id_rust(replacement):
+def test_dictionary_target_needs_only_self_link_rust(replacement):
     item = {
-        "id": "order-42",
         "_self": "dbs/AQAAAA==/colls/AQAAAIABAAA=/docs/AQAAAIABAAABAAAAAAAAAA==/",
     }
     replacement.call(item=item)
     assert replacement.prepared.item_self_link == item["_self"]
-    assert replacement.prepared.item_id == item["id"]
+    assert replacement.prepared.item_id is None
 
 
 def test_dictionary_target_without_self_link_is_still_rejected_rust(replacement):

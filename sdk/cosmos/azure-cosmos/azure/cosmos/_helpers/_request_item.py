@@ -266,7 +266,7 @@ def build_replace_item_request(
     *,
     container_link: str,
     document: SerializedDocument,
-    item_id: str,
+    item_id: Optional[str],
     partition_key_value: Any,
     container_rid: Optional[str],
     request_options: Mapping[str, Any],
@@ -278,7 +278,7 @@ def build_replace_item_request(
 
     :keyword str container_link: Parent container resource link.
     :keyword SerializedDocument document: Serialized replacement body.
-    :keyword str item_id: Explicit target ID, independent of the replacement body's ID.
+    :keyword str or None item_id: Target ID when no item resource address is supplied.
     :keyword Any partition_key_value: Public key to normalize when extraction is disabled.
     :keyword str or None container_rid: Container resource ID (rid) that replaces one in the caller's headers, or None.
     :keyword Mapping[str, Any] request_options: Internal options to translate into headers and settings.

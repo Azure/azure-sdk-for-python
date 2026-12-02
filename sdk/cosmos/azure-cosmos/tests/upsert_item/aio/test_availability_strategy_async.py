@@ -38,7 +38,7 @@ from common.fault_rule_adapters import FaultInjectionTransport as FaultInjection
 
 _GAP_14_STEPS_SKIP = ("driver-gap: threshold_steps_ms is rejected by Rust-backed clients and requests "
                       "(known gap 14: progressive read hedging and write hedging are excluded).")
-_GAP_13_RETRY_WRITE_SKIP = ("driver-gap: per-call retry_write raises NotImplementedError on the Rust item backend "
+_GAP_13_RETRY_WRITE_SKIP = ("driver-gap: per-call retry_write is unsupported on the Rust path "
                             "(known gap 13: Rust owns automatic write retries).")
 _GAP_33_LOG_SKIP = ("driver-gap: Rust requests emit no azure-core 'Request URL:' log records, so contacted regions "
                     "cannot be validated (known gap 33: legacy HTTP-log parity is not provided).")
@@ -861,7 +861,7 @@ class TestAsyncAvailabilityStrategy:
                 doc,
                 expected_uris,
                 excluded_uris,
-                # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write=False raises NotImplementedError on the Rust item backend.
+                # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write=False is unsupported on the Rust path.
                 retry_write=False,
                 availability_strategy=strategy)
 
@@ -1098,7 +1098,7 @@ class TestAsyncAvailabilityStrategy:
                 doc,
                 [uri_down, failed_over_uri],
                 [],
-                # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend.
+                # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is unsupported on the Rust path.
                 retry_write=True)
         await setup_with_transport['client'].close()
         await setup_without_fault['client'].close()

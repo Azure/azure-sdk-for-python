@@ -1,29 +1,22 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Async legacy upsert exclusion matrix, run through the real Rust upsert call.
+"""Upsert results and routing checks for client and request region exclusions."""
 
-Uses the shared test database and prefix-key container, like the original.
-The original verified each request's region from Python request logs, which
-Rust requests never reach, so that final check is skipped after the upsert.
-"""
-
-import time
 import uuid
 
 import pytest
 import pytest_asyncio
 
+from azure.cosmos import PartitionKey
+from common.request_regions import assert_request_regions
 from config import clients, settings
 
 CONFIG = settings.TestSettings()
-DATABASE_ID = CONFIG.TEST_DATABASE_ID
+DATABASE_ID = settings.unique_database_id("upsert-exclusions")
 CONTAINER_ID = CONFIG.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID
 PARTITION_KEY = CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY
-ITEM_ID = 'doc1'
 PARTITION_KEY_VALUES = [f'value{i+1}' for i in range(len(PARTITION_KEY))]
 PARTITION_KEY_ITEMS = dict(zip(PARTITION_KEY, PARTITION_KEY_VALUES))
-TEST_ITEM = {'id': ITEM_ID}
-TEST_ITEM.update(PARTITION_KEY_ITEMS)
 
 # Same values the original imported from tests/test_excluded_locations.py.
 L0 = "Default"
@@ -31,12 +24,6 @@ L1 = settings.TestSettings.WRITE_LOCATION
 L2 = settings.TestSettings.READ_LOCATION
 
 
-@pytest.fixture(scope="class", autouse=True)
-def _require_configured_regions():
-    # Account inspection is excluded from the client API; use configured test regions.
-    if not L1 or not L2:
-        pytest.skip("environment-gap: excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
-                    "regions.")
 L3 = "East US 2"
 
 CLIENT_ONLY_TEST_DATA = [
@@ -58,15 +45,6 @@ CLIENT_AND_REQUEST_TEST_DATA = [
     [[L1, L2], [L1, L2], [L3]],
     [[L1, L2], [L1, L2], []],
 ]
-
-# Known gap 33: serving region not visible. Rust logs and diagnostics do not name the region that served each attempt.
-REGION_NOT_OBSERVABLE = (
-    "driver-gap: the Rust upsert_item binding does not report the region of each attempt; "
-    "the original read request URLs from a Python logging handler that Rust requests never "
-    "reach, and client.client_connection._global_endpoint_manager does not exist on Rust. "
-    "The upsert call above ran with these exclusions and succeeded."
-)
-
 
 def get_test_data_with_expected_output(_client_only_output_data, _client_and_request_output_data):
     # Same as the original with set_test_data_type(TestDataType.ALL_TESTS).
@@ -98,51 +76,50 @@ def read_and_write_item_test_data():
     return read_item
 
 
-async def init_container_async(client):
-    db = client.get_database_client(DATABASE_ID)
-    container = db.get_container_client(CONTAINER_ID)
-    return db, container
-
-
-@pytest_asyncio.fixture(scope="class", loop_scope="class", autouse=True)
-async def setup_and_teardown_async():
-    async with clients.create_data_client_async(_backend="rust") as test_client:
-        container = test_client.get_database_client(DATABASE_ID).get_container_client(CONTAINER_ID)
-        await container.upsert_item(body=TEST_ITEM)
-    # Waiting some time for the new items to be replicated to other regions
-    time.sleep(3)
-    yield
+@pytest_asyncio.fixture(scope="class", loop_scope="class")
+async def orders_database():
+    if not L1 or not L2 or L1 == L2:
+        pytest.skip("environment-gap: configure two distinct account regions in WRITE_LOCATION and READ_LOCATION.")
+    async with clients.create_setup_client_async(_backend="rust") as client:
+        db = await client.create_database(DATABASE_ID)
+        try:
+            await db.create_container(CONTAINER_ID, PartitionKey(path=CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH,
+                                                          kind="MultiHash"))
+            yield DATABASE_ID
+        finally:
+            await client.delete_database(DATABASE_ID)
 
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.asyncio(loop_scope="class")
-@pytest.mark.usefixtures("setup_and_teardown_async")
 class TestExcludedLocationsAsync:
-    @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
-    async def test_upsert_item_rust(self, test_data):
+    @pytest.mark.parametrize("test_data", read_and_write_item_test_data())
+    async def test_upsert_item_result_with_excluded_locations_rust(self, orders_database, test_data):
+        # Source: (new) Check the stored result separately from per-attempt regions.
+        await self._upsert(orders_database, test_data)
+
+    @pytest.mark.skip(reason="driver-gap: Gap 33 - Python request logs do not show which region handled each attempt.")
+    @pytest.mark.parametrize("test_data", read_and_write_item_test_data())
+    async def test_upsert_item_rust(self, orders_database, test_data, caplog):
         # Source: tests/test_excluded_locations_async.py::TestExcludedLocationsAsync.test_upsert_item
-        # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
+        caplog.set_level("INFO", logger="azure")
+        await self._upsert(orders_database, test_data, caplog)
 
-        # The original repeated this for multiple_write_locations in [True, False]. Rust-backed
-        # clients reject that switch ("Closed by design: Rust owns endpoint discovery and
-        # multi-write routing"), so one pass runs.
-        # Client setup
+    async def _upsert(self, database_id, test_data, caplog=None):
+        preferred, client_exclusions, request_exclusions, expected = test_data
+        options = {} if request_exclusions is None else {"excluded_locations": request_exclusions}
         async with clients.create_data_client_async(
-                _backend="rust",
-                preferred_locations=preferred_locations,
-                excluded_locations=client_excluded_locations) as client:
-            db, container = await init_container_async(client)
-
-            # API call: upsert_item
-            body = {'id': f'doc2-{str(uuid.uuid4())}'}
-            body.update(PARTITION_KEY_ITEMS)
-            if request_excluded_locations is None:
-                await container.upsert_item(body=body)
-            else:
-                await container.upsert_item(body=body, excluded_locations=request_excluded_locations)
-
-            # get location from mock_handler
-            pytest.skip(REGION_NOT_OBSERVABLE)
+            _backend="rust", preferred_locations=preferred, excluded_locations=client_exclusions
+        ) as client:
+            container = client.get_database_client(database_id).get_container_client(CONTAINER_ID)
+            item = {"id": str(uuid.uuid4()), **PARTITION_KEY_ITEMS}
+            if caplog is not None:
+                caplog.clear()
+            saved = await container.upsert_item(item, **options)
+            if caplog is not None:
+                assert_request_regions(caplog.messages, client, expected)
+            assert saved["id"] == item["id"]
+            stored = await container.read_item(item["id"], partition_key=PARTITION_KEY_VALUES)
+            assert all(stored[key] == value for key, value in item.items())

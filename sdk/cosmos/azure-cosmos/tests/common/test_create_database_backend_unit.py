@@ -15,10 +15,12 @@ when that path is removed.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 from common.async_test_helpers import run_async
 import inspect
 import json
+import typing
 import warnings
 from copy import deepcopy
 from functools import partial
@@ -1377,26 +1379,30 @@ def test_create_low_level_function_rejects_text_handle_rust(name, remaining, inc
         )
 
 
+def _assert_return_properties_overloads(client_type, method):
+    if hasattr(typing, "get_overloads"):
+        variants = typing.get_overloads(getattr(client_type, method))
+        assert [
+            typing.get_type_hints(variant, localns={"ThroughputProperties": ThroughputProperties})["return_properties"]
+            for variant in variants
+        ] == [typing.Literal[False], typing.Literal[True], bool]
+        return
+
+    # Python 3.10 does not retain overloads at runtime. Inspect their declarations in order.
+    cls = ast.parse(inspect.getsource(client_type)).body[0]
+    annotations = []
+    for node in cls.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == method:
+            if any(isinstance(d, ast.Name) and d.id == "overload" for d in node.decorator_list):
+                args = {arg.arg: arg.annotation for arg in (*node.args.args, *node.args.kwonlyargs)}
+                annotations.append(ast.unparse(args["return_properties"]))
+    assert annotations == ["Literal[False]", "Literal[True]", "bool"]
+
+
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_create_boolean_overload_preserves_literal_overloads_rust(client_type):
-    """``create_database`` declares three typed forms, in this order:
-    ``return_properties`` as ``Literal[False]``, ``Literal[True]`` and ``bool``.
-    This lets type checkers know that ``True`` returns a proxy and properties, and
-    ``False`` returns only a proxy.
-
-    It needs Python 3.11 or later, so the test skips on older versions.
-    """
-    import typing
-    from typing import Literal, get_type_hints
-    if not hasattr(typing, "get_overloads"):
-        pytest.skip("Runtime overload inspection requires Python 3.11 or later.")
-    variants = typing.get_overloads(client_type.create_database)
-    assert [
-        get_type_hints(variant, localns={"ThroughputProperties": ThroughputProperties})["return_properties"]
-        for variant in variants
-    ] == [
-        Literal[False], Literal[True], bool,
-    ]
+    """The literal False and True overloads of create_database precede its general bool overload."""
+    _assert_return_properties_overloads(client_type, "create_database")
 
 
 @pytest.mark.parametrize("is_async", [False, True])
@@ -2422,20 +2428,8 @@ def test_if_not_exists_async_timeout_or_cancel_stops_running_request_rust(stage,
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_if_not_exists_boolean_overload_preserves_literal_overloads_rust(client_type):
-    """``create_database_if_not_exists`` declares the same three typed forms, in the
-    same order, as ``create_database``.
-
-    It needs Python 3.11 or later, so the test skips on older versions.
-    """
-    import typing
-    from typing import Literal, get_type_hints
-    if not hasattr(typing, "get_overloads"):
-        pytest.skip("Runtime overload inspection requires Python 3.11 or later.")
-    variants = typing.get_overloads(client_type.create_database_if_not_exists)
-    assert [
-        get_type_hints(variant, localns={"ThroughputProperties": ThroughputProperties})["return_properties"]
-        for variant in variants
-    ] == [Literal[False], Literal[True], bool]
+    """Get-or-create declares the same three overloads, in the same order, as create_database."""
+    _assert_return_properties_overloads(client_type, "create_database_if_not_exists")
 
 
 @pytest.mark.parametrize("statuses", [[200], [404, 201], [404, 409, 200]])

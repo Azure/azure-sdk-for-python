@@ -929,16 +929,17 @@ def container_create_gsi_case(container_create_case, monkeypatch):
 @pytest.mark.parametrize(
     "timeout_source", ["call", "client", "override", "inherited", "unset"]
 )
-def test_container_create_gsi_shares_deadline_rust(
-    container_create_gsi_case, timeout_source
+@pytest.mark.parametrize("method", ["create_container", "replace_container"])
+def test_container_gsi_shares_deadline_rust(
+    container_create_gsi_case, timeout_source, method
 ):
-    """The source container lookup and the create share one deadline.
+    """The source lookup and the container write share one deadline.
 
     Covered: ``timeout=5`` on the call (deadline 105), a client default of 5
     seconds (105), a call ``timeout=3`` that overrides the client default (103), a
     deadline passed in by an outer call (104), and no timeout (no deadline). The
     outer deadline of 104 wins over ``timeout=10`` because it is earlier. The
-    internal id from the lookup is sent in the create request body.
+    internal id from the lookup is sent in the write request body.
     """
     case = container_create_gsi_case
     kwargs = {}
@@ -964,6 +965,7 @@ def test_container_create_gsi_shares_deadline_rust(
         case,
         "c1",
         PartitionKey("/pk"),
+        method=method,
         global_secondary_index={"sourceCollectionId": "orders"},
         **kwargs,
     )
@@ -982,11 +984,12 @@ def test_container_create_gsi_shares_deadline_rust(
 
 
 @pytest.mark.parametrize("already_expired", [False, True])
-def test_container_create_gsi_expired_deadline_prevents_create_rust(
-    container_create_gsi_case, already_expired
+@pytest.mark.parametrize("method", ["create_container", "replace_container"])
+def test_container_gsi_expired_deadline_prevents_write_rust(
+    container_create_gsi_case, already_expired, method
 ):
     """If the deadline passes, the call raises ``CosmosClientTimeoutError``, the
-    create is not sent and the response hook is not called.
+    write is not sent and the response hook is not called.
 
     With ``timeout=1`` the lookup uses the whole second, so the call times out
     after the lookup. With a deadline already in the past, the lookup is not sent
@@ -1003,6 +1006,7 @@ def test_container_create_gsi_expired_deadline_prevents_create_rust(
             case,
             "c1",
             PartitionKey("/pk"),
+            method=method,
             response_hook=hook,
             global_secondary_index={"sourceCollectionId": "orders"},
             **kwargs,

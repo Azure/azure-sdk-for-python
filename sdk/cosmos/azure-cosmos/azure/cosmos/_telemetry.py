@@ -526,6 +526,8 @@ class _Contribution:
         incomplete_reason = None
         if payload is not None:
             try:
+                if not isinstance(payload, dict):
+                    raise ValueError("Missing attempt schema version")
                 total, _, attempts = _decode_payload(payload)
                 complete = payload["complete"]
                 reasons = payload["incomplete_reasons"]
@@ -1126,10 +1128,8 @@ def _flag(value: object) -> bool:
     return value
 
 
-def _decode_payload(payload: object) -> tuple[int, int, list[_Attempt]]:
+def _decode_payload(payload: Mapping[str, Any]) -> tuple[int, int, list[_Attempt]]:
     # Return the total request count, the kept request count and the kept requests.
-    if not isinstance(payload, dict):
-        raise ValueError("Missing attempt schema version")
     if _integer(payload.get("schema_version")) != 2 or payload.get("error") is not None:
         raise ValueError("Unsupported schema version or attempt timing failure")
     total = _integer(payload["request_count"])

@@ -57,6 +57,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             stale.append(container)
         return stale
 
+    @pytest.mark.skip(reason="driver-gap: Gap 22 - the retry uses the partition key from the old container.")
     def test_container_recreate_create_upsert_replace_item_rust(self):
         # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_create_upsert_replace_item
         client = self.client
@@ -86,8 +87,6 @@ class TestContainerPropertiesCache(unittest.TestCase):
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
         # let's test create by replacing current container properties cache with old one
-        # Known gap 22: `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The stale client extracts the key with the old /PK path and its refreshed retry keeps it, so this create, the upsert and the replace below fail with 400 instead of recovering.
-        pytest.skip("driver-gap: after container recreation the stale client keeps the old extracted partition key, so this write fails with 400 (known gap 22).")
         created_container = old_cache.pop(0)
         try:
             created_container.create_item(body={'id': 'item1', container2_pk: 'val'})
@@ -116,6 +115,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.assertEqual(e.status_code, 400)
         self._delete_container_for_test(container_name)
 
+    @pytest.mark.skip(reason="driver-gap: Gap 22 - the retry uses the partition key from the old container.")
     def test_container_recreate_create_upsert_replace_item_sub_partitioning_rust(self):
         # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_create_upsert_replace_item_sub_partitioning
         client = self.client
@@ -145,8 +145,6 @@ class TestContainerPropertiesCache(unittest.TestCase):
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
         # let's test create by replacing current container properties cache with old one
-        # Known gap 22: `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The stale client extracts the key with the old /country,/state paths and its refreshed retry keeps it, so this create, the upsert and the replace below fail with 400 instead of recovering.
-        pytest.skip("driver-gap: after container recreation the stale client keeps the old extracted partition key, so this write fails with 400 (known gap 22).")
         created_container = old_cache.pop(0)
         try:
             created_container.create_item(body={'id': 'item1', 'county': 'ventura', 'city': 'oxnard'})

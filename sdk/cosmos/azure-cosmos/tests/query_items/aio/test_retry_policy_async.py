@@ -6,9 +6,8 @@
 The originals patch ``_retry_utility.ExecuteFunctionAsync`` to raise HTTP 429 (or
 connection resets) on every request. That Python hook is never called on the Rust
 backend, so the throttle copy injects the same 429 with a Rust fault injection rule on
-``QueryItem``. Steps and assertions are unchanged; the assertions that read the
-legacy throttle retry totals from ``client_connection.last_response_headers`` are
-skipped under known gap 29.
+``QueryItem``. The fault-injection lane checks HTTP 429. The original retry-total assertions
+remain in their original lane under Gap 29.
 """
 
 import os
@@ -21,9 +20,6 @@ import azure.cosmos.exceptions as exceptions
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes
-
-
-pytestmark = pytest.mark.cosmosSdkFaultInjection
 
 
 def _host():
@@ -64,12 +60,20 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.client.close()
 
+    @pytest.mark.skip(reason="driver-gap: Gap 29 - query responses do not expose throttle retry totals.")
     async def test_resource_throttle_retry_policy_query_async_rust(self):
         # Source: tests/test_retry_policy_async.py::TestRetryPolicyAsync.test_resource_throttle_retry_policy_query_async
-        # The legacy RetryOptions(5) connection policy has no Rust equivalent; Rust owns the
-        # throttle retry budget.
-        max_retry_attempt_count = 5
+        container = await self._query_with_throttling()
+        headers = container.client_connection.last_response_headers
+        self.assertEqual(int(headers[HttpHeaders.ThrottleRetryCount]), 5)
+        self.assertGreaterEqual(int(headers[HttpHeaders.ThrottleRetryWaitTimeInMs]), 5 * self.retry_after_in_milliseconds)
 
+    @pytest.mark.cosmosSdkFaultInjection
+    async def test_query_surfaces_injected_throttle_async_rust(self):
+        # Source: (new) A Rust query surfaces a persistent 429.
+        await self._query_with_throttling()
+
+    async def _query_with_throttling(self):
         document_definition = {'id': str(uuid.uuid4()),
                                'pk': 'pk',
                                'name': 'sample document',
@@ -91,7 +95,7 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
         container = client.get_database_client(self.TEST_DATABASE_ID).get_container_client(
             self.TEST_CONTAINER_SINGLE_PARTITION_ID)
 
-        try:
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
             query_results = container.query_items(
                 {
                     'query': 'SELECT * FROM root r WHERE r.id=@id',
@@ -101,24 +105,14 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
                 })
             async for item in query_results:
                 pass
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, StatusCodes.TOO_MANY_REQUESTS)
-            # Known gap 29: Throttle retry totals are missing from Python response metadata.
-            pytest.skip("driver-gap: known gap 29 - "
-                        "the Rust path does not expose x-ms-throttle-retry-count or "
-                        "x-ms-throttle-retry-wait-time-ms in last_response_headers.")
-            self.assertEqual(max_retry_attempt_count,
-                             container.client_connection.last_response_headers[
-                                 HttpHeaders.ThrottleRetryCount])
-            self.assertGreaterEqual(container.client_connection.last_response_headers[
-                                        HttpHeaders.ThrottleRetryWaitTimeInMs],
-                                    max_retry_attempt_count * self.retry_after_in_milliseconds)
+        self.assertEqual(caught.exception.status_code, StatusCodes.TOO_MANY_REQUESTS)
+        return container
 
     # TODO: Need to validate the query retries
     @pytest.mark.skip(
         reason="internals-only: the legacy original is unconditionally skipped and counts calls to a "
         "patched _retry_utility.ExecuteFunctionAsync, which the Rust backend never calls; Rust owns "
-        "query retries (known gap 13)."
+        "query retries (known gap 11)."
     )
     async def test_default_retry_policy_for_query_async_rust(self):
         # Source: tests/test_retry_policy_async.py::TestRetryPolicyAsync.test_default_retry_policy_for_query_async

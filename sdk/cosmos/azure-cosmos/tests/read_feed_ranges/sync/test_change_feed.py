@@ -2,8 +2,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Sync ``test_get_feed_ranges`` test against the ``_backend="rust"`` path.
 
-Self-contained: builds its own database + container in ``setUp`` and
-deletes them in ``tearDown``. The class name and method name match the
+The fixture provisions a container with a key and discovers its ranges
+with the configured data credential. The class name and method name match the
 source (apart from the method's ``_rust`` suffix) at ``tests/test_change_feed.py`` so
 test IDs differ by path and method suffix.
 
@@ -11,45 +11,31 @@ Run with::
 
     pytest --noconftest tests/read_feed_ranges/sync/test_change_feed.py -v
 """
-import os
-import unittest
-import uuid
-
 import pytest
 
-from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos import PartitionKey
+from config.clients import create_data_client, create_setup_client
+from config.settings import unique_database_id
 
 
-HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
-KEY = os.environ.get(
-    "ACCOUNT_KEY",
-    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
-)
+@pytest.fixture(scope="class")
+def setup():
+    with create_setup_client() as admin, create_data_client(_backend="rust") as reader:
+        db = admin.create_database(unique_database_id("read-feed-ranges"))
+        try:
+            container = db.create_container(id="orders", partition_key=PartitionKey("/pk"))
+            yield reader.get_database_client(db.id).get_container_client(container.id)
+        finally:
+            admin.delete_database(db.id)
 
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.unittest
-class TestChangeFeed(unittest.TestCase):
-
-    def setUp(self) -> None:
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
-        self._db_id = "legacy_change_feed_" + uuid.uuid4().hex[:8]
-        self._container_id = "c_" + uuid.uuid4().hex[:8]
-        self.database = self.client.create_database(self._db_id)
-        self.container = self.database.create_container(
-            id=self._container_id,
-            partition_key=PartitionKey(path="/pk"),
-        )
-
-    def tearDown(self) -> None:
-        try:
-            self.client.delete_database(self._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
-
-    def test_get_feed_ranges_rust(self):
+@pytest.mark.usefixtures("setup")
+class TestChangeFeed:
+    def test_get_feed_ranges_rust(self, setup):
         """A container on a single physical partition reports exactly one feed range.
 
         Feed ranges are how a caller splits a change feed or a query across
@@ -60,5 +46,5 @@ class TestChangeFeed(unittest.TestCase):
         would have workers processing ranges that do not exist.
         """
         # Source: tests/test_change_feed.py::TestChangeFeed.test_get_feed_ranges
-        result = list(self.container.read_feed_ranges())
+        result = list(setup.read_feed_ranges())
         assert len(result) == 1

@@ -222,6 +222,7 @@ class AsyncContainerHelper(ContainerHelperBase):
         *,
         response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]] = None,
         kwargs: Optional[Mapping[str, Any]] = None,
+        deadline: Optional[float] = None,
     ) -> CosmosDict:
         """Replace container properties and give the response hook a separate copy.
 
@@ -231,6 +232,7 @@ class AsyncContainerHelper(ContainerHelperBase):
         :param Any container_link: Container resource link.
         :param Mapping[str, Any] container_definition: Replacement container properties.
         :param Mapping[str, Any] request_options: Internal replacement options.
+        :keyword float or None deadline: End time shared with the source container lookup.
         :keyword callable or None response_hook: Synchronous callback receiving copied headers and properties.
         :keyword Mapping[str, Any] or None kwargs: Remaining operation keywords forwarded to execution.
         :return: Replaced container properties with response headers.
@@ -247,9 +249,11 @@ class AsyncContainerHelper(ContainerHelperBase):
                 kwargs=operation_kwargs,
             )
 
+        remaining_timeout(deadline)
         result = await self._backend.run_operation(
             build_request=build_request,
             routing=container_change_routing(OP_REPLACE_CONTAINER, request_options, operation_kwargs),
+            deadline=deadline,
             legacy_call=lambda: self._client_connection.ReplaceContainer(
                 container_link,
                 collection=container_definition,

@@ -12,8 +12,6 @@ DISTINCT retains its original composite indexes in a separate owned container.
 Query advice retains the original unconditional emulator-related skip.
 The remaining copies create owned containers in the same database; the shared
 multi-partition container becomes an owned ``/pk`` container with 11000 RU.
-Tests that patch legacy Python internals (retry utility, execution context,
-pipeline run function) skip with ``internals-only`` where the internal is used.
 
 Run with::
 
@@ -21,22 +19,16 @@ Run with::
 """
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
 from config.clients import create_data_client, create_setup_client
 from config.settings import TestSettings
 
-import azure.cosmos._retry_utility as retry_utility
 import azure.cosmos.exceptions as exceptions
-from azure.cosmos import (
-    PartitionKey, http_constants, _endpoint_discovery_retry_policy, _synchronized_request,
-)
-from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
-from azure.cosmos._routing.feed_range_continuation import _decode_token
-from query_items._distinct_helpers import DistinctConfig, distinct_query_diagnostics
-from query_items._feed_range_helpers import create_feed_range_in_dict, create_range
+from azure.cosmos import PartitionKey, http_constants
+from query_items._distinct_helpers import DistinctConfig, check_mixed_distinct, distinct_query_diagnostics
+from query_items._feed_range_helpers import create_feed_range_in_dict, create_range, decode_composite_checkpoint
 
 
 class _QueryTestCase(unittest.TestCase):
@@ -466,6 +458,19 @@ class TestQuery(_QueryTestCase):
         )
         self.assertListEqual(list(map(lambda doc: doc["value"], list(query_iterable))), results)
 
+    def test_unordered_distinct_requires_total_limit_rust(self):
+        # Source: (new) Accepted V5 change, Gap 30 item 2.
+        for i, status in enumerate(("active", "pending", "active", "shipped")):
+            self.container.create_item({"id": str(i), "pk": str(i), "status": status})
+        options = {"enable_cross_partition_query": True, "max_item_count": 1}
+        rows = self.container.query_items("SELECT DISTINCT VALUE c.status FROM c", **options)
+        with pytest.raises(ValueError, match="400/20125"):
+            list(rows)
+        rows = list(self.container.query_items("SELECT DISTINCT TOP 2 VALUE c.status FROM c", **options))
+        assert len(rows) == len(set(rows)) == 2
+        assert set(rows) <= {"active", "pending", "shipped"}
+
+    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
     def test_distinct_rust(self):
         # Source: tests/test_query.py::TestQuery.test_distinct
         distinct_field = 'distinct_field'
@@ -498,10 +503,6 @@ class TestQuery(_QueryTestCase):
 
         padded_docs = self.config._pad_with_none(documents, distinct_field)
 
-        # Known gap 30: query_items() remaining query, paging, and continuation-token gaps, item 2.
-        pytest.skip("driver-gap: Rust rejects cross-partition unordered DISTINCT without TOP or LIMIT "
-                    "(400/20125 ClientBufferedQueryRequiresFiniteWindow) (known gap 30 item 2)"
-                    ". The documents were created.")
         self._validate_distinct(created_collection=created_collection,
                                 query='SELECT distinct c.%s from c' % distinct_field,  # nosec
                                 results=self.config._get_distinct_docs(padded_docs, distinct_field, None, False),
@@ -695,49 +696,17 @@ class TestQuery(_QueryTestCase):
         self.assertEqual(iter_list[0]['id'], doc_id)
         self._delete_container_for_test(created_collection.id)
 
-    @pytest.mark.skip(reason="internals-only: the original is unconditionally skipped and counts requests by "
-                             "patching legacy retry_utility.ExecuteFunction, which Rust never calls.")
     def test_max_item_count_honored_in_order_by_query_rust(self):
         # Source: tests/test_query.py::TestQuery.test_max_item_count_honored_in_order_by_query
-        created_collection = self._create_container_for_test("test-max-item-count" + str(uuid.uuid4()),
-                                                              PartitionKey(path="/pk"))
-        docs = []
-        for i in range(10):
-            document_definition = {'pk': 'pk', 'id': 'myId' + str(uuid.uuid4())}
-            docs.append(created_collection.create_item(body=document_definition))
+        container = self.container
+        for i in range(5):
+            container.create_item({"id": str(i), "pk": "ordered", "n": i})
+        for size in (1, 100):
+            pages = container.query_items("SELECT VALUE c.n FROM c ORDER BY c.n", partition_key="ordered", max_item_count=size).by_page()
+            batches = [[row for row in page] for page in pages]
+            assert all(len(batch) <= size for batch in batches)
+            assert [row for batch in batches for row in batch] == list(range(5))
 
-        query = 'SELECT * from c ORDER BY c._ts'
-        query_iterable = created_collection.query_items(
-            query=query,
-            max_item_count=1,
-            enable_cross_partition_query=True
-        )
-        self.validate_query_requests_count(query_iterable, 25)
-
-        query_iterable = created_collection.query_items(
-            query=query,
-            max_item_count=100,
-            enable_cross_partition_query=True
-        )
-
-        self.validate_query_requests_count(query_iterable, 5)
-        self._delete_container_for_test(created_collection.id)
-
-    def validate_query_requests_count(self, query_iterable, expected_count):
-        # Source helper: tests/test_query.py::TestQuery.validate_query_requests_count
-        self.count = 0
-        self.OriginalExecuteFunction = retry_utility.ExecuteFunction
-        retry_utility.ExecuteFunction = self._MockExecuteFunction
-        for block in query_iterable.by_page():
-            assert len(list(block)) != 0
-        retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.count, expected_count)
-        self.count = 0
-
-    def _MockExecuteFunction(self, function, *args, **kwargs):
-        # Source helper: tests/test_query.py::TestQuery._MockExecuteFunction
-        self.count += 1
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
 
     def test_non_value_aggregate_queries_rust(self):
         # Source: tests/test_query.py::TestQuery.test_unsupported_queries
@@ -763,7 +732,7 @@ class TestQuery(_QueryTestCase):
 
     @pytest.mark.skipif(
         TestSettings.data_auth_mode == "aad",
-        reason="environment-gap: post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
+        reason="environment-gap: Query ENV-4 - post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
     )
     def test_distinct_on_different_types_and_field_orders_rust(self):
         # Source: tests/test_query.py::TestQuery.test_distinct_on_different_types_and_field_orders
@@ -771,105 +740,8 @@ class TestQuery(_QueryTestCase):
             id="test-distinct-container-" + str(uuid.uuid4()),
             partition_key=PartitionKey("/pk"),
             offer_throughput=11000)
-        self.payloads = [
-            {'f1': 1, 'f2': 'value', 'f3': 100000000000000000, 'f4': [1, 2, '3'], 'f5': {'f6': {'f7': 2}}},
-            {'f2': '\'value', 'f4': [1.0, 2, '3'], 'f5': {'f6': {'f7': 2.0}}, 'f1': 1.0, 'f3': 100000000000000000.00},
-            {'f3': 100000000000000000.0, 'f5': {'f6': {'f7': 2}}, 'f2': '\'value', 'f1': 1, 'f4': [1, 2.0, '3']}
-        ]
-        pytest.skip("internals-only: the results come from patching legacy "
-                    "_QueryExecutionContextBase.__next__ with canned payloads; Rust query execution "
-                    "never calls it, so no Rust behavior would be tested.")
-        self.OriginalExecuteFunction = _QueryExecutionContextBase.__next__
-        _QueryExecutionContextBase.__next__ = self._MockNextFunction
+        check_mixed_distinct(self, created_collection, partition_key="test")
 
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f1 from c",
-            expected_results=[1],
-            get_mock_result=lambda x, i: (None, x[i]["f1"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f2 from c",
-            expected_results=['value', '\'value'],
-            get_mock_result=lambda x, i: (None, x[i]["f2"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f2 from c order by c.f2",
-            expected_results=['\'value', 'value'],
-            get_mock_result=lambda x, i: (x[i]["f2"], x[i]["f2"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f3 from c",
-            expected_results=[100000000000000000],
-            get_mock_result=lambda x, i: (None, x[i]["f3"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f4 from c",
-            expected_results=[[1, 2, '3']],
-            get_mock_result=lambda x, i: (None, x[i]["f4"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f5.f6 from c",
-            expected_results=[{'f7': 2}],
-            get_mock_result=lambda x, i: (None, x[i]["f5"]["f6"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct c.f1, c.f2, c.f3 from c",
-            expected_results=[self.payloads[0], self.payloads[1]],
-            get_mock_result=lambda x, i: (None, x[i])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct c.f1, c.f2, c.f3 from c order by c.f1",
-            expected_results=[self.payloads[0], self.payloads[1]],
-            get_mock_result=lambda x, i: (i, x[i])
-        )
-
-        _QueryExecutionContextBase.__next__ = self.OriginalExecuteFunction
-        _QueryExecutionContextBase.next = self.OriginalExecuteFunction
-
-        self._delete_container_for_test(created_collection.id)
-
-    def _validate_distinct_on_different_types_and_field_orders(self, collection, query, expected_results,
-                                                               get_mock_result):
-        # Source helper: tests/test_query.py::TestQuery._validate_distinct_on_different_types_and_field_orders
-        self.count = 0
-        self.get_mock_result = get_mock_result
-        query_iterable = collection.query_items(query, enable_cross_partition_query=True)
-        results = list(query_iterable)
-        for i in range(len(expected_results)):
-            if isinstance(results[i], dict):
-                self.assertDictEqual(results[i], expected_results[i])
-            elif isinstance(results[i], list):
-                self.assertListEqual(results[i], expected_results[i])
-            else:
-                self.assertEqual(results[i], expected_results[i])
-        self.count = 0
-
-    def _MockNextFunction(self):
-        # Source helper: tests/test_query.py::TestQuery._MockNextFunction
-        if self.count < len(self.payloads):
-            item, result = self.get_mock_result(self.payloads, self.count)
-            self.count += 1
-            if item is not None:
-                return {'orderByItems': [{'item': item}], '_rid': 'fake_rid', 'payload': result}
-            else:
-                return result
-        else:
-            raise StopIteration
 
     def test_full_pk_continuation_emits_service_token_by_default_rust(self):
         # Source: tests/test_query.py::TestQuery.test_full_pk_continuation_emits_legacy_by_default
@@ -887,7 +759,7 @@ class TestQuery(_QueryTestCase):
         token = pager.continuation_token
 
         self.assertIsNotNone(token)
-        self.assertIsNone(_decode_token(token))
+        self.assertIsNone(decode_composite_checkpoint(token))
 
     def test_full_pk_service_token_replay_resumes_same_page_rust(self):
         # Source: tests/test_query.py::TestQuery.test_full_pk_legacy_replay_resumes_same_page
@@ -906,7 +778,7 @@ class TestQuery(_QueryTestCase):
         second_page = list(pager.next())[0]
 
         self.assertIsNotNone(token)
-        self.assertIsNone(_decode_token(token))
+        self.assertIsNone(decode_composite_checkpoint(token))
 
         replay_pager = query_iterable.by_page(token)
         replay_second_page = list(replay_pager.next())[0]
@@ -942,96 +814,11 @@ class TestQuery(_QueryTestCase):
 
         self.assertListEqual(list(query_results), [None])
 
+    @pytest.mark.skip(reason="internals-only: Gap 11 - the original injects errors into the removed Python retry policy.")
     def test_query_request_params_none_retry_policy_rust(self):
         # Source: tests/test_query.py::TestQuery.test_query_request_params_none_retry_policy
-        created_collection = self._create_container_for_test(
-            "query_request_params_none_retry_policy_" + str(uuid.uuid4()), PartitionKey(path="/pk"))
-        items = [
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5},
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5},
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5}]
+        """Retry-policy injection is not a public query operation."""
 
-        for item in items:
-            created_collection.create_item(body=item)
-
-        # Known gap 11: Closed: driver-owned throttle retry waiting. Retry policies are owned by the Rust driver.
-        pytest.skip("internals-only: the errors are injected by patching legacy retry_utility.ExecuteFunction "
-                    "and the legacy endpoint-discovery retry policy; Rust never calls them and owns its retries "
-                    "(known gap 11). The items were created.")
-        self.OriginalExecuteFunction = retry_utility.ExecuteFunction
-        # Test session retry will properly push the exception when retries run out
-        retry_utility.ExecuteFunction = self._MockExecuteFunctionSessionRetry
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-                enable_cross_partition_query=True
-            )
-            fetch_results = list(items)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, 404)
-            self.assertEqual(e.sub_status, 1002)
-
-        # Test endpoint discovery retry
-        retry_utility.ExecuteFunction = self._MockExecuteFunctionEndPointRetry
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Max_retry_attempt_count = 3
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Retry_after_in_milliseconds = 10
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-                enable_cross_partition_query=True
-            )
-            fetch_results = list(items)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, http_constants.StatusCodes.FORBIDDEN)
-            self.assertEqual(e.sub_status, http_constants.SubStatusCodes.WRITE_FORBIDDEN)
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Max_retry_attempt_count = 120
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Retry_after_in_milliseconds = 1000
-
-        # Finally lets test timeout failover retry
-        retry_utility.ExecuteFunction = self._MockExecuteFunctionTimeoutFailoverRetry
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-                enable_cross_partition_query=True
-            )
-            fetch_results = list(items)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, http_constants.StatusCodes.REQUEST_TIMEOUT)
-            retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self._delete_container_for_test(created_collection.id)
-
-    def _MockExecuteFunctionSessionRetry(self, function, *args, **kwargs):
-        # Source helper: tests/test_query.py::TestQuery._MockExecuteFunctionSessionRetry
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.NOT_FOUND,
-                                                                 message="Read Session is Not Available")
-                ex_to_raise.sub_status = http_constants.SubStatusCodes.READ_SESSION_NOTAVAILABLE
-                raise ex_to_raise
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    def _MockExecuteFunctionEndPointRetry(self, function, *args, **kwargs):
-        # Source helper: tests/test_query.py::TestQuery._MockExecuteFunctionEndPointRetry
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.FORBIDDEN,
-                                                                 message="End Point Discovery")
-                ex_to_raise.sub_status = http_constants.SubStatusCodes.WRITE_FORBIDDEN
-                raise ex_to_raise
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    def _MockExecuteFunctionTimeoutFailoverRetry(self, function, *args, **kwargs):
-        # Source helper: tests/test_query.py::TestQuery._MockExecuteFunctionTimeoutFailoverRetry
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.REQUEST_TIMEOUT,
-                                                                 message="Timeout Failover")
-                raise ex_to_raise
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
 
     def test_query_pagination_without_max_item_count_rust(self):
         """Test pagination behavior without specifying max_item_count."""
@@ -1117,89 +904,21 @@ class TestQuery(_QueryTestCase):
 
         self._delete_container_for_test(created_collection.id)
 
-    def _capture_pipeline_kwarg(self, kwarg_name):
-        # Source helper: tests/test_query.py::TestQuery._capture_pipeline_kwarg
-        captured = []
-        original = _synchronized_request._PipelineRunFunction
-
-        def _wrapper(pipeline_client, request, **kwargs):
-            captured.append((str(request.url), kwargs.get(kwarg_name)))
-            return original(pipeline_client, request, **kwargs)
-
-        return captured, patch.object(
-            _synchronized_request, "_PipelineRunFunction", side_effect=_wrapper,
-        )
 
     def test_outer_timeout_propagates_through_by_page_paging_rust(self):
         # Source: tests/test_query.py::TestQuery.test_outer_timeout_propagates_through_by_page_paging
-        container = self._create_container_for_test(
-            "by_page_outer_timeout_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                container.create_item(
-                    {"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "data": i}
-                )
-
-            outer_timeout = 15
-            captured, ctx = self._capture_pipeline_kwarg("timeout")
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT * FROM c",
-                    enable_cross_partition_query=True,
-                    max_item_count=1,
-                    timeout=outer_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            # Known gap 5: Closed: runtime and operation timeout scopes. The driver applies the operation budget; Rust never calls legacy _synchronized_request.
-            pytest.skip("internals-only: per-request timeout values were captured by patching legacy "
-                        "_synchronized_request._PipelineRunFunction, which Rust never calls; the driver owns "
-                        "the operation budget (known gap 5). The paged query with timeout ran.")
-            doc_values = [t for (url, t) in captured if "/docs" in url]
-            self.assertGreater(len(doc_values), 0)
-            non_none = [t for t in doc_values if t is not None]
-            self.assertGreater(len(non_none), 0)
-            for t in non_none:
-                self.assertLessEqual(t, outer_timeout)
-        finally:
-            self._delete_container_for_test(container.id)
+        container = self.container
+        for i in range(3):
+            container.create_item({"id": str(i), "pk": "timed"})
+        pages = container.query_items("SELECT VALUE c.id FROM c", partition_key="timed", max_item_count=1, timeout=15).by_page()
+        rows = [row for page in pages for row in page]
+        assert sorted(rows) == ["0", "1", "2"]
 
     def test_connection_timeout_propagates_through_by_page_paging_rust(self):
         # Source: tests/test_query.py::TestQuery.test_connection_timeout_propagates_through_by_page_paging
-        container = self._create_container_for_test(
-            "by_page_conn_timeout_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                container.create_item(
-                    {"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "data": i}
-                )
-
-            connection_timeout = 27
-            # Known gap 5: Closed: runtime and operation timeout scopes. Rust-served operations reject per-call connection_timeout.
-            pytest.skip("accepted-vnext-change: Rust query_items rejects per-call connection_timeout with "
-                        "NotImplementedError; connection limits belong to the runtime (known gap 5)"
-                        ". The items were created.")
-            captured, ctx = self._capture_pipeline_kwarg("connection_timeout")
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT * FROM c",
-                    enable_cross_partition_query=True,
-                    max_item_count=1,
-                    connection_timeout=connection_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_values = [t for (url, t) in captured if "/docs" in url]
-            self.assertGreater(len(doc_values), 0)
-            self.assertTrue(all(t == connection_timeout for t in doc_values))
-        finally:
-            self._delete_container_for_test(container.id)
+        container = self.container
+        with pytest.raises(TypeError, match="connection_timeout"):
+            container.query_items("SELECT * FROM c", connection_timeout=27)
 
     @pytest.mark.skip(
         reason="driver-gap: Gap 30 - multi-partition feed-range AVG succeeds instead of legacy ValueError."

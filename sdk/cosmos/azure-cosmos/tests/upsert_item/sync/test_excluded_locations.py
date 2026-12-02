@@ -1,40 +1,28 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Legacy upsert (and upsert-then-delete) exclusion matrix, run through the real Rust calls.
+"""Upsert results and routing checks for client and request region exclusions."""
 
-Uses the shared test database and prefix-key container, like the original.
-The original verified each request's region from Python request logs, which
-Rust requests never reach, so that final check is skipped after the calls.
-"""
-
-import time
 import uuid
 
 import pytest
 
+from azure.cosmos import PartitionKey
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
+from common.request_regions import assert_request_regions
 from config import clients, settings
 
 CONFIG = settings.TestSettings()
-DATABASE_ID = CONFIG.TEST_DATABASE_ID
+DATABASE_ID = settings.unique_database_id("upsert-exclusions")
 CONTAINER_ID = CONFIG.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID
 PARTITION_KEY = CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY
-ITEM_ID = 'doc1'
 PARTITION_KEY_VALUES = [f'value{i+1}' for i in range(len(PARTITION_KEY))]
 PARTITION_KEY_ITEMS = dict(zip(PARTITION_KEY, PARTITION_KEY_VALUES))
-TEST_ITEM = {'id': ITEM_ID}
-TEST_ITEM.update(PARTITION_KEY_ITEMS)
 
 L0 = "Default"
 L1 = settings.TestSettings.WRITE_LOCATION
 L2 = settings.TestSettings.READ_LOCATION
 
 
-@pytest.fixture(scope="class", autouse=True)
-def _require_configured_regions():
-    # Account inspection is excluded from the client API; use configured test regions.
-    if not L1 or not L2:
-        pytest.skip("environment-gap: excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
-                    "regions.")
 L3 = "East US 2"
 
 CLIENT_ONLY_TEST_DATA = [
@@ -56,15 +44,6 @@ CLIENT_AND_REQUEST_TEST_DATA = [
     [[L1, L2], [L1, L2], [L3]],
     [[L1, L2], [L1, L2], []],
 ]
-
-# Known gap 33: serving region not visible. Rust logs and diagnostics do not name the region that served each attempt.
-REGION_NOT_OBSERVABLE = (
-    "driver-gap: the Rust upsert_item/delete_item bindings do not report the region of each "
-    "attempt; the original read request URLs from a Python logging handler that Rust requests "
-    "never reach, and client.client_connection._global_endpoint_manager does not exist on Rust. "
-    "The calls above ran with these exclusions and succeeded."
-)
-
 
 def get_test_data_with_expected_output(_client_only_output_data, _client_and_request_output_data):
     # Same as the original with TEST_DATA_TYPE == TestDataType.ALL_TESTS.
@@ -96,83 +75,79 @@ def read_and_write_item_test_data():
     return read_item
 
 
-def create_item_with_excluded_locations(container, body, excluded_locations):
-    if excluded_locations is None:
-        container.create_item(body=body)
-    else:
-        container.create_item(body=body, excluded_locations=excluded_locations)
-
-
-def init_container(preferred_locations, client_excluded_locations):
-    client = clients.create_data_client(
-        _backend="rust",
-        preferred_locations=preferred_locations,
-        excluded_locations=client_excluded_locations,
-    )
-    db = client.get_database_client(DATABASE_ID)
-    container = db.get_container_client(CONTAINER_ID)
-    return client, db, container
-
-
-@pytest.fixture(scope="class", autouse=True)
-def setup_and_teardown():
-    with clients.create_data_client(_backend="rust") as client:
-        container = client.get_database_client(DATABASE_ID).get_container_client(CONTAINER_ID)
-        container.upsert_item(body=TEST_ITEM)
-    # Waiting some time for the new items to be replicated to other regions
-    time.sleep(3)
-    yield
+@pytest.fixture(scope="class")
+def orders_database():
+    if not L1 or not L2 or L1 == L2:
+        pytest.skip("environment-gap: configure two distinct account regions in WRITE_LOCATION and READ_LOCATION.")
+    with clients.create_setup_client(_backend="rust") as client:
+        db = client.create_database(DATABASE_ID)
+        try:
+            db.create_container(CONTAINER_ID, PartitionKey(path=CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH,
+                                                          kind="MultiHash"))
+            yield DATABASE_ID
+        finally:
+            client.delete_database(DATABASE_ID)
 
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
-    @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
-    def test_upsert_item_rust(self, test_data):
+    @pytest.mark.parametrize("test_data", read_and_write_item_test_data())
+    def test_upsert_item_result_with_excluded_locations_rust(self, orders_database, test_data):
+        # Source: (new) Check the stored result separately from per-attempt regions.
+        self._upsert(orders_database, test_data)
+
+    @pytest.mark.skip(reason="driver-gap: Gap 33 - Python request logs do not show which region handled each attempt.")
+    @pytest.mark.parametrize("test_data", read_and_write_item_test_data())
+    def test_upsert_item_rust(self, orders_database, test_data, caplog):
         # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_upsert_item
-        # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
+        caplog.set_level("INFO", logger="azure")
+        self._upsert(orders_database, test_data, caplog)
 
-        # The original repeated this for multiple_write_locations in [True, False]. Rust-backed
-        # clients reject that switch ("Closed by design: Rust owns endpoint discovery and
-        # multi-write routing"), so one pass runs.
-        # Client setup and create an item
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
-        with client:
-            # API call: upsert_item
-            body = {'id': f'doc2-{str(uuid.uuid4())}'}
-            body.update(PARTITION_KEY_ITEMS)
-            if request_excluded_locations is None:
-                container.upsert_item(body=body)
-            else:
-                container.upsert_item(body=body, excluded_locations=request_excluded_locations)
+    def _upsert(self, database_id, test_data, caplog=None):
+        preferred, client_exclusions, request_exclusions, expected = test_data
+        options = {} if request_exclusions is None else {"excluded_locations": request_exclusions}
+        with clients.create_data_client(
+            _backend="rust", preferred_locations=preferred, excluded_locations=client_exclusions
+        ) as client:
+            container = client.get_database_client(database_id).get_container_client(CONTAINER_ID)
+            item = {"id": str(uuid.uuid4()), **PARTITION_KEY_ITEMS}
+            if caplog is not None:
+                caplog.clear()
+            saved = container.upsert_item(item, **options)
+            if caplog is not None:
+                assert_request_regions(caplog.messages, client, expected)
+            assert saved["id"] == item["id"]
+            stored = container.read_item(item["id"], partition_key=PARTITION_KEY_VALUES)
+            assert all(stored[key] == value for key, value in item.items())
 
-            # get location from mock_handler
-            pytest.skip(REGION_NOT_OBSERVABLE)
+    @pytest.mark.parametrize("test_data", write_item_test_data())
+    def test_delete_item_result_with_excluded_locations_rust(self, orders_database, test_data):
+        # Source: (new) Check the stored result separately from per-attempt regions.
+        self._delete(orders_database, test_data)
 
-    @pytest.mark.parametrize('test_data', write_item_test_data())
-    def test_delete_item_rust(self, test_data):
+    @pytest.mark.skip(reason="driver-gap: Gap 33 - Python request logs do not show which region handled each attempt.")
+    @pytest.mark.parametrize("test_data", write_item_test_data())
+    def test_delete_item_rust(self, orders_database, test_data, caplog):
         # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_delete_item
-        # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
+        caplog.set_level("INFO", logger="azure")
+        self._delete(orders_database, test_data, caplog)
 
-        # Single pass for the same reason as test_upsert_item_rust above.
-        # Client setup
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
-        with client:
-            # create before delete
-            item_id = f'doc2-{str(uuid.uuid4())}'
-            body = {'id': item_id}
-            body.update(PARTITION_KEY_ITEMS)
-            create_item_with_excluded_locations(container, body, request_excluded_locations)
-
-            # API call: delete_item
-            container.upsert_item(body)
-            if request_excluded_locations is None:
-                container.delete_item(item_id, PARTITION_KEY_VALUES)
-            else:
-                container.delete_item(item_id, PARTITION_KEY_VALUES, excluded_locations=request_excluded_locations)
-
-            # Verify endpoint locations
-            pytest.skip(REGION_NOT_OBSERVABLE)
+    def _delete(self, database_id, test_data, caplog=None):
+        preferred, client_exclusions, request_exclusions, expected = test_data
+        options = {} if request_exclusions is None else {"excluded_locations": request_exclusions}
+        with clients.create_data_client(
+            _backend="rust", preferred_locations=preferred, excluded_locations=client_exclusions
+        ) as client:
+            container = client.get_database_client(database_id).get_container_client(CONTAINER_ID)
+            item = {"id": str(uuid.uuid4()), **PARTITION_KEY_ITEMS}
+            container.create_item(item, **options)
+            container.upsert_item(item)
+            if caplog is not None:
+                caplog.clear()
+            container.delete_item(item["id"], partition_key=PARTITION_KEY_VALUES, **options)
+            if caplog is not None:
+                assert_request_regions(caplog.messages, client, expected)
+            with pytest.raises(CosmosResourceNotFoundError):
+                container.read_item(item["id"], partition_key=PARTITION_KEY_VALUES)

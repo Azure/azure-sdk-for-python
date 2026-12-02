@@ -115,7 +115,7 @@ def point_create(point_read, monkeypatch):
 
 @pytest.mark.parametrize("name", ["populate_query_metrics", "etag", "match_condition"])
 @pytest.mark.parametrize("value", [None, False, True])
-def test_retired_options_are_rejected_before_metadata_rust(point_create, name, value):
+def test_retired_options_are_rejected_before_sending_rust(point_create, name, value):
     """Arguments that used to be accepted now raise ``TypeError``, naming the argument.
 
     ``etag`` and ``match_condition`` never applied to create, and
@@ -137,7 +137,7 @@ def test_retired_options_are_rejected_before_metadata_rust(point_create, name, v
 ])
 @pytest.mark.parametrize("value", [None, 0, 1])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_retry_policy_controls_are_rejected_before_create_dispatch_rust(point_create, name, value, source):
+def test_retry_policy_controls_are_rejected_before_sending_rust(point_create, name, value, source):
     """Retry settings such as ``retry_total`` raise ``TypeError`` before anything is
     sent, whether passed as keywords, in ``request_options`` or in ``feed_options``.
     The caller's dict is unchanged and the hook doesn't run.
@@ -166,7 +166,7 @@ def test_retry_policy_controls_are_rejected_before_create_dispatch_rust(point_cr
     ("tracing_enable", False),
 ])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_unknown_and_transport_create_options_fail_before_dispatch_rust(point_create, name, value, source):
+def test_unknown_and_transport_create_options_fail_before_sending_rust(point_create, name, value, source):
     """Unknown settings and transport settings (``proxy``, ``stream``,
     ``retry_writes``, ``tracing_enable``) raise ``TypeError`` before anything is
     sent, even when the value is ``None`` or ``False``.
@@ -204,7 +204,7 @@ def test_unknown_and_transport_create_options_fail_before_dispatch_rust(point_cr
 ])
 @pytest.mark.parametrize("empty", [None, False, "supplied"])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_inapplicable_create_options_fail_before_dispatch_rust(
+def test_inapplicable_create_options_fail_before_sending_rust(
     point_create, name, internal, value, empty, source
 ):
     """Settings that don't apply to create, such as ``continuation`` or ``if_match``,
@@ -234,7 +234,7 @@ def test_inapplicable_create_options_fail_before_dispatch_rust(
     "X-MS-MAX-ITEM-COUNT", "x-ms-documentdb-populatequerymetrics", "If-Match", "If-None-Match",
 ])
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "nested_headers"])
-def test_inapplicable_create_header_aliases_fail_before_dispatch_rust(point_create, header, source):
+def test_inapplicable_create_header_aliases_fail_before_sending_rust(point_create, header, source):
     """Headers that don't apply to create, such as ``If-Match``, raise ``TypeError``
     before anything is sent, wherever they are passed.
     """
@@ -270,7 +270,7 @@ def test_create_validation_preserves_selected_option_mapping_rust(point_create):
     "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
 )
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_supported_nested_create_options_still_dispatch_rust(point_create, source):
+def test_supported_nested_create_options_still_send_rust(point_create, source):
     """Supported settings in ``request_options`` or ``feed_options`` reach
     azure.cosmos._rust: indexing directive, session token, throughput bucket,
     activity id, content type, partition key, custom headers and the timeout.
@@ -300,7 +300,7 @@ def test_supported_nested_create_options_still_dispatch_rust(point_create, sourc
 @pytest.mark.parametrize(
     "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
 )
-def test_supported_create_request_and_telemetry_options_still_dispatch_rust(point_create):
+def test_supported_create_request_and_telemetry_options_still_send_rust(point_create):
     """Supported keyword settings, including tracing and logging options, are
     accepted. ``priority`` on the call replaces the one in ``request_options``, and
     the response hook runs once.
@@ -358,7 +358,7 @@ def test_retry_policy_controls_still_reach_explicit_legacy_create_rust(point_cre
     ("availability_strategy", "availability_strategy", True),
 ])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_unsupported_create_settings_raise_type_error_before_dispatch_rust(
+def test_unsupported_create_settings_raise_type_error_before_sending_rust(
     point_create, name, internal, value, source
 ):
     """``retry_write``, ``connection_timeout``, ``availability_strategy`` and reserved
@@ -382,7 +382,7 @@ def test_unsupported_create_settings_raise_type_error_before_dispatch_rust(
 )
 @pytest.mark.parametrize("strategy", [None, False])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_create_without_unsupported_overrides_still_dispatches_rust(point_create, strategy, source):
+def test_create_without_unsupported_overrides_still_sends_rust(point_create, strategy, source):
     """The same settings are accepted when left empty (``None``, or ``False`` for
     ``availability_strategy``), and custom headers still reach the request.
     """
@@ -545,7 +545,7 @@ def test_falsey_hook_gets_independent_body_and_headers_rust(point_create, no_res
 
 
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
-def test_invalid_hook_is_rejected_before_metadata_rust(point_create, hook):
+def test_invalid_hook_is_rejected_before_sending_rust(point_create, hook):
     """A ``response_hook`` that can't be called raises ``TypeError`` before anything is sent."""
     with pytest.raises(TypeError, match="response_hook must be callable"):
         point_create.call({"id": "order-42"}, response_hook=hook)
@@ -555,7 +555,7 @@ def test_invalid_hook_is_rejected_before_metadata_rust(point_create, hook):
 @pytest.mark.parametrize("kind", [
     "function", "method", "partial", "callable", "partial-callable", "async-generator",
 ])
-def test_async_hook_is_rejected_before_create_dispatch_rust(point_create, kind):
+def test_async_hook_is_rejected_before_sending_rust(point_create, kind):
     """An async response hook raises ``TypeError`` before anything is sent, whatever
     its form: function, method, ``partial``, callable object or async generator.
     """
@@ -657,7 +657,7 @@ def test_explicit_options_override_feed_options_rust(point_create, timeout):
     assert point_create.events == [("metadata", timeout), ("write", timeout)]
 
 
-def test_invalid_feed_timeout_is_rejected_before_metadata_rust(point_create):
+def test_invalid_feed_timeout_is_rejected_before_sending_rust(point_create):
     """A timeout of 0 in ``feed_options`` raises ``ValueError`` before anything is sent."""
     with pytest.raises(ValueError, match="create_item timeout"):
         point_create.call({"id": "order-42"}, feed_options={"timeout": 0})
@@ -783,7 +783,7 @@ def test_create_counts_client_startup_against_time_limit_rust(point_create):
     assert point_create.events == []
 
 
-def test_create_serializes_once_before_metadata_rust(point_create, monkeypatch):
+def test_create_serializes_body_once_rust(point_create, monkeypatch):
     """The body is converted to JSON once per create. Old request path cases return early."""
     if not point_create.current_path:
         return

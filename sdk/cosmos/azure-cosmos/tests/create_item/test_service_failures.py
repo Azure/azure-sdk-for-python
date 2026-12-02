@@ -182,7 +182,7 @@ async def test_cancel_pending_create_and_recovery_rust(
     await assert_recovery(client, container, observer, body, fault, rust_create)
 
 
-async def test_cold_metadata_failure_blocks_create_and_recovers_rust(
+async def test_failed_container_lookup_blocks_create_and_recovers_rust(
     asynchronous, fault_client, variant_database, observer, monkeypatch
 ):
     """If the first container lookup fails, the create is not sent.
@@ -195,7 +195,7 @@ async def test_cold_metadata_failure_blocks_create_and_recovers_rust(
     client = await fault_client([lookup_fault, create_fault])
     container = target(client, variant_database, observer)
     rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
-    body = {"id": uuid.uuid4().hex, "pk": "metadata"}
+    body = {"id": uuid.uuid4().hex, "pk": "lookup-failure"}
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
         await invoke(container.create_item, body)
     assert (caught.value.status_code, caught.value.sub_status) == (403, 32002)

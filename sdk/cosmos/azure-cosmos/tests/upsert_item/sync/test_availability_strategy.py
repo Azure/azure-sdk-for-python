@@ -36,7 +36,7 @@ from common.fault_rule_adapters import FaultInjectionTransport, _PPAF_SKIP_REASO
 
 _GAP_14_STEPS_SKIP = ("driver-gap: threshold_steps_ms is rejected by Rust-backed clients and requests "
                       "(known gap 14: progressive read hedging and write hedging are excluded).")
-_GAP_13_RETRY_WRITE_SKIP = ("driver-gap: per-call retry_write raises NotImplementedError on the Rust item backend "
+_GAP_13_RETRY_WRITE_SKIP = ("driver-gap: per-call retry_write is unsupported on the Rust path "
                             "(known gap 13: Rust owns automatic write retries).")
 _GAP_33_LOG_SKIP = ("driver-gap: Rust requests emit no azure-core 'Request URL:' log records, so contacted regions "
                     "cannot be validated (known gap 33: legacy HTTP-log parity is not provided).")

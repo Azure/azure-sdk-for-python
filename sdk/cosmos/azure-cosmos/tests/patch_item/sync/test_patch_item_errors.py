@@ -18,7 +18,7 @@ from azure.cosmos.exceptions import (
     CosmosHttpResponseError,
     CosmosResourceNotFoundError,
 )
-from common._rust_checks import run_on_rust
+from patch_item._native import assert_native_patch
 
 pytestmark = pytest.mark.cosmosEmulator
 
@@ -41,20 +41,35 @@ def _seed(orders):
     return orders.create_item(dict(_SEED, id=item_id))
 
 
+def test_eleven_operations_with_and_without_filter_rust(container):
+    _, orders = container
+    item = _seed(orders)
+    operations = [{"op": "set", "path": f"/field{i}", "value": i} for i in range(11)]
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        orders.patch_item(item["id"], item["pk"], operations, filter_predicate="FROM c WHERE c.n = 1")
+    assert caught.value.status_code == 400
+    assert orders.read_item(item["id"], item["pk"])["_etag"] == item["_etag"]
+
+    orders.patch_item(item["id"], item["pk"], operations)
+    stored = orders.read_item(item["id"], item["pk"])
+    assert [stored[f"field{i}"] for i in range(11)] == list(range(11))
+
+
 def test_patch_missing_id_raises_not_found_rust(container):
     """Patching an id that was never created raises CosmosResourceNotFoundError with status 404."""
-    client, orders = container
+    _, orders = container
     with pytest.raises(CosmosResourceNotFoundError) as caught:
-        run_on_rust(client, lambda: orders.patch_item(
-            item="missing-" + uuid.uuid4().hex, partition_key="customerA",
-            patch_operations=[{"op": "set", "path": "/n", "value": 1}],
-        ))
+        with assert_native_patch():
+            orders.patch_item(
+                item="missing-" + uuid.uuid4().hex, partition_key="customerA",
+                patch_operations=[{"op": "set", "path": "/n", "value": 1}],
+            )
     assert caught.value.status_code == 404
 
 
 def test_patch_with_stale_etag_raises_precondition_failed_rust(container):
     """Patching with an outdated etag and IfNotModified fails with 412 instead of overwriting a newer write."""
-    client, orders = container
+    _, orders = container
     created = _seed(orders)
     orders.patch_item(
         item=created["id"], partition_key="customerA",
@@ -62,26 +77,28 @@ def test_patch_with_stale_etag_raises_precondition_failed_rust(container):
     )
 
     with pytest.raises(CosmosAccessConditionFailedError) as caught:
-        run_on_rust(client, lambda: orders.patch_item(
-            item=created["id"], partition_key="customerA",
-            patch_operations=[{"op": "set", "path": "/n", "value": 999}],
-            etag=created["_etag"], match_condition=MatchConditions.IfNotModified,
-        ))
+        with assert_native_patch():
+            orders.patch_item(
+                item=created["id"], partition_key="customerA",
+                patch_operations=[{"op": "set", "path": "/n", "value": 999}],
+                etag=created["_etag"], match_condition=MatchConditions.IfNotModified,
+            )
     assert caught.value.status_code == 412
     assert orders.read_item(created["id"], partition_key="customerA")["n"] == 1
 
 
 def test_patch_with_non_matching_filter_predicate_raises_precondition_failed_rust(container):
     """A filter_predicate that does not match the document rejects the patch with 412 and leaves it unchanged."""
-    client, orders = container
+    _, orders = container
     created = _seed(orders)
 
     with pytest.raises(CosmosAccessConditionFailedError) as caught:
-        run_on_rust(client, lambda: orders.patch_item(
-            item=created["id"], partition_key="customerA",
-            patch_operations=[{"op": "set", "path": "/n", "value": 2}],
-            filter_predicate="FROM c WHERE c.n = 99999",
-        ))
+        with assert_native_patch():
+            orders.patch_item(
+                item=created["id"], partition_key="customerA",
+                patch_operations=[{"op": "set", "path": "/n", "value": 2}],
+                filter_predicate="FROM c WHERE c.n = 99999",
+            )
     assert caught.value.status_code == 412
     stored = orders.read_item(created["id"], partition_key="customerA")
     assert stored["n"] == 1
@@ -90,12 +107,13 @@ def test_patch_with_non_matching_filter_predicate_raises_precondition_failed_rus
 
 def test_patch_incr_on_path_with_missing_parent_raises_bad_request_rust(container):
     """An incr on a path whose parent does not exist fails with CosmosHttpResponseError status 400."""
-    client, orders = container
+    _, orders = container
     created = _seed(orders)
 
     with pytest.raises(CosmosHttpResponseError) as caught:
-        run_on_rust(client, lambda: orders.patch_item(
-            item=created["id"], partition_key="customerA",
-            patch_operations=[{"op": "incr", "path": "/definitely/not/here", "value": 1}],
-        ))
+        with assert_native_patch():
+            orders.patch_item(
+                item=created["id"], partition_key="customerA",
+                patch_operations=[{"op": "incr", "path": "/definitely/not/here", "value": 1}],
+            )
     assert caught.value.status_code == 400

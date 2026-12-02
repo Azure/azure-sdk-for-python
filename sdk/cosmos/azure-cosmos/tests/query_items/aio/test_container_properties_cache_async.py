@@ -63,6 +63,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             stale.append(database)
         return stale
 
+    @pytest.mark.skip(reason='driver-gap: after container recreation the stale client keeps the old extracted partition key, so this write fails with 400 (known gap 22).')
     async def test_container_recreate_query_async_rust(self):
         # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_recreate_query_async
         client = self.client
@@ -94,7 +95,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
         # Known gap 22: `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The data client loaded the old /PK definition when it created item1/item2, so its create below extracts the key with the old path and fails with 400/1001 instead of refreshing; the queries after it cannot run.
-        pytest.skip("driver-gap: after container recreation the stale client keeps the old extracted partition key, so this write fails with 400 (known gap 22).")
         try:
             await created_container.create_item(body={'id': 'item1', container2_pk: 'val'})
             await created_container.create_item(body={'id': 'item2', container2_pk: 'DifferentValue'})

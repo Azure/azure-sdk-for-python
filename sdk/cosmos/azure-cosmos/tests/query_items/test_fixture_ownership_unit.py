@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Async query fixtures must release owned resources even when setup or cleanup fails."""
+"""Query fixtures use the right client and release the resources they own."""
 
 import importlib.util
 from pathlib import Path
@@ -10,6 +10,26 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from azure.cosmos import exceptions
+
+
+def test_split_query_uses_data_client_not_provisioning_client_rust(monkeypatch):
+    from query_items.sync import test_query_feed_range_multipartition as split
+
+    setup = MagicMock()
+    data = MagicMock()
+    monkeypatch.setattr(split, "create_setup_client", lambda **_: setup)
+    monkeypatch.setattr(split, "create_data_client", lambda **_: data)
+    monkeypatch.setattr(split, "REPRO_DOC_COUNT", 0)
+    fixture = split.repro_setup.__wrapped__()
+    try:
+        next(fixture)
+        data_db = data.__enter__.return_value.get_database_client.return_value
+        assert split._get_container() is data_db.get_container_client.return_value
+        setup.get_database_client.assert_not_called()
+    finally:
+        fixture.close()
+    setup.delete_database.assert_called_once_with(split.DATABASE_ID)
+    assert not split._REPRO_STATE
 
 
 @pytest.mark.parametrize("failure,expected", [

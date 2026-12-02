@@ -315,13 +315,7 @@ class TestPerPartitionCircuitBreakerMM:
         container = setup['col']
         return container, doc, expected_uri, uri_down, fault_injection_container, custom_transport, predicate
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also "
-                              "requires a multi-region multi-write account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - the Rust client does not expose the Python circuit breaker counters.")
     @pytest.mark.parametrize("write_operation, error", write_operations_and_errors())
     def test_write_consecutive_failure_threshold_rust(self, write_operation, error):
         # Source: tests/test_per_partition_circuit_breaker_mm.py::TestPerPartitionCircuitBreakerMM.test_write_consecutive_failure_threshold
@@ -376,13 +370,7 @@ class TestPerPartitionCircuitBreakerMM:
             _partition_health_tracker.INITIAL_UNAVAILABLE_TIME_MS = original_unavailable_time
         validate_unhealthy_partitions(global_endpoint_manager, 0)
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also "
-                              "requires a multi-region multi-write account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - the Rust client does not expose the Python circuit breaker counters.")
     @pytest.mark.parametrize("write_operation, error", write_operations_and_errors())
     def test_write_failure_rate_threshold_rust(self, write_operation, error):
         # Source: tests/test_per_partition_circuit_breaker_mm.py::TestPerPartitionCircuitBreakerMM.test_write_failure_rate_threshold
@@ -419,11 +407,7 @@ class TestPerPartitionCircuitBreakerMM:
             # restore minimum requests
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds); "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also requires a multi-region account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - the Rust client does not expose the Python circuit breaker counters.")
     @pytest.mark.cosmosCircuitBreakerMultiRegion
     @pytest.mark.parametrize("read_operation, error", read_operations_and_errors())
     def test_read_failure_rate_threshold_rust(self, read_operation, error):
@@ -461,13 +445,7 @@ class TestPerPartitionCircuitBreakerMM:
             # restore minimum requests
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also "
-                              "requires a multi-region multi-write account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - the Rust client does not expose the Python circuit breaker counters.")
     def test_stat_reset_rust(self):
         # Source: tests/test_per_partition_circuit_breaker_mm.py::TestPerPartitionCircuitBreakerMM.test_stat_reset
         status_code = 500
@@ -512,13 +490,7 @@ class TestPerPartitionCircuitBreakerMM:
         finally:
             _partition_health_tracker.REFRESH_INTERVAL_MS = 60 * 1000
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
-                              "(client_connection._global_endpoint_manager partition_health_tracker, "
-                              "_partition_health_tracker thresholds) and the identity of the transport-injected "
-                              "exception; "
-                              "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
-                              "Also "
-                              "requires a multi-region multi-write account.")
+    @pytest.mark.skip(reason="driver-gap: Gap 38 - the Rust client does not expose the Python circuit breaker counters.")
     @pytest.mark.parametrize("read_operation, write_operation", operations())
     def test_service_request_error_rust(self, read_operation, write_operation):
         # Source: tests/test_per_partition_circuit_breaker_mm.py::TestPerPartitionCircuitBreakerMM.test_service_request_error

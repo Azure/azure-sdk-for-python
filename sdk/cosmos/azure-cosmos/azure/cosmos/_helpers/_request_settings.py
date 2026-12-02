@@ -446,10 +446,16 @@ def validate_operation_timeout(timeout: Any, operation: str = "") -> None:
 
     Only integers and floats are accepted as durations, not booleans. Raise
     ValueError for invalid values, naming the operation when one is supplied.
+
+    :param timeout: The timeout to validate, in seconds, or None.
+    :type timeout: Any
+    :param str operation: Optional operation name for the error message.
     """
     if not is_supported_operation_timeout(timeout):
         prefix = f"{operation} timeout" if operation else "timeout"
-        raise ValueError(f"{prefix} must be None or a finite number of seconds >= 1 and < 2**64 after conversion to float.")
+        raise ValueError(
+            f"{prefix} must be None or a finite number of seconds >= 1 and < 2**64 after conversion to float."
+        )
 
 
 def apply_no_response_on_write_default(

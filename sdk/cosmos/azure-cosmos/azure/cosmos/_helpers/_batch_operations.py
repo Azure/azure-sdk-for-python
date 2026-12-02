@@ -23,8 +23,13 @@ from ..exceptions import CosmosBatchOperationError
 from ._item_operations import normalize_item_partition_key, validate_item_options
 from ._item_prep import prepare_item_deadline
 from ._partition_key import normalize_partition_key
-from ._request_settings import build_request_headers_and_settings, compose_item_options
-from ._response_parse import build_response_headers, parse_response_body
+from ._request_settings import (
+    build_request_headers_and_settings,
+    compose_item_options,
+    get_match_headers,
+    reject_unsupported_feed_options,
+)
+from ._response_parse import build_response_headers, parse_response_body, validate_response_hook_is_synchronous
 from ._wire_encoding import serialize_body_to_bytes
 
 
@@ -42,19 +47,24 @@ def prepare_batch(
     """
     started = time.monotonic()
     kwargs = dict(kwargs)
-    hook = kwargs.get("response_hook")
+    hook = kwargs.pop("response_hook", None)
     if hook is not None and not callable(hook):
         raise TypeError("execute_item_batch response_hook must be callable.")
-    # The public method already warned that etag and match_condition are ignored.
-    kwargs.pop("etag", None)
-    kwargs.pop("match_condition", None)
+    validate_response_hook_is_synchronous(hook, OP_EXECUTE_ITEM_BATCH)
+    # Validate the deprecated batch-wide pair without applying it to any operation.
+    get_match_headers({name: kwargs.pop(name) for name in ("etag", "match_condition") if name in kwargs})
     # Accept feed_options as another name for request_options; the time limit
     # below reads its timeout from request_options.
     if "request_options" not in kwargs:
         kwargs["request_options"] = kwargs.get("feed_options")
     deadline = prepare_item_deadline(kwargs, OP_EXECUTE_ITEM_BATCH, started)
     options = compose_item_options(kwargs)
-    validate_item_options({"kwargs": kwargs}, options)
+    validate_item_options({"kwargs": kwargs}, options, operation=OP_EXECUTE_ITEM_BATCH)
+    reject_unsupported_feed_options(
+        OP_EXECUTE_ITEM_BATCH,
+        kwargs.keys() - {"timeout", "connection_timeout", "tracing_options", "tracing_attributes", "logger", "logging_enable"},
+        options,
+    )
     # Batch preparation is part of the proxy implementation and shares its internal defaults.
     context = proxy._client_context  # pylint: disable=protected-access
     context.defaults.apply_to_options(options)

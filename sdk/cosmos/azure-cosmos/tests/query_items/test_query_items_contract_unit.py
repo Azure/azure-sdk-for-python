@@ -212,6 +212,38 @@ def test_hybrid_limit_is_snapshotted_separately_from_vector_limit_rust(
     )
 
 
+@pytest.mark.parametrize("source", ["request_options", "feed_options"])
+@pytest.mark.parametrize("override", [False, True])
+def test_query_option_precedence_rust(query, source, override):
+    nested = {
+        "populateQueryMetrics": True, "populateIndexMetrics": True, "populateQueryAdvice": True,
+        "enableScanInQuery": True, "responseContinuationTokenLimitInKb": 2, "fullTextScoreScope": "Global",
+    }
+    flag = False if override else None
+    pager = query.proxy.query_items(
+        "SELECT * FROM c", **{source: nested}, populate_query_metrics=flag, populate_index_metrics=flag,
+        populate_query_advice=flag, enable_scan_in_query=flag, continuation_token_limit=0 if override else None,
+        full_text_score_scope="Local" if override else None,
+    )
+    query.collect(pager)
+    assert query.calls
+    for prepared, _, _ in query.calls:
+        settings = prepared.settings.query
+        assert (settings.populate_query_metrics, settings.populate_index_metrics,
+                settings.populate_query_advice, settings.enable_scan) == ((None if override else True),) * 4
+        assert settings.continuation_limit_kb == (None if override else 2)
+        assert settings.full_text_score_scope == ("Local" if override else "Global")
+
+
+def test_query_rejects_async_response_hook_before_iteration_rust(query):
+    async def hook(headers, rows):
+        pass
+
+    with pytest.raises(TypeError, match="query_items response_hook must be synchronous"):
+        query.proxy.query_items("SELECT * FROM c", response_hook=hook)
+    assert not query.calls
+
+
 @pytest.mark.parametrize("scope", [None, "Local", "Global"])
 @pytest.mark.parametrize("nested", [False, True])
 def test_full_text_scope_reaches_retained_query_settings_rust(query, scope, nested):
@@ -606,7 +638,7 @@ def test_nonresumable_queries_enumerate_but_bookmark_access_raises_rust(query):
 
     Queries like ``DISTINCT`` hold state the service cannot hand back in a
     token. Paging works normally all the way to the end, but asking for the
-    continuation token raises ``NotImplementedError``.
+    continuation token raises ``ValueError``.
 
     Refusing is the honest answer: returning a token that silently produced
     wrong or duplicate rows on resume would be far worse than an error at the
@@ -615,7 +647,7 @@ def test_nonresumable_queries_enumerate_but_bookmark_access_raises_rust(query):
     query.resumable = False
     pages = query.proxy.query_items("SELECT DISTINCT VALUE c.value FROM c").by_page()
     assert query.next_page(pages)[0]["id"] == "a"
-    with pytest.raises(NotImplementedError, match="cannot be resumed"):
+    with pytest.raises(ValueError, match="cannot be resumed"):
         _ = pages.continuation_token
     assert query.next_page(pages) == [7, None, ["value"], "text"]
     with pytest.raises((StopIteration, StopAsyncIteration)):
@@ -813,7 +845,7 @@ def test_binding_query_preserves_service_body_scope_and_requires_typed_handle_ru
 
     from azure.cosmos._backend.contracts import PreparedPageRequest, QueryScope
 
-    native = pytest.importorskip("azure.cosmos._rust")
+    native = pytest.importorskip("azure.cosmos._rust", reason="environment-gap: Query ENV-6 - the native Cosmos extension is not installed.")
     cursor = native._ItemFeedCursor()
     body = b'{"query":"SELECT VALUE @p","parameters":[{"name":"@p","value":1}]}'
     prepared = PreparedPageRequest(
@@ -910,9 +942,9 @@ def test_query_body_scope_options_and_client_defaults_are_preserved_rust(query):
         ({"continuation_token_limit": True}, ValueError),
         ({"continuation_token_limit": 0.5}, ValueError),
         ({"availability_strategy": "True"}, TypeError),
-        ({"initial_headers": {"X-MS-Start-EPK": "00"}}, NotImplementedError),
-        ({"initial_headers": {"Authorization": "override"}}, NotImplementedError),
-        ({"request_options": {"partitionKeyRangeId": "0"}}, NotImplementedError),
+        ({"initial_headers": {"X-MS-Start-EPK": "00"}}, TypeError),
+        ({"initial_headers": {"Authorization": "override"}}, TypeError),
+        ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
         ({"unknown_option": 1}, TypeError),
         ({"continuation": 1}, ValueError),
         ({"continuation": "q1.invalid"}, ValueError),
@@ -933,8 +965,8 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch_rust(
     ``TypeError`` covers unknown keywords and wrong types, such as a string
     where a bool is expected.
 
-    ``NotImplementedError`` covers things the Rust path does not support yet
-    -- pinned partition key ranges and overriding the authorization or EPK headers.
+    Pinned partition key ranges and overrides of authorization or EPK headers
+    also raise ``TypeError``.
     Accepting and ignoring these would let a
     customer believe a setting took effect.
 
@@ -951,15 +983,16 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch_rust(
 @pytest.mark.parametrize("kwargs,error,names", [
     ({"max_itm_count": 10}, TypeError, ["max_itm_count"]),
     ({"unknown_option": None, "max_itm_count": 10}, TypeError, ["unknown_option", "max_itm_count"]),
-    ({"connection_timeout": None}, NotImplementedError, ["connection_timeout"]),
-    ({"retry_total": 0}, NotImplementedError, ["retry_total"]),
+    ({"connection_timeout": None}, TypeError, ["connection_timeout"]),
+    ({"retry_total": 0}, TypeError, ["retry_total"]),
+    ({"feed_options": {"retry_total": 0}}, TypeError, ["retry_total"]),
     (
         {
             "connection_timeout": 2,
             "request_options": {"partitionKeyRangeId": "private-value"},
             "initial_headers": {"Authorization": "private-value", "User-Agent": "private-value"},
         },
-        NotImplementedError,
+        TypeError,
         ["connection_timeout", "partitionKeyRangeId", "Authorization", "User-Agent"],
     ),
     (
@@ -1152,8 +1185,8 @@ def test_errors_do_not_replay_and_keep_last_delivered_bookmark_rust(query):
     pages = query.proxy.query_items("SELECT * FROM c").by_page()
     query.next_page(pages)
     previous = pages.continuation_token
-    query.failure = NotImplementedError("unsupported query feature")
-    with pytest.raises(NotImplementedError):
+    query.failure = RuntimeError("unsupported query feature")
+    with pytest.raises(RuntimeError, match="unsupported query feature"):
         query.next_page(pages)
     assert pages.continuation_token == previous
     with pytest.raises(RuntimeError, match="failed"):
@@ -1319,6 +1352,41 @@ def test_rust_query_cross_partition_defaults_rust(query, scope, query_options, e
     assert not query.connection.mock_calls
 
 
+@pytest.mark.parametrize("mapping", ["request_options", "feed_options"])
+@pytest.mark.parametrize("key,cross,expected_key,expected_cross", [
+    (None, None, "a", False),
+    ("b", True, "b", True),
+])
+def test_query_scope_option_precedence_rust(query, mapping, key, cross, expected_key, expected_cross):
+    pager = query.proxy.query_items(
+        "SELECT * FROM c",
+        partition_key=key,
+        enable_cross_partition_query=cross,
+        **{mapping: {"partitionKey": "a", "enableCrossPartitionQuery": False}},
+    )
+    query.collect(pager)
+    prepared = query.calls[0][0]
+    assert json.loads(partition_key_header_text(prepared)) == [expected_key]
+    assert prepared.query_scope.allow_cross_partition is expected_cross
+
+
+def test_reused_query_hook_is_cleared_before_iteration_rust(query):
+    class Collector(list):
+        def __call__(self, headers, body):
+            self.extend(body["Documents"])
+
+    hook = Collector()
+    query.pages = [["first"], None]
+    query.collect(query.proxy.query_items("SELECT VALUE c.id FROM c", response_hook=hook))
+    assert hook == ["first"]
+
+    query.pages = [["second"], None]
+    pager = query.proxy.query_items("SELECT VALUE c.id FROM c", response_hook=hook)
+    assert hook == []
+    assert query.collect(pager) == ["second"]
+    assert hook == ["second"]
+
+
 @pytest.mark.parametrize("client_context", ["legacy", "missing"])
 def test_query_requires_rust_without_legacy_execution_rust(query, client_context, monkeypatch):
     backend = SimpleNamespace(name="core-python")
@@ -1328,7 +1396,8 @@ def test_query_requires_rust_without_legacy_execution_rust(query, client_context
     )
     metadata = MagicMock(side_effect=AssertionError("query_items must not load legacy metadata"))
     monkeypatch.setattr(query.proxy, "_get_properties_with_options", metadata)
-    with pytest.raises(NotImplementedError, match="query_items requires a container client"):
+    with pytest.raises(RuntimeError if client_context == "missing" else ValueError,
+                       match="query_items requires a container client"):
         query.proxy.query_items("SELECT * FROM c")
     metadata.assert_not_called()
     assert not query.connection.mock_calls

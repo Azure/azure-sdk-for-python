@@ -55,8 +55,7 @@ from .._telemetry import trace_operation, trace_operation_async
 class _FeedRangesResult:
     """Hold one pager's ranges, its response headers, and a lock for one fetch at a time."""
 
-    def __init__(self, client_connection: Any) -> None:
-        self.connection = client_connection
+    def __init__(self) -> None:
         self.ranges: Optional[list[dict[str, Any]]] = None
         self.headers = CaseInsensitiveDict()
         self._lock = threading.Lock()
@@ -67,6 +66,8 @@ class _FeedRangesResult:
 
         :param continuation_token: Token passed to by_page; must be None.
         :type continuation_token: str or None
+        :return: A context manager that guards one fetch.
+        :rtype: contextlib.AbstractContextManager[None]
         :raises ValueError: A continuation token was passed.
         :raises RuntimeError: Another fetch is running on this pager, or the fetch ended without ranges.
         """
@@ -83,7 +84,7 @@ class _FeedRangesResult:
             self._lock.release()
 
     def process_response(self, response: BackendResponse) -> list[dict[str, Any]]:
-        """Read the ranges from the response and save its headers on this pager and the connection.
+        """Read the ranges from the response and keep the headers on this pager.
 
         :param response: Response returned for read_feed_ranges.
         :type response: ~azure.cosmos._backend.contracts.BackendResponse
@@ -91,7 +92,6 @@ class _FeedRangesResult:
         :rtype: list[dict[str, Any]]
         """
         headers = build_response_headers(response)
-        self.connection.last_response_headers = deepcopy(headers)
         ranges = parse_read_feed_ranges_payload(parse_response_body(replace(response, headers=headers)))
         self.headers.clear()
         self.headers.update(deepcopy(headers))
@@ -142,7 +142,16 @@ def _container_rid(
     container_link: str,
     properties: Mapping[str, Any],
 ) -> str:
-    """Return the container resource ID used by the legacy routing map."""
+    """Return the container resource ID used by the legacy routing map.
+
+    :param client_connection: Connection with the cached container properties.
+    :type client_connection: Any
+    :param str container_link: Container link used to look up cached properties.
+    :param properties: Properties returned for the container.
+    :type properties: Mapping[str, Any]
+    :return: The container resource ID.
+    :rtype: str
+    """
     rid = properties.get("_rid")
     if isinstance(rid, str):
         return rid
@@ -164,9 +173,9 @@ def read_feed_ranges(
     The first iteration sends the request. Later iterations of the same pager
     return copies of that result. Only ``timeout`` is accepted in ``kwargs``;
     any other keyword, including ``tracing_options`` and ``tracing_attributes``,
-    raises NotImplementedError when iteration starts.
+    raises TypeError when iteration starts.
 
-    :keyword Any client_connection: Connection that sends the request and keeps the last response headers.
+    :keyword Any client_connection: Connection providing the selected backend.
     :keyword str container_link: Container link made from database and container names.
     :keyword callable get_properties: Reads the container's properties. Used only by the legacy lookup.
     :keyword bool force_refresh: Whether to refresh the cached range information first.
@@ -181,7 +190,7 @@ def read_feed_ranges(
     supported = can_use_rust_read_feed_ranges(
         backend=backend, kwargs=kwargs
     )
-    result = _FeedRangesResult(client_connection)
+    result = _FeedRangesResult()
 
     def get_next(
         continuation_token: Optional[str],
@@ -254,14 +263,12 @@ def feed_range_from_partition_key(
     client_connection: Any,
     container_link: str,
     partition_key_value: Any,
-    get_legacy_epk_range: Callable[[Any], Range],
 ) -> dict[str, Any]:
     """Return the feed range that holds one partition key.
 
     :keyword Any client_connection: Connection that sends the request and keeps the last response headers.
     :keyword str container_link: Container link made from database and container names.
     :keyword Any partition_key_value: The partition key value.
-    :keyword callable get_legacy_epk_range: Used only by the legacy lookup.
     :return: The feed-range dictionary for the partition key.
     :rtype: dict[str, Any]
     """
@@ -277,9 +284,6 @@ def feed_range_from_partition_key(
                 backend=backend
             ),
         ),
-        legacy_call=lambda: FeedRangeInternalEpk(
-            get_legacy_epk_range(partition_key_value)
-        ).to_dict(),
         process_response=_partition_key_range_parser(client_connection),
     )
 
@@ -327,7 +331,7 @@ def read_feed_ranges_async(
 ) -> CosmosAsyncItemPaged:
     """Return an async pager that fetches the container's ranges on first iteration.
 
-    :keyword Any client_connection: Connection that sends the request and keeps the last response headers.
+    :keyword Any client_connection: Connection providing the selected backend.
     :keyword str container_link: Container link made from database and container names.
     :keyword callable get_properties: Awaits the container's properties. Used only by the legacy lookup.
     :keyword bool force_refresh: Whether to refresh the cached range information first.
@@ -342,7 +346,7 @@ def read_feed_ranges_async(
     supported = can_use_rust_read_feed_ranges(
         backend=backend, kwargs=kwargs
     )
-    result = _FeedRangesResult(client_connection)
+    result = _FeedRangesResult()
 
     async def get_next(
         continuation_token: Optional[str],
@@ -421,14 +425,12 @@ async def feed_range_from_partition_key_async(
     client_connection: Any,
     container_link: str,
     partition_key_value: Any,
-    get_legacy_epk_range: Callable[[Any], Awaitable[Range]],
 ) -> dict[str, Any]:
     """Return the feed range that contains the partition key.
 
     :keyword Any client_connection: Connection that sends the request and keeps the last response headers.
     :keyword str container_link: Container link made from database and container names.
     :keyword Any partition_key_value: The partition key value.
-    :keyword callable get_legacy_epk_range: Used only by the legacy lookup.
     :return: The feed-range dictionary for the partition key.
     :rtype: dict[str, Any]
     """
@@ -440,11 +442,6 @@ async def feed_range_from_partition_key_async(
             partition_key_value=partition_key_value,
         )
 
-    async def run_legacy() -> dict[str, Any]:
-        return FeedRangeInternalEpk(
-            await get_legacy_epk_range(partition_key_value)
-        ).to_dict()
-
     return await backend.run_operation(
         build_request=build_request,
         routing=OperationRouting(
@@ -453,7 +450,6 @@ async def feed_range_from_partition_key_async(
                 backend=backend
             ),
         ),
-        legacy_call=run_legacy,
         process_response=_partition_key_range_parser(client_connection),
     )
 

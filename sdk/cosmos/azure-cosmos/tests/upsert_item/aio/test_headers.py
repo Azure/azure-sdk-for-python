@@ -112,7 +112,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
                 if message
             ).lower()
             if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
-                pytest.skip("environment-gap: delete_all_items_by_partition_key is not enabled for this account")
+                pytest.skip("environment-gap: Gap 19 - partition-key deletion is disabled on this account.")
             raise
         finally:
             await self.database.delete_container(created_collection_ref.id)

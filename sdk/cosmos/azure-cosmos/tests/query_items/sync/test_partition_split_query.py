@@ -71,7 +71,7 @@ def trigger_split(container, throughput):
         offer = container.get_throughput()
         if offer.properties['content'].get('isOfferReplacePending', False):
             if time.time() - start_time > SPLIT_TIMEOUT:  # timeout test at 10 minutes
-                raise unittest.SkipTest("Partition split didn't complete in time")
+                raise unittest.SkipTest("environment-gap: Query ENV-1 - Partition split didn't complete in time")
             else:
                 print("Waiting for split to complete")
                 time.sleep(SLEEP_TIME)
@@ -154,7 +154,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
         offer = self.key_container.get_throughput()
         while True:
             if time.time() - start_time > self.MAX_TIME:  # timeout test at 10 minutes
-                self.skipTest("Partition split didn't complete in time")
+                self.skipTest("environment-gap: Query ENV-1 - Partition split didn't complete in time")
             if offer.properties['content'].get('isOfferReplacePending', False):
                 time.sleep(30)  # wait for the offer to be replaced, check every 30 seconds
                 offer = self.key_container.get_throughput()
@@ -224,7 +224,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
             # Verify: Access routing map
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )
@@ -318,7 +318,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
             # Verify: Access routing map and validate both code paths
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )
@@ -401,7 +401,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
             # Verify initial state: Both have 1 partition
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )
@@ -533,7 +533,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )
@@ -649,7 +649,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )
@@ -711,7 +711,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )
@@ -783,7 +783,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )
@@ -857,7 +857,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )
@@ -979,7 +979,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
             # internals-only: the routing map is owned by the Rust driver.
             pytest.skip(
-                "internals-only: the partition-key-range routing map lives in the Rust driver; Rust "
+                "internals-only: Query TEST-1 - the partition-key-range routing map lives in the Rust driver; Rust "
                 "queries never populate the legacy Python client_connection._routing_map_provider "
                 "and expose no routing-map inspection hook, so the remaining routing-map steps cannot run."
             )

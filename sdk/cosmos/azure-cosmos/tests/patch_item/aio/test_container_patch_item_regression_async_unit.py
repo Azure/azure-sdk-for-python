@@ -3,46 +3,23 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Tests for the async patch path (no network).
+"""Rust dispatch tests for patch_item."""
 
-The async version of the sync patch tests. They check that options the
-caller passes are kept, and that plain and filtered patches use the Rust
-backend without legacy replay.
-"""
 import unittest
 from unittest.mock import AsyncMock, MagicMock
-
 from azure.core.utils import CaseInsensitiveDict
-
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import OP_PATCH_ITEM
 from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
 from azure.cosmos.aio._container import ContainerProxy
 from azure.cosmos._helpers._client_context import CosmosClientContext
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 
 
 _OPERATIONS = [
     {"op": "add", "path": "/color", "value": "yellow"},
     {"op": "incr", "path": "/number", "value": 7},
 ]
-
-
-def _make_async_proxy(rid="rid-cached"):
-    """Build a real async container over a fake connection."""
-    cc = MagicMock()
-    container_link = "dbs/db/colls/c"
-
-    cache = {container_link: {"_rid": rid}}
-    cc._container_properties_cache = cache
-    cc.container_properties_cache = cache
-
-    cc._backend = ASYNC_LEGACY_BACKEND
-    cc.PatchItem = AsyncMock(return_value={"id": "patch_item", "_rid": rid})
-
-    proxy = ContainerProxy(cc, "dbs/db", "c", _client_context=CosmosClientContext(cc._backend))
-    return proxy, cc
 
 
 class _CapturingAsyncSender(AsyncCosmosBackend):
@@ -69,29 +46,13 @@ class _CapturingAsyncSender(AsyncCosmosBackend):
 
 
 class TestAsyncContainerPatchItemRouting(unittest.IsolatedAsyncioTestCase):
-    """The async patch behaves the same as the sync patch."""
-
-    async def test_caller_request_options_are_merged_not_overwritten_rust(self):
-        """Options the caller passes are kept alongside the partition key
-        (the async half of the merge guard)."""
-        proxy, cc = _make_async_proxy()
-
-        await proxy.patch_item(
-            "patch_item", "a", _OPERATIONS,
-            request_options={"customKey": "customValue"},
-        )
-
-        forwarded_options = cc.PatchItem.call_args.kwargs["options"]
-        self.assertEqual(forwarded_options["customKey"], "customValue")
-        self.assertEqual(forwarded_options["partitionKey"], "a")
-
     async def test_plain_patch_routes_to_backend_rust(self):
         """A plain patch goes to the Rust backend; the existing client is
         not called."""
-        proxy, cc = _make_async_proxy()
         backend = _CapturingAsyncSender()
-        cc._backend = backend
-        proxy._client_context = CosmosClientContext(backend)
+        cc = MagicMock()
+        cc.PatchItem = AsyncMock()
+        proxy = ContainerProxy(cc, "dbs/db", "c", _client_context=CosmosClientContext(backend))
 
         await proxy.patch_item("patch_item", "a", _OPERATIONS)
 
@@ -102,10 +63,10 @@ class TestAsyncContainerPatchItemRouting(unittest.IsolatedAsyncioTestCase):
 
     async def test_filter_predicate_patch_uses_rust_without_core_python_rust(self):
         """Filtered patches use the selected backend without legacy replay."""
-        proxy, cc = _make_async_proxy()
         backend = _CapturingAsyncSender()
-        cc._backend = backend
-        proxy._client_context = CosmosClientContext(backend)
+        cc = MagicMock()
+        cc.PatchItem = AsyncMock()
+        proxy = ContainerProxy(cc, "dbs/db", "c", _client_context=CosmosClientContext(backend))
 
         await proxy.patch_item(
             "patch_item", "a", _OPERATIONS,
@@ -114,7 +75,3 @@ class TestAsyncContainerPatchItemRouting(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(backend.executed)
         cc.PatchItem.assert_not_awaited()
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -119,65 +119,6 @@ def test_throughput_helper_itself_cannot_bypass_opt_in_rust(monkeypatch, asynchr
     assert container.mock_calls == []
 
 
-def test_rust_routing_internals_are_explicitly_excluded_without_touching_python_cache_rust():
-    class NoPythonCache:
-        @property
-        def client_connection(self):
-            raise AssertionError("Rust test must not inspect the legacy connection cache")
-
-    with pytest.warns(UserWarning, match="internals-only:.*do not establish Rust stale-routing recovery"):
-        restore = support.snapshot_split_routing_map(NoPythonCache(), "rid", legacy_routing_cache=False)
-    restore()
-
-
-def test_python_cache_snapshot_retains_warm_cache_assertion_and_scoped_restore_rust(monkeypatch):
-    monkeypatch.setattr(support._base, "GetResourceIdOrFullNameFromLink", lambda link: "name")
-    cache = {}
-    container = SimpleNamespace(
-        container_link="link",
-        client_connection=SimpleNamespace(
-            _routing_map_provider=SimpleNamespace(_collection_routing_map_by_item=cache)
-        ),
-    )
-    with pytest.raises(AssertionError, match="must warm this container"):
-        support.snapshot_split_routing_map(container, "rid", legacy_routing_cache=True)
-    cache.update(name="parent", unrelated="keep")
-    restore = support.snapshot_split_routing_map(container, "rid", legacy_routing_cache=True)
-    cache.update(name="child", rid="child", unrelated="still keep")
-    restore()
-    assert cache == {"name": "parent", "unrelated": "still keep"}
-
-
-@pytest.mark.parametrize("asynchronous", [False, True])
-@pytest.mark.parametrize("converged", [False, True])
-def test_range_polling_preserves_two_child_parent_check_without_service_rust(monkeypatch, asynchronous, converged):
-    ranges = [{"id": "1", "parents": ["0"]}, {"id": "2", "parents": ["0"]}]
-    if not converged:
-        ranges[1]["parents"] = ["other"]
-    monkeypatch.setattr(support.time, "monotonic", lambda: 1)
-    container = SimpleNamespace(container_link="owned-link", client_connection=Mock())
-
-    async def async_ranges(*args):
-        for item in ranges:
-            yield item
-
-    container.client_connection._ReadPartitionKeyRanges = Mock(
-        side_effect=async_ranges if asynchronous else lambda *args: iter(ranges)
-    )
-
-    def poll():
-        if asynchronous:
-            return asyncio.run(support.wait_for_split_ranges_async(container, "0", 0))
-        return support.wait_for_split_ranges(container, "0", 0)
-
-    if converged:
-        poll()
-    else:
-        with pytest.raises(unittest.SkipTest, match="environment-gap: Physical split did not converge"):
-            poll()
-    container.client_connection._ReadPartitionKeyRanges.assert_called_once_with("owned-link")
-
-
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("timeout", [False, True])
 def test_split_control_uses_one_throughput_attempt_and_bounded_polling_rust(monkeypatch, asynchronous, timeout):
@@ -201,7 +142,7 @@ def test_split_control_uses_one_throughput_attempt_and_bounded_polling_rust(monk
         return support.trigger_split(container, 11000)
 
     if timeout:
-        with pytest.raises(unittest.SkipTest, match="environment-gap: Partition split"):
+        with pytest.raises(unittest.SkipTest, match="environment-gap: LV-23: Partition split"):
             trigger()
     else:
         trigger()

@@ -7,9 +7,7 @@ The original method and document definitions are retained. Owned setup uses
 physical partition, and the original's explicit Range indexes match the default
 indexing policy. The helper omits only the private legacy QueryIterable identity
 assertion; ItemPaged, IDs, ordering, page sizes, counts, and exhaustion remain.
-No original test module is imported. The TOP-without-ORDER-BY copies read
-legacy partition key ranges and per-range QueryFeed results, so they stop with
-an internals-only skip where those internals are first used.
+Unordered TOP checks the selected documents without assuming a partition traversal order.
 """
 
 import unittest
@@ -20,9 +18,7 @@ from azure.core.paging import ItemPaged
 
 from config.clients import create_data_client, create_setup_client
 
-import azure.cosmos._base as base
 from azure.cosmos import PartitionKey
-from azure.cosmos import _query_iterable as query_iterable
 
 
 @pytest.mark.cosmosQuery
@@ -44,7 +40,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         )
         self.created_container = self.client.get_database_client(
             self.database_id).get_container_client(created_container_ref.id)
-        self.collection_link = 'dbs/' + self.database_id + '/colls/' + self.created_container.id
         self.document_definitions = []
         for i in range(20):
             d = {'id': str(i),
@@ -216,124 +211,29 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
 
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
+    def _check_unordered_top(self, query, count):
+        expected = {doc["id"] for doc in self.document_definitions}
+        pages = self.created_container.query_items(query, enable_cross_partition_query=True, max_item_count=2).by_page()
+        ids = []
+        for page in pages:
+            rows = list(page)
+            self.assertLessEqual(len(rows), 2)
+            ids.extend(row["id"] for row in rows)
+        self.assertEqual(len(ids), count)
+        self.assertEqual(len(set(ids)), count)
+        self.assertTrue(set(ids) <= expected)
+
     def test_top_query_rust(self):
         # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_top_query
-        # test a simple top query without order by.
-        # The rewrittenQuery in the query execution info responded by backend will be empty
-
-        pytest.skip("internals-only: expected results are built from legacy "
-                    "client_connection._ReadPartitionKeyRanges and per-range QueryFeed pages, which the "
-                    "Rust-backed client does not expose. The documents were created.")
-        partition_key_ranges = list(self.client.client_connection._ReadPartitionKeyRanges(self.collection_link))
-
-        docs_by_partition_key_range_id = self.find_docs_by_partition_key_range_id()
-
-        # find the first two non-empty target partition key ranges
-        cnt = 0
-        first_two_ranges_results = []
-        for r in partition_key_ranges:
-            if cnt >= 2:
-                break
-            p_id = r['id']
-            if len(docs_by_partition_key_range_id[p_id]) > 0:
-                first_two_ranges_results.extend(docs_by_partition_key_range_id[p_id])
-                cnt += 1
-
-        # sanity checks
-        self.assertEqual(cnt, 2)
-        self.assertLess(2, len(partition_key_ranges))
-
-        # sanity check
-        self.assertLess(len(first_two_ranges_results), len(self.document_definitions))
-        self.assertGreater(len(first_two_ranges_results), 1)
-
-        expected_ordered_ids = [d['id'] for d in first_two_ranges_results]
-
-        # a top query, the results will be sorted based on the target partition key range
-        query = {
-            'query': 'SELECT top %d * FROM root r' % len(expected_ordered_ids)  # nosec
-        }
-        self.execute_query_and_validate_results(query, expected_ordered_ids)
+        self._check_unordered_top({"query": "SELECT TOP 7 * FROM root r"}, 7)
 
     def test_top_query_as_string_rust(self):
         # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_top_query_as_string
-        # test a simple top query without order by.
-        # The rewrittenQuery in the query execution info responded by backend will be empty
-
-        pytest.skip("internals-only: expected results are built from legacy "
-                    "client_connection._ReadPartitionKeyRanges and per-range QueryFeed pages, which the "
-                    "Rust-backed client does not expose. The documents were created.")
-        partition_key_ranges = list(self.client.client_connection._ReadPartitionKeyRanges(self.collection_link))
-
-        docs_by_partition_key_range_id = self.find_docs_by_partition_key_range_id()
-
-        # find the first two non-empty target partition key ranges
-        cnt = 0
-        first_two_ranges_results = []
-        for r in partition_key_ranges:
-            if cnt >= 2:
-                break
-            p_id = r['id']
-            if len(docs_by_partition_key_range_id[p_id]) > 0:
-                first_two_ranges_results.extend(docs_by_partition_key_range_id[p_id])
-                cnt += 1
-
-        # sanity checks
-        self.assertEqual(cnt, 2)
-        self.assertLess(2, len(partition_key_ranges))
-
-        # sanity check
-        self.assertLess(len(first_two_ranges_results), len(self.document_definitions))
-        self.assertGreater(len(first_two_ranges_results), 1)
-
-        expected_ordered_ids = [d['id'] for d in first_two_ranges_results]
-
-        # a top query, the results will be sorted based on the target partition key range
-        query = 'SELECT top %d * FROM root r' % len(expected_ordered_ids)  # nosec
-        self.execute_query_and_validate_results(query, expected_ordered_ids)
+        self._check_unordered_top("SELECT TOP 7 * FROM root r", 7)
 
     def test_parametrized_top_query_rust(self):
         # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_parametrized_top_query
-        # test a simple parameterized query without order by.
-        # The rewrittenQuery in the query execution info responded by backend will be empty
-
-        pytest.skip("internals-only: expected results are built from legacy "
-                    "client_connection._ReadPartitionKeyRanges and per-range QueryFeed pages, which the "
-                    "Rust-backed client does not expose. The documents were created.")
-        partition_key_ranges = list(self.client.client_connection._ReadPartitionKeyRanges(self.collection_link))
-
-        docs_by_partition_key_range_id = self.find_docs_by_partition_key_range_id()
-
-        # find the first two non-empty target partition key ranges
-        cnt = 0
-        first_two_ranges_results = []
-        for r in partition_key_ranges:
-            if cnt >= 2:
-                break
-            p_id = r['id']
-            if len(docs_by_partition_key_range_id[p_id]) > 0:
-                first_two_ranges_results.extend(docs_by_partition_key_range_id[p_id])
-                cnt += 1
-
-        # sanity checks
-        self.assertEqual(cnt, 2)
-        self.assertLess(2, len(partition_key_ranges))
-
-        # sanity check
-        self.assertLess(len(first_two_ranges_results), len(self.document_definitions))
-        self.assertGreater(len(first_two_ranges_results), 1)
-
-        expected_ordered_ids = [d['id'] for d in first_two_ranges_results]
-
-        # a top query, the results will be sorted based on the target partition key range
-        query = {
-            'query': 'SELECT top @n * FROM root r',
-
-            "parameters": [
-                {"name": "@n", "value": len(expected_ordered_ids)}
-            ]
-        }
-        self.execute_query_and_validate_results(query, expected_ordered_ids)
+        self._check_unordered_top({"query": "SELECT TOP @n * FROM root r", "parameters": [{"name": "@n", "value": 7}]}, 7)
 
     def test_orderby_query_with_parametrized_top_rust(self):
         # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_query_with_parametrized_top
@@ -381,13 +281,10 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
 
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
+    @pytest.mark.skip(reason='driver-gap: Rust returns rows for ORDER BY over mixed number/string values instead of the legacy ValueError (known gap 30 item 5).')
     def test_orderby_query_noncomparable_orderby_item_rust(self):
         # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_query_noncomparable_orderby_item
         # Known gap 30 item 10
-        pytest.skip(
-            "driver-gap: Rust returns rows for ORDER BY over mixed number/string values instead of the "
-            "legacy ValueError (known gap 30 item 10)."
-        )
         # test orderby with different order by item type
 
         # an order by query
@@ -469,34 +366,3 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
             self.assertTrue(results[index]['boolVar'])
             self.assertTrue(int(results[index]['id']) % 2 == 0)
             index = index + 1
-
-    def find_docs_by_partition_key_range_id(self):
-        # Source helper: tests/test_orderby.py::TestCrossPartitionTopOrderBy.find_docs_by_partition_key_range_id
-        query = {
-            'query': 'SELECT * FROM root r'
-        }
-
-        partition_key_range = list(self.client.client_connection._ReadPartitionKeyRanges(self.collection_link))
-        docs_by_partition_key_range_id = {}
-        for r in partition_key_range:
-            options = {}
-
-            path = base.GetPathFromLink(self.collection_link, 'docs')
-            collection_id = base.GetResourceIdOrFullNameFromLink(self.collection_link)
-
-            def fetch_fn(options):
-                return self.client.client_connection.QueryFeed(path, collection_id, query, options, r['id'])
-
-            docResultsIterable = ItemPaged(
-                self.client.client_connection,
-                query,
-                options,
-                fetch_function=fetch_fn,
-                collection_link=self.collection_link,
-                page_iterator_class=query_iterable.QueryIterable
-            )
-
-            docs = list(docResultsIterable)
-            self.assertFalse(r['id'] in docs_by_partition_key_range_id)
-            docs_by_partition_key_range_id[r['id']] = docs
-        return docs_by_partition_key_range_id

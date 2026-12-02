@@ -245,7 +245,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             ).lower()
             if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
                 await key_db.delete_container(created_collection.id)
-                pytest.skip("environment-gap: delete_all_items_by_partition_key is not enabled for this account")
+                pytest.skip("environment-gap: Gap 19 - partition-key deletion is disabled on this account.")
             raise
 
         # check that only items from partition key 1 have been deleted

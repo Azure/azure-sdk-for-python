@@ -22,7 +22,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, MagicMock, Mock, call
 
 
 _THIS = pathlib.Path(__file__).resolve()
@@ -132,8 +132,6 @@ class TestGeneratedShapesAreWellFormed(unittest.TestCase):
             "unittest.IsolatedAsyncioTestCase",
             "async def asyncSetUp(self):",
             "await self.client.__aenter__()",
-            "async def asyncTearDown(self):",
-            "await self.client.close()",
             "async def test_container_create_item_none_options_async_rust(self):",
             "created = await self.container.create_item(",
             '_backend="rust"',
@@ -208,6 +206,27 @@ class TestGeneratedLaneMarkers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "cannot derive markers"):
                 _gen.render_legacy_file(self._spec("tests/missing.py::TestA.test_one"), source_root=tmp)
+
+
+class TestGeneratedAsyncFixtureCleanup(unittest.TestCase):
+    def test_container_setup_failure_deletes_owned_database_before_close_rust(self):
+        namespace = {"__name__": "generated_none_options_async"}
+        exec(_gen.render_legacy_file(_gen.CREATE_ITEM_AIO_NONE_OPTIONS), namespace)
+        client = MagicMock()
+        client.create_database = AsyncMock()
+        client.create_database.return_value.create_container.side_effect = RuntimeError("container setup failed")
+        client.delete_database = AsyncMock()
+        client.close = AsyncMock()
+        namespace["CosmosClient"] = Mock(return_value=client)
+        case = namespace["TestNoneOptionsAsync"]("test_container_create_item_none_options_async_rust")
+        result = unittest.TestResult()
+        case.run(result)
+        self.assertEqual(len(result.errors), 1)
+        self.assertIn("RuntimeError: container setup failed", result.errors[0][1])
+        db_id = client.create_database.await_args.args[0]
+        client.delete_database.assert_awaited_once_with(db_id)
+        client.close.assert_awaited_once_with()
+        self.assertEqual(client.mock_calls[-2:], [call.delete_database(db_id), call.close()])
 
 
 class TestGeneratedSyncFixtureCleanup(unittest.TestCase):

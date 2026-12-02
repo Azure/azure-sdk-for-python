@@ -22,7 +22,6 @@ from azure.cosmos.partition_key import PartitionKey
 from config.diagnostics import fault_rule_hit_count
 
 
-pytestmark = pytest.mark.cosmosSdkFaultInjection
 
 HPK_CONTAINER = "TestContainerHPK"
 SINGLE_PARTITION_CONTAINER = "TestSinglePartitionContainer"
@@ -179,7 +178,7 @@ class TestRetryableWrites:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
+            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is unsupported on the Rust path before any request is sent.
             pytest.skip("accepted-vnext-change: per-call retry_write is not supported on the Rust backend (known gap 13).")
             try:
                 me.container.upsert_item(test_item, retry_write=2)
@@ -403,6 +402,7 @@ class TestRetryableWrites:
                 mock.close()
             client_with_retry.close()
 
+    @pytest.mark.skip(reason="driver-gap: Gap 13 - upsert does not support caller-controlled write retries.")
     def test_retryable_writes_hpk_request_level_rust(self, setup):
         # Source: tests/test_retryable_writes.py::TestRetryableWrites.test_retryable_writes_hpk_request_level
         """Test retryable writes for a container with hierarchical partition keys."""
@@ -426,7 +426,7 @@ class TestRetryableWrites:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
+            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is unsupported on the Rust path before any request is sent.
             pytest.skip("accepted-vnext-change: per-call retry_write is not supported on the Rust backend (known gap 13).")
             try:
                 me.container.upsert_item(test_item, retry_write=2)

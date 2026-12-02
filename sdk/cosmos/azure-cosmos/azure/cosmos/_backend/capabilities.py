@@ -12,6 +12,7 @@ from . import operations as ops
 GET_OR_CREATE_DATABASE = "create_database_if_not_exists"
 GET_OR_CREATE_CONTAINER = "create_container_if_not_exists"
 REPLACE_THROUGHPUT = "replace_throughput"
+REPLACE_DATABASE_THROUGHPUT = "replace_database_throughput"
 GET_DATABASE_THROUGHPUT = "get_database_throughput"
 GET_CONTAINER_THROUGHPUT = "get_container_throughput"
 
@@ -143,21 +144,30 @@ class OpCapability:
 CAPABILITIES: dict[str, OpCapability] = {
     ops.OP_EXECUTE_ITEM_BATCH: OpCapability(
         frozenset({ops.OP_EXECUTE_ITEM_BATCH}),
+        unsupported_error_type=TypeError,
     ),
     GET_CONTAINER_THROUGHPUT: OpCapability(
         frozenset({ops.OP_GET_THROUGHPUT}),
+        unsupported_error_type=TypeError,
         unsupported_message=(
             "The container throughput read does not support the supplied request options."
         ),
     ),
     GET_DATABASE_THROUGHPUT: OpCapability(
         frozenset({ops.OP_GET_THROUGHPUT}),
+        unsupported_error_type=TypeError,
         unsupported_message=(
             "The database throughput read does not support the supplied request options."
         ),
     ),
+    REPLACE_DATABASE_THROUGHPUT: OpCapability(
+        frozenset({ops.OP_GET_THROUGHPUT, ops.OP_REPLACE_THROUGHPUT}),
+        unsupported_error_type=TypeError,
+        unsupported_message="The database throughput replacement does not support the supplied request options.",
+    ),
     REPLACE_THROUGHPUT: OpCapability(
         frozenset({ops.OP_GET_THROUGHPUT, ops.OP_REPLACE_THROUGHPUT}),
+        unsupported_error_type=TypeError,
         unsupported_message=(
             "The throughput replacement does not support the supplied request options."
         ),
@@ -221,15 +231,19 @@ CAPABILITIES: dict[str, OpCapability] = {
     ),
     ops.OP_UPSERT_ITEM: OpCapability(
         frozenset({ops.OP_UPSERT_ITEM}),
+        unsupported_error_type=TypeError,
     ),
     ops.OP_REPLACE_ITEM: OpCapability(
         frozenset({ops.OP_REPLACE_ITEM}),
+        unsupported_error_type=TypeError,
     ),
     ops.OP_DELETE_ITEM: OpCapability(
         frozenset({ops.OP_DELETE_ITEM}),
+        unsupported_error_type=TypeError,
     ),
     ops.OP_PATCH_ITEM: OpCapability(
         frozenset({ops.OP_PATCH_ITEM}),
+        unsupported_error_type=TypeError,
     ),
     ops.OP_LIST_DATABASES: OpCapability(
         frozenset({ops.OP_LIST_DATABASES}),
@@ -271,18 +285,21 @@ CAPABILITIES: dict[str, OpCapability] = {
     ),
     ops.OP_READ_FEED_RANGES: OpCapability(
         frozenset({ops.OP_READ_FEED_RANGES}),
+        unsupported_error_type=TypeError,
         unsupported_message=(
             "read_feed_ranges() supports only force_refresh and timeout for this range lookup."
         ),
     ),
     ops.OP_FEED_RANGE_FROM_PARTITION_KEY: OpCapability(
         frozenset({ops.OP_FEED_RANGE_FROM_PARTITION_KEY}),
+        unsupported_error_type=TypeError,
     ),
     ops.OP_IS_FEED_RANGE_SUBSET: OpCapability(
         frozenset({ops.OP_IS_FEED_RANGE_SUBSET}),
     ),
     ops.OP_QUERY_ITEMS: OpCapability(
         frozenset({ops.OP_QUERY_ITEMS}),
+        unsupported_error_type=TypeError,
     ),
     GET_OR_CREATE_DATABASE: OpCapability(
         frozenset({ops.OP_CREATE_DATABASE, ops.OP_READ_DATABASE}),

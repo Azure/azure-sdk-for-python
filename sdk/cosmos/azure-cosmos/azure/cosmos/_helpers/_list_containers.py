@@ -108,6 +108,7 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
         """Pass the pager to the response hook as its second argument.
 
         :param pager: The ItemPaged or AsyncItemPaged object returned to the caller.
+        :type pager: ItemPaged or AsyncItemPaged
         """
         hook = self.hook
         if hook is not None:
@@ -241,6 +242,7 @@ def list_containers(proxy: Any, kwargs: dict[str, Any]) -> ItemPaged[dict[str, A
     """Return a pager over every container in the database.
 
     :param proxy: The DatabaseProxy.
+    :type proxy: ~azure.cosmos.DatabaseProxy
     :param dict[str, Any] kwargs: The call keywords.
     :return: The containers as dicts.
     :rtype: ItemPaged[dict[str, Any]]
@@ -255,8 +257,11 @@ def query_containers(proxy: Any, query: Any, parameters: Any, kwargs: dict[str, 
     """Return a pager over the results of a query on the database's containers.
 
     :param proxy: The DatabaseProxy.
+    :type proxy: ~azure.cosmos.DatabaseProxy
     :param query: The query text, or a dict with "query" and optional "parameters".
+    :type query: str or dict
     :param parameters: Optional query parameters.
+    :type parameters: list[dict[str, Any]] or None
     :param dict[str, Any] kwargs: The call keywords.
     :return: The query results.
     :rtype: ItemPaged[Any]

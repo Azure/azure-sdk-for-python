@@ -55,21 +55,17 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "legacy_get_throughput_async_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = await self.client.create_database(self._db_id)
+        self.addAsyncCleanup(self.client.delete_database, self._db_id)
         self.container = await self.database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=400,
         )
-
-    async def asyncTearDown(self):
-        try:
-            await self.client.delete_database(self._db_id)
-        finally:
-            await self.client.close()
 
     def __validate_offer_response_body(self, offer, expected_coll_link, expected_offer_type):
         assert offer.properties.get('id') is not None

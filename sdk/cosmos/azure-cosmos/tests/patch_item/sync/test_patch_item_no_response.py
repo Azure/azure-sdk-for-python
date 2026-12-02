@@ -12,7 +12,7 @@ import uuid
 import pytest
 
 from azure.cosmos import CosmosClient, PartitionKey
-from common._rust_checks import run_on_rust
+from patch_item._native import assert_native_patch
 
 pytestmark = pytest.mark.cosmosEmulator
 
@@ -30,15 +30,16 @@ def container():
 
 def test_patch_with_no_response_returns_empty_dict_and_applies_patch_rust(container):
     """patch_item(no_response=True) returns an empty dict while the patch is still applied on the service."""
-    client, orders = container
+    _, orders = container
     item_id = uuid.uuid4().hex
     orders.create_item({"id": item_id, "pk": "customerA", "n": 1, "label": "before"})
 
-    result = run_on_rust(client, lambda: orders.patch_item(
-        item=item_id, partition_key="customerA",
-        patch_operations=[{"op": "set", "path": "/n", "value": 2}],
-        no_response=True,
-    ))
+    with assert_native_patch():
+        result = orders.patch_item(
+            item=item_id, partition_key="customerA",
+            patch_operations=[{"op": "set", "path": "/n", "value": 2}],
+            no_response=True,
+        )
 
     assert dict(result) == {}
     stored = orders.read_item(item_id, partition_key="customerA")

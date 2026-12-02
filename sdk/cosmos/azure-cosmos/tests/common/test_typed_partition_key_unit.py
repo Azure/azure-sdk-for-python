@@ -13,6 +13,7 @@ must not be rounded or changed to another type, and the saved continuation text 
 callers store and pass back later.
 """
 
+from collections import UserDict
 from dataclasses import FrozenInstanceError, replace
 from types import SimpleNamespace
 import json
@@ -106,6 +107,8 @@ def test_write_key_presence_not_truthiness_selects_extraction_rust(operation, op
         ([NonePartitionKeyValue], BindingPartitionKey("components", (UNDEFINED_PARTITION_KEY,))),
         ([_Undefined()], BindingPartitionKey("components", (UNDEFINED_PARTITION_KEY,))),
         ([{}], BindingPartitionKey("components", (UNDEFINED_PARTITION_KEY,))),
+        (UserDict(), BindingPartitionKey("components", (UNDEFINED_PARTITION_KEY,))),
+        (["tenant", UserDict()], BindingPartitionKey("components", ("tenant", UNDEFINED_PARTITION_KEY))),
         (
             ("customer-17", NonePartitionKeyValue, None),
             BindingPartitionKey("components", ("customer-17", UNDEFINED_PARTITION_KEY, None)),

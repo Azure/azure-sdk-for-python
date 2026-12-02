@@ -346,7 +346,7 @@ class TestAvailabilityStrategy:
                                       if cls.write_locations else (None, None))
         if cls.REGION_2 is None:
             cls.client_without_fault.close()
-            pytest.skip("environment-gap: availability strategy tests need two distinct regions in WRITE_LOCATION/READ_LOCATION.")
+            pytest.skip("environment-gap: Query ENV-2 - availability strategy tests need two distinct regions in WRITE_LOCATION/READ_LOCATION.")
         cls.REGION_BY_URI = {_location_cache.LocationCache.GetLocationalEndpoint(cls.host, region): region
                              for region in (cls.REGION_1, cls.REGION_2)}
 

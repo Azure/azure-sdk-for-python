@@ -193,6 +193,11 @@ def error_message_from_body(body: bytes, status_code: int) -> str:
 
     An empty body becomes an empty string. Undecodable bytes in an HTTP error
     body are replaced rather than masking the service error.
+
+    :param bytes body: The raw response body.
+    :param int status_code: The HTTP response status.
+    :return: The decoded error text.
+    :rtype: str
     """
     if not body:
         return ""

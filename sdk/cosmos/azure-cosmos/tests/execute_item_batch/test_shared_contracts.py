@@ -9,19 +9,46 @@ from unittest.mock import Mock
 import pytest
 
 from config import clients, resources
-from execute_item_batch.test_service_failures import invoke, rule
+from execute_item_batch._helpers import invoke, requires_fault_probes, rule
 from fault_injection._query_resume import set_rule
 
 from azure.core import MatchConditions
 from azure.cosmos import PartitionKey, _rust, exceptions, partition_key
 
-pytest_plugins = ["execute_item_batch.test_service_failures"]
-pytestmark = [
-    pytest.mark.cosmosEmulator,
-    pytest.mark.asyncio,
-]
+pytestmark = pytest.mark.asyncio
 
 
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADLong
+async def test_batch_async_response_hook_does_not_send_rust(fault_client, observer):
+    async def hook(headers, results):
+        pytest.fail("An async hook must not run")
+
+    run = await fault_client()
+    item = {"id": str(uuid.uuid4()), "pk": "batch-pk"}
+    with pytest.raises(TypeError, match="response_hook must be synchronous"):
+        await invoke(run.container.execute_item_batch, [("create", (item,))], item["pk"], response_hook=hook)
+    run.native.assert_not_called()
+    with pytest.raises(exceptions.CosmosResourceNotFoundError):
+        observer.read_item(item["id"], partition_key=item["pk"])
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADLong
+async def test_batch_rejected_write_controls_leave_item_uncreated_rust(fault_client):
+    run = await fault_client()
+    item = {"id": str(uuid.uuid4()), "pk": "batch-pk"}
+    operations = [("create", (item,))]
+    for options in ({"retry_write": 1}, {"availability_strategy": True}):
+        with pytest.raises(TypeError, match=next(iter(options))):
+            await invoke(run.container.execute_item_batch, operations, item["pk"], **options)
+    run.native.assert_not_called()
+    results = await invoke(run.container.execute_item_batch, operations, item["pk"], availability_strategy=False)
+    assert results[0]["statusCode"] == 201
+    run.native.assert_called_once()
+
+
+@pytest.mark.cosmosEmulator
 async def test_batch_none_options_rust(fault_client):
     # Source: tests/test_none_options.py::TestNoneOptions.test_execute_item_batch_none_options
     # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_execute_item_batch_none_options_async
@@ -51,6 +78,7 @@ async def test_batch_none_options_rust(fault_client):
 
 
 @pytest.mark.cosmosAADLong
+@pytest.mark.cosmosEmulator
 async def test_batch_headers_lsn_and_session_progression_rust(fault_client):
     run = await fault_client()
     container = run.container
@@ -75,7 +103,7 @@ async def test_batch_headers_lsn_and_session_progression_rust(fault_client):
     assert batch_response_token != response_session_token
 
 
-@pytest.mark.cosmosAADLong
+@pytest.mark.cosmosEmulator
 async def test_batch_ignored_top_level_conditions_rust(fault_client):
     run = await fault_client()
     item = await invoke(run.container.create_item, {"id": "first", "pk": 0})
@@ -100,6 +128,7 @@ async def test_batch_ignored_top_level_conditions_rust(fault_client):
 
 
 @pytest.mark.cosmosAADLong
+@pytest.mark.cosmosEmulator
 async def test_batch_request_throughput_bucket_rust(
     asynchronous, batch_database, observer, monkeypatch
 ):
@@ -138,6 +167,7 @@ async def test_batch_request_throughput_bucket_rust(
 
 @pytest.mark.cosmosAADLong
 @pytest.mark.cosmosLong
+@pytest.mark.cosmosEmulator
 async def test_batch_unicode_write_read_delete_rust(fault_client):
     run = await fault_client(enable_compact_utf8_item_writes=True)
     key = "\u65e5\u672c"
@@ -213,9 +243,12 @@ async def test_batch_same_name_container_recreation_rust(fault_client, batch_dat
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("version", [1, 2])
 @pytest.mark.parametrize("variant", ["none", "null-sentinel", "undefined"])
-@pytest.mark.unittest
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("asynchronous", [
+    pytest.param(False, marks=pytest.mark.unittest, id="sync"), pytest.param(True, id="async"),
+])
 async def test_batch_null_and_undefined_partition_keys_rust(
-    fault_client, batch_database, version, variant
+    fault_client, batch_database, version, variant, asynchronous
 ):
     run = await fault_client()
     identifier = "batch_keys_" + uuid.uuid4().hex
@@ -257,6 +290,9 @@ async def test_batch_null_and_undefined_partition_keys_rust(
 
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("arity,supplied", [(2, 1), (2, 3), (3, 1), (3, 2)])
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosSdkFaultInjection
+@requires_fault_probes
 async def test_batch_hierarchical_key_arity_rejection_and_recovery_rust(
     fault_client, batch_database, arity, supplied
 ):
@@ -320,6 +356,7 @@ async def test_batch_hierarchical_key_arity_rejection_and_recovery_rust(
 
 @pytest.mark.cosmosAADLong
 @pytest.mark.parametrize("arities", [(2, 3), (3, 2)])
+@pytest.mark.cosmosEmulator
 async def test_batch_recreated_hierarchical_key_definition_rust(
     fault_client, batch_database, arities
 ):
@@ -356,7 +393,7 @@ async def test_batch_recreated_hierarchical_key_definition_rust(
             )
             assert [result["statusCode"] for result in response] == [201]
             # Keep the storage observer independent of old-container sessions.
-            with clients.create_setup_client(_backend="core-python") as observer_client:
+            with clients.create_setup_client() as observer_client:
                 observer = observer_client.get_database_client(
                     batch_database.id
                 ).get_container_client(identifier)

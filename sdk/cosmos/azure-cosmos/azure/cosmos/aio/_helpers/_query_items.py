@@ -73,10 +73,10 @@ class AsyncQueryPageIterator(AsyncIterator[AsyncIterator[Any]]):
 
         :return: The continuation token of the last delivered page.
         :rtype: str or None
-        :raises NotImplementedError: This query cannot be resumed from a token.
+        :raises ValueError: This query cannot be resumed from a token.
         """
         if not self.state.resumable:
-            raise NotImplementedError(
+            raise ValueError(
                 "This query cannot be resumed from a continuation token; continue using this iterator."
             )
         return self.state.last_delivered_continuation_token

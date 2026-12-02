@@ -25,16 +25,20 @@ pytestmark = pytest.mark.parametrize(
 def rust_create(point_create):
     assert point_create.current_path
     assert isinstance(point_create.connection._backend, (BindingAdapter, AsyncBindingAdapter))
-    point_create.connection.CreateItem.side_effect = AssertionError("Rust create used the legacy connection")
-    point_create.proxy.read.side_effect = AssertionError("Rust create used Python metadata lookup")
+    point_create.connection.CreateItem.side_effect = AssertionError("Rust create fell back to the old request path")
+    point_create.proxy.read.side_effect = AssertionError("Rust create looked up the container on the old request path")
     yield point_create
     point_create.connection.CreateItem.assert_not_called()
     point_create.proxy.read.assert_not_called()
 
 
 @pytest.mark.parametrize("legacy_cache_populated", [False, True])
-def test_container_identity_is_resolved_by_driver_rust(rust_create, legacy_cache_populated):
-    """The driver resolves the target; stale Python cache identity must not leak."""
+def test_create_ignores_saved_container_settings_rust(rust_create, legacy_cache_populated):
+    """The create identifies the container only by its link.
+
+    A container id or partition key path saved earlier isn't used, so out-of-date
+    saved values can't send the item to the wrong place.
+    """
     if legacy_cache_populated:
         rust_create.connection._container_properties_cache["dbs/db/colls/c"] = {
             "_rid": "stale-python-rid", "partitionKey": {"paths": ["/obsolete"], "kind": "Hash"},

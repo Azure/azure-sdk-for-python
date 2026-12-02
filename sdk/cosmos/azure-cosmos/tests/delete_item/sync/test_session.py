@@ -2,19 +2,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Rust-path copies of the sync session-token tests that exercise delete_item.
-
-The originals check the session-token header on each outgoing request by patching
-the Python pipeline transport, and check response session tokens. The Rust backend
-does not send requests through that transport, so the outgoing-request checks cannot
-be observed. Every operation and every response-side assertion still runs in order;
-the test then skips, naming the outgoing-request checks it could not verify.
-"""
+"""Session-token checks that require a custom transport to simulate multiple write regions."""
 
 import os
 import unittest
 import uuid
-from contextlib import contextmanager
+from functools import partial
 from typing import Callable
 
 import pytest
@@ -25,6 +18,7 @@ from azure.cosmos import DatabaseProxy, PartitionKey
 from azure.cosmos.http_constants import HttpHeaders
 from _fault_injection_transport import FaultInjectionTransport
 from config.clients import create_data_client
+from delete_item._session import capture_requests
 
 
 def assert_no_session_token(request):
@@ -68,39 +62,14 @@ class TestSession(unittest.TestCase):
             cls.client.close()
             cls.key_client.close()
 
-    def setUp(self):
-        self._unverified_request_checks = []
-
-    @contextmanager
-    def _capture_requests(self, description):
-        """Stand-in for test_config.capture_requests, which patches the Python pipeline transport.
-
-        The Rust backend sends requests itself, so no outgoing request can be captured here.
-        The check is recorded and reported by _skip_unverified_request_checks at the end.
-        """
-        requests = []
-        yield requests
-        self._unverified_request_checks.append(description)
-
-    def _skip_unverified_request_checks(self):
-        # Known gap 6: Closed by design: `raw_request_hook` removed from both backends. The Rust-prepared outgoing request is not observable, so the request session-token header checks cannot run.
-        pytest.skip("Outgoing request session-token header checks cannot be observed on the Rust path "
-                    "(known gap 6); all response-side assertions ran. Unverified request checks: "
-                    + "; ".join(self._unverified_request_checks))
-
-    # This test injects emulator-style multi-write topology with a localhost endpoint.
-    # In AAD live lanes that injected secondary endpoint is unreachable, so skip there.
-    @pytest.mark.skipif(
-        os.getenv("COSMOS_TEST_DATA_AUTH_MODE", "key").strip().lower() == 'aad',
-        reason="environment-gap: MWR topology fault-injection test uses localhost secondary endpoint and is emulator-only."
-    )
-    @pytest.mark.cosmosSdkFaultInjection
+    @pytest.mark.skip(reason="driver-gap: Gap 10 - Rust cannot use the custom Python transport that simulates multiple write regions.")
     def test_session_token_mwr_for_ops_rust(self):
         # Source: tests/test_session.py::TestSession.test_session_token_mwr_for_ops
         # For multiple write regions, all document requests should send out session tokens
         # We will use fault injection to simulate the regions the emulator needs
         # NOTE: This test stays entirely on key-auth since it uses a custom FaultInjection transport
         custom_transport = FaultInjectionTransport()
+        self._capture_requests = partial(capture_requests, custom_transport)
 
         # Inject topology transformation that would make Emulator look like a multiple write region account
         # account with two read regions
@@ -113,9 +82,6 @@ class TestSession(unittest.TestCase):
         custom_transport.add_response_transformation(
             is_get_account_predicate,
             emulator_as_multi_write_region_account_transformation)
-        # Known gap 10: Closed by design: client-level proxy configuration, custom CA, client certificate, and transport options are excluded. The Rust client cannot take the custom transport that fakes the multi-write topology, so the client cannot be built.
-        pytest.skip("Custom transport (multi-write topology injection) is not accepted by the Rust client "
-                    "(known gap 10); multiple_write_locations is also rejected and the live account is single-write.")
         client = cosmos_client.CosmosClient(self.host, self.masterKey, consistency_level="Session",
                                             transport=custom_transport, multiple_write_locations=True,
                                             _backend="rust")
@@ -192,8 +158,6 @@ class TestSession(unittest.TestCase):
             assert_session_token(request)
         assert db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) is not None
         assert db.client_connection.last_response_headers.get(HttpHeaders.SessionToken) != batch_response_token
-
-        self._skip_unverified_request_checks()
 
 
 if __name__ == '__main__':

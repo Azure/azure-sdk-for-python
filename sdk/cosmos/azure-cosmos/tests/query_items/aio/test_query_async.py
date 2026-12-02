@@ -20,22 +20,16 @@ Run with::
 import asyncio
 import unittest
 import uuid
-from asyncio import gather
-from unittest.mock import patch
 
 import pytest
 
 from config.clients import create_data_client_async, create_setup_client_async
 from config.settings import TestSettings
 
-import azure.cosmos.aio._asynchronous_request as _asynchronous_request
-import azure.cosmos.aio._retry_utility_async as retry_utility
 import azure.cosmos.exceptions as exceptions
-from azure.cosmos import PartitionKey, http_constants, _endpoint_discovery_retry_policy
-from azure.cosmos._retry_options import RetryOptions
-from azure.cosmos._routing.feed_range_continuation import _decode_token
+from azure.cosmos import PartitionKey, http_constants
 from query_items._distinct_helpers import DistinctConfig, distinct_query_diagnostics
-from query_items._feed_range_helpers import create_feed_range_in_dict, create_range
+from query_items._feed_range_helpers import create_feed_range_in_dict, create_range, decode_composite_checkpoint
 
 
 class _QueryConfig(DistinctConfig):
@@ -332,6 +326,20 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
+    async def test_unordered_distinct_requires_total_limit_async_rust(self):
+        # Source: (new) Accepted V5 change, Gap 30 item 2.
+        for i, status in enumerate(("active", "pending", "active", "shipped")):
+            await self.container.create_item({"id": str(i), "pk": str(i), "status": status})
+        options = {"enable_cross_partition_query": True, "max_item_count": 1}
+        rows = self.container.query_items("SELECT DISTINCT VALUE c.status FROM c", **options)
+        with pytest.raises(ValueError, match="400/20125"):
+            await anext(aiter(rows))
+        rows = self.container.query_items("SELECT DISTINCT TOP 2 VALUE c.status FROM c", **options)
+        values = [value async for value in rows]
+        assert len(values) == len(set(values)) == 2
+        assert set(values) <= {"active", "pending", "shipped"}
+
+    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
     async def test_distinct_async_rust(self):
         # Source: tests/test_query_async.py::TestQueryAsync.test_distinct_async
         distinct_field = 'distinct_field'
@@ -365,10 +373,6 @@ class TestQueryAsync(_QueryTestCase):
 
         padded_docs = self.config._pad_with_none(documents, distinct_field)
 
-        # Known gap 30: query_items() remaining query, paging, and continuation-token gaps, item 2.
-        pytest.skip("driver-gap: Rust rejects cross-partition unordered DISTINCT without TOP or LIMIT "
-                    "(400/20125 ClientBufferedQueryRequiresFiniteWindow) (known gap 30 item 2)"
-                    ". The documents were created.")
         await self.config._validate_distinct(created_collection=created_collection,
                                              query='SELECT distinct c.%s from c' % distinct_field,  # nosec
                                              results=self.config._get_distinct_docs(padded_docs, distinct_field, None, False),
@@ -548,53 +552,17 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    @pytest.mark.skip(reason="internals-only: the original is unconditionally skipped and counts requests by "
-                             "patching legacy _retry_utility_async.ExecuteFunctionAsync, which Rust never calls.")
     async def test_max_item_count_honored_in_order_by_query_async_rust(self):
         # Source: tests/test_query_async.py::TestQueryAsync.test_max_item_count_honored_in_order_by_query_async
-        container_id = str(uuid.uuid4())
-        created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
-        docs = []
-        for i in range(10):
-            document_definition = {'pk': 'pk', 'id': 'myId' + str(uuid.uuid4())}
-            docs.append(await created_collection.create_item(body=document_definition))
+        container = self.container
+        for i in range(5):
+            await container.create_item({"id": str(i), "pk": "ordered", "n": i})
+        for size in (1, 100):
+            pages = container.query_items("SELECT VALUE c.n FROM c ORDER BY c.n", partition_key="ordered", max_item_count=size).by_page()
+            batches = [[row async for row in page] async for page in pages]
+            assert all(len(batch) <= size for batch in batches)
+            assert [row for batch in batches for row in batch] == list(range(5))
 
-        query = 'SELECT * from c ORDER BY c._ts'
-        query_iterable = created_collection.query_items(
-            query=query,
-            max_item_count=1
-        )
-        await self.validate_query_requests_count(query_iterable, 25)
-
-        query_iterable = created_collection.query_items(
-            query=query,
-            max_item_count=100
-        )
-
-        await self.validate_query_requests_count(query_iterable, 5)
-
-        await self._delete_container_for_test(container_id)
-
-    async def validate_query_requests_count(self, query_iterable, expected_count):
-        # Source helper: tests/test_query_async.py::TestQueryAsync.validate_query_requests_count
-        self.count = 0
-        self.OriginalExecuteFunction = retry_utility.ExecuteFunctionAsync
-        retry_utility.ExecuteFunctionAsync = self._mock_execute_function
-        item_pages = query_iterable.by_page()
-        while True:
-            try:
-                page = await item_pages.__anext__()
-                assert len([item async for item in page]) > 0
-            except StopAsyncIteration:
-                break
-        retry_utility.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        assert self.count == expected_count
-        self.count = 0
-
-    async def _mock_execute_function(self, function, *args, **kwargs):
-        # Source helper: tests/test_query_async.py::TestQueryAsync._mock_execute_function
-        self.count += 1
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
 
     async def test_non_value_aggregate_queries_async_rust(self):
         # Source: tests/test_query_async.py::TestQueryAsync.test_unsupported_queries_async
@@ -634,7 +602,7 @@ class TestQueryAsync(_QueryTestCase):
         token = pager.continuation_token
 
         assert token is not None
-        assert _decode_token(token) is None
+        assert decode_composite_checkpoint(token) is None
 
     async def test_full_pk_service_token_replay_resumes_same_page_async_rust(self):
         # Source: tests/test_query_async.py::TestQueryAsync.test_full_pk_legacy_replay_resumes_same_page_async
@@ -653,7 +621,7 @@ class TestQueryAsync(_QueryTestCase):
         second_page = [item async for item in await pager.__anext__()][0]
 
         assert token is not None
-        assert _decode_token(token) is None
+        assert decode_composite_checkpoint(token) is None
 
         replay_pager = query_iterable.by_page(token)
         replay_second_page = [item async for item in await replay_pager.__anext__()][0]
@@ -674,150 +642,16 @@ class TestQueryAsync(_QueryTestCase):
 
         assert len([item async for item in query_iterable]) >= 2
 
+    @pytest.mark.skip(reason="internals-only: Gap 11 - the original injects errors into the removed Python retry policy.")
     async def test_cosmos_query_retryable_error_async_rust(self):
         # Source: tests/test_query_async.py::TestQueryAsync.test_cosmos_query_retryable_error_async
-        async def query_items(database):
-            # Tests to make sure 429 exception is surfaced when retries run out in the first page of a query.
-            try:
-                await self._create_container_for_test(
-                    "query_retryable_error_test", PartitionKey(path="/pk"), offer_throughput=400
-                )
-                container = database.get_container_client("query_retryable_error_test")
-            except exceptions.CosmosResourceExistsError:
-                container = database.get_container_client("query_retryable_error_test")
-            query = "SELECT * FROM c"
-            try:
-                query_iterable = [d async for d in container.query_items(query, max_item_count=10)]
-                if len(query_iterable) == 0:
-                    # Query should not return empty if it has items to query on a retryable exception is raised
-                    pytest.fail("Expected 429 Exception.")
-            except exceptions.CosmosHttpResponseError as ex:
-                # A retryable exception should be surfaced when retries run out
-                assert ex.status_code == 429
+        """Retry-policy injection is not a public query operation."""
 
-        await self._create_container_if_not_exists_for_test("query_retryable_error_test", PartitionKey(path="/pk"))
-        created_collection = self.database.get_container_client("query_retryable_error_test")
-        # Created items to query
-        for _ in range(150):
-            partition_key = 'pk' + str(uuid.uuid4())
-            item = {
-                'id': 'item' + str(uuid.uuid4()),
-                'partitionKey': partition_key,
-                'content': 'This is some random content',
-            }
-
-            try:
-                await created_collection.upsert_item(item)
-            except exceptions.CosmosHttpResponseError as e:
-                pytest.fail(e)
-        # Known gap 11: Closed: driver-owned throttle retry waiting. Throttle retries are owned by the Rust driver.
-        pytest.skip("internals-only: the 429 is forced by replacing the legacy "
-                    "client_connection.connection_policy.RetryOptions object, which the Rust driver does not "
-                    "read; it owns throttle retries (known gap 11). The items were upserted.")
-        # Set retry options to fail much more easily to avoid too much concurrency
-        retry_options = RetryOptions(max_retry_attempt_count=1,
-                                     fixed_retry_interval_in_milliseconds=1, max_wait_time_in_seconds=1)
-        old_retry = self.client.client_connection.connection_policy.RetryOptions
-        self.client.client_connection.connection_policy.RetryOptions = retry_options
-        await self._create_container_if_not_exists_for_test("query_retryable_error_test", PartitionKey(path="/pk"))
-        # Force a 429 exception by having multiple concurrent queries.
-        num_queries = 4
-        await gather(*[query_items(self.database) for _ in range(num_queries)])
-
-        self.client.client_connection.connection_policy.RetryOptions = old_retry
-        await self._delete_container_for_test("query_retryable_error_test")
-
+    @pytest.mark.skip(reason="internals-only: Gap 11 - the original injects errors into the removed Python retry policy.")
     async def test_query_request_params_none_retry_policy_async_rust(self):
         # Source: tests/test_query_async.py::TestQueryAsync.test_query_request_params_none_retry_policy_async
-        container_id = "query_request_params_none_retry_policy_" + str(uuid.uuid4())
-        created_collection = await self._create_container_if_not_exists_for_test(
-            container_id, PartitionKey(path="/pk"))
-        items = [
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5},
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5},
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5}
-        ]
+        """Retry-policy injection is not a public query operation."""
 
-        for item in items:
-            await created_collection.create_item(body=item)
-
-        # Known gap 11: Closed: driver-owned throttle retry waiting. Retry policies are owned by the Rust driver.
-        pytest.skip("internals-only: the errors are injected by patching legacy "
-                    "_retry_utility_async.ExecuteFunctionAsync and the legacy endpoint-discovery retry policy; "
-                    "Rust never calls them and owns its retries (known gap 11). The items were created.")
-        self.OriginalExecuteFunction = retry_utility.ExecuteFunctionAsync
-        # Test session retry will properly push the exception when retries run out
-        retry_utility.ExecuteFunctionAsync = self._MockExecuteFunctionSessionRetry
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-            )
-            fetch_results = [item async for item in items]
-            pytest.fail("Expected 404.1002 Exception.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == http_constants.StatusCodes.NOT_FOUND
-            assert e.sub_status == http_constants.SubStatusCodes.READ_SESSION_NOTAVAILABLE
-
-        # Test endpoint discovery retry
-        retry_utility.ExecuteFunctionAsync = self._MockExecuteFunctionEndPointRetry
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Max_retry_attempt_count = 3
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Retry_after_in_milliseconds = 10
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-            )
-            fetch_results = [item async for item in items]
-            pytest.fail("Expected 403.3 Exception.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == http_constants.StatusCodes.FORBIDDEN
-            assert e.sub_status == http_constants.SubStatusCodes.WRITE_FORBIDDEN
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Max_retry_attempt_count = 120
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Retry_after_in_milliseconds = 1000
-
-        # Finally lets test timeout failover retry
-        retry_utility.ExecuteFunctionAsync = self._MockExecuteFunctionTimeoutFailoverRetry
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-            )
-            fetch_results = [item async for item in items]
-            pytest.fail("Expected 408 Exception.")
-        except exceptions.CosmosHttpResponseError as e:
-            assert e.status_code == http_constants.StatusCodes.REQUEST_TIMEOUT
-        retry_utility.ExecuteFunctionAsync = self.OriginalExecuteFunction
-        await self._delete_container_for_test(container_id)
-
-    async def _MockExecuteFunctionSessionRetry(self, function, *args, **kwargs):
-        # Source helper: tests/test_query_async.py::TestQueryAsync._MockExecuteFunctionSessionRetry
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.NOT_FOUND,
-                                                                 message="Read Session is Not Available")
-                ex_to_raise.sub_status = http_constants.SubStatusCodes.READ_SESSION_NOTAVAILABLE
-                raise ex_to_raise
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    async def _MockExecuteFunctionEndPointRetry(self, function, *args, **kwargs):
-        # Source helper: tests/test_query_async.py::TestQueryAsync._MockExecuteFunctionEndPointRetry
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.FORBIDDEN,
-                                                                 message="End Point Discovery")
-                ex_to_raise.sub_status = http_constants.SubStatusCodes.WRITE_FORBIDDEN
-                raise ex_to_raise
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    async def _MockExecuteFunctionTimeoutFailoverRetry(self, function, *args, **kwargs):
-        # Source helper: tests/test_query_async.py::TestQueryAsync._MockExecuteFunctionTimeoutFailoverRetry
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.REQUEST_TIMEOUT,
-                                                                 message="Timeout Failover")
-                raise ex_to_raise
-        return await self.OriginalExecuteFunction(function, *args, **kwargs)
 
     async def test_partitioned_query_response_hook_async_rust(self):
         # Source: tests/test_query_async.py::TestQueryAsync.test_partitioned_query_response_hook_async
@@ -1015,87 +849,21 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    def _capture_pipeline_kwarg_async(self, kwarg_name):
-        # Source helper: tests/test_query_async.py::TestQueryAsync._capture_pipeline_kwarg_async
-        captured = []
-        original = _asynchronous_request._PipelineRunFunction
-
-        async def _wrapper(pipeline_client, request, **kwargs):
-            captured.append((str(request.url), kwargs.get(kwarg_name)))
-            return await original(pipeline_client, request, **kwargs)
-
-        return captured, patch.object(
-            _asynchronous_request, "_PipelineRunFunction", side_effect=_wrapper,
-        )
 
     async def test_outer_timeout_propagates_through_by_page_paging_async_rust(self):
-        # pylint: disable-next=line-too-long
         # Source: tests/test_query_async.py::TestQueryAsync.test_outer_timeout_propagates_through_by_page_paging_async
-        container_id = "by_page_outer_timeout_async_" + str(uuid.uuid4())
-        container = await self._create_container_for_test(
-            container_id, PartitionKey(path="/pk"), offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                await container.create_item(
-                    {"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "data": i}
-                )
-
-            outer_timeout = 15
-            captured, ctx = self._capture_pipeline_kwarg_async("timeout")
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT * FROM c",
-                    max_item_count=1,
-                    timeout=outer_timeout,
-                ).by_page()
-                async for page in pages:
-                    [item async for item in page]
-            # Known gap 5: Closed: runtime and operation timeout scopes. The driver applies the operation budget; Rust never calls legacy _asynchronous_request.
-            pytest.skip("internals-only: per-request timeout values were captured by patching legacy "
-                        "_asynchronous_request._PipelineRunFunction, which Rust never calls; the driver owns "
-                        "the operation budget (known gap 5). The paged query with timeout ran.")
-            doc_values = [t for (url, t) in captured if "/docs" in url]
-            self.assertGreater(len(doc_values), 0)
-            non_none = [t for t in doc_values if t is not None]
-            self.assertGreater(len(non_none), 0)
-            for t in non_none:
-                self.assertLessEqual(t, outer_timeout)
-        finally:
-            await self._delete_container_for_test(container_id)
+        container = self.container
+        for i in range(3):
+            await container.create_item({"id": str(i), "pk": "timed"})
+        pages = container.query_items("SELECT VALUE c.id FROM c", partition_key="timed", max_item_count=1, timeout=15).by_page()
+        rows = [row async for page in pages async for row in page]
+        assert sorted(rows) == ["0", "1", "2"]
 
     async def test_connection_timeout_propagates_through_by_page_paging_async_rust(self):
-        # pylint: disable-next=line-too-long
         # Source: tests/test_query_async.py::TestQueryAsync.test_connection_timeout_propagates_through_by_page_paging_async
-        container_id = "by_page_conn_timeout_async_" + str(uuid.uuid4())
-        container = await self._create_container_for_test(
-            container_id, PartitionKey(path="/pk"), offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                await container.create_item(
-                    {"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "data": i}
-                )
-
-            connection_timeout = 27
-            # Known gap 5: Closed: runtime and operation timeout scopes. Rust-served operations reject per-call connection_timeout.
-            pytest.skip("accepted-vnext-change: Rust query_items rejects per-call connection_timeout with "
-                        "NotImplementedError; connection limits belong to the runtime (known gap 5)"
-                        ". The items were created.")
-            captured, ctx = self._capture_pipeline_kwarg_async("connection_timeout")
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT * FROM c",
-                    max_item_count=1,
-                    connection_timeout=connection_timeout,
-                ).by_page()
-                async for page in pages:
-                    [item async for item in page]
-            doc_values = [t for (url, t) in captured if "/docs" in url]
-            self.assertGreater(len(doc_values), 0)
-            self.assertTrue(all(t == connection_timeout for t in doc_values))
-        finally:
-            await self._delete_container_for_test(container_id)
+        container = self.container
+        with pytest.raises(TypeError, match="connection_timeout"):
+            container.query_items("SELECT * FROM c", connection_timeout=27)
 
     @pytest.mark.skip(
         reason="driver-gap: Gap 30 - multi-partition feed-range AVG succeeds instead of legacy ValueError."
@@ -1150,8 +918,9 @@ class TestQueryAsync(_QueryTestCase):
 
     @pytest.mark.skipif(
         TestSettings.data_auth_mode == 'aad',
-        reason="environment-gap: post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
+        reason="environment-gap: Query ENV-4 - post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
     )
+    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
     async def test_distinct_on_different_types_and_field_orders_async_rust(self):
         # pylint: disable-next=line-too-long
         # Source: tests/test_query_async.py::TestQueryAsync.test_distinct_on_different_types_and_field_orders_async

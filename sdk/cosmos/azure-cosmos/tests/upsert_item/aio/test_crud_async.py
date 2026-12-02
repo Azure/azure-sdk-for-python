@@ -10,7 +10,7 @@ deleted afterwards.
 """
 
 import asyncio
-import logging
+from collections import UserDict
 import pytest
 import os
 from types import SimpleNamespace
@@ -20,24 +20,9 @@ import uuid
 from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
-from azure.cosmos.aio import CosmosClient
 from common.priority_contract import assert_priority_contract_async
 from config.clients import create_data_client_async, create_setup_client_async
 from azure.cosmos.partition_key import PartitionKey
-
-
-class MockHandler(logging.Handler):
-    # Copied from tests/common/_test_helpers.py (test_config.MockHandler in the original).
-
-    def __init__(self):
-        super(MockHandler, self).__init__()
-        self.records = []
-
-    def reset(self):
-        self.records = []
-
-    def emit(self, record):
-        self.records.append(record)
 
 
 @pytest.mark.cosmosCircuitBreaker
@@ -90,6 +75,14 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def _delete_container_for_test(self, container_id_or_container):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         await self.key_database_for_test.delete_container(cid)
+
+    async def test_upsert_mapping_body_async_rust(self):
+        # Source: (new) Upsert a dictionary-like body and read the saved item.
+        container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        order = UserDict({"id": "order-42", "pk": "north", "status": "shipped"})
+        await container.upsert_item(order)
+        stored = await container.read_item("order-42", partition_key="north")
+        self.assertEqual(stored["status"], "shipped")
 
     async def test_document_upsert_async_rust(self):
         # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_document_upsert_async
@@ -170,33 +163,28 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         document_list = [document async for document in created_collection.read_all_items()]
         assert len(document_list) == before_create_documents_count
 
+    async def test_concurrent_upsert_results_async_rust(self):
+        # Source: (new) Verify concurrent writes without depending on request logging.
+        container = self.database_for_test.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+        orders = [{"id": str(uuid.uuid4()), "pk": "north"} for _ in range(10)]
+        results = await asyncio.gather(*(container.upsert_item(body) for body in orders))
+        self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
+
+    @pytest.mark.skip(reason="driver-gap: Gap 33 - Python request logs cannot count container reads on the Rust path.")
     async def test_read_collection_only_once_async_rust(self):
         # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_read_collection_only_once_async
-        # Add filter to the filtered diagnostics handler
-        mock_handler = MockHandler()
-        logger = logging.getLogger("azure.cosmos")
-        self.addCleanup(logger.setLevel, logger.level)
-        logger.setLevel(logging.INFO)
-        logger.addHandler(mock_handler)
-        self.addCleanup(logger.removeHandler, mock_handler)
+        with self.assertLogs("azure.cosmos", level="INFO") as logs:
+            await self.test_concurrent_upsert_results_async_rust()
+        self.assertEqual(sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in line for line in logs.output), 1)
 
-        async with CosmosClient(self.host, self.masterKey, _backend="rust") as client:
-            database = client.get_database_client(self.configs.TEST_DATABASE_ID)
-            container = database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-            # Perform 10 concurrent upserts
-            tasks = [
-                container.upsert_item(body={'id': str(uuid.uuid4()), 'name': f'sample-{i}'})
-                for i in range(10)
-            ]
-            await asyncio.gather(*tasks)
-        # The count below reads legacy request logging from the Python container-properties cache;
-        # the Rust driver owns container metadata caching and emits no such azure.cosmos log records.
-        pytest.skip("internals-only: the single container read was counted from legacy azure.cosmos "
-                    "request logging ('x-ms-thinclient-proxy-resource-type': 'colls'); the Rust driver "
-                    "caches container metadata internally and does not emit these records. "
-                    "All 10 concurrent upserts ran.")
-        assert sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in response.message for response in mock_handler.records) == 1
+    async def test_request_level_timeout_overrides_client_read_timeout_async_rust(self):
+        # Source: (new) Gap 5 replaces the legacy read_timeout override with explicit rejection.
+        container = self.database_for_test.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
+        order = {"id": str(uuid.uuid4()), "pk": "north"}
+        with self.assertRaisesRegex(TypeError, "read_timeout"):
+            await container.upsert_item(order, read_timeout=30)
+        with self.assertRaises(exceptions.CosmosResourceNotFoundError):
+            await container.read_item(order["id"], partition_key="north")
 
     async def test_query_iterable_functionality_async_rust(self):
         # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_query_iterable_functionality_async
@@ -281,7 +269,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             ).lower()
             if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
                 await self._delete_container_for_test(created_collection)
-                pytest.skip("environment-gap: delete_all_items_by_partition_key is not enabled for this account")
+                pytest.skip("environment-gap: Gap 19 - partition-key deletion is disabled on this account.")
             raise
 
         # check that only items from partition key 1 have been deleted

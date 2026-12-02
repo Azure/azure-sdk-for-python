@@ -12,10 +12,8 @@ import os
 import time
 import traceback
 import unittest
-import warnings
 from contextlib import contextmanager
 
-from azure.cosmos import _base
 from azure.cosmos.http_constants import HttpHeaders
 
 
@@ -45,11 +43,11 @@ def require_real_split():
     """Fail closed before constructing any client or increasing throughput."""
     if not real_split_enabled():
         raise unittest.SkipTest(
-            "environment-gap: real split requires explicit approval; set "
+            "environment-gap: LV-23: real split requires explicit approval; set "
             "COSMOS_SESSION_TOKEN_REAL_SPLIT=1 or use the dedicated CI split lane to authorize 11000 RU/s"
         )
     if not all(os.environ.get(name) for name in ("ACCOUNT_HOST", "ACCOUNT_KEY")):
-        raise unittest.SkipTest("environment-gap: real split requires ACCOUNT_HOST and ACCOUNT_KEY")
+        raise unittest.SkipTest("environment-gap: LV-23: real split requires ACCOUNT_HOST and ACCOUNT_KEY")
 
 
 def _record(stage, outcome, **details):
@@ -134,51 +132,6 @@ def assert_no_stage_failures(failures):
         raise AssertionError("Post-split checks failed: " + ", ".join(summaries)) from None
 
 
-def snapshot_split_routing_map(container, collection_rid, *, legacy_routing_cache=True):
-    """Preserve the legacy reset only for a legacy data client.
-
-    Rust routing is driver-owned. The explicit False branch disables only the
-    Python cache injection, not any before/after customer assertion. Successful
-    live requests in that mode do not prove independent stale-cache recovery.
-    """
-    if not legacy_routing_cache:
-        warnings.warn(
-            "internals-only: Python routing-cache snapshot/reset is disabled for Rust; "
-            "customer split assertions do not establish Rust stale-routing recovery",
-            UserWarning,
-            stacklevel=2,
-        )
-        return lambda: None
-    cache = (
-        container.client_connection._routing_map_provider._collection_routing_map_by_item
-    )
-    keys = (
-        _base.GetResourceIdOrFullNameFromLink(container.container_link),
-        collection_rid,
-    )
-    previous = {key: cache[key] for key in keys if key in cache}
-    if not previous:
-        raise AssertionError(
-            "The split test must warm this container's routing map before taking a snapshot"
-        )
-
-    def restore():
-        # Endpoint-shared maps would otherwise let one behavior refresh routing for the next.
-        for key in keys:
-            cache.pop(key, None)
-        cache.update(previous)
-
-    return restore
-
-
-def _split_observed(ranges, parent_id):
-    return (
-        len(ranges) == 2
-        and len({r["id"] for r in ranges}) == 2
-        and all(parent_id in r.get("parents", []) for r in ranges)
-    )
-
-
 def _feed_split_observed(ranges, parent):
     if len(ranges) != 2:
         return False
@@ -218,63 +171,6 @@ async def wait_for_feed_range_split_async(container, parent, deadline, poll_inte
         await asyncio.sleep(min(poll_interval, remaining))
 
 
-def _timeout(parent_id, ranges):
-    observed = [
-        {"id": r.get("id"), "parents": r.get("parents"), "status": r.get("status")}
-        for r in ranges
-    ]
-    return unittest.SkipTest(
-        "environment-gap: Physical split did not converge from parent {} to two children; last ranges: {}".format(
-            parent_id, observed
-        )
-    )
-
-
-def wait_for_split_ranges(container, parent_id, deadline, poll_interval=5):
-    """Poll live key-auth range metadata without refreshing the data client's routing cache."""
-    while True:
-        ranges = list(
-            container.client_connection._ReadPartitionKeyRanges(
-                container.container_link
-            )
-        )
-        if _split_observed(ranges, parent_id):
-            _record(
-                "physical_ranges",
-                "passed",
-                parent_id=parent_id,
-                child_ids=[r["id"] for r in ranges],
-            )
-            return
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise _timeout(parent_id, ranges)
-        time.sleep(min(poll_interval, remaining))
-
-
-async def wait_for_split_ranges_async(container, parent_id, deadline, poll_interval=5):
-    """Async counterpart of wait_for_split_ranges."""
-    while True:
-        ranges = [
-            r
-            async for r in container.client_connection._ReadPartitionKeyRanges(
-                container.container_link
-            )
-        ]
-        if _split_observed(ranges, parent_id):
-            _record(
-                "physical_ranges",
-                "passed",
-                parent_id=parent_id,
-                child_ids=[r["id"] for r in ranges],
-            )
-            return
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise _timeout(parent_id, ranges)
-        await asyncio.sleep(min(poll_interval, remaining))
-
-
 def trigger_split(container, throughput):
     require_real_split()
     print("Triggering a split in session token helpers")
@@ -289,7 +185,7 @@ def trigger_split(container, throughput):
         offer = container.get_throughput()
         if offer.properties['content'].get('isOfferReplacePending', False):
             if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
+                raise unittest.SkipTest("environment-gap: LV-23: Partition split didn't complete in time")
             else:
                 print("Waiting for split to complete")
                 time.sleep(SLEEP_TIME)
@@ -312,7 +208,7 @@ async def trigger_split_async(container, throughput):
         offer = await container.get_throughput()
         if offer.properties['content'].get('isOfferReplacePending', False):
             if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
+                raise unittest.SkipTest("environment-gap: LV-23: Partition split didn't complete in time")
             else:
                 print("Waiting for split to complete")
                 await asyncio.sleep(SLEEP_TIME)

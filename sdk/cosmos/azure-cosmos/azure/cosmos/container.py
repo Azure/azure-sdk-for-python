@@ -65,13 +65,12 @@ from ._helpers._container_throughput import (
     replace_container_throughput as _replace_container_throughput,
 )
 from ._global_secondary_index import _normalize_gsi_container_properties
-from ._routing.routing_range import Range
 from ._session_token_helpers import get_latest_session_token
 from .exceptions import CosmosHttpResponseError
 from .offer import ThroughputProperties
-from .partition_key import (_build_partition_key_from_properties, PartitionKeyType,
+from .partition_key import (PartitionKeyType,
                             _return_undefined_or_empty_partition_key,
-                            NonePartitionKeyValue, NullPartitionKeyValue, PartitionKey)
+                            NonePartitionKeyValue, NullPartitionKeyValue)
 from ._backend.capabilities import prepare_operation_kwargs
 
 if TYPE_CHECKING:
@@ -88,12 +87,6 @@ __all__ = ("ContainerProxy",)
 # pylint: disable=missing-client-constructor-parameter-credential,missing-client-constructor-parameter-kwargs
 # pylint: disable=docstring-keyword-should-match-keyword-only
 # cspell:ignore rerank reranker reranking
-
-def _get_epk_range_for_partition_key(
-        container_properties: dict[str, Any],
-        partition_key_value: PartitionKeyType) -> Range:
-    partition_key_obj: PartitionKey = _build_partition_key_from_properties(container_properties)
-    return partition_key_obj._get_epk_range_for_partition_key(partition_key_value)
 
 class ContainerProxy:  # pylint: disable=too-many-public-methods
     """An interface to interact with a specific DB Container.
@@ -989,9 +982,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         shorten tokens or reject them because of their size.
         Tokens in the retired ``q1.`` format raise ``ValueError``. Some query
         shapes can be read to the end but cannot be resumed; for them, reading
-        the page iterator's continuation token raises ``NotImplementedError``.
-        An unrecognized keyword raises ``TypeError``. Some recognized options are not
-        supported for queries and raise ``NotImplementedError``. A query shape the
+        the page iterator's continuation token raises ``ValueError``.
+        Unrecognized keywords and options that are not supported for queries raise ``TypeError``. A query shape the
         SDK cannot run raises ``RuntimeError``.
 
         You can use any value for the container name in the FROM clause, but
@@ -1161,18 +1153,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip
             sending response payloads. When not specified explicitly here, the default value will be determined from
             kwargs or when also not specified there from client-level kwargs.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
             The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported.
+            Omit this option or pass ``None`` or ``False``. Enabling it raises ``TypeError``.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The replace operation failed or the item with
             given id does not exist.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
@@ -1181,10 +1170,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """
         prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
         prepare_item_target(kwargs, item)
-        # The id of the item to overwrite comes from ``item`` -- either a
-        # string id, or the ``id`` of a dict -- and not from the body. This
-        # matches read_item and delete_item. That id goes in the URL.
-        item_id = item if isinstance(item, str) else item["id"]
+        item_id = item if isinstance(item, str) else None
         merge_upsert_replace_item_kwargs(
             kwargs,
             session_token=session_token,
@@ -1210,7 +1196,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @trace_operation(binding_operation="upsert_item")
     def upsert_item(  # pylint:disable=docstring-missing-param
         self,
-        body: dict[str, Any],
+        body: Mapping[str, Any],
         populate_query_metrics: Optional[bool]=None,
         *,
         session_token: Optional[str] = None,
@@ -1231,7 +1217,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         does not already exist, it is inserted.
 
         :param body: A dict-like object representing the item to update or insert.
-        :type body: dict[str, Any]
+        :type body: Mapping[str, Any]
         :param bool populate_query_metrics: Deprecated. Passing a value other than ``None``
             emits a deprecation warning.
         :keyword str session_token: Token for use with Session consistency.
@@ -1247,18 +1233,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
             The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported. Omit this option or pass
+            ``None`` or ``False``. Enabling it raises ``TypeError``.
+        :raises ValueError: The item has no ``id`` or its ``id`` is an empty string.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item could not be upserted.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
@@ -1409,7 +1393,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
          exists in the container.
 
         ``etag`` with ``match_condition`` checks (If-Match) and ``filter_predicate``
-        are supported. An If-None-Match condition raises ``NotImplementedError``.
+        are supported. An If-None-Match condition raises ``TypeError``.
         One ``timeout`` covers the whole operation. The response hook gets its own
         copies of the headers and body, and it runs once, only after success.
 
@@ -1434,18 +1418,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
             The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported.
+            Omit this option or pass ``None`` or ``False``.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The patch operations failed or the item with
             given id does not exist.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
@@ -1469,7 +1450,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         # Put the partition key in the options, keeping any options the
         # caller already passed.
-        request_options = dict(kwargs.get("request_options") or {})
+        request_options = dict(kwargs.get("request_options", kwargs.get("feed_options")) or {})
         kwargs["request_options"] = request_options
         request_options["partitionKey"] = self._set_item_partition_key(partition_key)
         prepare_item_target(kwargs, item)
@@ -1507,20 +1488,17 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
             The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported.
+            Omit this option or pass ``None`` or ``False``.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: [Callable[[Mapping[str, str], list[dict[str, Any]]], None]
+        :keyword response_hook: A synchronous callback that receives the headers and results of a successful batch.
+        :paramtype response_hook: Callable[[Mapping[str, str], list[dict[str, Any]]], None]
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
@@ -1596,20 +1574,18 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``NotImplementedError``.
+        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
             The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+        :keyword bool availability_strategy: Omit this option or pass ``None`` or ``False``.
+            Sending a delete to multiple regions at once is not supported.
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
+        :raises TypeError: An option is not supported for delete.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The item wasn't deleted successfully.
         :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The item does not exist in the container.
         :return: None after the item is deleted.
@@ -1637,10 +1613,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             response_hook=response_hook,
         )
 
-        # Put the partition key in the options, keeping any options the
-        # caller already passed.
-        request_options = kwargs.setdefault("request_options", {})
+        request_options = dict(kwargs.get("request_options", kwargs.get("feed_options", {})))
         request_options["partitionKey"] = self._set_item_partition_key(partition_key)
+        kwargs["request_options"] = request_options
         prepare_item_target(kwargs, item)
         item_id = item if isinstance(item, str) else None
 
@@ -1678,9 +1653,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: Throughput for the container.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exists for the container or
             the throughput properties could not be retrieved.
-        :raises NotImplementedError: An availability strategy was passed, a header the SDK sets
-            itself was overridden, or an unknown keyword was passed.
-        :raises TypeError: The response hook or an options dictionary is invalid.
+        :raises TypeError: An unsupported option was supplied, a header set by the SDK
+            was overridden, or the response hook or an options dictionary is invalid.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
         prepare_operation_kwargs(self, kwargs)
@@ -1693,6 +1667,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             with delegate_operation(self, "read"):
                 return self.read() if deadline is None else self.read(_item_operation_deadline=deadline)
 
+        validate_response_hook_is_synchronous(response_hook, "ContainerProxy.get_throughput")
         return _get_throughput(
             client_connection=self.client_connection,
             container_link=self.container_link,
@@ -1734,10 +1709,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: ThroughputProperties for the container, updated with new throughput.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
             or the throughput properties could not be updated.
-        :raises NotImplementedError: An availability strategy was passed, a header the SDK sets
-            itself was overridden, or an unknown keyword was passed.
-        :raises TypeError: The response hook or an options dictionary is invalid.
-        :raises KeyError: Manual and autoscale settings were supplied together.
+        :raises TypeError: A request option is unsupported, an SDK-managed header was overridden,
+            or the response hook or an options dictionary is invalid.
+        :raises ValueError: Manual and autoscale settings were supplied together.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
         prepare_operation_kwargs(self, kwargs)
@@ -1845,9 +1819,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: A lazy iterable of feed-range dictionaries, with available
             response headers accessible through get_response_headers().
         :rtype: CosmosItemPaged
-        :raises TypeError: If force_refresh is not a boolean.
-        :raises NotImplementedError: When iteration encounters additional per-call
-            options unsupported by this range lookup.
+        :raises TypeError: If force_refresh is not a boolean or an unsupported per-call option is supplied.
         :raises ValueError: If timeout is invalid or a continuation token is supplied through by_page.
         :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: If the time limit runs out.
 
@@ -1931,9 +1903,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             client_connection=self.client_connection,
             container_link=self.container_link,
             partition_key_value=partition_key_value,
-            get_legacy_epk_range=lambda value: _get_epk_range_for_partition_key(
-                self._get_properties(), value
-            ),
         )
 
     @trace_operation(binding_operation="is_feed_range_subset")

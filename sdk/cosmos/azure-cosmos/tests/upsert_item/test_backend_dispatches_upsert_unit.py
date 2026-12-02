@@ -28,6 +28,60 @@ from azure.cosmos._backend.operations import OP_UPSERT_ITEM
 from azure.cosmos._backend.contracts import PreparedRequest
 from azure.cosmos._backend.binding_adapter import BindingAdapter
 from azure.cosmos.aio._backend.binding_adapter import AsyncBindingAdapter
+from azure.cosmos._helpers._client_context import CosmosClientContext
+from azure.cosmos.container import ContainerProxy
+from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
+
+
+@pytest.fixture(params=[False, True], ids=["sync", "async"])
+def public_upsert(request, monkeypatch):
+    asynchronous = request.param
+    backend = (AsyncBindingAdapter if asynchronous else BindingAdapter)(
+        endpoint="https://upsert.invalid", master_key="ZmFrZQ=="
+    )
+    send = AsyncMock() if asynchronous else MagicMock()
+    monkeypatch.setattr(backend, "execute", send)
+    connection = MagicMock()
+    connection._backend = backend
+    container = (AsyncContainerProxy if asynchronous else ContainerProxy)(
+        connection, "dbs/sales", "orders", _client_context=CosmosClientContext(backend)
+    )
+
+    def call(**kwargs):
+        result = container.upsert_item({"id": "order-42"}, **kwargs)
+        return asyncio.run(result) if asynchronous else result
+
+    return call, send, connection.UpsertItem
+
+
+@pytest.mark.parametrize("kwargs, option", [
+    ({"retry_write": False}, "retry_write"),
+    ({"feed_options": {"retry_write": 1}}, "retry_write"),
+    ({"connection_timeout": 2}, "connection_timeout"),
+    ({"request_options": {"read_timeout": 2}}, "read_timeout"),
+    ({"raw_request_hook": None}, "raw_request_hook"),
+    ({"raw_response_hook": None}, "raw_response_hook"),
+    ({"post_trigger_include": "audit"}, "post_trigger_include"),
+    ({"initial_headers": {"User-Agent": "custom"}}, "user-agent"),
+    ({"availability_strategy": True}, "availability_strategy"),
+    ({"request_options": {"availabilityStrategy": {"threshold_ms": 5}}}, "availability_strategy"),
+    ({"patch_operations": []}, "patch_operations"),
+])
+def test_unsupported_upsert_options_do_not_send_or_fall_back_rust(public_upsert, kwargs, option):
+    call, send, legacy = public_upsert
+    with pytest.raises(TypeError, match=option):
+        call(**kwargs)
+    send.assert_not_called()
+    legacy.assert_not_called()
+
+
+def test_failed_rust_upsert_is_not_replayed_through_legacy_rust(public_upsert):
+    call, send, legacy = public_upsert
+    send.side_effect = TimeoutError("write outcome unknown")
+    with pytest.raises(TimeoutError, match="write outcome unknown"):
+        call()
+    send.assert_called_once()
+    legacy.assert_not_called()
 
 
 def _upsert_prepared() -> PreparedRequest:

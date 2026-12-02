@@ -293,7 +293,7 @@ def test_database_read_rejects_unsupported_inputs_without_core_python_rust(datab
     hooks = []
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
-        else (NotImplementedError, "throughput read does not support")
+        else (TypeError, "throughput read does not support")
     )
     with pytest.raises(error, match=message):
         invoke(response_hook=lambda *_: hooks.append(True), **kwargs)
@@ -302,6 +302,19 @@ def test_database_read_rejects_unsupported_inputs_without_core_python_rust(datab
     assert not metadata
     assert not recording.requests
     legacy.assert_not_called()
+
+
+@pytest.mark.parametrize("database_read", ["container-sync", "container-async"], indirect=True)
+def test_container_read_rejects_async_hook_before_requests_rust(database_read):
+    invoke, _, recording, metadata = database_read
+
+    async def hook(headers, offers):
+        pytest.fail("An async hook must not be invoked")
+
+    with pytest.raises(TypeError, match="response_hook must be synchronous"):
+        invoke(response_hook=hook)
+    assert not metadata
+    assert not recording.requests
 
 
 def test_database_read_rejects_unknown_nested_option_before_requests_rust(database_read):
@@ -361,10 +374,35 @@ def test_replacement_rejects_unsupported_inputs_before_metadata_rust(throughput_
     invoke, _, recording, metadata = throughput_replace
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
-        else (NotImplementedError, "throughput replacement does not support")
+        else (TypeError, "throughput replacement does not support")
     )
     with pytest.raises(error, match=message):
         invoke(**kwargs)
+    assert not metadata
+    assert not recording.requests
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"raw_request_hook": None},
+    {"raw_response_hook": None},
+    {"transport": object()},
+])
+def test_replacement_rejects_removed_options_before_requests_rust(throughput_replace, kwargs):
+    invoke, _, recording, metadata = throughput_replace
+    with pytest.raises(TypeError):
+        invoke(**kwargs)
+    assert not metadata
+    assert not recording.requests
+
+
+def test_replacement_rejects_async_hook_before_requests_rust(throughput_replace):
+    invoke, _, recording, metadata = throughput_replace
+
+    async def hook(headers, offer):
+        pytest.fail("An async hook must not be invoked")
+
+    with pytest.raises(TypeError, match="response_hook must be synchronous"):
+        invoke(response_hook=hook)
     assert not metadata
     assert not recording.requests
 

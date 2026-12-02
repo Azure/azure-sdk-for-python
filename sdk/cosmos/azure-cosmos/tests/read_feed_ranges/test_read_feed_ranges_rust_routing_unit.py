@@ -7,7 +7,7 @@
 
 These offline tests cover Python wrapper validation, independent results and
 headers, and calls into the Python/Rust binding. Mixed-case, multi-range inputs
-check the exact dictionary shape against legacy Python. Fake responses do not
+check the expected public dictionary shape. Fake responses do not
 prove live partition splits, cache refresh, or Rust driver behavior.
 """
 from __future__ import annotations
@@ -33,11 +33,8 @@ from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from azure.cosmos.partition_key import NonePartitionKeyValue, _Undefined
 from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos._backend.legacy import LEGACY_BACKEND
 from azure.cosmos._cosmos_responses import CosmosAsyncItemPaged, CosmosItemPaged
 from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._backend.operations import OP_FEED_RANGE_FROM_PARTITION_KEY
 from azure.cosmos._feed_ranges_rust_routing import (
     build_partition_key_range_request,
@@ -50,59 +47,19 @@ from azure.cosmos._feed_ranges_rust_routing import (
 
 RUST_BACKEND = SimpleNamespace(name="rust")
 
-from azure.cosmos._routing.routing_range import PartitionKeyRange, Range
 
-
-def _legacy_feed_ranges(raw_ranges):
-    """Reproduce the legacy read_feed_ranges output for the same raw ranges."""
-    return [
-        FeedRangeInternalEpk(Range.PartitionKeyRangeToRange(partition_key_range)).to_dict()
-        for partition_key_range in raw_ranges
-    ]
-
-
-def test_rust_parser_matches_core_python_for_multi_range_mixed_case_rust():
-    """Rust payload to feed ranges must be byte-identical to the legacy builder.
-
-    Uses multiple ranges with lowercase hex EPKs so a dropped .upper() (or any
-    other divergence) would make the two backends produce different opaque
-    feed-range values.
-    """
+def test_parser_preserves_order_and_normalizes_multi_range_bounds_rust():
     raw = [
         {"minInclusive": "", "maxExclusive": "3fffffffffffffff"},
         {"minInclusive": "3fffffffffffffff", "maxExclusive": "7fffffffffffffff"},
         {"minInclusive": "7fffffffffffffff", "maxExclusive": "ff"},
     ]
 
-    rust_payload = {
-        "PartitionKeyRanges": [
-            {
-                PartitionKeyRange.MinInclusive: r["minInclusive"],
-                PartitionKeyRange.MaxExclusive: r["maxExclusive"],
-            }
-            for r in raw
-        ]
-    }
-
-    rust_result = parse_read_feed_ranges_payload(rust_payload)
-    legacy_result = _legacy_feed_ranges(raw)
-
-    assert rust_result == legacy_result
-    # And the bounds are normalized to upper-case (matching legacy).
-    for feed_range in rust_result:
-        assert feed_range["Range"]["min"] == feed_range["Range"]["min"].upper()
-        assert feed_range["Range"]["max"] == feed_range["Range"]["max"].upper()
-
-
-def test_rust_parser_matches_core_python_for_full_range_rust():
-    """Single full range parity (the shape the emulator suites exercise)."""
-    raw = [{"minInclusive": "", "maxExclusive": "FF"}]
-    rust_payload = {
-        "PartitionKeyRanges": [
-            {PartitionKeyRange.MinInclusive: "", PartitionKeyRange.MaxExclusive: "FF"}
-        ]
-    }
-    assert parse_read_feed_ranges_payload(rust_payload) == _legacy_feed_ranges(raw)
+    assert parse_read_feed_ranges_payload({"PartitionKeyRanges": raw}) == [
+        {"Range": {"min": low, "max": high, "isMinInclusive": True, "isMaxInclusive": False}}
+        for low, high in (("", "3FFFFFFFFFFFFFFF"), ("3FFFFFFFFFFFFFFF", "7FFFFFFFFFFFFFFF"),
+                          ("7FFFFFFFFFFFFFFF", "FF"))
+    ]
 
 
 def test_rust_parser_rejects_missing_partition_key_ranges_rust():
@@ -131,11 +88,6 @@ def test_rust_parser_rejects_non_string_bounds_rust():
         )
 
 
-def test_gate_requires_backend_rust():
-    """Python handles the call when Rust is unavailable."""
-    assert can_use_rust_read_feed_ranges(backend=LEGACY_BACKEND, kwargs={}) is False
-
-
 def test_gate_allows_backend_with_no_kwargs_rust():
     """Rust handles a supported read-feed-ranges call."""
     assert can_use_rust_read_feed_ranges(backend=RUST_BACKEND, kwargs={}) is True
@@ -149,11 +101,6 @@ def test_gate_rejects_extra_rust_options_rust():
         )
         is False
     )
-
-
-def test_feed_range_from_partition_key_gate_requires_backend_rust():
-    """Python handles partition-key conversion when Rust is unavailable."""
-    assert can_use_rust_partition_key_range(backend=LEGACY_BACKEND) is False
 
 
 def test_feed_range_from_partition_key_gate_allows_backend_rust():
@@ -268,6 +215,21 @@ def _container(async_client=False):
 
 
 @pytest.mark.parametrize("async_client", [False, True])
+def test_feed_range_from_partition_key_rejects_unsupported_route_rust(async_client, monkeypatch):
+    container, recording = _container(async_client)
+    monkeypatch.setattr(
+        "azure.cosmos._helpers._feed_range_operations.can_use_rust_partition_key_range",
+        lambda *, backend: False,
+    )
+    with pytest.raises(TypeError, match="feed_range_from_partition_key"):
+        result = container.feed_range_from_partition_key("customer-17")
+        if async_client:
+            asyncio.run(result)
+    assert not recording.requests
+    container._get_properties_with_options.assert_not_called()
+
+
+@pytest.mark.parametrize("async_client", [False, True])
 @pytest.mark.parametrize("missing", [NonePartitionKeyValue, _Undefined(), {}])
 def test_feed_range_from_partition_key_dispatch_preserves_missing_components_rust(async_client, missing):
     container, recording = _container(async_client)
@@ -320,10 +282,12 @@ def test_read_feed_ranges_builder_does_not_coerce_refresh_rust(value):
     {"excluded_locations": ["West US"]}, {"max_item_count": 1},
     {"initial_headers": {"x-customer": "orders"}}, {"request_options": {}},
     {"unknown_option": False},
+    {"availability_strategy": object()}, {"raw_request_hook": None},
+    {"raw_response_hook": None}, {"transport": object()},
 ])
 def test_read_feed_ranges_rejects_extra_options_without_core_python_execution_rust(async_client, options):
     container, recording = _container(async_client)
-    with pytest.raises(NotImplementedError, match="read_feed_ranges"):
+    with pytest.raises(TypeError):
         _collect(container.read_feed_ranges(**options), async_client)
     assert not recording.requests
     container._get_properties_with_options.assert_not_called()
@@ -347,6 +311,7 @@ def test_read_feed_ranges_is_lazy_and_returns_an_owned_result_rust(async_client,
     assert recording.deadlines == [None if timeout is None else 105]
     assert json.loads(recording.requests[0].body_bytes) == {"forceRefresh": force_refresh}
     assert results.get_response_headers() == {"content-type": "application/json", "x-ms-item-count": "0"}
+    assert container.client_connection.last_response_headers == {"previous": "response"}
     values[0]["Range"]["max"] = "changed by the customer"
     clock[0] += 100
     if async_client:
@@ -573,33 +538,9 @@ def test_read_feed_ranges_unsupported_hooks_are_not_copied_or_called_rust(async_
             raise AssertionError("An unsupported callback must not be called.")
 
     container, recording = _container(async_client)
-    with pytest.raises(NotImplementedError, match="read_feed_ranges"):
+    with pytest.raises(TypeError, match="read_feed_ranges"):
         _collect(container.read_feed_ranges(response_hook=Hook()), async_client)
     assert not recording.requests
-
-
-@pytest.mark.parametrize("async_client", [False, True])
-@pytest.mark.parametrize("force_refresh", [False, True])
-def test_read_feed_ranges_preserves_the_private_core_python_comparison_path_rust(async_client, force_refresh):
-    container, recording = _container(async_client)
-    connection = container.client_connection
-    connection._backend = ASYNC_LEGACY_BACKEND if async_client else LEGACY_BACKEND
-    mock_type = AsyncMock if async_client else Mock
-    connection.refresh_routing_map_provider = mock_type()
-    connection._routing_map_provider.get_overlapping_ranges = mock_type(
-        return_value=[{"minInclusive": "", "maxExclusive": "ff"}],
-    )
-    container._get_properties_with_options.return_value = {"_rid": "container-rid"}
-    values = _collect(
-        container.read_feed_ranges(force_refresh=force_refresh, excluded_locations=["West US"]),
-        async_client,
-    )
-    assert values == [{"Range": {"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}}]
-    assert not recording.requests
-    assert connection.refresh_routing_map_provider.call_count == int(force_refresh)
-    assert connection._routing_map_provider.get_overlapping_ranges.call_args.kwargs == {
-        "excluded_locations": ["West US"],
-    }
 
 
 @pytest.mark.parametrize("proxy_type, result_type", [

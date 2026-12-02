@@ -72,6 +72,23 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_replace_item_none_options_async
         item = await self._create_sample_item()
         new_body = {"id": item["id"], "pk": item["pk"], "value": 999}
+        # Gap 3: main accepts explicit None for triggers; the Rust path rejects the option.
+        with self.assertRaisesRegex(TypeError, "pre_trigger_include is not supported"):
+            await self.container.replace_item(
+                item["id"],
+                new_body,
+                pre_trigger_include=None,
+                post_trigger_include=None,
+                session_token=None,
+                initial_headers=None,
+                etag=None,
+                match_condition=None,
+                priority=None,
+                no_response=None,
+                retry_write=None,
+                throughput_bucket=None,
+            )
+
         replaced = await self.container.replace_item(
             item["id"],
             new_body,

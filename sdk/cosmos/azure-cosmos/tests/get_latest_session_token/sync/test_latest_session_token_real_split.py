@@ -3,8 +3,7 @@
 """Opt-in copy of the grouped real split; never part of the ordinary runner.
 
 Control-plane range polling uses a separate key-auth Rust runtime. Customer
-operations use Rust. Python stale-cache injection is explicitly disabled:
-this copy preserves customer assertions, not proof of Rust routing recovery.
+operations use Rust. These checks do not force stale routing on the data client.
 """
 
 import random
@@ -24,7 +23,6 @@ from get_latest_session_token._split_support import (
     assert_no_stage_failures,
     require_real_split,
     real_split_enabled,
-    snapshot_split_routing_map,
     split_stage,
     trigger_split,
     wait_for_feed_range_split,
@@ -35,7 +33,7 @@ from get_latest_session_token._split_support import (
 @pytest.mark.cosmosAADSplit
 @pytest.mark.skipif(
     not real_split_enabled(),
-    reason="environment-gap: use the CI split lane or COSMOS_SESSION_TOKEN_REAL_SPLIT=1 to authorize 11000 RU/s",
+    reason="environment-gap: LV-23: use the CI split lane or COSMOS_SESSION_TOKEN_REAL_SPLIT=1 to authorize 11000 RU/s",
 )
 class TestLatestSessionTokenRealSplit(unittest.TestCase):
     def setUp(self):
@@ -138,15 +136,12 @@ class TestLatestSessionTokenRealSplit(unittest.TestCase):
         with split_stage("split_and_convergence"):
             initial_ranges = list(key_container_for_split.read_feed_ranges(force_refresh=True))
             self.assertEqual(len(initial_ranges), 1)
-            collection_rid = key_container_for_split.read()["_rid"]
-            restore_routing_map = snapshot_split_routing_map(container, collection_rid, legacy_routing_cache=False)
             deadline = time.monotonic() + SPLIT_TIMEOUT
             trigger_split(key_container_for_split, 11000)
             wait_for_feed_range_split(key_container_for_split, initial_ranges[0], deadline)
 
         failures = []
         with split_stage("read_items_after", failures) as diagnostics:
-            restore_routing_map()
             final_read_items = read_items_container.read_items(items=items_to_read)
             diagnostics.update(expected_count=len(items_to_read), actual_count=len(final_read_items))
             self.assertEqual(len(final_read_items), len(items_to_read))
@@ -158,7 +153,6 @@ class TestLatestSessionTokenRealSplit(unittest.TestCase):
             self.assertSetEqual(final_read_ids, set(item_ids))
 
         with split_stage("logical_session_token_after", failures) as diagnostics:
-            restore_routing_map()
             target_session_token, _ = self.create_items_logical_pk(
                 container, target_feed_range, session_token, feed_ranges_and_session_tokens)
             target_feed_range = container.feed_range_from_partition_key(target_pk)
@@ -181,7 +175,7 @@ class TestLatestSessionTokenRealSplit(unittest.TestCase):
 
         assert_no_stage_failures(failures)
 
-    @pytest.mark.skip(reason="driver-gap: a whole-container change feed cannot resume across a partition split.")
+    @pytest.mark.skip(reason="driver-gap: Gap 21: a resumed poll can stop before checking all split children.")
     @pytest.mark.timeout(1500)
     def test_change_feed_resumes_after_split_rust(self):
         # Source: tests/test_partition_split_scenarios.py::TestPartitionSplitScenarios.test_change_feed_session_token_and_read_items_after_split

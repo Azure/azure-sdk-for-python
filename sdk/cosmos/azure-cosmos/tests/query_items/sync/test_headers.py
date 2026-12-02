@@ -68,7 +68,7 @@ class TestHeaders(unittest.TestCase):
         # Source: tests/test_headers.py::TestHeaders.test_correlated_activity_id
         query = 'SELECT * from c ORDER BY c._ts'
 
-        pytest.skip("internals-only: the request headers are read by replacing legacy "
+        pytest.skip("internals-only: Query TEST-1 - the request headers are read by replacing legacy "
                     "client_connection._CosmosClientConnection__Post, which Rust-backed queries never call.")
         cosmos_client_connection = self.data_container.client_connection
         original_connection_post = cosmos_client_connection._CosmosClientConnection__Post

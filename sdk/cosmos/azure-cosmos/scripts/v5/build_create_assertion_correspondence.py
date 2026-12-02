@@ -241,7 +241,7 @@ def disposition(path, symbol, kind, node):
                 mapped("Public Rust adapter submits one create without Python metadata/cache lookup; fake extension "
                        "test does not establish native cached RID equality or real cold-cache extraction.",
                        assertions("tests\\create_item\\test_create_item_rust_regression_unit.py",
-                                  "test_container_identity_is_resolved_by_driver_rust"),
+                                  "test_create_ignores_saved_container_settings_rust"),
                        partial=True, level="public-boundary-fake-extension",
                        pending=("native-cold-cache-identity",))
             else:
@@ -278,7 +278,7 @@ def disposition(path, symbol, kind, node):
                        "Original create accepted irrelevant etag/match_condition, including None. V5 rejects these "
                        "before metadata; documented API-review proposal, not accepted same-behavior parity.",
                        assertions("tests\\create_item\\test_create_item_contract_unit.py",
-                                  "test_retired_options_are_rejected_before_metadata_rust"),
+                                  "test_retired_options_are_rejected_before_sending_rust"),
                        "public-boundary-fake-extension", ("api-review-approval",))
             row["approval"] = "not-recorded"
             row["policy_ids"] = ["create-inapplicable-options"]

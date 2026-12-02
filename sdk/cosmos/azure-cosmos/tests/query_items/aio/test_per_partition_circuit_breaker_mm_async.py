@@ -301,7 +301,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
         setup = await self.setup_method_with_custom_transport(None, default_endpoint=self.host, **kwargs)
         return setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
+    @pytest.mark.skip(reason="internals-only: Gap 38 - asserts the legacy Python per-partition circuit breaker "
                               "(client_connection._global_endpoint_manager partition_health_tracker, "
                               "_partition_health_tracker thresholds); "
                               "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
@@ -358,7 +358,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
         validate_unhealthy_partitions(global_endpoint_manager, 0)
         await cleanup_method([custom_setup, setup])
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
+    @pytest.mark.skip(reason="internals-only: Gap 38 - asserts the legacy Python per-partition circuit breaker "
                               "(client_connection._global_endpoint_manager partition_health_tracker, "
                               "_partition_health_tracker thresholds); "
                               "the Rust driver has its own breaker (on by default), so the Python breaker is retired. "
@@ -403,7 +403,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
         await cleanup_method([custom_setup, setup])
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
+    @pytest.mark.skip(reason="internals-only: Gap 38 - asserts the legacy Python per-partition circuit breaker "
                               "(client_connection._global_endpoint_manager partition_health_tracker, "
                               "_partition_health_tracker thresholds) and the identity of the transport-injected "
                               "exception; "
@@ -457,7 +457,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
             _partition_health_tracker.REFRESH_INTERVAL_MS = 60 * 1000
             await cleanup_method([custom_setup, setup])
 
-    @pytest.mark.skip(reason="internals-only: asserts the legacy Python per-partition circuit breaker "
+    @pytest.mark.skip(reason="internals-only: Gap 38 - asserts the legacy Python per-partition circuit breaker "
                               "(client_connection._global_endpoint_manager partition_health_tracker, "
                               "_partition_health_tracker thresholds) and the identity of the transport-injected "
                               "exception; "

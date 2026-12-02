@@ -16,21 +16,16 @@ Run with::
 
     pytest --noconftest tests/is_feed_range_subset/sync/test_feed_range.py -v
 """
-import os
 import uuid
 
 import pytest
 
-from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos import PartitionKey
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 
 
-HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
-KEY = os.environ.get(
-    "ACCOUNT_KEY",
-    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
-)
+from config.clients import create_data_client, create_setup_client
 
 
 # Adapted from tests/test_feed_range.py (test_subset_ranges), correcting the
@@ -67,31 +62,25 @@ test_subset_ranges = [(Range("", "FF", True, False),
 
 
 @pytest.fixture(scope="class")
-def rust_container():
-    # Fresh Rust-backed database + container, deleted afterward. Every method in
-    # this file runs against this one container with the client pinned to the
-    # Rust backend, which is what makes this the "rust" column of the parity audit.
-    client = CosmosClient(HOST, KEY, _backend="rust")
-    db_id = "legacy_is_feed_range_subset_sync_" + uuid.uuid4().hex[:8]
-    container_id = "c_" + uuid.uuid4().hex[:8]
-    database = client.create_database(db_id)
-    container = database.create_container(
-        id=container_id,
-        partition_key=PartitionKey(path="/id"),
-    )
-    yield container
-    try:
-        client.delete_database(db_id)
-    except Exception:  # pylint: disable=broad-except
-        pass
+def setup():
+    with create_setup_client() as admin:
+        db = admin.create_database("subset_sync_" + uuid.uuid4().hex)
+        try:
+            container = db.create_container("orders", PartitionKey(path="/id"))
+            with create_data_client(_backend="rust") as data:
+                yield data.get_database_client(db.id).get_container_client(container.id)
+        finally:
+            admin.delete_database(db.id)
 
 
 @pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADLong
 @pytest.mark.unittest
+@pytest.mark.usefixtures("setup")
 class TestFeedRange:
 
     @pytest.mark.parametrize("parent_feed_range, child_feed_range, is_subset", test_subset_ranges)
-    def test_feed_range_is_subset_rust(self, rust_container, parent_feed_range, child_feed_range, is_subset):
+    def test_feed_range_is_subset_rust(self, setup, parent_feed_range, child_feed_range, is_subset):
         """A table of parent and child range pairs with the answer pinned for each.
 
         The cases cover full containment, the same pair the other way round,
@@ -108,9 +97,9 @@ class TestFeedRange:
         # Source: tests/test_feed_range.py::TestFeedRange.test_feed_range_is_subset
         epk_parent_feed_range = FeedRangeInternalEpk(parent_feed_range).to_dict()
         epk_child_feed_range = FeedRangeInternalEpk(child_feed_range).to_dict()
-        assert rust_container.is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range) == is_subset
+        assert setup.is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range) == is_subset
 
-    def test_feed_range_is_subset_from_pk_rust(self, rust_container):
+    def test_feed_range_is_subset_from_pk_rust(self, setup):
         """A range built from a partition key sits inside the full range.
 
         The full range covers everything from empty to ``FF``, so any single
@@ -123,5 +112,5 @@ class TestFeedRange:
         """
         # Source: tests/test_feed_range.py::TestFeedRange.test_feed_range_is_subset_from_pk
         epk_parent_feed_range = FeedRangeInternalEpk(Range("", "FF", True, False)).to_dict()
-        epk_child_feed_range = rust_container.feed_range_from_partition_key("1")
-        assert rust_container.is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range)
+        epk_child_feed_range = setup.feed_range_from_partition_key("1")
+        assert setup.is_feed_range_subset(epk_parent_feed_range, epk_child_feed_range)

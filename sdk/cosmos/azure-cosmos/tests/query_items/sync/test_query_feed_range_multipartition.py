@@ -25,10 +25,10 @@ import pytest
 
 from azure.cosmos import _base
 from azure.cosmos import CosmosClient, PartitionKey, documents, http_constants
-from azure.cosmos._routing.feed_range_continuation import _decode_token
-from config.clients import create_setup_client
+from config.clients import create_data_client, create_setup_client
 from config.settings import unique_database_id
 from query_items import _feed_range_helpers as test_config
+from query_items._feed_range_helpers import decode_composite_checkpoint
 
 
 @pytest.mark.cosmosQuery
@@ -193,7 +193,7 @@ def trigger_split(container, throughput):
         offer = container.get_throughput()
         if offer.properties['content'].get('isOfferReplacePending', False):
             if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("Partition split didn't complete in time")
+                raise unittest.SkipTest("environment-gap: Query ENV-1 - Partition split didn't complete in time")
             print("Waiting for split to complete")
             time.sleep(SLEEP_TIME)
         else:
@@ -264,7 +264,6 @@ def _drain_pages(pager) -> Tuple[List[List[dict]], List[str]]:
 def repro_setup():
     """Owned replacement for the original class-scoped ``setup_and_teardown``."""
     client = create_setup_client(_backend="rust")
-    _REPRO_STATE["client"] = client
     try:
         db = client.create_database(DATABASE_ID)
         print(f"\nOwned multi-partition feed-range database: {DATABASE_ID}")
@@ -279,12 +278,16 @@ def repro_setup():
                     "id": f"doc-{i:04d}",
                     "value": i,
                 })
-            yield
+            with create_data_client(_backend="rust") as data_client:
+                _REPRO_STATE["client"] = data_client
+                _REPRO_STATE["setup_container"] = container
+                yield
         finally:
             client.delete_database(DATABASE_ID)
             print(f"\nDeleted owned multi-partition feed-range database: {DATABASE_ID}")
     finally:
         _REPRO_STATE.pop("client", None)
+        _REPRO_STATE.pop("setup_container", None)
         client.close()
 
 
@@ -300,7 +303,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if not partitions:
-            pytest.skip("Container has no physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Container has no physical partitions")
 
         # Pick the first partition that holds enough docs to drive
         # multiple PAGE_SIZE pages.
@@ -310,7 +313,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen_pp = (mn, mx)
                 break
         if chosen_pp is None:
-            pytest.skip("No single partition populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No single partition populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         single = _crossing_feed_range(chosen_pp[0], chosen_pp[1])
         ground_truth = _ids_via_per_partition_scan(container, [chosen_pp])
@@ -350,10 +353,17 @@ class TestFeedRangeMultiPartitionRust:
             f"expected empty continuation after draining all pages; got "
             f"{pager.continuation_token!r}")
 
+    def test_full_partition_key_paging_and_count_rust(self):
+        # Source: tests/test_query_feed_range_multipartition.py::TestFeedRangeMultiPartition.test_full_partition_key_query_pagination_resume_and_count_is_index_only
+        self._check_full_partition_key_query(check_index_metrics=False)
+
+    @pytest.mark.skip(reason="driver-gap: Gap 36 - Gateway V2 does not return the query metrics needed to verify an index-only count.")
     def test_full_partition_key_query_pagination_resume_and_count_is_index_only_rust(self):
-        """Full hierarchical partition-key query resumes and remains index-only."""
         # pylint: disable-next=line-too-long
         # Source: tests/test_query_feed_range_multipartition.py::TestFeedRangeMultiPartition.test_full_partition_key_query_pagination_resume_and_count_is_index_only
+        self._check_full_partition_key_query(check_index_metrics=True)
+
+    def _check_full_partition_key_query(self, *, check_index_metrics):
         db = _client().get_database_client(DATABASE_ID)
         container_id = "FeedRangeMultiPartitionFullPK-" + str(uuid.uuid4())
         created_container = db.create_container_if_not_exists(
@@ -420,11 +430,11 @@ class TestFeedRangeMultiPartitionRust:
             assert count_pages == [[25]]
             assert count_pager.continuation_token is None
 
+            feed_range = created_container.feed_range_from_partition_key(full_key)
+            if not check_index_metrics:
+                assert [row["id"] for row in created_container.query_items(query, feed_range=feed_range)] == baseline_ids
+                return
             count_headers = count_iterable.get_response_headers()
-            # Known gap 36: query-metrics request options are not sent over Gateway V2.
-            if http_constants.HttpHeaders.QueryMetrics not in count_headers:
-                pytest.skip("driver-gap: x-ms-documentdb-query-metrics is not returned over Gateway V2; "
-                            "(known gap 36).")
             count_metrics = dict(
                 entry.split("=", 1)
                 for entry in count_headers[http_constants.HttpHeaders.QueryMetrics].split(";")
@@ -438,7 +448,6 @@ class TestFeedRangeMultiPartitionRust:
             # A single-partition feed-range query emits a legacy opaque
             # continuation token; that token must still resume on the
             # partition-key request path and return the same remaining items.
-            feed_range = created_container.feed_range_from_partition_key(full_key)
             epk_pager = created_container.query_items(
                 query=query,
                 feed_range=feed_range,
@@ -448,7 +457,7 @@ class TestFeedRangeMultiPartitionRust:
             assert epk_first_page
             legacy_token = epk_pager.continuation_token
             assert legacy_token
-            assert _decode_token(legacy_token) is None
+            assert decode_composite_checkpoint(legacy_token) is None
 
             expected_epk_remaining_ids = [
                 item['id']
@@ -475,7 +484,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         # Find the first adjacent pair where both partitions hold enough docs
         # to drive ≥ 3 pages under PAGE_SIZE = 5.
@@ -487,7 +496,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)
@@ -529,7 +538,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         chosen = None
         for i in range(len(partitions) - 1):
@@ -539,7 +548,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)
@@ -582,7 +591,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         chosen = None
         for i in range(len(partitions) - 1):
@@ -592,7 +601,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)
@@ -635,7 +644,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         chosen = None
         for i in range(len(partitions) - 1):
@@ -645,7 +654,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)
@@ -691,7 +700,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         chosen = None
         for i in range(len(partitions) - 1):
@@ -701,7 +710,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
 
         (p0_min, _), (_, p1_max) = chosen
@@ -716,7 +725,7 @@ class TestFeedRangeMultiPartitionRust:
             raise merge_error_type("injected-merge-failure")
 
         pytest.skip(
-            "internals-only: patches Python _base._merge_query_results and asserts a "
+            "internals-only: Query TEST-1 - patches Python _base._merge_query_results and asserts a "
             "_cosmos_client_connection fallback warning; the Rust driver merges query pages natively "
             "and never calls that Python helper."
         )
@@ -760,7 +769,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         chosen = None
         for i in range(len(partitions) - 1):
@@ -770,14 +779,14 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
 
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)
 
         pytest.skip(
-            "internals-only: patches client_connection._CosmosClientConnection__Post and reads "
+            "internals-only: Query TEST-1 - patches client_connection._CosmosClientConnection__Post and reads "
             "client_connection.last_response_headers; Rust query requests do not go through that "
             "Python transport method."
         )
@@ -806,7 +815,7 @@ class TestFeedRangeMultiPartitionRust:
 
         token = client_conn.last_response_headers.get(http_constants.HttpHeaders.Continuation)
         assert token, "Expected continuation checkpoint to be stamped on POST failure"
-        decoded = _decode_token(token)
+        decoded = decode_composite_checkpoint(token)
         assert decoded is not None
         assert decoded["c"][0]["min"] == chosen[1][0], (
             "Checkpoint should resume from the second sub-range after the first "
@@ -820,12 +829,12 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with >= 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with >= 2 physical partitions")
 
         p0, p1 = partitions[0], partitions[1]
         crossing = _crossing_feed_range(p0[0], p1[1])
         pytest.skip(
-            "internals-only: patches client_connection._routing_map_provider and the Python "
+            "internals-only: Query TEST-1 - patches client_connection._routing_map_provider and the Python "
             "_MAX_MULTI_OVERLAP_EXPLODE_ITERATIONS guard of __QueryFeed; Rust plans feed-range "
             "queries in the driver and does not use either."
         )
@@ -861,12 +870,12 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with >= 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with >= 2 physical partitions")
 
         p0, p1 = partitions[0], partitions[1]
         crossing = _crossing_feed_range(p0[0], p1[1])
         pytest.skip(
-            "internals-only: patches client_connection._CosmosClientConnection__Post and the Python "
+            "internals-only: Query TEST-1 - patches client_connection._CosmosClientConnection__Post and the Python "
             "_MAX_CONSECUTIVE_NO_PROGRESS_PAGES guard; Rust query paging does not use either."
         )
         client_conn = container.client_connection
@@ -902,7 +911,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 3:
-            pytest.skip("Need a container with ≥ 3 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 3 physical partitions")
 
         chosen: Optional[List[Tuple[str, str]]] = None
         for i in range(len(partitions) - 2):
@@ -912,7 +921,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = triple
                 break
         if chosen is None:
-            pytest.skip("No three adjacent partitions all populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No three adjacent partitions all populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         assert chosen is not None  # narrows for type checkers; pytest.skip raises
         crossing = _crossing_feed_range(chosen[0][0], chosen[2][1])
@@ -950,7 +959,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions_before = _sorted_partition_ranges(container)
         if len(partitions_before) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         chosen = None
         for i in range(len(partitions_before) - 1):
@@ -960,7 +969,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)
@@ -983,7 +992,7 @@ class TestFeedRangeMultiPartitionRust:
         # for the offer-replace operation to complete).
         target_throughput = max(REPRO_THROUGHPUT * 2, 60000)
         try:
-            trigger_split(container, target_throughput)
+            trigger_split(_REPRO_STATE["setup_container"], target_throughput)
         except unittest.SkipTest:
             raise
         # Allow the routing map a brief settling period after the split
@@ -1031,7 +1040,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         chosen = None
         for i in range(len(partitions) - 1):
@@ -1041,7 +1050,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)
@@ -1100,7 +1109,7 @@ class TestFeedRangeMultiPartitionRust:
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
+            pytest.skip("environment-gap: Query ENV-1 - Need a container with ≥ 2 physical partitions")
 
         chosen = None
         for i in range(len(partitions) - 1):
@@ -1110,7 +1119,7 @@ class TestFeedRangeMultiPartitionRust:
                 chosen = (p0, p1)
                 break
         if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
+            pytest.skip("environment-gap: Query ENV-1 - No adjacent partition pair both populated with ≥ "
                         f"{MIN_DOCS_PER_PARTITION} docs")
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)

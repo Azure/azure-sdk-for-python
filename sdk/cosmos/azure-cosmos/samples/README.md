@@ -70,7 +70,7 @@ Cosmos DB users and permissions, so the AAD samples remain.
     * Consuming change feed scoped to a feed range
     * Parallel change feed processing using feed ranges
 
-* [Multi-region writes](MultiMasterOperations/Program.py) - Use a dedicated test database on an account with at least two write regions. The sample writes from each region and reads the item to check the outcome of the container's last-writer-wins policy. It does not read or delete conflict records; those APIs are deferred for preview.
+* **Multi-region writes** (`MultiMasterOperations/Program.py`) - Use a dedicated test database on an account with at least two write regions. The sample writes from each region and reads the item to check the outcome of the container's last-writer-wins policy. It does not read or delete conflict records; those APIs are deferred for preview.
 
 * [tracing-open-telemetry](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/tracing_open_telemetry.py) - Example demonstrating how to use OpenTelemetry tracing with our SDK.
 

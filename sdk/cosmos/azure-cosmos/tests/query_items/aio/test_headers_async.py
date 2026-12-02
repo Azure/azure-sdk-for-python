@@ -38,26 +38,21 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         # Same split as the original: the key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) backs data_container.
         self.key_client = create_setup_client_async()
+        self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
         self.client = create_data_client_async(_backend="rust")
+        self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "legacy_query_headers_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = await self.key_client.create_database(self._db_id)
+        self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
         self.container = await self.database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
         )
         self.data_database = self.client.get_database_client(self._db_id)
         self.data_container = self.data_database.get_container_client(self._container_id)
-
-    async def asyncTearDown(self):
-        try:
-            await self.key_client.delete_database(self._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        await self.key_client.close()
-        await self.client.close()
 
     async def test_container_query_items_throughput_bucket_async_rust(self):
         """Verify the operation prepares the requested throughput bucket."""

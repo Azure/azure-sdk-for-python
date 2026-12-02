@@ -19,7 +19,7 @@ SPEC = importlib.util.spec_from_file_location(
 REF = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(REF)
 # Keep the batch review's source snapshot independent of the create-item review.
-SOURCE_REVISION = "c7817ded3af4945aeb4d7be77b8cbbb06d98c075"
+SOURCE_REVISION = "fc82f2781bad792a0997a1d11edfca764982d4f4"
 REF.MAIN_REVISION = SOURCE_REVISION
 # Reuse the existing source/annotation fingerprint format rather than another parser.
 # pylint: disable=protected-access
@@ -84,9 +84,13 @@ def inventory(path):
     for symbol, function in functions.items():
         dependencies = set()
         for node in ast.walk(function):
-            if not isinstance(node, ast.Call):
+            if isinstance(node, ast.keyword) and node.arg in {"raw_response_hook", "response_hook"} and isinstance(node.value, ast.Name):
+                name = node.value.id
+            elif isinstance(node, ast.Call):
+                name = REF._call_name(node)
+            else:
                 continue
-            for candidate in short_names.get(REF._call_name(node), ()):
+            for candidate in short_names.get(name, ()):
                 # Resolve module functions and same-owner methods/closures, not
                 # unrelated classes with a coincidentally matching method name.
                 owner = candidate.rpartition(".")[0]
@@ -566,9 +570,13 @@ def disposition(
 def imported_references(path, function, external_helpers):
     imported = []
     for call in ast.walk(function):
-        if not isinstance(call, ast.Call):
+        if isinstance(call, ast.keyword) and call.arg in {"raw_response_hook", "response_hook"}:
+            target_expr = call.value
+        elif isinstance(call, ast.Call):
+            target_expr = call.func
+        else:
             continue
-        dependency = imported_functions(path).get(ast.unparse(call.func))
+        dependency = imported_functions(path).get(ast.unparse(target_expr))
         if dependency is None:
             continue
         target_path, target_symbol = dependency
@@ -661,10 +669,10 @@ def build():
             for path in sorted({context["path"] for context in contexts.values()})
         },
         "fixture_boundary": {
-            "path": FAILURES,
-            "ast_sha256": REF._fingerprint(ast.parse(REF._read_file(FAILURES)[0])),
+            "path": r"tests\execute_item_batch\conftest.py",
+            "ast_sha256": REF._fingerprint(ast.parse(REF._read_file(r"tests\execute_item_batch\conftest.py")[0])),
             "meaning": "Shared replacements use configured key/AAD clients, key-owned resources, real native spies "
-            "and legacy Batch failure guards. AAD collection is not execution.",
+            "and independent storage checks. AAD collection is not execution.",
         },
     }
 

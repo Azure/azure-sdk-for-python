@@ -1,6 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Native deletion failures preserve the database and allow a later successful delete."""
+"""When ``delete_database`` fails with 401, or keeps getting 429 until its time limit runs out,
+the database is kept and a later delete succeeds.
+"""
 
 from contextlib import AsyncExitStack
 import inspect
@@ -21,7 +23,7 @@ pytestmark = [pytest.mark.cosmosSdkFaultInjection, pytest.mark.asyncio, pytest.m
 # Source: (new) Persist the verified native deletion 401 and repeated-429 failure scenarios.
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("status", [401, 429], ids=["unauthorized", "repeated-throttling"])
-async def test_delete_database_native_failure_preserves_database_and_recovers_rust(
+async def test_failed_delete_database_keeps_database_and_later_delete_succeeds_rust(
     monkeypatch, record_property, asynchronous, status,
 ):
     assert urlsplit(TestSettings.host).hostname in ("localhost", "127.0.0.1", "::1")
@@ -37,7 +39,7 @@ async def test_delete_database_native_failure_preserves_database_and_recovers_ru
         "enabled": False,
     }
     if status == 429:
-        # Delayed responses exhaust the operation deadline before the retry-count limit.
+        # Each 429 arrives after 1 second, so the 3-second time limit runs out before the SDK runs out of retries.
         rule["delay_ms"] = 1000
 
     async def invoke(method, *args, **kwargs):
@@ -59,13 +61,13 @@ async def test_delete_database_native_failure_preserves_database_and_recovers_ru
         handle = await invoke(client._adapter._ensure_driver_handle)
         assert _rust._debug_fault_injection_rule_hit_count(handle, rule_id) == 0
         operation = "delete_database_async" if asynchronous else "delete_database"
-        native_delete = getattr(_rust, operation)
+        rust_delete = getattr(_rust, operation)
         calls = []
 
         def observed_delete(*args, **kwargs):
             assert args[0] is handle
             calls.append(operation)
-            return native_delete(*args, **kwargs)
+            return rust_delete(*args, **kwargs)
 
         monkeypatch.setattr(_rust, operation, observed_delete)
         hooks = []
@@ -80,14 +82,14 @@ async def test_delete_database_native_failure_preserves_database_and_recovers_ru
             hits = _rust._debug_fault_injection_rule_hit_count(handle, rule_id)
             record_property("delete_fault_hits", hits)
             record_property("delete_elapsed_seconds", elapsed)
-            assert calls == [operation], "The SDK must not replay deletion after a native failure"
+            assert calls == [operation], "delete_database must not be called again after it fails"
             assert hooks == []
             if status == 401:
                 assert caught.value.status_code == 401
                 assert caught.value.headers["x-ms-activity-id"] == activity_id
                 assert hits == 1
             else:
-                assert hits >= 2, "Exercise native retries, not just a single throttled attempt"
+                assert hits >= 2, "Expected the SDK to retry the 429 at least once"
                 assert timeout - 0.5 <= elapsed < timeout + 5
         finally:
             # The rule matches all requests on this client; disable it before reads and cleanup.

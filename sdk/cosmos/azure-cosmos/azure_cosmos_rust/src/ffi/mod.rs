@@ -66,7 +66,7 @@ use crate::wire::{
     settings::extract_settings, RequestHeadersAndOptions,
 };
 
-const REPLACE_ITEM_ID_REQUIRED: &str = "replace_item: PreparedRequest.item_id is required (the id of the document to overwrite, resolved from the `item` argument)";
+const REPLACE_ITEM_ID_REQUIRED: &str = "replace_item requires an item id or a _self link";
 const REPLACE_THROUGHPUT_ID_REQUIRED: &str = "replace_throughput: PreparedRequest.item_id is required (the offer RID to overwrite, resolved from the throughput offer's `_self`)";
 const DELETE_ITEM_ID_REQUIRED: &str =
     "delete_item: PreparedRequest.item_id is required for delete operations";
@@ -166,29 +166,6 @@ fn extract_create_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemBodyI
         body_bytes,
     } = extract_body_inputs(prepared)?;
     let item_id = extract_create_item_id(prepared, &body_bytes)?;
-    Ok(ItemBodyInputs {
-        container_link,
-        partition_key,
-        modifiers,
-        item_id,
-        body_bytes,
-    })
-}
-
-/// Read the inputs for replacing one item. `PreparedRequest.item_id` is
-/// required. The id inside the body is never used to choose the item, so a body
-/// with a different id cannot make the replace change another item.
-fn extract_replace_item_inputs(
-    prepared: &Bound<'_, PyAny>,
-    error_message: &'static str,
-) -> PyResult<ItemBodyInputs> {
-    let BodyInputs {
-        container_link,
-        partition_key,
-        modifiers,
-        body_bytes,
-    } = extract_body_inputs(prepared)?;
-    let item_id = extract_required_item_id(prepared, error_message)?;
     Ok(ItemBodyInputs {
         container_link,
         partition_key,

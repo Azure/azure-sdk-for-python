@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any, Dict, Optional
 
@@ -32,6 +33,7 @@ from ._item_prep import (
 from ._document import build_create_document, serialize_document
 from ._resource_validation import validate_resource
 from ._response_parse import complete_item_response, process_backend_response, process_delete_response
+from ._response_parse import validate_response_hook_is_synchronous
 from .._operation_deadline import remaining_timeout
 
 
@@ -52,8 +54,12 @@ def normalize_item_arguments(
     :return: Normalized request values and internal request options.
     :rtype: tuple[dict, dict]
     """
-    if op in ("create_item", "read_item"):
-        validate_item_arguments(op, arguments)
+    validate_item_arguments(op, arguments)
+    if op == "delete_item":
+        hook = arguments.get("response_hook")
+        if hook is not None and not callable(hook):
+            raise TypeError("delete_item response_hook must be callable.")
+        validate_response_hook_is_synchronous(hook, op)
     kwargs = dict(arguments)
     if (
         op in ("read_item", "replace_item", "patch_item", "delete_item")
@@ -81,9 +87,11 @@ def normalize_item_arguments(
     if op in ("create_item", "upsert_item", "replace_item"):
         if op == "create_item":
             body = build_create_document(body, generate_id=generate_id)
-        elif isinstance(body, dict):
+        elif isinstance(body, dict) or (op == "upsert_item" and isinstance(body, Mapping)):
             body = dict(body)
             validate_resource(body)
+            if op == "upsert_item" and body.get("id", "") == "":
+                raise ValueError("upsert_item requires a non-empty 'id' in the item body.")
         args["document"] = serialize_document(
             body, operation=op, compact_utf8=compact_utf8,
         )
@@ -114,34 +122,31 @@ def validate_item_options(
 ) -> None:
     """Reject options the SDK cannot honor, before anything is sent.
 
-    Unsupported controls raise TypeError for create and read, and
-    NotImplementedError for other operations. An invalid timeout raises
-    ValueError regardless of the operation.
+    Unsupported controls raise TypeError. An invalid timeout raises ValueError.
 
     :param dict[str, Any] args: Normalized request values containing remaining call keywords.
     :param dict[str, Any] options: Internal request options checked for unsupported controls.
-    :keyword str or None operation: Item operation name used in the error and to pick the error type,
-        or None for a batch.
+    :keyword str or None operation: Item operation name used in the error,
+        or None if no operation name was supplied.
     :return: None.
     :rtype: None
     """
-    error_type = TypeError if operation in ("create_item", "read_item") else NotImplementedError
     name = f"{operation}()" if operation else "This operation"
     for key in ("connection_timeout", "retry_write"):
         if args["kwargs"].get(key) is not None or options.get(key) is not None:
-            raise error_type(f"{name} does not support per-call {key}.")
-    if operation == "create_item":
+            raise TypeError(f"{name} does not support per-call {key}.")
+    if operation in ("create_item", "upsert_item", "replace_item", "patch_item", "delete_item", "execute_item_batch"):
         for option_name in ("availabilityStrategy", "availability_strategy"):
             strategy = options.get(option_name)
             if strategy is not None and strategy is not False:
                 raise TypeError(
-                    "create_item() does not support write hedging through availability_strategy; "
+                    f"{name} does not support write hedging through availability_strategy; "
                     "omit it or pass None or False."
                 )
     timeout = args["kwargs"].get("timeout", options.get("timeout"))
     validate_operation_timeout(timeout, "Item")
     if overrides_driver_owned_header(options):
-        raise error_type(
+        raise TypeError(
             f"{name} cannot set accept, cache-control, user-agent or x-ms-version in "
             "initial_headers; the SDK sets these headers itself."
         )

@@ -22,7 +22,6 @@ from azure.cosmos.aio import CosmosClient
 from azure.cosmos.partition_key import PartitionKey
 
 
-pytestmark = pytest.mark.cosmosSdkFaultInjection
 
 HPK_CONTAINER = "TestContainerHPK"
 SINGLE_PARTITION_CONTAINER = "TestSinglePartitionContainer"
@@ -159,7 +158,7 @@ class TestRetryableWritesAsync:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
+            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is unsupported on the Rust path before any request is sent.
             pytest.skip("accepted-vnext-change: per-call retry_write is not supported on the Rust backend (known gap 13).")
             try:
                 await me.container.upsert_item(test_item, retry_write=2)
@@ -392,6 +391,7 @@ class TestRetryableWritesAsync:
             if client_with_retry:
                 await client_with_retry.close()
 
+    @pytest.mark.skip(reason="driver-gap: Gap 13 - upsert does not support caller-controlled write retries.")
     async def test_retryable_writes_hpk_request_level_async_rust(self, setup):
         # Source: tests/test_retryable_writes_async.py::TestRetryableWritesAsync.test_retryable_writes_hpk_request_level_async
         """Test retryable writes for a container with hierarchical partition keys."""
@@ -415,7 +415,7 @@ class TestRetryableWritesAsync:
 
             # Test with retry_write for upsert_item
             me.counter = 0  # Reset counter
-            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write raises NotImplementedError on the Rust item backend before any request is sent.
+            # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is unsupported on the Rust path before any request is sent.
             pytest.skip("accepted-vnext-change: per-call retry_write is not supported on the Rust backend (known gap 13).")
             try:
                 await me.container.upsert_item(test_item, retry_write=2)

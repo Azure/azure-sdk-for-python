@@ -34,8 +34,8 @@ class TestResourceIds(unittest.TestCase):
         self._owned_database_ids = []
         self.addCleanup(self._delete_owned_databases)
 
-    def _unique_database_id(self, label=""):
-        database_id = unique_database_id(("upsert_item_" + label) if label else "upsert_item")
+    def _unique_database_id(self, label="", suffix=""):
+        database_id = unique_database_id(("upsert_item_" + label) if label else "upsert_item") + suffix
         self._owned_database_ids.append(database_id)
         return database_id
 
@@ -48,10 +48,8 @@ class TestResourceIds(unittest.TestCase):
 
     def test_id_unicode_validation_rust(self):
         # Source: tests/test_resource_id.py::TestResourceIds.test_id_unicode_validation
-        # Ids are prefixed so the databases are attributable to this run; the unicode and
-        # special-character content this test exercises is preserved verbatim after it.
-        # unicode chars in Hindi for Id which translates to: "Hindi is the national language of India"
-        resource_id1 = self._unique_database_id("unicode") + (
+        resource_id1 = self._unique_database_id(
+            "unicode",
             u'\u0939\u093f\u0928\u094d\u0926\u0940 '
             u'\u092d\u093e\u0930\u0924 '
             u'\u0915\u0940 '
@@ -59,11 +57,7 @@ class TestResourceIds(unittest.TestCase):
             u'\u092d\u093e\u0937\u093e '
             u'\u0939\u0948'
         )
-        self._owned_database_ids.append(resource_id1)
-
-        # Special allowed chars for Id
-        resource_id2 = self._unique_database_id("special-chars") + "!@$%^&*()-~`'_[]{}|;:,.<>"
-        self._owned_database_ids.append(resource_id2)
+        resource_id2 = self._unique_database_id("special-chars", "!@$%^&*()-~`'_[]{}|;:,.<>")
 
         # verify that databases are created with specified IDs
         created_db1 = self.key_client.create_database_if_not_exists(resource_id1)
@@ -93,8 +87,18 @@ class TestResourceIds(unittest.TestCase):
         assert resource_id1 == item1.get("id")
         assert resource_id2 == item2.get("id")
 
-        self.key_client.delete_database(resource_id1)
-        self.key_client.delete_database(resource_id2)
+    def test_upsert_unicode_item_id_rust(self):
+        # Source: (new) Check item IDs independently of database and container names.
+        database_id = self._unique_database_id("item-ids")
+        db = self.key_client.create_database(database_id)
+        db.create_container("orders", PartitionKey(path="/id"))
+        orders = self.client.get_database_client(database_id).get_container_client("orders")
+        for item_id in ("\u0939\u093f\u0928\u094d\u0926\u0940", "!@$%^&*()-~`'_[]{}|;:,.<>"):
+            with self.subTest(item_id=item_id):
+                orders.upsert_item({"id": item_id, "status": "new"})
+                orders.upsert_item({"id": item_id, "status": "shipped"})
+                stored = orders.read_item(item_id, partition_key=item_id)
+                self.assertEqual((stored["id"], stored["status"]), (item_id, "shipped"))
 
     def test_create_illegal_characters_rust(self):
         # Source: tests/test_resource_id.py::TestResourceIds.test_create_illegal_characters

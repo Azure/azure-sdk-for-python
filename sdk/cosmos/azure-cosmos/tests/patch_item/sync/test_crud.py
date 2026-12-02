@@ -20,17 +20,16 @@ from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
 
 
-@pytest.mark.cosmosCircuitBreaker
-@pytest.mark.cosmosLong
-@pytest.mark.cosmosAADCircuitBreaker
-class TestCRUDOperations(unittest.TestCase):
+class _PatchSetup(unittest.TestCase):
+
+    no_response_on_write = False
 
     def setUp(self):
         # Key client owns the database and container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
         self.key_client = create_setup_client(_backend="rust")
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client(_backend="rust", no_response_on_write=self.no_response_on_write)
         self.addCleanup(self.client.close)
         self._db_id = "patch_item_crud_" + uuid.uuid4().hex
         key_database = self.key_client.create_database(self._db_id)
@@ -40,6 +39,27 @@ class TestCRUDOperations(unittest.TestCase):
             id=self.configs.TEST_MULTI_PARTITION_CONTAINER_ID, partition_key=PartitionKey(path="/pk"))
         self.databaseForTest = self.client.get_database_client(self._db_id)
 
+
+@pytest.mark.cosmosEmulator
+class TestNoneOptions(_PatchSetup):
+    def test_patch_item_none_options_rust(self):
+        # Source: tests/test_none_options.py::TestNoneOptions.test_patch_item_none_options
+        orders = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        item = orders.create_item({"id": "order", "pk": "customer"})
+        for trigger in ("pre_trigger_include", "post_trigger_include"):
+            with pytest.raises(TypeError, match="trigger"):
+                orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],
+                                  **{trigger: None})
+        result = orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],
+                                   filter_predicate=None, session_token=None, etag=None, match_condition=None,
+                                   priority=None, no_response=None, retry_write=None, throughput_bucket=None)
+        assert result["patched"] is True
+
+
+@pytest.mark.cosmosCircuitBreaker
+@pytest.mark.cosmosLong
+@pytest.mark.cosmosAADCircuitBreaker
+class TestCRUDOperations(_PatchSetup):
     def test_patch_operations_rust(self):
         # Source: tests/test_crud.py::TestCRUDOperations.test_patch_operations
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
@@ -167,5 +187,130 @@ class TestCRUDOperations(unittest.TestCase):
             self.assertNotIn("prop", result)
 
 
-if __name__ == '__main__':
-    unittest.main()
+@pytest.mark.cosmosLong
+@pytest.mark.cosmosAADLong
+class TestPatchWithoutResponse(_PatchSetup):
+    no_response_on_write = True
+
+    def test_patch_operations_rust(self):
+        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_patch_operations
+        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+
+        # Create item to patch
+        pkValue = "patch_item_pk" + str(uuid.uuid4())
+        item = {
+            "id": "patch_item",
+            "pk": pkValue,
+            "prop": "prop1",
+            "address": {
+                "city": "Redmond"
+            },
+            "company": "Microsoft",
+            "number": 3}
+        created_container.create_item(item)
+        # Define and run patch operations
+        operations = [
+            {"op": "add", "path": "/color", "value": "yellow"},
+            {"op": "remove", "path": "/prop"},
+            {"op": "replace", "path": "/company", "value": "CosmosDB"},
+            {"op": "set", "path": "/address/new_city", "value": "Atlanta"},
+            {"op": "incr", "path": "/number", "value": 7},
+            {"op": "move", "from": "/color", "path": "/favorite_color"}
+        ]
+        none_response = created_container.patch_item(item="patch_item", partition_key=pkValue,
+                                                    patch_operations=operations)
+        self.assertDictEqual(none_response, {})
+
+        patched_item = created_container.read_item(item="patch_item", partition_key=pkValue)
+
+        # Verify results from patch operations
+        self.assertTrue(patched_item.get("color") is None)
+        self.assertTrue(patched_item.get("prop") is None)
+        self.assertEqual(patched_item.get("company"), "CosmosDB")
+        self.assertEqual(patched_item.get("address").get("new_city"), "Atlanta")
+        self.assertEqual(patched_item.get("number"), 10)
+        self.assertEqual(patched_item.get("favorite_color"), "yellow")
+
+        # Negative test - attempt to replace non-existent field
+        operations = [{"op": "replace", "path": "/wrong_field", "value": "wrong_value"}]
+        try:
+            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
+        except exceptions.CosmosHttpResponseError as e:
+            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
+
+        # Negative test - attempt to remove non-existent field
+        operations = [{"op": "remove", "path": "/wrong_field"}]
+        try:
+            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
+        except exceptions.CosmosHttpResponseError as e:
+            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
+
+        # Negative test - attempt to increment non-number field
+        operations = [{"op": "incr", "path": "/company", "value": 3}]
+        try:
+            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
+        except exceptions.CosmosHttpResponseError as e:
+            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
+
+        # Negative test - attempt to move from non-existent field
+        operations = [{"op": "move", "from": "/wrong_field", "path": "/other_field"}]
+        try:
+            created_container.patch_item(item="patch_item", partition_key=pkValue, patch_operations=operations)
+        except exceptions.CosmosHttpResponseError as e:
+            self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
+
+    def test_conditional_patching_rust(self):
+        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_conditional_patching
+        created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        # Create item to patch
+        pkValue = "patch_item_pk" + str(uuid.uuid4())
+        item = {
+            "id": "conditional_patch_item",
+            "pk": pkValue,
+            "prop": "prop1",
+            "address": {
+                "city": "Redmond"
+            },
+            "company": "Microsoft",
+            "number": 3}
+        created_container.create_item(item)
+
+        # Define patch operations
+        operations = [
+            {"op": "add", "path": "/color", "value": "yellow"},
+            {"op": "remove", "path": "/prop"},
+            {"op": "replace", "path": "/company", "value": "CosmosDB"},
+            {"op": "set", "path": "/address/new_city", "value": "Atlanta"},
+            {"op": "incr", "path": "/number", "value": 7},
+            {"op": "move", "from": "/color", "path": "/favorite_color"}
+        ]
+
+        # Run patch operations with wrong filter
+        num_false = item.get("number") + 1
+        filter_predicate = "from root where root.number = " + str(num_false)
+        try:
+            created_container.patch_item(item="conditional_patch_item", partition_key=pkValue,
+                                         patch_operations=operations, filter_predicate=filter_predicate)
+        except exceptions.CosmosHttpResponseError as e:
+            self.assertEqual(e.status_code, StatusCodes.PRECONDITION_FAILED)
+
+        # Run patch operations with correct filter
+        headers = {}
+        filter_predicate = "from root where root.number = " + str(item.get("number"))
+        none_Response = created_container.patch_item(item="conditional_patch_item",
+                                                    partition_key=pkValue,
+                                                    patch_operations=operations,
+                                                    filter_predicate=filter_predicate,
+                                                    response_hook=lambda response_headers, _: headers.update(response_headers))
+        self.assertDictEqual(none_Response, {})
+
+        patched_item = created_container.read_item(item="conditional_patch_item", partition_key=pkValue)
+        self.assertEqual(headers['etag'], patched_item['_etag'])
+
+        # Verify results from patch operations
+        self.assertTrue(patched_item.get("color") is None)
+        self.assertTrue(patched_item.get("prop") is None)
+        self.assertEqual(patched_item.get("company"), "CosmosDB")
+        self.assertEqual(patched_item.get("address").get("new_city"), "Atlanta")
+        self.assertEqual(patched_item.get("number"), 10)
+        self.assertEqual(patched_item.get("favorite_color"), "yellow")

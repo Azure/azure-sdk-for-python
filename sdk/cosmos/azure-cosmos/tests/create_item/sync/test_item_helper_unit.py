@@ -218,14 +218,14 @@ class TestItemHelperConfiguredBackend(unittest.TestCase):
         self.assertEqual(result["_etag"], '"v1"')
 
 
-class TestItemHelperMetadataIndependence(unittest.TestCase):
+class TestItemHelperSkipsContainerLookup(unittest.TestCase):
     """The helper doesn't look up the container before sending."""
 
-    def test_item_does_not_call_python_metadata_getter_rust(self):
+    def test_helper_does_not_look_up_container_rust(self):
         """The helper never calls ``get_container_metadata`` and sets no partition key;
         azure.cosmos._rust handles both."""
         backend = _capturing_backend(BackendResponse(201, 0, {}, b'{"id":"x"}'))
-        backend.get_container_metadata = MagicMock(side_effect=BindingProtocolError("Missing metadata"))
+        backend.get_container_metadata = MagicMock(side_effect=BindingProtocolError("container lookup must not run"))
         result = call_create_item_helper(ItemHelper(backend),container_link="dbs/db/colls/c", body={"id": "x"})
         self.assertEqual(result["id"], "x")
         self.assertIsNone(partition_key_header_text(backend.prepared))
