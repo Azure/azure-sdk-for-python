@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 from typing import Any, Iterable
 
+from .._private_files import PrivateDirectory
 from . import _validation
 from ._attachments import (
     _validate_attachment_count,
@@ -109,9 +110,12 @@ class LocalFileTaskProvider:
         self._base_dir = base_dir
 
     def _task_dir(self, agent_name: str, session_id: str) -> Path:
+        PrivateDirectory._name(agent_name)  # pylint: disable=protected-access
+        PrivateDirectory._name(session_id)  # pylint: disable=protected-access
         return self._base_dir / agent_name / session_id
 
     def _task_path(self, agent_name: str, session_id: str, task_id: str) -> Path:
+        PrivateDirectory._name(task_id)  # pylint: disable=protected-access
         return self._task_dir(agent_name, session_id) / f"{task_id}.json"
 
     def _find_task_path(self, task_id: str) -> Path | None:
@@ -122,70 +126,53 @@ class LocalFileTaskProvider:
         :return: The path to the task file, or None.
         :rtype: ~pathlib.Path | None
         """
-        if not self._base_dir.exists():
-            return None
-        for agent_dir in self._base_dir.iterdir():
-            if not agent_dir.is_dir():
-                continue
-            for session_dir in agent_dir.iterdir():
-                if not session_dir.is_dir():
-                    continue
-                path = session_dir / f"{task_id}.json"
-                if path.exists():
-                    return path
-        return None
+        PrivateDirectory._name(task_id)  # pylint: disable=protected-access
+        return next((path for path in self._iter_task_paths(None, None) if path.name == f"{task_id}.json"), None)
 
     def _iter_task_paths(self, agent_name: str | None, session_id: str | None) -> Iterable[Path]:
-        if not self._base_dir.exists():
+        if not self._base_dir.exists() and not self._base_dir.is_symlink():
             return []
-        if agent_name is not None and session_id is not None:
-            task_dir = self._task_dir(agent_name, session_id)
-            return task_dir.glob("*.json") if task_dir.exists() else []
         if agent_name is not None:
-            agent_dir = self._base_dir / agent_name
-            if not agent_dir.exists():
-                return []
-            return (
-                path
-                for session_dir in agent_dir.iterdir()
-                if session_dir.is_dir()
-                for path in session_dir.glob("*.json")
-            )
+            PrivateDirectory._name(agent_name)  # pylint: disable=protected-access
         if session_id is not None:
-            return (
-                path
-                for agent_dir in self._base_dir.iterdir()
-                if agent_dir.is_dir()
-                for session_dir in agent_dir.iterdir()
-                if session_dir.is_dir() and session_dir.name == session_id
-                for path in session_dir.glob("*.json")
-            )
-        return (
-            path
-            for agent_dir in self._base_dir.iterdir()
-            if agent_dir.is_dir()
-            for session_dir in agent_dir.iterdir()
-            if session_dir.is_dir()
-            for path in session_dir.glob("*.json")
-        )
+            PrivateDirectory._name(session_id)  # pylint: disable=protected-access
+        paths = []
+        with PrivateDirectory(self._base_dir) as base:
+            agents = base.entries(directories=True)
+            for agent in agents:
+                if agent_name is not None and agent != agent_name:
+                    continue
+                agent_dir = self._base_dir / agent
+                with PrivateDirectory(agent_dir, managed_root=agent_dir) as directory:
+                    sessions = directory.entries(directories=True)
+                for session in sessions:
+                    if session_id is not None and session != session_id:
+                        continue
+                    task_dir = agent_dir / session
+                    with PrivateDirectory(task_dir, managed_root=agent_dir) as directory:
+                        paths.extend(task_dir / name for name in directory.entries() if name.endswith(".json"))
+        return paths
 
     def _read_task(self, path: Path) -> TaskInfo | None:
-        if not path.exists():
-            return None
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            with PrivateDirectory(
+                path.parent, managed_root=self._base_dir / path.relative_to(self._base_dir).parts[0]
+            ) as directory:
+                data = json.loads(directory.read_text(path.name))
             return TaskInfo.from_dict(data)
+        except FileNotFoundError:
+            return None
         except (json.JSONDecodeError, KeyError):
             logger.warning("Corrupt task file: %s", path)
             return None
 
     def _write_task(self, task: TaskInfo) -> None:
         path = self._task_path(task.agent_name, task.session_id, task.id)
-        path.parent.mkdir(parents=True, exist_ok=True)
         data = task.to_dict()
         data["etag"] = _generate_etag(data)
         task.etag = data["etag"]
-        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        with PrivateDirectory(path.parent, managed_root=self._base_dir / task.agent_name) as directory:
+            directory.write_text(path.name, json.dumps(data, indent=2))
 
     @staticmethod
     def _validate_create_request(request: TaskCreateRequest, task_id: str) -> str:
@@ -600,7 +587,8 @@ class LocalFileTaskProvider:
             _etag_mismatch(task_id)
         if task.status != "completed" and not force:
             _invalid_request("Non-terminal tasks require force=true for deletion.", task_id)
-        path.unlink(missing_ok=True)
+        with PrivateDirectory(path.parent, managed_root=self._base_dir / task.agent_name) as directory:
+            directory.unlink(path.name)
         logger.debug("Deleted local task %s", task_id)
 
     async def list(  # pylint: disable=too-many-branches

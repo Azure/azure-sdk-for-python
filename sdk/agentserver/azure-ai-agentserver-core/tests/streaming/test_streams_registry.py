@@ -641,6 +641,13 @@ class TestPersistedLookup:
         lock_path = path.with_suffix(".jsonl.lock")
         denied_path = path if artifact == "log" else lock_path
         unlink = Path.unlink
+        close_descriptor = _concrete.os.close
+        acquire_lock = _concrete.FileBackedReplayEventStream._acquire_lock_file
+        owners = []
+
+        def observe_lock(owner):
+            acquire_lock(owner)
+            owners.append(owner)
 
         def denied(candidate: Path, *args, **kwargs):
             if candidate == denied_path:
@@ -648,13 +655,16 @@ class TestPersistedLookup:
             return unlink(candidate, *args, **kwargs)
 
         def denied_close(descriptor: int):
-            raise PermissionError("artifact removal denied")
+            if owners and descriptor == owners[0]._lock_fd:
+                raise PermissionError("artifact removal denied")
+            close_descriptor(descriptor)
 
         restarted = _StreamsRegistry()
         restarted.use_file_backed_replay(storage_dir=tmp_path)
         with monkeypatch.context() as patch:
-            patch.setattr(Path, "unlink", denied)
+            patch.setattr(_concrete, "_unlink_private", denied)
             if artifact == "descriptor":
+                patch.setattr(_concrete.FileBackedReplayEventStream, "_acquire_lock_file", observe_lock)
                 patch.setattr(_concrete.os, "close", denied_close)
             with pytest.raises(PermissionError, match="artifact removal denied"):
                 await restarted.delete("retry")
@@ -701,6 +711,8 @@ class TestPersistedLookup:
         open_file = open
 
         def tracked_open(*args, **kwargs):
+            if windows and args[1] == "x+b":
+                denied()
             handle = open_file(*args, **kwargs)
             opened.append(handle)
             return handle
@@ -709,10 +721,9 @@ class TestPersistedLookup:
             raise failure("lock acquisition denied")
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete, "open", tracked_open, raising=False)
+            patch.setattr(_concrete, "_open_private", tracked_open)
             if windows:
                 patch.setattr(_concrete, "fcntl", None)
-                patch.setattr(_concrete.os, "open", denied)
             else:
                 patch.setattr(_concrete, "fcntl", SimpleNamespace(LOCK_EX=1, LOCK_NB=2, flock=denied))
             with pytest.raises(failure, match="lock acquisition denied"):
@@ -744,6 +755,8 @@ class TestPersistedLookup:
         modes = []
 
         def remove_before_open(candidate, mode):
+            if mode == "x+b":
+                return open_file(candidate, mode)
             assert candidate == path
             assert candidate.stat().st_size > 0
             candidate.unlink()
@@ -751,7 +764,7 @@ class TestPersistedLookup:
             return open_file(candidate, mode)
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete, "open", remove_before_open, raising=False)
+            patch.setattr(_concrete, "_open_private", remove_before_open)
             with pytest.raises(EventStreamNotFoundError):
                 await restarted.get("disappearing")
             assert modes == ["r+b"]
@@ -798,11 +811,12 @@ class TestPersistedLookup:
         modes = []
 
         def track_open(candidate, mode):
-            modes.append(mode)
+            if mode != "x+b":
+                modes.append(mode)
             return open_file(candidate, mode)
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete, "open", track_open, raising=False)
+            patch.setattr(_concrete, "_open_private", track_open)
             restored = await getattr(restarted, operation)("retained")
         assert modes == (["r+b"] if operation == "get" else ["a+b"])
         assert await restored.last_cursor() == 1
@@ -831,12 +845,14 @@ class TestPersistedLookup:
         modes = []
 
         def remove_before_open(candidate, mode):
+            if mode == "x+b":
+                return open_file(candidate, mode)
             assert candidate == path
             modes.append(mode)
             candidate.unlink()
             return open_file(candidate, mode)
 
-        monkeypatch.setattr(_concrete, "open", remove_before_open, raising=False)
+        monkeypatch.setattr(_concrete, "_open_private", remove_before_open)
         await registry.delete("disappearing")
         assert modes == ["r+b"]
         assert list(tmp_path.iterdir()) == []
@@ -927,7 +943,7 @@ class TestPersistedLookup:
             return unlink(path, *args, **kwargs)
 
         with monkeypatch.context() as patch:
-            patch.setattr(Path, "unlink", denied)
+            patch.setattr(_concrete, "_unlink_private", denied)
             for _ in range(2):
                 with pytest.raises(PermissionError, match="lock removal denied"):
                     await streams.delete("windows-retry")
@@ -968,7 +984,7 @@ class TestPersistedLookup:
             return unlink(path, *args, **kwargs)
 
         with monkeypatch.context() as patch:
-            patch.setattr(Path, "unlink", denied)
+            patch.setattr(_concrete, "_unlink_private", denied)
             with pytest.raises(PermissionError, match="replay removal denied"):
                 if expired:
                     await streams.get("retry-delete")
@@ -1075,7 +1091,7 @@ class TestPersistedLookup:
             raise PermissionError("replay access denied")
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete, "open", denied, raising=False)
+            patch.setattr(_concrete, "_open_private", denied)
             with pytest.raises(PermissionError, match="replay access denied"):
                 await streams.get("restricted")
         assert list(tmp_path.iterdir()) == []

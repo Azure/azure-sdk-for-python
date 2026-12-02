@@ -177,7 +177,10 @@ class _StreamsRegistry:
         if ttl_seconds is None:
             ttl_seconds = _DEFAULT_STREAM_TTL_SECONDS
         storage_dir = Path(storage_dir)
-        storage_dir.mkdir(parents=True, exist_ok=True)
+        from .._private_files import PrivateDirectory  # pylint: disable=import-outside-toplevel
+
+        with PrivateDirectory(storage_dir):
+            pass
 
         def open_replay(_id: str, backing: type[FileBackedReplayEventStream]) -> EventStream:
             path = storage_dir / _safe_stream_filename(_id)

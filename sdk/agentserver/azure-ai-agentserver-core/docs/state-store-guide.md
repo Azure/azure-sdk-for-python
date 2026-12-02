@@ -5,6 +5,27 @@ environments it uses the platform State Store API. During local development it
 automatically uses JSON files under
 `${AGENTSERVER_STATE_ROOT:-~/.agentserver}/state_stores/`.
 
+## Local filesystem security
+
+On POSIX, local state, task, and replay files (including temporary and lock
+files) are created with mode `0600`; SDK-created directories and SDK-managed
+state subdirectories use `0700`. Existing owned SDK-managed directories and
+single-link regular files are tightened on access. Symbolic links (including
+ancestors), non-regular files, multiply-linked files, and unowned storage
+entries are rejected.
+
+An existing `AGENTSERVER_STATE_ROOT` or explicit storage directory is an
+operator-managed root: the SDK does not change its permissions. It must be
+owned by the current user and must not be group/world writable. The default
+`~/.agentserver` directory is SDK-managed; the home directory and other
+existing ancestors are never chmodded. Avoid writable ancestors except trusted
+sticky system directories. Use a dedicated storage directory, not a shared
+user-controlled tree.
+
+On Windows, the SDK rejects links and reparse points, but POSIX modes do not
+provide an ACL guarantee. Configure a dedicated directory with ACLs allowing
+only the agent's identity (and trusted administrators) before running.
+
 ## Overview
 
 `FoundryStateStore` is **bound to one caller-chosen store name**. That store

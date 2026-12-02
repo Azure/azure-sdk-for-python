@@ -25,6 +25,13 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any, BinaryIO, Optional
 
+from .._private_files import (
+    _UnsafeStorageError,
+    open_private as _open_private,
+    replace_private as _replace_private,
+    stat_private as _stat_private,
+    unlink_private as _unlink_private,
+)
 from ._protocol import (
     EventStreamClosedError,
     EventStreamNotFoundError,
@@ -594,10 +601,9 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         :return: The replay file handle.
         :rtype: BinaryIO
         """
-        self._path.parent.mkdir(parents=True, exist_ok=True)
         if fcntl is None:
             self._acquire_lock_file()
-        return open(self._path, "a+b")  # pylint: disable=consider-using-with
+        return _open_private(self._path, "a+b")
 
     def _acquire_file_lock(self) -> None:
         """Acquire the single-writer lock before accessing the replay."""
@@ -621,7 +627,8 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         """Own the Windows sidecar before opening or creating the replay."""
         lock_path = self._path.with_suffix(self._path.suffix + ".lock")
         try:
-            self._lock_fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_RDWR)
+            with _open_private(lock_path, "x+b") as lock_file:
+                self._lock_fd = os.dup(lock_file.fileno())
             self._lock_path = lock_path
         except FileExistsError as exc:
             logger.warning("FileBackedReplayEventStream: lock-file contention on %s", self._path)
@@ -636,7 +643,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         :type identity: os.stat_result
         """
         try:
-            current = self._path.stat()
+            current = _stat_private(self._path)
         except FileNotFoundError as exc:
             raise _ReplayFileNotFoundError(str(self._path)) from exc
         if not os.path.samestat(identity, current):
@@ -771,7 +778,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
                 os.close(self._lock_fd)
                 self._lock_fd = None
             if self._lock_path is not None:
-                self._lock_path.unlink(missing_ok=True)
+                _unlink_private(self._lock_path)
                 self._lock_path = None
         except OSError:
             logger.error("FileBackedReplayEventStream: failed to release resources for %s", self._path, exc_info=True)
@@ -809,12 +816,14 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         preparation_error: Optional[Exception] = None
         try:
             try:
-                with open(tmp_path, "wb") as tmp:
+                with _open_private(tmp_path, "wb") as tmp:
                     for entry in self._buffer:
                         tmp.write(self._serialize(entry.payload, entry.emit_time))
                     if self._state == self._STATE_CLOSED:
                         tmp.write(self._serialize_terminal())
-                os.replace(tmp_path, self._path)
+                _replace_private(tmp_path, self._path)
+            except _UnsafeStorageError:
+                raise
             except Exception as error:  # pylint: disable=broad-except
                 preparation_error = error
                 logger.warning(
@@ -828,7 +837,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         finally:
             if not replaced:
                 try:
-                    tmp_path.unlink(missing_ok=True)
+                    _unlink_private(tmp_path)
                 except OSError as cleanup_error:
                     if preparation_error is not None:
                         raise cleanup_error from preparation_error
@@ -840,7 +849,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         new_file: Optional[BinaryIO] = None
         ready = False
         try:
-            new_file = open(self._path, "r+b")  # pylint: disable=consider-using-with
+            new_file = _open_private(self._path, "r+b")
             if fcntl is not None:
                 fcntl.flock(new_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             identity = os.fstat(new_file.fileno())
@@ -978,7 +987,7 @@ class FileBackedReplayEventStream(_BaseEventStream):  # pylint: disable=too-many
         try:
             if self._lock_path is not None and not self._file.closed:
                 self._file.close()
-            self._path.unlink(missing_ok=True)
+            _unlink_private(self._path)
         except OSError:
             logger.error("FileBackedReplayEventStream: failed to delete %s", self._path, exc_info=True)
             raise
@@ -997,7 +1006,7 @@ class _FileBackedReplayRestoration(FileBackedReplayEventStream):
         if fcntl is None:
             self._acquire_lock_file()
         try:
-            return open(self._path, "r+b")  # pylint: disable=consider-using-with
+            return _open_private(self._path, "r+b")
         except FileNotFoundError as exc:
             raise _ReplayFileNotFoundError(str(self._path)) from exc
 
