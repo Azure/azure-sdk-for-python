@@ -8,8 +8,10 @@ import argparse
 import json
 import os
 import tracemalloc
+from collections import Counter
 from contextlib import ExitStack
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from devtools_testutils.perfstress_tests import BatchPerfTest
 
@@ -18,7 +20,7 @@ from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SpanExportResult
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 
-from azure.core.pipeline.transport import HttpResponse, HttpTransport
+from azure.core.pipeline.transport import HttpRequest, HttpResponse, HttpTransport
 from azure.monitor.opentelemetry.exporter import AzureMonitorTraceExporter
 
 
@@ -56,17 +58,32 @@ class _NoOpTransport(HttpTransport):
         return _NoOpResponse(request)
 
 
+class _VerificationTransport(_NoOpTransport):
+    def __init__(self) -> None:
+        self.delivered: Counter[tuple[str, str, str]] = Counter()
+
+    def send(self, request: HttpRequest, **kwargs) -> HttpResponse:
+        url = urlsplit(request.url)
+        destination = f"{url.scheme}://{url.netloc}"
+        body = request.body
+        if not isinstance(body, (str, bytes)):
+            raise TypeError("Routing benchmark verification requires a serialized JSON request body.")
+        for item in json.loads(body):
+            self.delivered[(destination, item["iKey"], item["data"]["baseData"]["properties"]["benchmark.index"])] += 1
+        return _NoOpResponse(request)
+
+
 _BATCH_SIZE = 512
 
 
-def _create_exporter() -> AzureMonitorTraceExporter:
+def _create_exporter(transport: HttpTransport | None = None) -> AzureMonitorTraceExporter:
     return AzureMonitorTraceExporter(
         connection_string="InstrumentationKey=00000000-0000-0000-0000-000000000001;"
         "IngestionEndpoint=https://host.example/",
         credential=None,
         disable_offline_storage=True,
         max_envelopes_per_second=0,
-        transport=_NoOpTransport(),
+        transport=transport if transport is not None else _NoOpTransport(),
         retry_total=0,
     )
 
@@ -138,10 +155,33 @@ class MultiEndpointRoutingPerfTest(BatchPerfTest):
                     self._spans.append(span)
         finally:
             provider.shutdown()
+        self._verify_batch()
         if not self.args.cold_start:
             self._exporter = _create_exporter()
             self._resources.callback(_close_exporter, self._exporter)
             _export_batch(self._exporter, self._spans)
+
+    def _verify_batch(self) -> None:
+        """Check delivery with a disposable exporter, without warming the measured exporter."""
+        transport = _VerificationTransport()
+        exporter = _create_exporter(transport)
+        try:
+            _export_batch(exporter, self._spans)
+        finally:
+            _close_exporter(exporter)
+        expected: Counter[tuple[str, str, str]] = Counter()
+        for index in range(_BATCH_SIZE):
+            if self.args.routing_mode == "enabled":
+                endpoint = index % self.args.endpoint_count
+                destination = f"https://endpoint-{endpoint}.example", f"key-{endpoint}"
+            else:
+                destination = "https://host.example", "00000000-0000-0000-0000-000000000001"
+            expected[(*destination, str(index))] += 1
+        if transport.delivered != expected:
+            raise RuntimeError(
+                "Routing benchmark verification failed: expected all 512 spans exactly once "
+                "at their configured destinations."
+            )
 
     def run_batch_sync(self) -> int:
         if self.args.cold_start:
