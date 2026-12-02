@@ -561,9 +561,13 @@ Read `review-evidence/review-context.json`, especially `mgmtSdkCodeReviewRules`,
 to the trusted executing workflow revision, not the SDK PR or a remembered policy. Call the `review` tool with
 `{"operation":"describe"}` for the canonical `draft`, schema, source IDs, required semantic checks and entry IDs.
 Start from the returned `draft`, not a handwritten reconstruction of the schema. It includes every
-package and required check, and a bounded prefix of attribution entries. At most eight entries
-are selected across packages, round-robin in trusted changelog order. `attribution_omitted`
-records the unreviewed suffix count; `describe` supplies the selected entries and total count.
+package and required check, and a bounded prefix of unsuppressed attribution entries.
+The trusted collector first reads `sdk-suppressions.yaml` at each package's latest pinned
+specification directory. Exact Python package matches are removed before selection, so approved
+entries consume neither the eight-entry limit nor the draft's request budget. At most eight
+remaining entries are selected across packages, round-robin in trusted changelog order.
+`attribution_omitted` records only the unreviewed unsuppressed suffix; `describe` supplies the
+selected entries, approved count and total count.
 Do not investigate omitted entries or reset their count. The publisher retains the full snapshot
 and labels any omitted attribution as partial, requiring human review.
 Empty reasons/explanations in this template are
@@ -615,6 +619,25 @@ Do not report passing checks or unrelated pre-existing problems as findings.
 
 Produce exactly one attribution row per selected `entry_id`, in the returned order; do not repeat release headings,
 initial-release flags, collection outcomes, entry text or confidence flags. Code derives them.
+Approved suppression filtering is deterministic, not an agent decision. It matches complete
+change text in `suppressions.azure-sdk-for-python` for the exact package, ignoring only
+Markdown backticks, whitespace and a final period. Shared symbols, substrings, wildcards,
+changed parameter/type/default/requiredness details and other languages/packages do not match.
+The generated YAML subset supports plain and quoted single-line entries; missing, unreadable,
+malformed or unsupported syntax authorizes no skips. Continue attribution for every selected
+entry; do not invent approvals, delete rows or investigate already-filtered entries.
+Only commits verified as ancestors of a pinned `main` commit in
+`Azure/azure-rest-api-specs` can authorize suppression skips. Other repositories and unmerged
+commits remain attribution-only evidence. Failed authority checks leave entries reviewable.
+The publisher independently repeats the ancestry check against that same pinned `main` commit,
+rereads the collector's pinned suppression file and renders all
+approved entries in one final **Approved suppression (skipped)** row per package, after normal
+rows and omitted-entry notices. Long approved lists retain a count, bounded text and pinned
+links to the full evidence. Approved entries are not omissions and require no repeated approval.
+Suppressions do not waive semantic checks, routine checks, unrelated findings or collection
+issues. The collector's lookup shares the 8-MiB snapshot cap and counts against the existing
+20-file/1-MiB per-package specification registration budget.
+
 Use `cause: "typespec_api"` only for direct, verified specification evidence connecting the
 named change to a definition, decorator, versioning annotation or API selection. This renders
 high confidence but does not rule out other contributions. A changed commit alone proves no cause.
@@ -823,6 +846,9 @@ explicit evidence failures. Redirects are rejected, and private specifications a
 The existing repository/revision allowlist, path restrictions, timeout, retrieval budgets
 and independent content-hash comparison still apply. SDK collection and comment publication
 continue using their existing repository-scoped credentials.
+Suppression authority checks use bounded GitHub API requests with the existing repository token,
+separate from anonymous content reads. The collector shares its request budget and preserves
+the final PR consistency check; the publisher independently verifies the snapshot-pinned ancestry.
 Source discovery fetches the pinned `pyproject.toml` before deriving version/client paths,
 including for packages handed off by the earlier per-package request-budget check. The
 fetch shares the source reader's cache and budget guard, preserving the last request for
