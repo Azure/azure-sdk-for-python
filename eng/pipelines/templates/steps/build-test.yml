@@ -141,6 +141,7 @@ steps:
       python scripts/devops_tasks/create_coverage.py
     displayName: Report Coverage
     condition: and(succeeded(), ${{ parameters.RunCoverage }})
+    continueOnError: true
 
   - task: PythonScript@0
     displayName: Clean Up Test Isolates

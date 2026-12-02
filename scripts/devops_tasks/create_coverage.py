@@ -180,11 +180,19 @@ def fix_coverage_xml(coverage_file):
             cov_file.write(out)
 
 
-if __name__ == "__main__":
+def main():
+    if not collect_coverage_files() or not generate_coverage_xml():
+        return 1
+
     coverage_xml = os.path.join(root_dir, "coverage.xml")
+    if not os.path.exists(coverage_xml):
+        logging.error("Coverage XML was not generated at %s", coverage_xml)
+        return 1
 
-    if collect_coverage_files() and generate_coverage_xml():
-        create_coverage_report()
+    create_coverage_report()
+    fix_coverage_xml(coverage_xml)
+    return 0
 
-        if os.path.exists(coverage_xml):
-            fix_coverage_xml(coverage_xml)
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 from subprocess import CalledProcessError
 from unittest import mock
 
+import pytest
 from coverage import CoverageData
 
 import code_cov_report
@@ -160,6 +161,20 @@ def test_generate_coverage_xml_returns_false_without_exiting_on_command_failure(
         os.fspath(tmp_path),
         always_exit=False,
     )
+
+
+@pytest.mark.parametrize("collected, generated", [(False, False), (True, False), (True, True)])
+def test_main_reports_failure_without_coverage_xml(tmp_path, monkeypatch, collected, generated):
+    generate_coverage_xml = mock.Mock(return_value=generated)
+    create_coverage_report = mock.Mock()
+    monkeypatch.setattr(create_coverage, "root_dir", os.fspath(tmp_path))
+    monkeypatch.setattr(create_coverage, "collect_coverage_files", lambda: collected)
+    monkeypatch.setattr(create_coverage, "generate_coverage_xml", generate_coverage_xml)
+    monkeypatch.setattr(create_coverage, "create_coverage_report", create_coverage_report)
+
+    assert create_coverage.main() == 1
+    assert generate_coverage_xml.call_count == int(collected)
+    create_coverage_report.assert_not_called()
 
 
 def test_fix_coverage_xml_normalizes_venv_paths_like_tox(tmp_path, monkeypatch):
