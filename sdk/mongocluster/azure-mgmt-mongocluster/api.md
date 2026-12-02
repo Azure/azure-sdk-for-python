@@ -421,7 +421,7 @@ namespace azure.mgmt.mongocluster.aio.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2024-06-01-preview', params_added_on={'2024-06-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'accept']}, api_versions_list=['2024-06-01-preview', '2024-07-01', '2024-10-01-preview', '2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01', '2026-10-15-preview'])
+        @api_version_validation(method_added_on='2024-06-01-preview', params_added_on={'2024-06-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'accept']}, api_versions_list=['2024-06-01-preview', '2024-07-01', '2024-10-01-preview', '2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -475,7 +475,7 @@ namespace azure.mgmt.mongocluster.aio.operations
             ) -> AsyncLROPoller[User]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'user_name']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01', '2026-10-15-preview'])
+        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'user_name']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -485,7 +485,7 @@ namespace azure.mgmt.mongocluster.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'user_name', 'accept']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01', '2026-10-15-preview'])
+        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'user_name', 'accept']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -495,7 +495,7 @@ namespace azure.mgmt.mongocluster.aio.operations
             ) -> User: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'accept']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01', '2026-10-15-preview'])
+        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'accept']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01'])
         def list_by_mongo_cluster(
                 self, 
                 resource_group_name: str, 
@@ -915,7 +915,6 @@ namespace azure.mgmt.mongocluster.models
         replica_parameters: Optional[MongoClusterReplicaParameters]
         restore_parameters: Optional[MongoClusterRestoreParameters]
         server_version: Optional[str]
-        service_managed_failover: Optional[ServiceManagedFailoverProperties]
         sharding: Optional[ShardingProperties]
         storage: Optional[StorageProperties]
 
@@ -937,7 +936,6 @@ namespace azure.mgmt.mongocluster.models
                 replica_parameters: Optional[MongoClusterReplicaParameters] = ..., 
                 restore_parameters: Optional[MongoClusterRestoreParameters] = ..., 
                 server_version: Optional[str] = ..., 
-                service_managed_failover: Optional[ServiceManagedFailoverProperties] = ..., 
                 sharding: Optional[ShardingProperties] = ..., 
                 storage: Optional[StorageProperties] = ...
             ) -> None: ...
@@ -1018,7 +1016,6 @@ namespace azure.mgmt.mongocluster.models
         preview_features: Optional[list[Union[str, PreviewFeature]]]
         public_network_access: Optional[Union[str, PublicNetworkAccess]]
         server_version: Optional[str]
-        service_managed_failover: Optional[ServiceManagedFailoverProperties]
         sharding: Optional[ShardingProperties]
         storage: Optional[StorageProperties]
 
@@ -1037,7 +1034,6 @@ namespace azure.mgmt.mongocluster.models
                 preview_features: Optional[list[Union[str, PreviewFeature]]] = ..., 
                 public_network_access: Optional[Union[str, PublicNetworkAccess]] = ..., 
                 server_version: Optional[str] = ..., 
-                service_managed_failover: Optional[ServiceManagedFailoverProperties] = ..., 
                 sharding: Optional[ShardingProperties] = ..., 
                 storage: Optional[StorageProperties] = ...
             ) -> None: ...
@@ -1299,25 +1295,6 @@ namespace azure.mgmt.mongocluster.models
         name: Optional[str]
         system_data: Optional[SystemData]
         type: Optional[str]
-
-
-    class azure.mgmt.mongocluster.models.ServiceManagedFailoverMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        DISABLED = "Disabled"
-        ENABLED = "Enabled"
-
-
-    class azure.mgmt.mongocluster.models.ServiceManagedFailoverProperties(_Model):
-        mode: Optional[Union[str, ServiceManagedFailoverMode]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                mode: Optional[Union[str, ServiceManagedFailoverMode]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.mongocluster.models.ShardingProperties(_Model):
@@ -1797,7 +1774,7 @@ namespace azure.mgmt.mongocluster.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2024-06-01-preview', params_added_on={'2024-06-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'accept']}, api_versions_list=['2024-06-01-preview', '2024-07-01', '2024-10-01-preview', '2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01', '2026-10-15-preview'])
+        @api_version_validation(method_added_on='2024-06-01-preview', params_added_on={'2024-06-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'accept']}, api_versions_list=['2024-06-01-preview', '2024-07-01', '2024-10-01-preview', '2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01'])
         def list_by_parent(
                 self, 
                 resource_group_name: str, 
@@ -1851,7 +1828,7 @@ namespace azure.mgmt.mongocluster.operations
             ) -> LROPoller[User]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'user_name']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01', '2026-10-15-preview'])
+        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'user_name']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1861,7 +1838,7 @@ namespace azure.mgmt.mongocluster.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'user_name', 'accept']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01', '2026-10-15-preview'])
+        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'user_name', 'accept']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -1871,7 +1848,7 @@ namespace azure.mgmt.mongocluster.operations
             ) -> User: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'accept']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01', '2026-10-15-preview'])
+        @api_version_validation(method_added_on='2025-04-01-preview', params_added_on={'2025-04-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'mongo_cluster_name', 'accept']}, api_versions_list=['2025-04-01-preview', '2025-07-01-preview', '2025-08-01-preview', '2025-09-01', '2026-02-01-preview', '2026-06-01', '2026-06-15-preview', '2026-09-01'])
         def list_by_mongo_cluster(
                 self, 
                 resource_group_name: str, 
@@ -2038,7 +2015,6 @@ namespace azure.mgmt.mongocluster.types
         key "replicaParameters": ForwardRef('MongoClusterReplicaParameters', module='types')
         key "restoreParameters": ForwardRef('MongoClusterRestoreParameters', module='types')
         key "serverVersion": str
-        key "serviceManagedFailover": ForwardRef('ServiceManagedFailoverProperties', module='types')
         key "sharding": ForwardRef('ShardingProperties', module='types')
         key "storage": ForwardRef('StorageProperties', module='types')
         administrator: AdministratorProperties
@@ -2061,7 +2037,6 @@ namespace azure.mgmt.mongocluster.types
         replicaParameters: MongoClusterReplicaParameters
         restoreParameters: MongoClusterRestoreParameters
         serverVersion: str
-        serviceManagedFailover: ServiceManagedFailoverProperties
         sharding: ShardingProperties
         storage: StorageProperties
 
@@ -2099,7 +2074,6 @@ namespace azure.mgmt.mongocluster.types
         key "networkBypassMode": Union[str, NetworkBypassMode]
         key "publicNetworkAccess": Union[str, PublicNetworkAccess]
         key "serverVersion": str
-        key "serviceManagedFailover": ForwardRef('ServiceManagedFailoverProperties', module='types')
         key "sharding": ForwardRef('ShardingProperties', module='types')
         key "storage": ForwardRef('StorageProperties', module='types')
         administrator: AdministratorProperties
@@ -2113,7 +2087,6 @@ namespace azure.mgmt.mongocluster.types
         previewFeatures: list[Union[str, PreviewFeature]]
         publicNetworkAccess: Union[str, PublicNetworkAccess]
         serverVersion: str
-        serviceManagedFailover: ServiceManagedFailoverProperties
         sharding: ShardingProperties
         storage: StorageProperties
 
@@ -2204,11 +2177,6 @@ namespace azure.mgmt.mongocluster.types
         name: str
         systemData: SystemData
         type: str
-
-
-    class azure.mgmt.mongocluster.types.ServiceManagedFailoverProperties(TypedDict, total=False):
-        key "mode": Union[str, ServiceManagedFailoverMode]
-        mode: Union[str, ServiceManagedFailoverMode]
 
 
     class azure.mgmt.mongocluster.types.ShardingProperties(TypedDict, total=False):
