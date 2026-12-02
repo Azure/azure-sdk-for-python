@@ -104,7 +104,8 @@ class LocalFileBlob:
             with self._access() as directory:
                 name = directory.entry(os.path.basename(self.fullpath))
                 tmp = name + ".tmp"
-                fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=directory.fd)  # cspell:disable-line
+                flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY  # cspell:disable-line
+                fd = os.open(tmp, flags, 0o600, dir_fd=directory.fd)
                 try:
                     file = os.fdopen(fd, "w", encoding="utf-8")
                 except Exception:
@@ -144,7 +145,7 @@ class LocalFileBlob:
 
 
 # pylint: disable=broad-except
-class LocalFileStorage:
+class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
     def __init__(
         self,
         path: str,
@@ -223,7 +224,7 @@ class LocalFileStorage:
                 with self._access() as directory:
                     yield from self._get_blobs(directory, lease_deadline, retention_deadline, timeout_deadline)
             except Exception:
-                return
+                pass
 
     def _get_blobs(
         self, directory: _Directory, lease_deadline: str, retention_deadline: str, timeout_deadline: str
@@ -333,9 +334,10 @@ class LocalFileStorage:
         if not self._enabled:
             raise PermissionError("Retry storage is disabled")
         shared = capacity and self._capacity_lock is not None
+        path = self._capacity_path if shared else self._path
         with ExitStack() as handles:
             try:
-                directory = handles.enter_context(_open_storage_directory(self._capacity_path if shared else self._path))
+                directory = handles.enter_context(_open_storage_directory(path))
                 self._verify_identity(directory, self._capacity_identity if shared else self._identity)
             except OSError:
                 self._enabled = False
