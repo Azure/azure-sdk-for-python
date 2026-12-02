@@ -181,28 +181,6 @@ steps:
       ${{ if parameters.InstallMsRustToolchain }}:
         RUST_ENVIRONMENT_PASS: MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
 
-  # Linux Rust builds: keep Cargo target directories between runs so unchanged dependencies
-  # aren't recompiled (aarch64 compiles under QEMU). Packages opt in by setting
-  # CARGO_TARGET_DIR under /cargo-cache in their cibuildwheel Linux environment.
-  # Internal (release) builds always compile from scratch.
-  - ${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}:
-    - pwsh: |
-        $cache = Join-Path "$(Pipeline.Workspace)" "cargo-target-cache"
-        New-Item -ItemType Directory -Force -Path $cache | Out-Null
-        Write-Host "##vso[task.setvariable variable=CARGO_TARGET_CACHE]$cache"
-        Write-Host "##vso[task.setvariable variable=CIBW_CONTAINER_ENGINE_LINUX]docker; create_args: --volume=${cache}:/cargo-cache"
-      displayName: 'Mount Cargo target cache into build containers'
-      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'))
-
-    - task: Cache@2
-      displayName: 'Cache Cargo target directories'
-      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'))
-      inputs:
-        key: 'cargo-target | v1 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | sdk/${{ parameters.ServiceDirectory }}/**/Cargo.lock, sdk/${{ parameters.ServiceDirectory }}/**/rust-toolchain.toml'
-        restoreKeys: |
-          cargo-target | v1 | "$(Agent.OS)" | "$(Agent.OSArchitecture)"
-        path: $(CARGO_TARGET_CACHE)
-
   - pwsh: |
       which python
       python eng/scripts/run_with_1es_proxy_trust.py sdk_build -d "$(Build.ArtifactStagingDirectory)" "$(TargetingString)" --inactive --service="${{ parameters.ServiceDirectory }}"
@@ -229,20 +207,6 @@ steps:
         # CargoAuthenticate exports the registry token and credential-provider variables.
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
-
-  # Build containers write the cache as root. Give it back to the agent user so the cache task
-  # can save it and the workspace can be cleaned, and drop wheel outputs that aren't reusable.
-  - ${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}:
-    - script: |
-        if [ -d "$CACHE" ]; then
-          sudo chown -R "`id -u`:`id -g`" "$CACHE"
-          find "$CACHE" -mindepth 2 -maxdepth 2 -type d -name wheels -exec rm -rf {} +
-          du -sh "$CACHE"/* || true
-        fi
-      displayName: 'Prepare Cargo target cache'
-      condition: and(always(), eq(variables['Agent.OS'], 'Linux'))
-      env:
-        CACHE: $(CARGO_TARGET_CACHE)
 
   - pwsh: |
       which python
