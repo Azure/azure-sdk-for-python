@@ -20,14 +20,16 @@ from packaging_tools.sdk_changelog import update_api_versions_in_changelog
         ),
     ],
 )
-def test_api_versions_are_first_feature_and_preserve_history(tmp_path, api_versions, expected):
+@pytest.mark.parametrize("indent", ["", "  "])
+def test_api_versions_are_first_feature_and_preserve_history(tmp_path, api_versions, expected, indent):
     history = "## 1.0.0 (2026-01-01)\n\n### Features Added\n\n- Package API versions: Old: `2025-01-01`.\n"
     (tmp_path / "_metadata.json").write_text(json.dumps({"apiVersions": api_versions, "apiVersion": "ignored"}))
     changelog = tmp_path / "CHANGELOG.md"
     changelog.write_text(
         "# Release History\n\n## 1.0.1 (Unreleased)\n\n"
         "> Existing warning.\n\n### Bugs Fixed\n\n- Fixed a bug.\n\n"
-        "### Features Added\n\n- Existing feature.\n\n"
+        f"### Features Added\n\n{indent}- Existing feature.\n\n"
+        f"{indent}  - Nested feature.\n\n"
         "- Package API versions: Stale: `2024-01-01`.\n\n" + history
     )
 
@@ -36,23 +38,25 @@ def test_api_versions_are_first_feature_and_preserve_history(tmp_path, api_versi
     update_api_versions_in_changelog(tmp_path, "1.0.1")
 
     assert changelog.read_text() == updated
-    assert f"### Features Added\n\n- Package API versions: {expected}.\n- Existing feature." in updated
+    assert f"### Features Added\n\n{indent}- Package API versions: {expected}.\n{indent}- Existing feature." in updated
+    assert f"{indent}  - Nested feature.\n" in updated
     assert "Stale:" not in updated
     assert "> Existing warning.\n\n### Bugs Fixed\n\n- Fixed a bug." in updated
     assert updated.endswith(history)
 
 
 @pytest.mark.parametrize(
-    "release",
+    "release, indent",
     [
-        "\n### Bugs Fixed\n\n- Fixed a bug.\n\n",
-        "\n### Other Changes\n\n- Initial version\n",
-        "\n> Existing warning.\n",
-        "",
-        "\n### Features Added",
+        ("\n### Bugs Fixed\n\n- Fixed a bug.\n\n", ""),
+        ("\n### Other Changes\n\n  - Initial version\n", "  "),
+        ("\n> Existing warning.\n", "  "),
+        ("", "  "),
+        ("\n### Features Added", "  "),
+        ("\n### Features Added\n\n### Bugs Fixed\n\n  - Fixed a bug.\n", "  "),
     ],
 )
-def test_api_versions_create_features_section(tmp_path, release):
+def test_api_versions_create_features_section(tmp_path, release, indent):
     (tmp_path / "_metadata.json").write_text(json.dumps({"apiVersions": {"Test": "v1"}}))
     changelog = tmp_path / "CHANGELOG.md"
     changelog.write_text("# Release History\n\n## 1.0.0b1 (Unreleased)\n" + release)
@@ -62,6 +66,7 @@ def test_api_versions_create_features_section(tmp_path, release):
     updated = changelog.read_text()
     features = updated.split("### Features Added", 1)[1]
     assert features.lstrip().startswith("- Package API versions: Test: `v1`.\n")
+    assert f"\n{indent}- Package API versions: Test: `v1`.\n" in features
     assert updated.count("### Features Added") == 1
     if "### Bugs Fixed" in release:
         assert updated.index("### Features Added") < updated.index("### Bugs Fixed")
