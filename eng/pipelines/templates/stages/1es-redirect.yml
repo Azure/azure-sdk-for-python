@@ -26,6 +26,9 @@ parameters:
 - name: EnableCompiledCodeql
   type: boolean
   default: false
+- name: AdditionalNetworkIsolationPolicies
+  type: object
+  default: []
 
 
 extends:
@@ -44,7 +47,10 @@ extends:
         - 1ES.PT.Tag-refs/tags/canary
     settings:
       skipBuildTagsForGitHubPullRequests: true
-      networkIsolationPolicy: Permissive, CFSClean, CFSClean2, AzureStorage
+      ${{ if eq(length(parameters.AdditionalNetworkIsolationPolicies), 0) }}:
+        networkIsolationPolicy: Permissive, CFSClean, CFSClean2, AzureStorage
+      ${{ else }}:
+        networkIsolationPolicy: ${{ format('Permissive, CFSClean, CFSClean2, AzureStorage, {0}', join(', ', parameters.AdditionalNetworkIsolationPolicies)) }}
     ${{ if ne(variables['Build.DefinitionName'], 'python - core') }}:
       featureFlags:
         autoBaseline: false

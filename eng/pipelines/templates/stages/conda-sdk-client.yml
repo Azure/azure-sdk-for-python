@@ -236,6 +236,9 @@ parameters:
 extends:
   template: /eng/pipelines/templates/stages/1es-redirect.yml
   parameters:
+    # conda env create and conda build fetch from conda.anaconda.org (conda-forge).
+    AdditionalNetworkIsolationPolicies:
+      - AnacondaOrg
     stages:
       - stage: Build_Universal_Dependencies
         displayName: Build Universal Conda Packages
