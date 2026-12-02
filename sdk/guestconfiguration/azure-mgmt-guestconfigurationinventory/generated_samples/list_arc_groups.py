@@ -8,7 +8,7 @@
 
 from azure.identity import DefaultAzureCredential
 
-from azure.mgmt.guestconfigurationinventory import GuestConfigurationClient
+from azure.mgmt.guestconfigurationinventory import GuestConfigurationInventoryMgmtClient
 
 """
 # PREREQUISITES
@@ -25,7 +25,7 @@ from azure.mgmt.guestconfigurationinventory import GuestConfigurationClient
 
 
 def main():
-    client = GuestConfigurationClient(
+    client = GuestConfigurationInventoryMgmtClient(
         credential=DefaultAzureCredential(),
         subscription_id="SUBSCRIPTION_ID",
     )

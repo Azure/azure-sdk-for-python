@@ -19,8 +19,8 @@ if TYPE_CHECKING:
     from azure.core.credentials import TokenCredential
 
 
-class GuestConfigurationClientConfiguration:  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
-    """Configuration for GuestConfigurationClient.
+class GuestConfigurationInventoryMgmtClientConfiguration:  # pylint: disable=too-many-instance-attributes,name-too-long,docstring-keyword-should-match-keyword-only
+    """Configuration for GuestConfigurationInventoryMgmtClient.
 
     Note that all parameters used to create this instance are saved as instance
     attributes.

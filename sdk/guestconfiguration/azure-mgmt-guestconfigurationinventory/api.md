@@ -1,7 +1,7 @@
 ```py
 namespace azure.mgmt.guestconfigurationinventory
 
-    class azure.mgmt.guestconfigurationinventory.GuestConfigurationClient: implements ContextManager 
+    class azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient: implements ContextManager 
         arc_applications: ArcApplicationsOperations
         arc_certificates: ArcCertificatesOperations
         arc_device_infos: ArcDeviceInfosOperations
@@ -44,7 +44,7 @@ namespace azure.mgmt.guestconfigurationinventory
 
 namespace azure.mgmt.guestconfigurationinventory.aio
 
-    class azure.mgmt.guestconfigurationinventory.aio.GuestConfigurationClient: implements AsyncContextManager 
+    class azure.mgmt.guestconfigurationinventory.aio.GuestConfigurationInventoryMgmtClient: implements AsyncContextManager 
         arc_applications: ArcApplicationsOperations
         arc_certificates: ArcCertificatesOperations
         arc_device_infos: ArcDeviceInfosOperations

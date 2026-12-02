@@ -29,7 +29,7 @@ from azure.core.utils import case_insensitive_dict
 from azure.mgmt.core.exceptions import ARMErrorFormat
 
 from .. import models as _models
-from .._configuration import GuestConfigurationClientConfiguration
+from .._configuration import GuestConfigurationInventoryMgmtClientConfiguration
 from .._utils.model_base import _deserialize, _failsafe_deserialize
 from .._utils.serialization import Deserializer, Serializer
 
@@ -978,14 +978,16 @@ class Operations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`operations` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1088,14 +1090,16 @@ class VmApplicationsOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`vm_applications` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1280,14 +1284,16 @@ class VmCertificatesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`vm_certificates` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1472,14 +1478,16 @@ class VmWindowsRolesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`vm_windows_roles` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1664,14 +1672,16 @@ class VmUsersOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`vm_users` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1855,14 +1865,16 @@ class VmServicesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`vm_services` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -2046,14 +2058,16 @@ class VmGroupsOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`vm_groups` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -2237,14 +2251,16 @@ class VmDeviceInfosOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`vm_device_infos` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -2429,14 +2445,16 @@ class VmFirmwareResourcesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`vm_firmware_resources` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -2624,14 +2642,16 @@ class ArcApplicationsOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`arc_applications` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -2818,14 +2838,16 @@ class ArcCertificatesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`arc_certificates` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3012,14 +3034,16 @@ class ArcWindowsRolesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`arc_windows_roles` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3206,14 +3230,16 @@ class ArcUsersOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`arc_users` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3397,14 +3423,16 @@ class ArcServicesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`arc_services` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3588,14 +3616,16 @@ class ArcGroupsOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`arc_groups` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3779,14 +3809,16 @@ class ArcDeviceInfosOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`arc_device_infos` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3973,14 +4005,16 @@ class ArcFirmwareResourcesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationClient`'s
+        :class:`~azure.mgmt.guestconfigurationinventory.GuestConfigurationInventoryMgmtClient`'s
         :attr:`arc_firmware_resources` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: GuestConfigurationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: GuestConfigurationInventoryMgmtClientConfiguration = (
+            input_args.pop(0) if input_args else kwargs.pop("config")
+        )
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 

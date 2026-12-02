@@ -3,7 +3,7 @@
   "apiVersions": {
     "Microsoft.GuestConfiguration": "2026-03-19-preview"
   },
-  "commit": "2bd44d014abd8d214b6f71d17a51d21a1b6992b5",
+  "commit": "577209f47958867f62f9e938777de3b9890f80fc",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/guestconfiguration/resource-manager/Microsoft.GuestConfiguration/Inventory",
   "emitterVersion": "0.63.12",

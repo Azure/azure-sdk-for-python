@@ -95,5 +95,5 @@
         "azure.mgmt.guestconfigurationinventory.operations.ArcFirmwareResourcesOperations.list": "Microsoft.GuestConfiguration.ArcFirmwareResources.list",
         "azure.mgmt.guestconfigurationinventory.aio.operations.ArcFirmwareResourcesOperations.list": "Microsoft.GuestConfiguration.ArcFirmwareResources.list"
     },
-    "CrossLanguageVersion": "22bc224a5bdb"
+    "CrossLanguageVersion": "4a223eddcabd"
 }
