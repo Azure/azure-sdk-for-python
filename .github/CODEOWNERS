@@ -750,10 +750,10 @@
 # ServiceOwners: @antcp @AzureAppServiceCLI
 
 # PRLabel: %Service Bus
-/sdk/servicebus/    @EldertGrootenboer @skarri-microsoft @j7nw4r @meetamitbhatia @pranz1996
+/sdk/servicebus/    @EldertGrootenboer @skarri-microsoft @j7nw4r @Azure/service-bus-sdk-team @meetamitbhatia @pranz1996
 
 # ServiceLabel: %Service Bus
-# ServiceOwners: @EldertGrootenboer @skarri-microsoft @j7nw4r @meetamitbhatia @pranz1996
+# ServiceOwners: @EldertGrootenboer @skarri-microsoft @j7nw4r @Azure/service-bus-sdk-team @meetamitbhatia @pranz1996
 
 # PRLabel: %Service Fabric
 /sdk/servicefabric/    @QingChenmsft @samedder
@@ -863,4 +863,4 @@
 /sdk/eventhub/azure-eventhub/* @j7nw4r @Azure/event-hubs-sdk-team @meetamitbhatia @SwayGom @sagar0207
 
 # Service Bus SDK team code owners
-/sdk/servicebus/azure-servicebus/* @j7nw4r @meetamitbhatia @SwayGom @sagar0207 @pranz1996 @EldertGrootenboer
+/sdk/servicebus/azure-servicebus/* @j7nw4r @Azure/service-bus-sdk-team @meetamitbhatia @SwayGom @sagar0207 @pranz1996 @EldertGrootenboer
