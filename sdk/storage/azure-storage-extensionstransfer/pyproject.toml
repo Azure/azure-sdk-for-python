@@ -71,7 +71,8 @@ environment = { MATURIN_PEP517_ARGS = "--features pyo3/extension-module,abi3" }
 [tool.cibuildwheel.linux]
 archs = "x86_64 aarch64"
 skip = "*-musllinux_*"
-environment = { MSRUSTUP_HOME = "/msrustup", CARGO_HOME = "/cargo", PATH = "/msrustup/multiplexers/bin:$PATH" }
+# CI mounts /cargo-cache from a pipeline cache; elsewhere it's an ordinary container directory.
+environment = { MSRUSTUP_HOME = "/msrustup", CARGO_HOME = "/cargo", CARGO_TARGET_DIR = "/cargo-cache/target-$(uname -m)", PATH = "/msrustup/multiplexers/bin:$PATH" }
 before-all = "dnf install -y jq && mkdir -p $MSRUSTUP_HOME/bootstrap && cd $MSRUSTUP_HOME/bootstrap && sh /project/scripts/install-msrustup.sh && cd /project && $MSRUSTUP_HOME/bootstrap/msrustup toolchain install && sh /project/scripts/configure-cargo-feed.sh"
 
 [tool.cibuildwheel.macos]

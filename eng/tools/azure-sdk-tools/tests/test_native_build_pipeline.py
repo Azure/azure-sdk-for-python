@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tomllib
 import zipfile
 
 import pytest
@@ -130,6 +131,36 @@ def test_rust_credentials_and_target_setup_are_opt_in():
     assert "variable=AZURESDK_PYTHON_NUGET_FEED]" in provision["pwsh"]
     assert "variable=AZURESDK_PYTHON_ARM64_LIBS]true" in provision["pwsh"]
     assert "variable=PYTHON_ARM64_LIB_DIR]" not in provision["pwsh"]
+
+
+def test_linux_rust_builds_cache_cargo_target_directories():
+    from cibuildwheel.environment import parse_environment
+    from cibuildwheel.oci_container import OCIContainerEngineConfig
+
+    build = load_template("steps/build-package-artifacts.yml")
+    cache_gate = "${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}"
+    gated = [step[cache_gate] for step in build["steps"] if cache_gate in step]
+    assert len(gated) == 2
+    mount, cache = gated[0]
+    prepare = gated[1][0]
+    assert mount["displayName"] == "Mount Cargo target cache into build containers"
+    assert prepare["displayName"] == "Prepare Cargo target cache"
+
+    engine_value = re.search(r'variable=CIBW_CONTAINER_ENGINE_LINUX\](.+)"', mount["pwsh"]).group(1)
+    engine = OCIContainerEngineConfig.from_config_string(engine_value.replace("${cache}", "/agent/cargo-target-cache"))
+    assert engine.create_args == ("--volume=/agent/cargo-target-cache:/cargo-cache",)
+    assert cache["task"] == "Cache@2"
+    assert cache["inputs"]["path"] == "$(CARGO_TARGET_CACHE)"
+    assert "Cargo.lock" in cache["inputs"]["key"] and "rust-toolchain.toml" in cache["inputs"]["key"]
+    assert prepare["condition"].startswith("and(always()")
+    assert "chown" in prepare["script"]
+
+    pyproject = REPO_ROOT / "sdk" / "storage" / "azure-storage-extensionstransfer" / "pyproject.toml"
+    environment = tomllib.loads(pyproject.read_text())["tool"]["cibuildwheel"]["linux"]["environment"]
+    target = parse_environment(f"CARGO_TARGET_DIR=\"{environment['CARGO_TARGET_DIR']}\"")
+    assert target.as_dictionary({}, executor=lambda command, env: "aarch64")["CARGO_TARGET_DIR"] == (
+        "/cargo-cache/target-aarch64"
+    )
 
 
 @pytest.mark.parametrize("rust", ["true", "false"])
