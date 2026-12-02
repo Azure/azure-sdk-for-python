@@ -13,6 +13,7 @@ from azure.communication.callautomation import (
     CommunicationUserIdentifier,
     MicrosoftTeamsAppIdentifier,
 )
+from azure.communication.callautomation._models import DtmfConfigurationOptions
 from unittest_helpers import mock_response
 
 
@@ -185,6 +186,19 @@ class TestCallAutomationClientAsync(IsolatedAsyncioTestCase):
         self.assertEqual(self.call_connection_id, call_connection_properties.call_connection_id)
         self.assertEqual(self.server_callI_id, call_connection_properties.server_call_id)
         self.assertEqual(self.callback_url, call_connection_properties.callback_url)
+        request = transport.send.call_args.args[0]
+        self.assertNotIn("dtmfOptions", json.loads(request.content))
+
+        await call_automation_client.create_group_call(
+            [user],
+            self.callback_url,
+            dtmf_configuration=DtmfConfigurationOptions(enable_dtmf_broadcast_in_group_calls=True),
+        )
+        request = transport.send.call_args.args[0]
+        self.assertEqual(
+            {"enableDtmfBroadcastInGroupCalls": True}, json.loads(request.content)["dtmfOptions"]
+        )
+        self.assertEqual(2, transport.send.await_count)
 
     async def test_answer_call(self):
         async def mock_send(_, **kwargs):

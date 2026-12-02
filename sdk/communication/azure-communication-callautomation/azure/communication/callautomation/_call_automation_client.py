@@ -15,7 +15,7 @@ from ._api_versions import DEFAULT_VERSION
 from ._call_connection_client import CallConnectionClient
 from ._generated._client import AzureCommunicationCallAutomationService
 from ._shared.auth_policy_utils import get_authentication_policy
-from ._recording_url_validator import configure_recording_url_validation
+from ._recording_url_validator import RecordingURLValidationPolicy
 from ._shared.utils import parse_connection_str
 from ._credential.call_automation_auth_policy_utils import get_call_automation_auth_policy
 from ._credential.credential_utils import get_custom_enabled, get_custom_url
@@ -111,7 +111,10 @@ class CallAutomationClient:
         if not parsed_url.netloc:
             raise ValueError(f"Invalid URL: {format(endpoint)}")
 
-        configure_recording_url_validation(kwargs)
+        per_retry_policies = kwargs.pop("per_retry_policies", None) or []
+        if not isinstance(per_retry_policies, Iterable):
+            per_retry_policies = [per_retry_policies]
+        kwargs["per_retry_policies"] = [*per_retry_policies, RecordingURLValidationPolicy()]
 
     #    self._client = AzureCommunicationCallAutomationService(
     #        endpoint,

@@ -904,3 +904,102 @@ class TestMediaAutomatedLiveTest(CallAutomationRecordedTestCase):
 
         self.terminate_call(unique_id)
         return
+
+    @recorded_by_proxy
+    def test_start_stop_transcription_in_call_with_phrase_list(self):
+        # try to establish the call
+        caller = self.identity_client.create_user()
+        target = self.identity_client.create_user()
+
+        transcription_options = TranscriptionOptions(
+            transport_url=self.transport_url,
+            transport_type=StreamingTransportType.WEBSOCKET,
+            locale="en-US",
+            start_transcription=False,
+        )
+
+        unique_id, call_connection, _ = self.establish_callconnection_voip_with_streaming_options(
+            caller, target, transcription_options, True
+        )
+
+        # check returned events
+        connected_event = self.check_for_event(
+            "CallConnected", call_connection._call_connection_id, timedelta(seconds=15)
+        )
+        participant_updated_event = self.check_for_event(
+            "ParticipantsUpdated", call_connection._call_connection_id, timedelta(seconds=15)
+        )
+
+        if connected_event is None:
+            raise ValueError("Caller CallConnected event is None")
+        if participant_updated_event is None:
+            raise ValueError("Caller ParticipantsUpdated event is None")
+
+        # start transcription
+        call_connection.start_transcription(
+            locale="en-ca",
+            phrase_list=["Vicodin", "Zocor", "Lisinopril", "Synthroid", "Norvasc"],
+        )
+
+        # check for TranscriptionStarted event
+        transcription_started = self.check_for_event(
+            "TranscriptionStarted", call_connection._call_connection_id, timedelta(seconds=30)
+        )
+        if transcription_started is None:
+            raise ValueError("TranscriptionStarted event is None")
+
+        play_multiple_source = [
+            TextSource(text="Vicodin, Zocor, Lisinopril, Synthroid, Norvasc.", voice_name="en-US-NancyNeural")
+        ]
+
+        call_connection.play_media_to_all(play_source=play_multiple_source)
+
+        # check for transcription subscription from call connection properties for transcription started event
+        call_connection_properties = call_connection.get_call_properties()
+        if call_connection_properties is None:
+            raise ValueError("call_connection_properties is None")
+        if call_connection_properties.transcription_subscription is None:
+            raise ValueError("call_connection_properties.transcription_subscription is None")
+        if call_connection_properties.transcription_subscription.state != "active":
+            raise ValueError("transcription subscription state is invalid for TranscriptionStarted event")
+
+        time.sleep(3)
+        call_connection.update_transcription(
+            locale="en-us",
+            phrase_list=["Vicodin", "Zocor", "Lisinopril", "Synthroid", "Norvasc", "Prilosec", "Zithromax", "Amoxicillin" ],
+        )
+
+        # check for TranscriptionUpdated event
+        transcription_updated = self.check_for_event(
+            "TranscriptionUpdated", call_connection._call_connection_id, timedelta(seconds=30)
+        )
+        if transcription_updated is None:
+            raise ValueError("TranscriptionUpdated event is None")
+
+        play_multiple_source = [
+            TextSource(text="Vicodin, Zocor, Lisinopril, Synthroid, Norvasc, Prilosec, Zithromax, Amoxicillin.", voice_name="en-US-NancyNeural")
+        ]
+
+        time.sleep(3)
+
+        # stop transcription
+        call_connection.stop_transcription()
+
+        # check for TranscriptionStopped event
+        transcription_stopped = self.check_for_event(
+            "TranscriptionStopped", call_connection._call_connection_id, timedelta(seconds=30)
+        )
+        if transcription_stopped is None:
+            raise ValueError("TranscriptionStopped event is None")
+
+        # check for transcription subscription from call connection properties for transcription stopped event
+        call_connection_properties = call_connection.get_call_properties()
+        if call_connection_properties is None:
+            raise ValueError("call_connection_properties is None")
+        if call_connection_properties.transcription_subscription is None:
+            raise ValueError("call_connection_properties.transcription_subscription is None")
+        if call_connection_properties.transcription_subscription.state != "inactive":
+            raise ValueError("transcription subscription state is invalid for TranscriptionStopped event")
+
+        self.terminate_call(unique_id)
+        return
