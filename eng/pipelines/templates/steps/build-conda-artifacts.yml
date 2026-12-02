@@ -35,17 +35,12 @@ steps:
     displayName: Install build script requirements
 
   - pwsh: |
-      # Route conda channels (e.g. conda-forge) through the Azure Artifacts Conda upstream,
-      # since conda.anaconda.org is blocked under network isolation.
+      # Route named conda channels (e.g. conda-forge) through the Azure Artifacts Conda upstream,
+      # since conda.anaconda.org is blocked under network isolation. The feed's upstream only
+      # proxies conda.anaconda.org, so `defaults` is left pointing at repo.anaconda.com.
       $condarc = "$(Agent.TempDirectory)/.condarc"
       @'
       channel_alias: https://token:${ARTIFACTS_CONDA_TOKEN}@pkgs.dev.azure.com/azure-sdk/public/_packaging/azure-sdk-for-python/Conda/repo/
-      default_channels:
-        - pkgs/main
-        - pkgs/r
-        - pkgs/msys2
-      custom_channels:
-        pkgs/pro: null
       '@ | Set-Content -Path $condarc
       $env:CONDARC = $condarc
 
