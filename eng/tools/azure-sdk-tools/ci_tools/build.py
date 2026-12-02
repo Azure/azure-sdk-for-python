@@ -10,6 +10,7 @@ from ci_tools.versioning.version_shared import set_version_py, set_dev_classifie
 from ci_tools.versioning.version_set_dev import get_dev_version, format_build_id
 from ci_tools.logging import logger, configure_logging, run_logged
 from ci_tools.windows_wheels import windows_wheel_config
+from ci_tools.linux_wheels import linux_image_cleanup
 
 
 def build_package() -> None:
@@ -247,7 +248,10 @@ def create_package(
         if is_compiled:
             if enable_wheel:
                 # Use cibuildwheel for compiled extensions (respects [tool.cibuildwheel] config)
-                with windows_wheel_config(setup_parsed.folder) as (arguments, environment):
+                with linux_image_cleanup(setup_parsed.folder), windows_wheel_config(setup_parsed.folder) as (
+                    arguments,
+                    environment,
+                ):
                     run_logged(
                         [sys.executable, "-m", "cibuildwheel", "--output-dir", dist, *arguments],
                         cwd=setup_parsed.folder,
@@ -297,7 +301,10 @@ def create_package(
     else:
         if enable_wheel:
             if is_compiled:
-                with windows_wheel_config(setup_parsed.folder) as (arguments, environment):
+                with linux_image_cleanup(setup_parsed.folder), windows_wheel_config(setup_parsed.folder) as (
+                    arguments,
+                    environment,
+                ):
                     run_logged(
                         [sys.executable, "-m", "cibuildwheel", "--output-dir", dist, *arguments],
                         cwd=setup_parsed.folder,
