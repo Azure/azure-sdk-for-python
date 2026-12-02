@@ -21,8 +21,9 @@
 
 """Internal class for multi execution context aggregator implementation in the Azure Cosmos database service.
 """
-
 import heapq
+from collections import deque
+
 from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
 from azure.cosmos._execution_context import document_producer
 from azure.cosmos._routing import routing_range
@@ -135,23 +136,7 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
                 self._createTargetPartitionQueryExecutionContext(partitionTargetRange)
             )
 
-        for targetQueryExContext in targetPartitionQueryExecutionContextList:
-            try:
-                # TODO: we can also use more_itertools.peekable to be more python friendly
-                targetQueryExContext.peek()
-                # if there are matching results in the target ex range add it to the priority queue
-
-                self._orderByPQ.push(targetQueryExContext)
-
-            except exceptions.CosmosHttpResponseError as e:
-                if exceptions._partition_range_is_gone(e):
-                    # repairing document producer context on partition split
-                    self._repair_document_producer()
-                else:
-                    raise
-
-            except StopIteration:
-                continue
+        self._rebuild_priority_queue(targetPartitionQueryExecutionContextList)
 
     def _repair_document_producer(self, failed_query_ex_context=None, split_retry_count=0):
         """Repairs the document producer context by using the re-initialized routing map provider in the client,
@@ -163,14 +148,13 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
         :type failed_query_ex_context: Optional[~azure.cosmos._execution_context.document_producer.DocumentProducer]
         :param int split_retry_count: Number of split-repair retries already attempted.
         """
-        # refresh the routing provider to get the newly initialized one post-refresh
-        self._routing_provider = self._client._routing_map_provider
         existing_contexts = []
         if failed_query_ex_context is not None and hasattr(self._orderByPQ, "_heap"):
             existing_contexts = list(self._orderByPQ._heap)
 
         # Default to full rebuild when no failed context is provided.
         if failed_query_ex_context is None:
+            self._routing_provider = self._client._routing_map_provider
             targetPartitionRanges = self._get_target_partition_key_range()
             rebuilt_contexts = [
                 self._createTargetPartitionQueryExecutionContext(partitionTargetRange)
@@ -179,7 +163,11 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
             self._rebuild_priority_queue(rebuilt_contexts, split_retry_count)
             return
 
-        # Iteration-time split: only rebuild producers for the failed range and preserve unaffected producers.
+        rebuilt_failed_contexts = self._get_replacement_producers(failed_query_ex_context)
+        self._rebuild_priority_queue(existing_contexts + rebuilt_failed_contexts, split_retry_count)
+
+    def _get_replacement_producers(self, failed_query_ex_context):
+        self._routing_provider = self._client._routing_map_provider
         failed_target_range = failed_query_ex_context.get_target_range()
         failed_range = routing_range.Range(
             failed_target_range["minInclusive"],
@@ -192,15 +180,16 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
             [failed_range],
             self._options,
         )
-        rebuilt_failed_contexts = [
+        return [
             self._createTargetPartitionQueryExecutionContext(partitionTargetRange)
             for partitionTargetRange in repaired_ranges
         ]
-        self._rebuild_priority_queue(existing_contexts + rebuilt_failed_contexts, split_retry_count)
 
     def _rebuild_priority_queue(self, query_contexts, split_retry_count=0):
         self._orderByPQ = _MultiExecutionContextAggregator.PriorityQueue()
-        for targetQueryExContext in query_contexts:
+        pending_contexts = deque((context, split_retry_count) for context in query_contexts)
+        while pending_contexts:
+            targetQueryExContext, retry_count = pending_contexts.popleft()
             try:
                 # TODO: we can also use more_itertools.peekable to be more python friendly
                 targetQueryExContext.peek()
@@ -208,10 +197,14 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
 
             except exceptions.CosmosHttpResponseError as e:
                 if exceptions._partition_range_is_gone(e):
-                    if split_retry_count >= self._MAX_REBUILD_SPLIT_RETRIES:
+                    if retry_count >= self._MAX_REBUILD_SPLIT_RETRIES:
                         raise
-                    self._repair_document_producer(targetQueryExContext, split_retry_count + 1)
-                    return
+                    replacements = self._get_replacement_producers(targetQueryExContext)
+                    # Preserve queued producers and pending siblings when a replacement splits again.
+                    pending_contexts.extendleft(
+                        (context, retry_count + 1) for context in reversed(replacements)
+                    )
+                    continue
                 raise
             except StopIteration:
                 continue

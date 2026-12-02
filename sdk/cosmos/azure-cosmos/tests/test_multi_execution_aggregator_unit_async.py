@@ -2,10 +2,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
+from unittest.mock import AsyncMock, Mock, patch
 
 from azure.cosmos import exceptions
 from azure.cosmos.aio import CosmosClient  # noqa: F401 - needed to resolve circular imports
 from azure.cosmos._execution_context.aio.multi_execution_aggregator import _MultiExecutionContextAggregator
+from azure.cosmos._execution_context.query_execution_info import _PartitionedQueryExecutionInfo
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
 
 
@@ -89,6 +91,132 @@ class _AsyncOrderComparator:
 
 
 class TestMultiExecutionAggregatorUnitAsync(unittest.IsolatedAsyncioTestCase):
+    def _setup_aggregator(self, ordered, replacements, rows, error=None):
+        ranges = {
+            "A": {"id": "A", "minInclusive": "", "maxExclusive": "40"},
+            "B": {"id": "B", "minInclusive": "40", "maxExclusive": "80"},
+            "C": {"id": "C", "minInclusive": "80", "maxExclusive": "FF"},
+        }
+        client = Mock()
+
+        async def overlapping(_resource_link, requested, _options):
+            return sorted(
+                (
+                    target
+                    for target in ranges.values()
+                    if any(target["minInclusive"] < r.max and r.min < target["maxExclusive"] for r in requested)
+                ),
+                key=lambda target: target["minInclusive"],
+            )
+
+        async def fetch(_path, _collection_id, _query, _options, range_id, **_kwargs):
+            if range_id in replacements:
+                ranges.pop(range_id, None)
+                ranges.update({child["id"]: child for child in replacements[range_id]})
+                split = exceptions.CosmosHttpResponseError(status_code=StatusCodes.GONE, message="split")
+                split.sub_status = SubStatusCodes.PARTITION_KEY_RANGE_GONE
+                raise split
+            if error is not None:
+                raise error
+            return [
+                {"id": item, "payload": {"id": item}, "orderByItems": [{"item": item}]}
+                for item in rows.get(range_id, [range_id])
+            ], {}
+
+        client._routing_map_provider.get_overlapping_ranges = AsyncMock(side_effect=overlapping)
+        client.QueryFeed = AsyncMock(side_effect=fetch)
+        client.refresh_routing_map_provider = AsyncMock()
+        info = _PartitionedQueryExecutionInfo(
+            {
+                "queryInfo": {"orderBy": ["Ascending"] if ordered else []},
+                "queryRanges": [{"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}],
+            }
+        )
+        aggregator = _MultiExecutionContextAggregator(client, "dbs/db/colls/c", "SELECT * FROM c", {}, info, None, None)
+        aggregator._createTargetPartitionQueryExecutionContext = Mock(
+            wraps=aggregator._createTargetPartitionQueryExecutionContext
+        )
+
+        async def execute(_client, _manager, callback, **_kwargs):
+            return await callback()
+
+        retry_patch = patch(
+            "azure.cosmos._execution_context.aio.base_execution_context._retry_utility_async.ExecuteAsync",
+            side_effect=execute,
+        )
+        retry_patch.start()
+        self.addCleanup(retry_patch.stop)
+        return aggregator, client
+
+    async def test_setup_split_does_not_restart_unaffected_ranges_async(self):
+        for ordered in (False, True):
+            for failed, lower, middle, upper in (
+                ("A", "", "20", "40"),
+                ("B", "40", "60", "80"),
+                ("C", "80", "A0", "FF"),
+            ):
+                with self.subTest(ordered=ordered, failed=failed):
+                    children = [
+                        {"id": failed + "a", "minInclusive": lower, "maxExclusive": middle},
+                        {"id": failed + "b", "minInclusive": middle, "maxExclusive": upper},
+                    ]
+                    rows = {
+                        "A": ["3"],
+                        "B": ["1"],
+                        "C": ["2"],
+                        failed + "a": [],
+                        failed + "b": [{"A": "3", "B": "1", "C": "2"}[failed]],
+                    }
+                    aggregator, client = self._setup_aggregator(ordered, {failed: children}, rows)
+                    await aggregator._configure_partition_ranges()
+                    result = [item["id"] async for item in aggregator]
+                    self.assertEqual(result, ["1", "2", "3"] if ordered else ["3", "1", "2"])
+                    created = [
+                        call.args[0]["id"]
+                        for call in aggregator._createTargetPartitionQueryExecutionContext.call_args_list
+                    ]
+                    self.assertCountEqual(created, ["A", "B", "C", failed + "a", failed + "b"])
+                    for unaffected in {"A", "B", "C"} - {failed}:
+                        self.assertEqual(sum(call.args[4] == unaffected for call in client.QueryFeed.call_args_list), 1)
+
+    async def test_setup_repeated_split_preserves_pending_siblings_async(self):
+        replacements = {
+            "B": [
+                {"id": "Ba", "minInclusive": "40", "maxExclusive": "60"},
+                {"id": "Bb", "minInclusive": "60", "maxExclusive": "80"},
+            ],
+            "Ba": [
+                {"id": "Baa", "minInclusive": "40", "maxExclusive": "50"},
+                {"id": "Bab", "minInclusive": "50", "maxExclusive": "60"},
+            ],
+        }
+        for ordered in (False, True):
+            with self.subTest(ordered=ordered):
+                aggregator, _ = self._setup_aggregator(ordered, replacements, {})
+                await aggregator._configure_partition_ranges()
+                self.assertEqual([item["id"] async for item in aggregator], ["A", "Baa", "Bab", "Bb", "C"])
+
+    async def test_setup_propagates_unrelated_errors_async(self):
+        for status in (StatusCodes.BAD_REQUEST, StatusCodes.GONE):
+            with self.subTest(status=status):
+                error = exceptions.CosmosHttpResponseError(status_code=status, message="not a partition split")
+                aggregator, client = self._setup_aggregator(False, {}, {}, error)
+                with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
+                    await aggregator._configure_partition_ranges()
+                self.assertIs(raised.exception, error)
+                client.refresh_routing_map_provider.assert_not_called()
+
+    async def test_setup_limits_repeated_split_repairs_async(self):
+        same_range = {"id": "A", "minInclusive": "", "maxExclusive": "40"}
+        aggregator, _ = self._setup_aggregator(False, {"A": [same_range]}, {})
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
+            await aggregator._configure_partition_ranges()
+        self.assertEqual(raised.exception.sub_status, SubStatusCodes.PARTITION_KEY_RANGE_GONE)
+        self.assertEqual(
+            aggregator._createTargetPartitionQueryExecutionContext.call_count,
+            3 + aggregator._MAX_REBUILD_SPLIT_RETRIES,
+        )
+
     async def test_returns_fetched_item_when_peek_hits_partition_split_async(self):
         producer = _AsyncSplitOnPeekProducer({"id": "doc-1"})
         queue = _DummyAsyncQueue(producer)
@@ -180,21 +308,12 @@ class TestMultiExecutionAggregatorUnitAsync(unittest.IsolatedAsyncioTestCase):
         aggregator._document_producer_comparator = _AsyncOrderComparator()
         aggregator._MAX_REBUILD_SPLIT_RETRIES = 3
 
-        calls = {"count": 0, "context": None, "retry": None}
-
-        async def _repair(failed_query_ex_context=None, split_retry_count=0):
-            calls["count"] += 1
-            calls["context"] = failed_query_ex_context
-            calls["retry"] = split_retry_count
-
-        aggregator._repair_document_producer = _repair
+        aggregator._get_replacement_producers = AsyncMock(return_value=[])
 
         producer = _AsyncSplitOnPeekProducer({"id": "doc-1"})
         await aggregator._rebuild_priority_queue([producer], split_retry_count=0)
 
-        self.assertEqual(calls["count"], 1)
-        self.assertIs(calls["context"], producer)
-        self.assertEqual(calls["retry"], 1)
+        aggregator._get_replacement_producers.assert_awaited_once_with(producer)
 
 
 if __name__ == "__main__":
