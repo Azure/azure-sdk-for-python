@@ -2,6 +2,10 @@
 
 ## 2.2.0 (Unreleased)
 
+### Bugs Fixed
+
+* Hide the `Singularity.` SKU prefix in string representations of command jobs and their resources without changing model attributes or serialized API values.
+
 ### Features Added
 
 * Support integration of external Agents (in preview). See new `ExternalAgentDefinition` class.
