@@ -60,9 +60,12 @@ def prepare_batch(
     deadline = prepare_item_deadline(kwargs, OP_EXECUTE_ITEM_BATCH, started)
     options = compose_item_options(kwargs)
     validate_item_options({"kwargs": kwargs}, options, operation=OP_EXECUTE_ITEM_BATCH)
+    allowed_kwargs = {
+        "timeout", "connection_timeout", "tracing_options", "tracing_attributes", "logger", "logging_enable"
+    }
     reject_unsupported_feed_options(
         OP_EXECUTE_ITEM_BATCH,
-        kwargs.keys() - {"timeout", "connection_timeout", "tracing_options", "tracing_attributes", "logger", "logging_enable"},
+        kwargs.keys() - allowed_kwargs,
         options,
     )
     # Batch preparation is part of the proxy implementation and shares its internal defaults.

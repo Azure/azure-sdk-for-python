@@ -50,7 +50,9 @@ _WRITE_OPTIONS = (_READ_ITEM_OPTIONS - {"maxIntegratedCacheStaleness"}) | {"resp
 _WRITE_KWARGS = (_READ_ITEM_KWARGS - {"max_integrated_cache_staleness_in_ms", "item_id", "_item_self_link"}) | {
     "body", "no_response", "populate_query_metrics",
 }
-_WRITE_UNSUPPORTED_HEADERS = frozenset(header for option, header in OPTION_HEADER_NAMES.items() if option not in _WRITE_OPTIONS)
+_WRITE_UNSUPPORTED_HEADERS = frozenset(
+    header for option, header in OPTION_HEADER_NAMES.items() if option not in _WRITE_OPTIONS
+)
 _PATCH_IF_NONE_MATCH_ERROR = "patch_item does not support If-None-Match."
 _ITEM_ARGUMENT_RULES = {
     "create_item": (_CREATE_ITEM_OPTIONS, _CREATE_ITEM_KWARGS, _CREATE_ITEM_UNSUPPORTED_HEADERS),
@@ -59,11 +61,16 @@ _ITEM_ARGUMENT_RULES = {
     "replace_item": (_WRITE_OPTIONS, _WRITE_KWARGS | {"item_id", "_item_self_link"}, _WRITE_UNSUPPORTED_HEADERS),
     "patch_item": (
         _WRITE_OPTIONS | {"filterPredicate"},
-        (_WRITE_KWARGS - {"body", "populate_query_metrics"}) | {"item_id", "_item_self_link", "patch_operations", "filter_predicate"},
+        (_WRITE_KWARGS - {"body", "populate_query_metrics"}) | {
+            "item_id", "_item_self_link", "patch_operations", "filter_predicate"
+        },
         _WRITE_UNSUPPORTED_HEADERS,
     ),
-    "delete_item": (_WRITE_OPTIONS, (_WRITE_KWARGS - {"body", "populate_query_metrics"}) | {"item_id", "_item_self_link"},
-                    _WRITE_UNSUPPORTED_HEADERS),
+    "delete_item": (
+        _WRITE_OPTIONS,
+        (_WRITE_KWARGS - {"body", "populate_query_metrics"}) | {"item_id", "_item_self_link"},
+        _WRITE_UNSUPPORTED_HEADERS,
+    ),
 }
 
 
@@ -334,7 +341,8 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
     :return: None.
     :rtype: None
     :raises ValueError: An If-Match value is empty, or two values differ.
-    :raises TypeError: An If-None-Match condition is given, or ``access_condition`` or ``initial_headers`` is not a mapping.
+    :raises TypeError: An If-None-Match condition is given, or ``access_condition`` or
+        ``initial_headers`` is not a mapping.
     """
     matches = []
     condition = options.get("accessCondition")

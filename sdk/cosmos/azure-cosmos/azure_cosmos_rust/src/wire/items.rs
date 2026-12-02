@@ -525,7 +525,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "driver-gap: Gap 22 - retry does not re-extract the partition key after container recreation"]
-    async fn recreated_container_refresh_reextracts_missing_body_key() {
+    async fn recreated_container_refresh_re_extracts_missing_body_key() {
         #[derive(Debug, Default)]
         struct WriteKeys(Mutex<Vec<String>>);
 
