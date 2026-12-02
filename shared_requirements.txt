@@ -21,6 +21,7 @@ cryptography
 msrestazure
 requests
 psutil
+pywin32
 opencensus
 opencensus-ext-azure
 opencensus-ext-threading

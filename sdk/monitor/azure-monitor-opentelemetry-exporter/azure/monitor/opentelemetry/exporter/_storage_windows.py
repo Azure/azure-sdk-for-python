@@ -1,11 +1,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-from contextlib import closing
+from contextlib import ExitStack, closing
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-if TYPE_CHECKING or sys.platform == "win32":
+try:
     import ntsecuritycon
     import pywintypes
     import win32api
@@ -13,16 +13,20 @@ if TYPE_CHECKING or sys.platform == "win32":
     import win32file
     import win32security
     import winerror
+except ImportError:
+    # pywin32 is a required dependency only on Windows.
+    if sys.platform == "win32":
+        raise
 
 
-def ensure_windows_directory(chain: list[str], *, create: bool = True) -> None:
+def open_windows_directory(chain: list[str], handles: ExitStack, *, create: bool) -> tuple[int, ...]:
     try:
-        _ensure_windows_directory(chain, create=create)
+        return _open_windows_directory(chain, handles, create=create)
     except pywintypes.error as exc:
         raise OSError(f"Could not secure retry storage (Windows error {exc.winerror})") from exc
 
 
-def _ensure_windows_directory(chain: list[str], *, create: bool) -> None:
+def _open_windows_directory(chain: list[str], handles: ExitStack, *, create: bool) -> tuple[int, ...]:
     try:
         token = win32security.OpenThreadToken(win32api.GetCurrentThread(), win32con.TOKEN_QUERY, True)
     except pywintypes.error as exc:
@@ -54,20 +58,26 @@ def _ensure_windows_directory(chain: list[str], *, create: bool) -> None:
                 if create_error.winerror != winerror.ERROR_ALREADY_EXISTS:
                     raise
             handle = _open_directory(directory)
-        with closing(handle):
-            flags = win32file.GetFileInformationByHandle(handle)[0]
-            if not flags & win32con.FILE_ATTRIBUTE_DIRECTORY or flags & win32con.FILE_ATTRIBUTE_REPARSE_POINT:
-                raise PermissionError("Retry storage requires a directory without reparse points")
-            security = win32security.GetSecurityInfo(
-                handle,
-                win32security.SE_FILE_OBJECT,
-                win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION,
-            )
-            owner = win32security.ConvertSidToStringSid(security.GetSecurityDescriptorOwner())
-            acl = security.GetSecurityDescriptorDacl()
-            if owner not in trusted or acl is None:
-                raise PermissionError("Retry storage requires a trusted directory owner and access list")
-            _check_access_list(acl, trusted, leaf=directory == chain[-1])
+        # Keep every component open without delete sharing until the caller finishes its file operations.
+        handles.enter_context(closing(handle))
+        info = win32file.GetFileInformationByHandle(handle)
+        flags = info[0]
+        if not flags & win32con.FILE_ATTRIBUTE_DIRECTORY or flags & win32con.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise PermissionError("Retry storage requires a directory without reparse points")
+        security = win32security.GetSecurityInfo(
+            handle,
+            win32security.SE_FILE_OBJECT,
+            win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION,
+        )
+        owner = win32security.ConvertSidToStringSid(security.GetSecurityDescriptorOwner())
+        acl = security.GetSecurityDescriptorDacl()
+        if owner not in trusted or acl is None:
+            raise PermissionError("Retry storage requires a trusted directory owner and access list")
+        leaf = directory == chain[-1]
+        _check_access_list(acl, trusted, leaf=leaf)
+        if leaf:
+            return info[4], info[8], info[9]  # Volume serial number and file index.
+    raise PermissionError("Empty retry storage path")
 
 
 def _check_access_list(acl: Any, trusted: set[str], *, leaf: bool) -> None:

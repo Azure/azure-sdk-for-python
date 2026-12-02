@@ -459,10 +459,45 @@ class TestLocalFileStorage(unittest.TestCase):
         test_input = (1, 2, 3)
         test_path = os.path.join(TEST_FOLDER, "asd2")
         os.makedirs(test_path, exist_ok=True)
-        with mock.patch.object(LocalFileStorage, "_check_and_set_folder_permissions", return_value=True):
-            with LocalFileStorage(test_path, 1) as stor:
-                stor.put(test_input, lease_period=0)
-                self.assertFalse(stor._check_storage_size())
+        with LocalFileStorage(test_path, 1) as stor:
+            stor.put(test_input, lease_period=0)
+            self.assertFalse(stor._check_storage_size())
+
+    def test_replaced_storage_disables_retries(self):
+        path = os.path.join(TEST_FOLDER, "retry")
+        for operation in ("read", "write", "maintenance", "size"):
+            with self.subTest(operation=operation):
+                with LocalFileStorage(path) as stor:
+                    self.assertEqual(stor.put([1], lease_period=0), StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
+                    blob = stor.get()
+                    self.assertIsNotNone(blob)
+                    os.rename(path, path + "-" + operation)
+                    os.mkdir(path, 0o700)
+                    if operation == "read":
+                        self.assertIsNone(blob.get())
+                    elif operation == "write":
+                        self.assertNotEqual(stor.put([2]), StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
+                    elif operation == "maintenance":
+                        stor._maintenance_routine()
+                    else:
+                        with self.assertRaises(PermissionError):
+                            stor._check_storage_size()
+                    self.assertFalse(stor._enabled)
+                    self.assertEqual(os.listdir(path), [])
+                os.rmdir(path)
+
+    def test_routed_cleanup_refuses_replaced_partition(self):
+        root = os.path.join(TEST_FOLDER, "routes")
+        path = os.path.join(root, "first")
+        with LocalFileStorage(path, capacity_path=root) as stor:
+            os.rename(path, path + "-old")
+            os.mkdir(path, 0o700)
+            marker = os.path.join(path, "2000-01-01.blob")
+            with open(marker, "wb") as file:
+                file.write(b"keep")
+            self.assertNotEqual(stor.put([1]), StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
+            self.assertFalse(stor._enabled)
+            self.assertTrue(os.path.isfile(marker))
 
     def test_check_storage_size_not_full(self):
         test_input = (1, 2, 3)
@@ -497,13 +532,11 @@ class TestLocalFileStorage(unittest.TestCase):
     def test_check_storage_size_error(self):
         test_input = (1, 2, 3)
         with LocalFileStorage(os.path.join(TEST_FOLDER, "asd5"), 1) as stor:
-            with mock.patch("os.path.getsize", side_effect=throw(OSError)):
-                stor.put(test_input)
-                with mock.patch("os.path.islink") as os_mock:
-                    os_mock.return_value = True
-                with mock.patch(f"{STORAGE_MODULE}.logger") as log:
-                    self.assertTrue(stor._check_storage_size())
-                log.error.assert_called_once()
+            stor.put(test_input)
+            with mock.patch(f"{STORAGE_MODULE}._storage_file", side_effect=OSError), self.assertLogs(
+                STORAGE_MODULE, level="ERROR"
+            ):
+                self.assertTrue(stor._check_storage_size())
 
     def test_maintenance_routine(self):
         with mock.patch("os.makedirs") as m:
@@ -706,13 +739,10 @@ class TestLocalFileStorage(unittest.TestCase):
 
         for error_name, error_exception in error_scenarios:
             with self.subTest(error=error_name):
-                with mock.patch.object(LocalFileStorage, "_check_and_set_folder_permissions", return_value=True):
-                    with LocalFileStorage(os.path.join(TEST_FOLDER, f"error_test_{error_name}")) as stor:
-                        # Mock os.rename to fail with specific error
-                        with mock.patch("os.rename", side_effect=error_exception):
-                            result = stor.put(test_input)
-                            self.assertIsInstance(result, str)
-                            self.assertTrue(len(result) > 0)
+                with LocalFileStorage(os.path.join(TEST_FOLDER, f"error_test_{error_name}")) as stor:
+                    with mock.patch("os.rename", side_effect=error_exception):
+                        result = stor.put(test_input)
+                        self.assertEqual(result, str(error_exception))
 
     def test_put_with_lease_period(self):
         test_input = (1, 2, 3)
@@ -720,24 +750,18 @@ class TestLocalFileStorage(unittest.TestCase):
         test_path = os.path.join(TEST_FOLDER, "lease_test")
         os.makedirs(test_path, exist_ok=True)
 
-        with mock.patch.object(LocalFileStorage, "_check_and_set_folder_permissions", return_value=True):
-            with LocalFileStorage(test_path) as stor:
-                result = stor.put(test_input, lease_period=custom_lease_period)
-                self.assertIsInstance(result, StorageExportResult)
-                # Verify the file was created with lease period
-                self.assertEqual(result, StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
+        with LocalFileStorage(test_path) as stor:
+            result = stor.put(test_input, lease_period=custom_lease_period)
+            self.assertEqual(result, StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
 
     def test_put_default_lease_period(self):
         test_input = (1, 2, 3)
         test_path = os.path.join(TEST_FOLDER, "default_lease_test")
         os.makedirs(test_path, exist_ok=True)
 
-        with mock.patch.object(LocalFileStorage, "_check_and_set_folder_permissions", return_value=True):
-            with LocalFileStorage(test_path, lease_period=90) as stor:
-                result = stor.put(test_input)
-                self.assertIsInstance(result, StorageExportResult)
-                # File should be created with lease (since default lease_period > 0)
-                self.assertEqual(result, StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
+        with LocalFileStorage(test_path, lease_period=90) as stor:
+            result = stor.put(test_input)
+            self.assertEqual(result, StorageExportResult.LOCAL_FILE_BLOB_SUCCESS)
 
     def test_check_and_set_folder_permissions_oserror_sets_exception_state(self):
         test_input = (1, 2, 3)

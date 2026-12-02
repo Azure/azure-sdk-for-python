@@ -56,7 +56,7 @@ from azure.monitor.opentelemetry.exporter._constants import (
 )
 from azure.monitor.opentelemetry.exporter._generated.exporter.models import ContextTagKeys
 from azure.monitor.opentelemetry.exporter._storage import StorageExportResult
-from azure.monitor.opentelemetry.exporter._storage_directory import _ensure_storage_directory
+from azure.monitor.opentelemetry.exporter._storage_directory import _open_storage_directory
 from azure.monitor.opentelemetry.exporter._utils import azure_monitor_context
 
 
@@ -1954,7 +1954,7 @@ class TestMultiEndpointRouting(unittest.TestCase):
                     release.wait(5)
                 elif Path(path) != first_path:
                     second_reservation.set()
-            return _ensure_storage_directory(path, *args, **kwargs)
+            return _open_storage_directory(path, *args, **kwargs)
 
         def export(index):
             if index == 1:
@@ -1963,7 +1963,7 @@ class TestMultiEndpointRouting(unittest.TestCase):
 
         threads = [threading.Thread(target=export, args=(index,), daemon=True) for index in range(2)]
         with mock.patch(
-            "azure.monitor.opentelemetry.exporter.export._base._ensure_storage_directory", side_effect=create
+            "azure.monitor.opentelemetry.exporter.export._base._open_storage_directory", side_effect=create
         ):
             try:
                 threads[0].start()
@@ -2043,7 +2043,7 @@ class TestMultiEndpointRouting(unittest.TestCase):
                         failure == "partition" and Path(path).parent == root
                     ):
                         raise PermissionError("private-path")
-                    return _ensure_storage_directory(path, *args, **kwargs)
+                    return _open_storage_directory(path, *args, **kwargs)
 
                 if failure == "scan":
                     patch = mock.patch(
@@ -2052,7 +2052,7 @@ class TestMultiEndpointRouting(unittest.TestCase):
                     )
                 else:
                     patch = mock.patch(
-                        "azure.monitor.opentelemetry.exporter.export._base._ensure_storage_directory",
+                        "azure.monitor.opentelemetry.exporter.export._base._open_storage_directory",
                         side_effect=create,
                     )
                 with patch, self.assertLogs("azure.monitor.opentelemetry.exporter.export._base", level="ERROR") as logs:

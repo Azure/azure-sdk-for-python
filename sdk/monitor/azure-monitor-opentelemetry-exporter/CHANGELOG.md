@@ -8,7 +8,7 @@
 
 ### Bugs Fixed
 
-* The exporter now checks the full retry storage path before using it. If the directory is unsafe, live export continues without disk-backed retries.
+* The exporter now checks the full retry storage path and uses the verified directory for disk operations. If the directory is unsafe or replaced, live export continues without disk-backed retries.
 
 ### Other Changes
 
