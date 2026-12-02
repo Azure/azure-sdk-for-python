@@ -2,6 +2,8 @@ import pytest
 import json
 import tempfile
 import shutil
+import logging
+import re
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import call, patch
@@ -126,13 +128,14 @@ def test_check_client_name_explains_failure_and_customization(tmp_path, client_n
     else:
         assert "Cannot extract the client name" in message
     assert "beside main.tsp in 'Microsoft.Compute/Compute.Management'" in message
-    assert "For SDK 'azure-mgmt-compute', choose <Service> to match the service name after 'azure-mgmt-'." in message
+    assert "Choose <Service> to match 'compute' in the SDK name." in message
     assert '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");' in message
-    assert "Replace YourServiceNamespace with the service namespace declared in main.tsp" in message
-    assert "<Service> with your chosen PascalCase service name." in message
+    assert "Replace YourServiceNamespace with the service namespace in main.tsp" in message
+    assert "<Service> with your chosen name:" in message
     assert 'Ensure main.tsp contains: import "./client.tsp";' in message
     assert "Contoso" not in message
-    assert "4. Commit the customization to the spec PR." in message
+    assert "Commit the customization to the spec PR." in message
+    assert len(message.splitlines()) <= 5
     assert "regenerate" not in message
     assert "generated Python files" not in message
 
@@ -148,9 +151,9 @@ def test_client_name_advice_preserves_package_context_without_guessing_name(tmp_
 
     message = check_client_name(package_path, "Service.Management")
 
-    assert f"For SDK 'azure-mgmt-{service}', choose <Service>" in message
+    assert f"Choose <Service> to match '{service}' in the SDK name." in message
     assert "Use PascalCase with meaningful word boundaries and acronym casing" in message
-    assert "the lowercase package name does not preserve them" in message
+    assert "do not just capitalize the lowercase name" in message
     assert '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");' in message
     assert "PublicipMgmtClient" not in message
     assert "ResourceGraphMgmtClient" not in message
@@ -323,7 +326,7 @@ def test_client_name_check_gating(
 
 
 def test_client_name_failure_only_logs_and_preserves_generation_flow(tmp_path, io_paths, caplog):
-    from packaging_tools.sdk_generator import main
+    from packaging_tools.sdk_generator import check_client_name, main
 
     caplog.set_level("INFO")
     input_path, output_path = io_paths
@@ -391,7 +394,24 @@ def test_client_name_failure_only_logs_and_preserves_generation_flow(tmp_path, i
         assert package["language"] == "Python"
         assert "installInstructions" in package
     assert caplog.text.count("[CLIENT-NAME] Validation failed") == 2
-    assert len([record for record in caplog.records if record.levelname == "ERROR"]) == 2
+    error_records = [record for record in caplog.records if record.levelname == "ERROR"]
+    expected_lines = [
+        line
+        for name in (names[0], names[2])
+        for line in check_client_name(tmp_path / name, "Test.Management").splitlines()
+    ]
+    assert [record.getMessage() for record in error_records] == expected_lines
+    assert len(error_records) <= 10
+    config = json.loads((Path(__file__).resolve().parents[4] / "swagger_to_sdk_config.json").read_text())
+    comment_filter = config["generateOptions"]["generateScript"]["stdout"]["showInComment"]
+    formatter = logging.Formatter("[%(levelname)s] %(message)s")
+    visible_lines = [
+        line
+        for record in error_records
+        for line in formatter.format(record).splitlines()
+        if re.search(comment_filter, line)
+    ]
+    assert visible_lines == [f"[ERROR] {line}" for line in expected_lines]
     assert "Congratulations!" in caplog.text
 
 

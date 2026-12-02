@@ -189,18 +189,13 @@ def check_client_name(package_path: Path, typespec_project: str) -> str:
     )
     return (
         f"[CLIENT-NAME] Validation failed for {package_path.name} 1.0.0b1: {reason}\n"
-        f"For SDK '{package_path.name}', choose <Service> to match the service name after 'azure-mgmt-'. "
-        "Use PascalCase with meaningful word boundaries and acronym casing; "
-        "the lowercase package name does not preserve them. Append 'MgmtClient' or 'ManagementClient'.\n"
-        f"1. Create or update client.tsp beside main.tsp in '{typespec_project}' with:\n"
-        'import "./main.tsp";\n'
-        'import "@azure-tools/typespec-client-generator-core";\n'
-        "using Azure.ClientGenerator.Core;\n"
+        f"Choose <Service> to match '{package_path.name.removeprefix('azure-mgmt-')}' in the SDK name. "
+        "Use PascalCase with meaningful word boundaries and acronym casing; do not just capitalize the lowercase name.\n"
+        f"Create or update client.tsp beside main.tsp in '{typespec_project}' with the code below. "
+        "Replace YourServiceNamespace with the service namespace in main.tsp and <Service> with your chosen name:\n"
+        'import "./main.tsp"; import "@azure-tools/typespec-client-generator-core"; using Azure.ClientGenerator.Core; '
         '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");\n'
-        "2. Replace YourServiceNamespace with the service namespace declared in main.tsp "
-        "and <Service> with your chosen PascalCase service name.\n"
-        '3. Ensure main.tsp contains: import "./client.tsp";\n'
-        "4. Commit the customization to the spec PR."
+        'Ensure main.tsp contains: import "./client.tsp"; Commit the customization to the spec PR.'
     )
 
 
@@ -363,7 +358,8 @@ def main(generate_input, generate_output):
             ):
                 error_message = check_client_name(Path(sdk_code_path).absolute(), readme_or_tsp)
                 if error_message:
-                    _LOGGER.error(error_message)
+                    for line in error_message.splitlines():
+                        _LOGGER.error(line)
 
             update_api_versions_in_changelog(Path(sdk_code_path).absolute(), result[package_name].get("version", ""))
 
