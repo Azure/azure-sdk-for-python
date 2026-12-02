@@ -148,7 +148,7 @@ def pytest_collection_finish(session):
 
     Runs after pytest has worked out which tests it is about to run. If every
     one of them is a unit test (files named ``*_unit.py``) or is marked
-    ``cosmosCustomerWheel``, there is nothing to set up and no account to reach,
+    ``cosmosCustomerWheel`` or ``cosmosGatewayV2``, there are no shared resources to set up,
     so this returns immediately. That is what
     lets the routing tests for ``list_databases`` and the other operations run
     with no Cosmos account and no emulator.
@@ -160,7 +160,9 @@ def pytest_collection_finish(session):
         or (session.testsfailed and not session.config.option.continue_on_collection_errors)
         or not session.items
         or all(
-            item.path.name.endswith("_unit.py") or item.get_closest_marker("cosmosCustomerWheel") is not None
+            item.path.name.endswith("_unit.py")
+            or item.get_closest_marker("cosmosCustomerWheel") is not None
+            or item.get_closest_marker("cosmosGatewayV2") is not None
             for item in session.items
         )
     ):

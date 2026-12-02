@@ -24,40 +24,13 @@ from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.errors import BindingProtocolError
 from azure.cosmos.exceptions import CosmosHttpResponseError
+from common.test_list_databases_paging_unit import listing as query_client
 from query_items.test_query_backend_routing_unit import (
     listing_client,
-    _configure_legacy_database_feed,
     _next_listing_page,
 )
 
 SQL = "SELECT * FROM db WHERE db.id = @id"
-
-
-@pytest.fixture(params=[False, True], ids=["current", "old"])
-def query_client(listing_client, request):
-    """Return the client from `listing_client`, set up for the current or the old
-    request path.
-
-    For the old request path, the connection's fake GET and POST calls answer with
-    the same fake response that the current request path uses. Returns the client,
-    its connection, the fake sender, whether the client is async, and whether it
-    uses the old request path.
-    """
-    client, connection, sender, is_async = listing_client
-    old_path = request.param
-    if old_path:
-        _configure_legacy_database_feed(connection, is_async)
-        client._adapter = connection._backend
-
-        def respond(*_args, **_kwargs):
-            response = sender._response
-            headers = CaseInsensitiveDict(response.headers)
-            connection.last_response_headers = headers
-            return json.loads(response.body), headers
-
-        connection._CosmosClientConnection__Get.side_effect = respond
-        connection._CosmosClientConnection__Post.side_effect = respond
-    return client, connection, sender, is_async, old_path
 
 
 def request_count(query_client):

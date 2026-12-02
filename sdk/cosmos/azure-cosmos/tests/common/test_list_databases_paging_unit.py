@@ -40,36 +40,30 @@ from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 from query_items.test_query_backend_routing_unit import (
     listing_client,
-    _configure_legacy_database_feed,
     _next_listing_page,
 )
 
 
 @pytest.fixture(params=[False, True], ids=["current", "old"])
 def listing(listing_client, request):
-    """Give each test the same client twice: once on the current request path and once
-    on the old request path.
+    """Run the same page responses through the current or explicitly selected old path."""
+    client, connection, sender, is_async = listing_client
+    if request.param:
+        from azure.cosmos._backend.legacy import LEGACY_BACKEND
+        from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 
-    The old request path run replaces the old request method so it returns the same
-    page as the current path's fake. Both paths get identical answers, so any
-    difference in behavior comes from the code under test.
+        client._adapter = connection._backend = ASYNC_LEGACY_BACKEND if is_async else LEGACY_BACKEND
+        connection._UpdateSessionIfRequired = MagicMock()
 
-    With the sync and async versions of `listing_client`, every test runs four ways.
-    """
-    client, connection, adapter, is_async = listing_client
-    old_path = request.param
-    if old_path:
-        _configure_legacy_database_feed(connection, is_async)
-        client._adapter = connection._backend
-
-        def respond(*args, **kwargs):
-            reply = adapter._response
-            headers = CaseInsensitiveDict(reply.headers)
+        def respond(*_args, **_kwargs):
+            response = sender._response
+            headers = CaseInsensitiveDict(response.headers)
             connection.last_response_headers = headers
-            return json.loads(reply.body), headers
+            return json.loads(response.body), headers
 
         connection._CosmosClientConnection__Get.side_effect = respond
-    return client, connection, adapter, is_async, old_path
+        connection._CosmosClientConnection__Post.side_effect = respond
+    return client, connection, sender, is_async, request.param
 
 
 @pytest.mark.parametrize("module,config_type", [

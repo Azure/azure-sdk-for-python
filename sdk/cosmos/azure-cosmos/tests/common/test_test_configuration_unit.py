@@ -18,12 +18,46 @@ import pytest
 
 from azure.core.exceptions import ClientAuthenticationError
 from azure.cosmos import exceptions
+from common._rust_checks import assert_gateway_v2_read
 from common.sdk_subprocess import sdk_python_command
 from config import clients, resources
-from config.settings import TestSettings, unique_database_id
+from config.settings import TestSettings, check_gateway_v2_account, unique_database_id
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("account_host, key", [
+    (None, "dummy"),
+    ("https://localhost:8081/", "dummy"),
+    ("https://rust-migration-eastus.documents.azure.com.example.org", "dummy"),
+    ("https://rust-migration-eastus.documents.azure.com/", ""),
+])
+def test_gateway_v2_rejects_missing_or_wrong_target_rust(monkeypatch, account_host, key):
+    if account_host is None:
+        monkeypatch.delenv("ACCOUNT_HOST", raising=False)
+    else:
+        monkeypatch.setenv("ACCOUNT_HOST", account_host)
+    monkeypatch.setenv("ACCOUNT_KEY", key)
+    with pytest.raises(ValueError, match="Gateway V2 live tests require"):
+        check_gateway_v2_account(account_host or "https://localhost:8081/")
+
+
+@pytest.mark.parametrize("summary", [
+    "",
+    "transports=[metadata/gateway]",
+    "transports=[data_plane/gateway]",
+    "transports=[data_plane/gateway_v2,data_plane/gateway]",
+])
+def test_gateway_v2_rejects_unproven_read_rust(summary):
+    with pytest.raises(AssertionError, match="transport"):
+        assert_gateway_v2_read({"x-ms-cosmos-sdk-diagnostics": summary})
+
+
+def test_gateway_v2_allows_metadata_lookup_before_read_rust():
+    assert_gateway_v2_read({
+        "x-ms-cosmos-sdk-diagnostics": "transports=[metadata/gateway,data_plane/gateway_v2]"
+    })
 
 
 @pytest.mark.parametrize("include_old_path", [False, True], ids=["default", "include-legacy-tests"])

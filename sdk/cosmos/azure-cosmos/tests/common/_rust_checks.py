@@ -10,11 +10,24 @@ expected headers.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Awaitable, Callable, Mapping, Sequence, TypeVar
 
 from config.diagnostics import _binding_operation_count
 
 T = TypeVar("T")
+
+
+def assert_gateway_v2_read(headers: Mapping[str, str]) -> None:
+    summary = headers.get("x-ms-cosmos-sdk-diagnostics", "")
+    attempts = [
+        entry.strip()
+        for group in re.findall(r"\btransports=\[([^\]]*)\]", summary)
+        for entry in group.split(",")
+        if entry.strip().startswith("data_plane/")
+    ]
+    assert attempts, "Read diagnostics contain no data-plane transport"
+    assert set(attempts) == {"data_plane/gateway_v2"}, f"Unexpected read transports: {attempts}"
 
 
 def assert_live_page_headers(page_headers: Sequence[Mapping[str, Any]]) -> None:

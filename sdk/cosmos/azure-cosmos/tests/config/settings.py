@@ -4,9 +4,26 @@
 
 import os
 import uuid
+from urllib.parse import urlsplit
 
 
 RESOURCE_PREFIX = "PythonSDKTest"
+
+
+def check_gateway_v2_account(host):
+    expected = "rust-migration-eastus.documents.azure.com"
+    endpoint = urlsplit(host)
+    if not os.environ.get("ACCOUNT_KEY", "").strip():
+        raise ValueError("Gateway V2 live tests require ACCOUNT_KEY")
+    if (
+        host != os.environ.get("ACCOUNT_HOST")
+        or endpoint.scheme != "https"
+        or endpoint.netloc.lower() not in (expected, f"{expected}:443")
+        or endpoint.path not in ("", "/")
+        or endpoint.query
+        or endpoint.fragment
+    ):
+        raise ValueError(f"Gateway V2 live tests require the HTTPS account endpoint for {expected}")
 
 
 def _build_run_id():
