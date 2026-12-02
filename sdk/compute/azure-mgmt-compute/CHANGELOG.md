@@ -1,5 +1,13 @@
 # Release History
 
+## 39.1.0 (2026-12-02)
+
+tool can't generate changelog for this release, please update manually.
+
+### Features Added
+
+  - Package API versions: Compute: `2026-04-01`, ComputeDisk: `2026-03-02`, ComputeGallery: `2026-03-03`, ComputeSku: `2021-07-01`.
+
 ## 39.0.0 (2026-10-15)
 
 ### Features Added
