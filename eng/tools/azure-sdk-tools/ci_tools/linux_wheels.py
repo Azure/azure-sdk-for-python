@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from typing import Dict, FrozenSet, Optional, Tuple
 
 from ci_tools.logging import logger
 from ci_tools.variables import str_to_bool
@@ -55,19 +56,45 @@ def _container_images(package_dir):
     }
 
 
+def cleanup_enabled():
+    return sys.platform == "linux" and str_to_bool(os.environ.get(CLEANUP_VARIABLE, "false"))
+
+
+def plan_image_retention(
+    package_dirs: list,
+) -> Optional[Dict[str, FrozenSet[Tuple[str, str]]]]:
+    """Map each package to images that must survive its build because a later package reuses them.
+
+    The last package keeps its own images: removing them only costs time when the agent is discarded.
+    """
+    retained = {}
+    later = None
+    for package_dir in reversed(package_dirs):
+        try:
+            images = _container_images(package_dir)
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            logger.warning(f"Could not resolve container images for {package_dir}: {error}")
+            return None
+        retained[package_dir] = frozenset(images if later is None else later)
+        later = (later or set()) | images
+    return retained
+
+
 def _image_exists(engine, image):
     return subprocess.run([engine, "image", "inspect", image], capture_output=True, check=False).returncode == 0
 
 
 @contextmanager
-def linux_image_cleanup(package_dir):
+def linux_image_cleanup(package_dir: str, keep: Optional[FrozenSet[Tuple[str, str]]] = frozenset()):
     """Remove images that the wrapped cibuildwheel run pulled, keeping images already on the agent.
+
+    Images in ``keep`` are never removed, so later packages in the same build don't pull them again.
 
     Pipeline builds hold a host-wide lock from the pre-build image check through removal, so a
     concurrent build on a shared container engine cannot pull an image this run then deletes.
     Without the lock, no images are removed.
     """
-    cleanup = str_to_bool(os.environ.get(CLEANUP_VARIABLE, "false"))
+    cleanup = cleanup_enabled() and keep is not None
     # Pipeline builds that don't clean up still take the lock so they never race a build that does.
     if sys.platform != "linux" or not (cleanup or str_to_bool(os.environ.get("TF_BUILD", "false"))):
         yield
@@ -84,7 +111,7 @@ def linux_image_cleanup(package_dir):
         if cleanup:
             try:
                 images = _container_images(package_dir)
-                pulled = {image for image in images if not _image_exists(*image)}
+                pulled = {image for image in images - set(keep or ()) if not _image_exists(*image)}
             except Exception as error:  # pylint: disable=broad-exception-caught
                 # Cleanup is best effort and must never block the build.
                 logger.warning(f"Skipping container image cleanup for {package_dir}: {error}")

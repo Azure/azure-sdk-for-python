@@ -90,6 +90,59 @@ def test_removes_pulled_images_when_build_fails(engine):
     assert engine["removed"] == ["pulled-image"]
 
 
+def test_keeps_images_needed_by_later_packages(engine):
+    with linux_wheels.linux_image_cleanup("package", keep={("docker", "pulled-image")}):
+        engine["present"].update({"pulled-image", "unused-image"})
+
+    assert engine["removed"] == ["unused-image"]
+
+
+def test_skips_cleanup_when_package_image_plan_failed(engine):
+    with linux_wheels.linux_image_cleanup("package", keep=None):
+        engine["present"].add("pulled-image")
+
+    assert engine["removed"] == []
+
+
+def test_plan_retains_later_images_and_everything_for_last_package(monkeypatch):
+    images = {"first": {("docker", "a"), ("docker", "b")}, "second": {("docker", "b"), ("docker", "c")}}
+    monkeypatch.setattr(linux_wheels, "_container_images", images.__getitem__)
+
+    assert linux_wheels.plan_image_retention(["first", "second"]) == {
+        "first": {("docker", "b"), ("docker", "c")},
+        "second": {("docker", "b"), ("docker", "c")},
+    }
+
+
+def test_plan_failure_disables_cleanup_for_all_packages(monkeypatch):
+    def resolve(package):
+        if package == "second":
+            raise ValueError("invalid cibuildwheel config")
+        return {("docker", "a")}
+
+    monkeypatch.setattr(linux_wheels, "_container_images", resolve)
+
+    assert linux_wheels.plan_image_retention(["first", "second"]) is None
+
+
+def test_storage_build_removes_only_musllinux_images(monkeypatch):
+    pytest.importorskip("cibuildwheel")
+    for name in list(linux_wheels.os.environ):
+        if name.startswith("CIBW_"):
+            monkeypatch.delenv(name)
+    storage = REPO_ROOT / "sdk" / "storage"
+    extensions, transfer = storage / "azure-storage-extensions", storage / "azure-storage-extensionstransfer"
+
+    retained = linux_wheels.plan_image_retention([extensions, transfer])
+
+    removable = linux_wheels._container_images(extensions) - retained[extensions]
+    assert sorted(image.split(":")[0].split("@")[0] for _, image in removable) == [
+        "quay.io/pypa/musllinux_1_2_aarch64",
+        "quay.io/pypa/musllinux_1_2_x86_64",
+    ]
+    assert retained[transfer] == linux_wheels._container_images(transfer)
+
+
 def test_cleanup_requires_opt_in(engine, monkeypatch):
     monkeypatch.delenv(linux_wheels.CLEANUP_VARIABLE)
     monkeypatch.delenv("TF_BUILD", raising=False)

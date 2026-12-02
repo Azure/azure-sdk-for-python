@@ -2,7 +2,7 @@ import argparse, sys, os, logging, glob, shutil
 
 from subprocess import run
 
-from typing import List, Optional
+from typing import FrozenSet, List, Optional, Tuple
 from ci_tools.functions import discover_targeted_packages, process_requires, get_pip_list_output
 from ci_tools.parsing import ParsedSetup, parse_require
 from ci_tools.variables import DEFAULT_BUILD_ID, str_to_bool, discover_repo_root, get_artifact_directory
@@ -10,7 +10,7 @@ from ci_tools.versioning.version_shared import set_version_py, set_dev_classifie
 from ci_tools.versioning.version_set_dev import get_dev_version, format_build_id
 from ci_tools.logging import logger, configure_logging, run_logged
 from ci_tools.windows_wheels import windows_wheel_config
-from ci_tools.linux_wheels import linux_image_cleanup
+from ci_tools.linux_wheels import cleanup_enabled, linux_image_cleanup, plan_image_retention
 
 
 def build_package() -> None:
@@ -197,6 +197,11 @@ def build_packages(
 ):
     logger.info(f"Generating {targeted_packages} using python{sys.version}")
 
+    retained_images = {}
+    if cleanup_enabled():
+        compiled = [root for root in targeted_packages if _is_compiled(ParsedSetup.from_path(root))]
+        retained_images = plan_image_retention(compiled)
+
     for package_root in targeted_packages:
         setup_parsed = ParsedSetup.from_path(package_root)
         package_name_in_artifacts = os.path.join(os.path.basename(package_root))
@@ -216,11 +221,27 @@ def build_packages(
             set_version_py(setup_parsed.setup_filename, new_version)
             set_dev_classifier(setup_parsed.setup_filename, new_version)
 
-        create_package(package_root, dist_dir, enable_wheel, enable_sdist)
+        create_package(
+            package_root,
+            dist_dir,
+            enable_wheel,
+            enable_sdist,
+            retained_images=retained_images.get(package_root, frozenset()) if retained_images is not None else None,
+        )
+
+
+def _is_compiled(setup_parsed) -> bool:
+    # Backends such as Maturin compile extensions without declaring setuptools ext_modules.
+    # Honor their cibuildwheel matrix instead of building only a host wheel.
+    return bool(setup_parsed.ext_modules) or setup_parsed.uses_cibuildwheel
 
 
 def create_package(
-    setup_directory_or_file: str, dest_folder: str, enable_wheel: bool = True, enable_sdist: bool = True
+    setup_directory_or_file: str,
+    dest_folder: str,
+    enable_wheel: bool = True,
+    enable_sdist: bool = True,
+    retained_images: FrozenSet[Tuple[str, str]] = frozenset(),
 ):
     """
     Builds a wheel and/or sdist file given a setup.py, pyproject.toml, or directory containing either.
@@ -239,16 +260,16 @@ def create_package(
     setup_parsed = ParsedSetup.from_path(setup_directory_or_file)
 
     should_log_build_output = logger.getEffectiveLevel() <= logging.DEBUG
-    # Backends such as Maturin compile extensions without declaring setuptools ext_modules.
-    # Honor their cibuildwheel matrix instead of building only a host wheel.
-    is_compiled = bool(setup_parsed.ext_modules) or setup_parsed.uses_cibuildwheel
+    is_compiled = _is_compiled(setup_parsed)
 
     if setup_parsed.is_pyproject:
         # when building with pyproject, check if package has compiled extensions
         if is_compiled:
             if enable_wheel:
                 # Use cibuildwheel for compiled extensions (respects [tool.cibuildwheel] config)
-                with linux_image_cleanup(setup_parsed.folder), windows_wheel_config(setup_parsed.folder) as (
+                with linux_image_cleanup(setup_parsed.folder, retained_images), windows_wheel_config(
+                    setup_parsed.folder
+                ) as (
                     arguments,
                     environment,
                 ):
@@ -301,7 +322,9 @@ def create_package(
     else:
         if enable_wheel:
             if is_compiled:
-                with linux_image_cleanup(setup_parsed.folder), windows_wheel_config(setup_parsed.folder) as (
+                with linux_image_cleanup(setup_parsed.folder, retained_images), windows_wheel_config(
+                    setup_parsed.folder
+                ) as (
                     arguments,
                     environment,
                 ):
