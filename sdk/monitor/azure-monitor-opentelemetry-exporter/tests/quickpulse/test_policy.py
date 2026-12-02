@@ -4,10 +4,7 @@ import weakref
 import unittest
 from unittest import mock
 
-from azure.monitor.opentelemetry.exporter._quickpulse._policy import (
-    _QuickpulseRedirectPolicy,
-    _is_redirect_target_allowed,
-)
+from azure.monitor.opentelemetry.exporter._quickpulse._policy import _QuickpulseRedirectPolicy
 
 
 # pylint: disable=line-too-long
@@ -63,7 +60,7 @@ class TestQuickpulseRedirectPolicy(unittest.TestCase):
         qp_client_ref = weakref.ref(qp_client_mock)
         policy._qp_client_ref = qp_client_ref
         redirect_location = policy.get_redirect_location(pipeline_resp_mock)
-        self.assertEqual(redirect_location, "invalid_url")
+        self.assertIsNone(redirect_location)
         self.assertEqual(client_mock._base_url, "previous_url")
 
     def test_get_redirect_location_no_client(self):
@@ -185,27 +182,51 @@ class TestQuickpulseRedirectPolicy(unittest.TestCase):
         self.assertIsNone(redirect_location)
         self.assertEqual(client_mock._base_url, "https://original.livediagnostics.monitor.azure.com")
 
-
-class TestIsRedirectTargetAllowed(unittest.TestCase):
     def test_allowed_domains(self):
-        self.assertTrue(_is_redirect_target_allowed("eastus.livediagnostics.monitor.azure.com"))
-        self.assertTrue(_is_redirect_target_allowed("global.livediagnostics.monitor.azure.com"))
-        self.assertTrue(_is_redirect_target_allowed("rt.services.visualstudio.com"))
-        self.assertTrue(_is_redirect_target_allowed("westus.in.applicationinsights.azure.com"))
-        self.assertTrue(_is_redirect_target_allowed("settings.monitor.azure.com"))
-        self.assertTrue(_is_redirect_target_allowed("eastus.monitor.azure.us"))
-        self.assertTrue(_is_redirect_target_allowed("eastus.monitor.azure.cn"))
+        policy = _QuickpulseRedirectPolicy()
+        client = mock.Mock()
+        policy._qp_client_ref = weakref.ref(client)
+        response = mock.Mock()
+        for authority in (
+            "eastus.livediagnostics.monitor.azure.com:443",
+            "global.livediagnostics.monitor.azure.com",
+            "rt.services.visualstudio.com",
+            "westus.in.applicationinsights.azure.com",
+            "settings.monitor.azure.com",
+            "eastus.monitor.azure.us",
+            "eastus.monitor.azure.cn:8443",
+        ):
+            with self.subTest(authority=authority):
+                base_url = f"https://{authority}"
+                path = "/QuickPulseService.svc"
+                response.http_response.headers = {"x-ms-qps-service-endpoint-redirect-v2": base_url.upper() + path}
+                self.assertEqual(policy.get_redirect_location(response), base_url + path)
+                self.assertEqual(client._client._base_url, base_url)
 
-    def test_allowed_domains_with_port(self):
-        self.assertTrue(_is_redirect_target_allowed("eastus.livediagnostics.monitor.azure.com:443"))
-
-    def test_disallowed_domains(self):
-        self.assertFalse(_is_redirect_target_allowed("evil.attacker.com"))
-        self.assertFalse(_is_redirect_target_allowed("monitor.azure.com.evil.com"))
-        self.assertFalse(_is_redirect_target_allowed("localhost"))
-        self.assertFalse(_is_redirect_target_allowed("192.168.1.1"))
-        self.assertFalse(_is_redirect_target_allowed("attacker.com"))
-
-    def test_disallowed_userinfo_bypass(self):
-        self.assertFalse(_is_redirect_target_allowed("eastus.livediagnostics.monitor.azure.com:443@evil.com"))
-        self.assertFalse(_is_redirect_target_allowed("user:pass@evil.com"))
+    @mock.patch(
+        "azure.monitor.opentelemetry.exporter._quickpulse._policy._ALLOWED_REDIRECT_DOMAIN_SUFFIXES",
+        (".example.test",),
+    )
+    def test_rejects_invalid_redirect_without_updating_client(self):
+        policy = _QuickpulseRedirectPolicy()
+        client = mock.Mock()
+        client._client._base_url = "https://previous.example.test"
+        policy._qp_client_ref = weakref.ref(client)
+        response = mock.Mock()
+        for location in (
+            r"https://unit\.example.test",
+            "https://unit\t.example.test",
+            "https://unit%20.example.test",
+            "https://user@unit.example.test",
+            "https://unit.example.test:",
+            "https://unit.example.test:invalid",
+            "https://unit.example.test:65536",
+            "https://[unit.example.test",
+            "//unit.example.test",
+            "https://localhost",
+            "https://192.0.2.1",
+        ):
+            with self.subTest(location=location):
+                response.http_response.headers = {"x-ms-qps-service-endpoint-redirect-v2": location}
+                self.assertIsNone(policy.get_redirect_location(response))
+                self.assertEqual(client._client._base_url, "https://previous.example.test")
