@@ -12,6 +12,7 @@
 
 * Fixed duplicate or missing query results during partition-split initialization in the synchronous and asynchronous clients.
   Partition repair now preserves unaffected producers and pending ranges, including during cascading splits.
+  See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 
 * Fixed hybrid-search reciprocal rank fusion (RRF) results being ranked incorrectly when component scores are tied.
   Each result now receives a unique ordinal rank, with deterministic tie-breaking based on the decoded document ID
