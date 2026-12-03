@@ -1,14 +1,6 @@
 # Release History
 
-## 2.4.0b2 (Unreleased)
-
-### Bugs Fixed
-
-- Honor configured sensitive-data capture settings for SDK exception telemetry,
-  omitting exception messages and stack traces when capture is disabled while
-  preserving error status and exception type.
-
-## 2.4.0b1 (2026-11-30)
+## 2.4.0b1 (2026-12-02)
 
 ### Features Added
 
@@ -28,6 +20,9 @@
 
 ### Bugs Fixed
 
+- Omit exception details from streaming and HTTP invocation error telemetry when
+  sensitive-data capture is disabled. Use Core's configured capture policy when
+  available, with an environment-variable fallback for older Core versions.
 - Track task identity throughout inline start/run claims and positional active-
   run lookup, preventing recovery from dispatching work before claim registration.
 - Coordinate same-task producers across lease claims and worker registration,

@@ -546,3 +546,29 @@ class TestJobOperations:
         with pytest.raises(Exception) as ex:
             mock_job_operation.download(None)
         assert "None is a invalid input for client.jobs.get()." in ex.value.message
+
+    def test_download_keeps_named_outputs_in_download_folder(
+        self, mock_job_operation: JobOperations, mocker: MockFixture, tmp_path
+    ) -> None:
+        # Output names come from the job's run history. Names that would put an output outside the named-outputs
+        # folder (an absolute path, a path through "..", or the folder itself, also spelled in a different case) must
+        # be skipped.
+        download_path = tmp_path / "download"
+        outputs = {
+            "default": "azureml://logs",
+            "model": "azureml://model",
+            str(tmp_path / "home" / ".ssh"): "azureml://absolute",
+            os.path.join("..", "..", "escaped"): "azureml://parent",
+            ".": "azureml://folder",
+            str(download_path / "NAMED-OUTPUTS"): "azureml://folder-other-case",
+        }
+        mocker.patch.object(mock_job_operation, "get", return_value=Mock(status="Completed", properties={}, tags={}))
+        mocker.patch.object(mock_job_operation, "_get_named_output_uri", return_value=outputs)
+        download = mocker.patch("azure.ai.ml.operations._job_operations.download_artifact_from_aml_uri")
+
+        mock_job_operation.download("job", download_path=download_path, all=True)
+
+        assert {call.kwargs["uri"]: call.kwargs["destination"] for call in download.call_args_list} == {
+            "azureml://logs": download_path / "artifacts",
+            "azureml://model": download_path / "named-outputs" / "model",
+        }
