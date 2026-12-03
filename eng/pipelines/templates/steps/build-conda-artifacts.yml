@@ -66,6 +66,9 @@ steps:
       condition: succeededOrFailed()
       inputs:
         BuildDropPath: '$(Build.SourcesDirectory)/conda/output'
+      env:
+        CONDARC: $(Agent.TempDirectory)/.condarc
+        ARTIFACTS_CONDA_TOKEN: $(System.AccessToken)
 
   - template: /eng/common/pipelines/templates/steps/publish-1es-artifact.yml
     parameters:
