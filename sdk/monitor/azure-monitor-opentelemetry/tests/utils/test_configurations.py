@@ -43,10 +43,8 @@ from azure.monitor.opentelemetry._constants import (
     ENABLE_TRACE_BASED_SAMPLING_ARG,
     ALWAYS_OFF_SAMPLER,
     ALWAYS_ON_SAMPLER,
-    TRACE_ID_RATIO_SAMPLER,
     PARENT_BASED_ALWAYS_OFF_SAMPLER,
     PARENT_BASED_ALWAYS_ON_SAMPLER,
-    PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
     METRIC_READERS_ARG,
 )
 
@@ -686,7 +684,7 @@ class TestConfigurations(TestCase):
         "os.environ",
         {
             OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
-            OTEL_TRACES_SAMPLER: TRACE_ID_RATIO_SAMPLER,
+            OTEL_TRACES_SAMPLER: "trace_id_ratio",
             OTEL_TRACES_SAMPLER_ARG: "3.5",
         },
         clear=True,
@@ -704,7 +702,7 @@ class TestConfigurations(TestCase):
         "os.environ",
         {
             OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
-            OTEL_TRACES_SAMPLER: TRACE_ID_RATIO_SAMPLER,
+            OTEL_TRACES_SAMPLER: "trace_id_ratio",
             OTEL_TRACES_SAMPLER_ARG: ".75",
         },
         clear=True,
@@ -722,7 +720,7 @@ class TestConfigurations(TestCase):
         "os.environ",
         {
             OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
-            OTEL_TRACES_SAMPLER: TRACE_ID_RATIO_SAMPLER,
+            OTEL_TRACES_SAMPLER: "trace_id_ratio",
             OTEL_TRACES_SAMPLER_ARG: "sampler",
         },
         clear=True,
@@ -774,7 +772,7 @@ class TestConfigurations(TestCase):
         "os.environ",
         {
             OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
-            OTEL_TRACES_SAMPLER: PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
+            OTEL_TRACES_SAMPLER: "parentbased_trace_id_ratio",
             OTEL_TRACES_SAMPLER_ARG: "0.89",
         },
         clear=True,
@@ -792,7 +790,7 @@ class TestConfigurations(TestCase):
         "os.environ",
         {
             OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
-            OTEL_TRACES_SAMPLER: PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
+            OTEL_TRACES_SAMPLER: "parentbased_trace_id_ratio",
             OTEL_TRACES_SAMPLER_ARG: "9.45",
         },
         clear=True,
@@ -812,7 +810,7 @@ class TestConfigurations(TestCase):
         "os.environ",
         {
             OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
-            OTEL_TRACES_SAMPLER: PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
+            OTEL_TRACES_SAMPLER: "parentbased_trace_id_ratio",
             OTEL_TRACES_SAMPLER_ARG: "non-numeric-value",
         },
         clear=True,
@@ -830,7 +828,7 @@ class TestConfigurations(TestCase):
         "os.environ",
         {
             OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
-            OTEL_TRACES_SAMPLER: PARENT_BASED_TRACE_ID_RATIO_SAMPLER,
+            OTEL_TRACES_SAMPLER: "parentbased_trace_id_ratio",
         },
         clear=True,
     )
@@ -842,6 +840,49 @@ class TestConfigurations(TestCase):
         self.assertEqual(configurations["resource"].attributes, TEST_DEFAULT_RESOURCE.attributes)
         self.assertEqual(configurations["sampling_arg"], 1.0)
         self.assertEqual(configurations["sampler_type"], "parentbased_trace_id_ratio")
+
+    @patch.dict(
+        "os.environ",
+        {
+            OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
+            OTEL_TRACES_SAMPLER: "traceidratio",
+            OTEL_TRACES_SAMPLER_ARG: "0.25",
+        },
+        clear=True,
+    )
+    @patch("opentelemetry.sdk.resources.Resource.create", return_value=TEST_DEFAULT_RESOURCE)
+    def test_get_configurations_env_vars_otel_spec_traceidratio(self, resource_create_mock):
+        configurations = _get_configurations()
+
+        self.assertEqual(configurations["sampling_arg"], 0.25)
+        self.assertEqual(configurations["sampler_type"], "traceidratio")
+        self.assertTrue("traces_per_second" not in configurations)
+
+        sampler = _get_sampler_from_name(configurations["sampler_type"], configurations["sampling_arg"])
+        self.assertIsInstance(sampler, TraceIdRatioBased)
+        self.assertEqual(sampler._rate, 0.25)
+
+    @patch.dict(
+        "os.environ",
+        {
+            OTEL_PYTHON_DISABLED_INSTRUMENTATIONS: "flask,requests,fastapi,azure_sdk",
+            OTEL_TRACES_SAMPLER: "parentbased_traceidratio",
+            OTEL_TRACES_SAMPLER_ARG: "0.25",
+        },
+        clear=True,
+    )
+    @patch("opentelemetry.sdk.resources.Resource.create", return_value=TEST_DEFAULT_RESOURCE)
+    def test_get_configurations_env_vars_otel_spec_parentbased_traceidratio(self, resource_create_mock):
+        configurations = _get_configurations()
+
+        self.assertEqual(configurations["sampling_arg"], 0.25)
+        self.assertEqual(configurations["sampler_type"], "parentbased_traceidratio")
+        self.assertTrue("traces_per_second" not in configurations)
+
+        sampler = _get_sampler_from_name(configurations["sampler_type"], configurations["sampling_arg"])
+        self.assertIsInstance(sampler, ParentBased)
+        self.assertIsInstance(sampler._root, TraceIdRatioBased)
+        self.assertEqual(sampler._root._rate, 0.25)
 
     @patch.dict(
         "os.environ",
@@ -864,12 +905,12 @@ class TestConfigurations(TestCase):
         self.assertIs(_get_sampler_from_name(ALWAYS_OFF_SAMPLER, None), ALWAYS_OFF)
 
     def test_get_sampler_from_name_trace_id_ratio(self):
-        sampler = _get_sampler_from_name(TRACE_ID_RATIO_SAMPLER, "0.3")
+        sampler = _get_sampler_from_name("trace_id_ratio", "0.3")
         self.assertIsInstance(sampler, TraceIdRatioBased)
         self.assertEqual(sampler._rate, 0.3)
 
     def test_get_sampler_from_name_trace_id_ratio_defaults_to_one(self):
-        sampler = _get_sampler_from_name(TRACE_ID_RATIO_SAMPLER, None)
+        sampler = _get_sampler_from_name("trace_id_ratio", None)
         self.assertIsInstance(sampler, TraceIdRatioBased)
         self.assertEqual(sampler._rate, 1.0)
 
@@ -884,13 +925,13 @@ class TestConfigurations(TestCase):
         self.assertIs(sampler_off._root, ALWAYS_OFF)
 
     def test_get_sampler_from_name_parent_based_trace_id_ratio(self):
-        sampler = _get_sampler_from_name(PARENT_BASED_TRACE_ID_RATIO_SAMPLER, "0.25")
+        sampler = _get_sampler_from_name("parentbased_trace_id_ratio", "0.25")
         self.assertIsInstance(sampler, ParentBased)
         self.assertIsInstance(sampler._root, TraceIdRatioBased)
         self.assertEqual(sampler._root._rate, 0.25)
 
     def test_get_sampler_from_name_parent_based_trace_id_ratio_defaults(self):
-        sampler = _get_sampler_from_name(PARENT_BASED_TRACE_ID_RATIO_SAMPLER, None)
+        sampler = _get_sampler_from_name("parentbased_trace_id_ratio", None)
         self.assertIsInstance(sampler._root, TraceIdRatioBased)
         self.assertEqual(sampler._root._rate, 1.0)
 

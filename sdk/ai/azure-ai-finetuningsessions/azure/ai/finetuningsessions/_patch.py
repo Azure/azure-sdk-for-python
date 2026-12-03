@@ -38,8 +38,14 @@ from azure.core.exceptions import ServiceRequestError as _ServiceRequestError
 from azure.core.exceptions import ServiceResponseError as _ServiceResponseError
 from azure.core.rest import HttpRequest as _HttpRequest
 
+from ._capabilities import (
+    _CAPABILITIES_REQUEST_HEADER,
+    _AdvertisedCapabilities,
+    _completion_feed_negotiated,
+)
 from ._client import FineTuningSessionClient as FineTuningSessionClientGenerated
 from ._client_options import _prepare_client_options
+from ._completion_feed import _SyncCompletionObserver
 from ._exceptions import (
     BatchTooLargeError,
     ContentionError,
@@ -58,6 +64,7 @@ from ._exceptions import (
     _classify_http_error,
     _classify_poll_failure,
 )
+from ._experimental import _check_experimental_request, _resolve_experimental_settings
 from ._logging_setup import install_default_logging as _install_default_logging
 from ._text_only import (
     _is_protected_mutation,
@@ -1142,18 +1149,66 @@ class FineTuningSessionClient(FineTuningSessionClientGenerated):  # pylint: disa
         allow_insecure_http: bool = False,
         **kwargs: Any,
     ) -> None:
+        settings = _resolve_experimental_settings(kwargs.pop("experimental_settings", None))
         original_kwargs = _prepare_client_options(endpoint, credential, kwargs, allow_insecure_http=allow_insecure_http)
         # The generated base is token-only typed; the supplied policy handles
         # the supported AzureKeyCredential without calling get_token on it.
         super().__init__(endpoint=endpoint, credential=cast(TokenCredential, credential), **original_kwargs)
         cast(Any, self._config).allow_insecure_http = allow_insecure_http
         cast(Any, self._config).api_version = kwargs.get("api_version", "v1")
+        cast(Any, self._config).experimental_settings = settings
         # One pipeline owns one transport. Inherited close/context-manager paths
         # now release sessions as well, and custom policies are passed only once.
         self._session_client = self._client
         # Lifecycle-scoped semaphore bounding concurrent sample() calls across
         # their full submit+poll lifecycle (shared by all sessions on this client).
         self._sample_semaphore = _threading.BoundedSemaphore(_MAX_CONCURRENT_SAMPLES)
+        self._completion_feed_enabled: dict[str, bool] = {}
+        self._session_resource_ids: dict[str, str] = {}
+        self._completion_observer: _SyncCompletionObserver | None = None
+        self._completion_observer_lock = _threading.Lock()
+        self._observer_closed = False
+
+    def _get_completion_observer(self) -> _SyncCompletionObserver:
+        with self._completion_observer_lock:
+            if self._observer_closed:
+                raise RuntimeError("Fine-tuning session client is closed")
+            if self._completion_observer is None:
+                self._completion_observer = _SyncCompletionObserver(self)
+            return self._completion_observer
+
+    def _close_with_observation(self, close_pipeline: Callable[[], None], *, body_failed: bool = False) -> None:
+        with self._completion_observer_lock:
+            self._observer_closed = True
+            observer = self._completion_observer
+        if observer is None:
+            close_pipeline()
+            return
+        try:
+            observer.close(close_pipeline)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            if not body_failed:
+                raise
+            _logger.warning(
+                "[completion_feed] preserving context body exception after client cleanup failed (%s)",
+                type(exc).__name__,
+            )
+
+    def close(self) -> None:
+        """Drain completion observation before closing the synchronous pipeline."""
+        self._close_with_observation(super().close)
+
+    def __exit__(self, *exc_details: object) -> None:
+        """Drain completion observation on synchronous context exit.
+
+        :param exc_details: Exception details supplied by the context manager.
+        :type exc_details: object
+        """
+        exit_pipeline = super().__exit__
+        self._close_with_observation(
+            lambda: exit_pipeline(*exc_details),
+            body_failed=len(exc_details) > 1 and exc_details[1] is not None,
+        )
 
 
 class FineTuningSession:
@@ -1304,7 +1359,12 @@ class FineTuningSession:
         post_req = _HttpRequest(
             "POST",
             "{endpoint}/fine_tuning/sessions",
-            headers=_base_headers({"Content-Type": "application/json"}),
+            headers=_base_headers(
+                {
+                    "Content-Type": "application/json",
+                    _CAPABILITIES_REQUEST_HEADER: _AdvertisedCapabilities.COMPLETION_FEED,
+                }
+            ),
             params={"api-version": _API_VERSION},
             content=body_json,
         )
@@ -1332,6 +1392,11 @@ class FineTuningSession:
 
         session_id = _canonical_session_id(raw_session_id)
         resource_session_id = _resource_session_id(raw_session_id)
+        client._session_resource_ids[session_id] = resource_session_id  # pylint: disable=protected-access
+        client._completion_feed_enabled.setdefault(  # pylint: disable=protected-access
+            session_id,
+            _completion_feed_negotiated(post_resp.headers),
+        )
         _logger.info(
             "[create] session_id normalized: raw=%s -> session_id=%s, resource_session_id=%s",
             raw_session_id,
@@ -1667,6 +1732,9 @@ class FineTuningSession:
             resubmissions of server-marked retryable failures.
         :rtype: ~azure.ai.finetuningsessions.models.OperationResult
         """
+        _check_experimental_request(
+            body_model, getattr(getattr(self._client, "_config", None), "experimental_settings", None)
+        )
         attempt = 0
         timeline: dict[str, Optional[float]] = {
             "operation_started_at": _time.monotonic(),
@@ -1829,7 +1897,8 @@ class FineTuningSession:
         request_id = data["request_id"]
         if on_submit is not None and not protected_training:
             on_submit(request_id)
-        session_id = _resource_session_id(data.get("session_id", resource_session_id))
+        resource_session_id = _resource_session_id(data.get("session_id", resource_session_id))
+        session_id = self.session_id
         _logger.info(
             "[operation_timeline] submit_completed session_id=%s request_id=%s op=%s elapsed_ms=%.1f",
             session_id,
@@ -1846,11 +1915,11 @@ class FineTuningSession:
         # normalize, then deserialize.
         poll_req = _HttpRequest(
             "GET",
-            "{endpoint}" + f"/fine_tuning/sessions/{session_id}/request/{request_id}",
+            "{endpoint}" + f"/fine_tuning/sessions/{resource_session_id}/request/{request_id}",
             headers=_base_headers(),
             params={"api-version": _API_VERSION},
         )
-        poll_path = f"/fine_tuning/sessions/{session_id}/request/{request_id}"
+        poll_path = f"/fine_tuning/sessions/{resource_session_id}/request/{request_id}"
 
         # Short-poll the {status, result, error} envelope. The server returns
         # immediately on every call; we sleep with adaptive backoff (MIN doubling
@@ -2363,6 +2432,7 @@ class FineTuningSession:
         # pylint: disable=unused-argument
         if sampling_params is None:
             raise ValueError("sampling_params is required")
+        body: dict[str, Any] | None = None
         if text_only_input is not None:
             body = _text_sample_body(
                 text_only_input,
@@ -2374,16 +2444,31 @@ class FineTuningSession:
                 prompt_logprobs=prompt_logprobs,
                 topk_prompt_logprobs=topk_prompt_logprobs,
             )
-            with self._client._sample_semaphore:  # pylint: disable=protected-access
+        elif prompt_tokens is None:
+            raise ValueError("Supply exactly one of prompt_tokens or text_only_input")
+        # Same-SDK helper must share the client's lifecycle-scoped sampling limit.
+        with self._client._sample_semaphore:  # pylint: disable=protected-access
+            if getattr(self._client, "_completion_feed_enabled", {}).get(self.session_id) is True:
+                return self._client._get_completion_observer().sample(  # pylint: disable=protected-access
+                    self.session_id,
+                    prompt_tokens,
+                    sampling_params,
+                    checkpoint_id=checkpoint_id,
+                    text_only_input=text_only_input,
+                    num_samples=num_samples,
+                    sampling_session_id=sampling_session_id,
+                    seq_id=seq_id,
+                    prompt_logprobs=prompt_logprobs,
+                    topk_prompt_logprobs=topk_prompt_logprobs,
+                )
+            if text_only_input is not None:
+                assert body is not None
                 return self._post_and_poll(
                     f"/fine_tuning/sessions/{self.session_id}/sample",
                     body,
                     extra_params={"checkpoint_id": checkpoint_id},
                 )
-        if prompt_tokens is None:
-            raise ValueError("Supply exactly one of prompt_tokens or text_only_input")
-        # Same-SDK helper must share the client's lifecycle-scoped sampling limit.
-        with self._client._sample_semaphore:  # pylint: disable=protected-access
+            assert prompt_tokens is not None
             return self._post_and_poll(
                 f"/fine_tuning/sessions/{self.session_id}/sample",
                 SampleRequest(
@@ -2423,6 +2508,8 @@ class FineTuningSession:
         """Unload the session from the GPU engine.
 
         Stops the background heartbeat, then issues the complete request.
+        Known service errors retain the canonical session ID; a failed close
+        does not confirm that the session was unloaded.
 
         Spec: ``session.close()``
 
@@ -2439,6 +2526,15 @@ class FineTuningSession:
             params={"api-version": _API_VERSION},
         )
         resp = self._client.send_request(close_req)
+        if resp.status_code >= 400:
+            try:
+                resp_body = resp.json()
+            except Exception:  # pylint: disable=broad-exception-caught
+                # Preserve HTTP error handling if a custom response JSON decoder fails.
+                resp_body = None
+            typed = _classify_http_error(resp.status_code, resp_body, response=resp, session_id=self.session_id)
+            if typed is not None:
+                raise typed
         resp.raise_for_status()
 
     def delete(self, **kwargs: Any) -> None:
