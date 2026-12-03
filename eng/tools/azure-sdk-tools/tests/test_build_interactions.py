@@ -1,4 +1,6 @@
 import os, tempfile, shutil
+from contextlib import nullcontext
+from pathlib import Path
 import subprocess
 import sys
 from subprocess import CalledProcessError
@@ -25,6 +27,26 @@ def test_discover_targeted_packages():
 
 def test_build_packages():
     pass
+
+
+def test_build_packages_tracks_images_across_package_builds(tmp_path, monkeypatch):
+    package = SimpleNamespace(ext_modules=True, uses_cibuildwheel=True)
+    monkeypatch.setattr(build_module.ParsedSetup, "from_path", lambda _: package)
+    monkeypatch.setattr(build_module, "cleanup_enabled", lambda: True)
+    image = ("docker", "shared-image")
+    plan = {"first": frozenset({image}), "second": frozenset()}
+    monkeypatch.setattr(build_module, "plan_image_retention", lambda _: plan)
+    calls = []
+
+    def create_package_with_tracking(*args, **kwargs):
+        calls.append((kwargs["retained_images"], kwargs["pulled_images"]))
+
+    monkeypatch.setattr(build_module, "create_package", create_package_with_tracking)
+
+    build_packages(["first", "second"], str(tmp_path))
+
+    assert [retained for retained, _ in calls] == [plan["first"], plan["second"]]
+    assert calls[0][1] is calls[1][1]
 
 
 def test_venv_helpers_importable():
@@ -60,6 +82,8 @@ def inherited_trust(tmp_path, monkeypatch):
 def test_create_compiled_package_inherits_environment(
     inherited_trust, is_pyproject, ext_modules, uses_cibuildwheel, fail, enable_sdist, tmp_path, monkeypatch
 ):
+    monkeypatch.delenv("TF_BUILD", raising=False)
+    monkeypatch.delenv("AZURESDK_REMOVE_CIBW_IMAGES", raising=False)
     package = SimpleNamespace(
         is_pyproject=is_pyproject,
         ext_modules=ext_modules,
@@ -96,6 +120,48 @@ def test_create_compiled_package_inherits_environment(
             if is_pyproject
             else [sys.executable, "setup.py", "sdist", "-d", dist]
         )
+    assert os.environ == before
+
+
+@pytest.mark.parametrize("is_pyproject", [False, True])
+@pytest.mark.parametrize("fail", [False, True])
+@pytest.mark.parametrize("enable_sdist", [False, True])
+def test_compiled_build_uses_scoped_temp_environment(tmp_path, monkeypatch, is_pyproject, fail, enable_sdist):
+    from ci_tools import linux_wheels
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("TF_BUILD", "true")
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    monkeypatch.delenv("AZURESDK_REMOVE_CIBW_IMAGES", raising=False)
+    monkeypatch.setattr(linux_wheels, "_host_lock", nullcontext)
+    package = SimpleNamespace(is_pyproject=is_pyproject, ext_modules=True, uses_cibuildwheel=True, folder=str(tmp_path))
+    monkeypatch.setattr(build_module.ParsedSetup, "from_path", lambda _: package)
+    monkeypatch.setattr(build_module, "get_artifact_directory", lambda _: str(tmp_path / "dist"))
+    before = os.environ.copy()
+    temp_paths = []
+
+    def run_build(command, **kwargs):
+        if "cibuildwheel" not in command:
+            assert "env" not in kwargs
+            assert os.environ == before
+            assert not temp_paths[0].exists()
+            return
+        temp_dir = Path(kwargs["env"]["TMPDIR"])
+        temp_paths.append(temp_dir)
+        assert temp_dir.parent == tmp_path
+        assert temp_dir.is_dir()
+        assert kwargs["env"] == {**before, "TMPDIR": str(temp_dir)}
+        assert os.environ == before
+        (temp_dir / "intermediate").write_text("data")
+        if fail:
+            raise CalledProcessError(1, command)
+
+    monkeypatch.setattr(build_module, "run_logged", run_build)
+    with pytest.raises(CalledProcessError) if fail else nullcontext():
+        create_package(package.folder, str(tmp_path / "dist"), enable_sdist=enable_sdist)
+
+    assert len(temp_paths) == 1
+    assert not temp_paths[0].exists()
     assert os.environ == before
 
 
