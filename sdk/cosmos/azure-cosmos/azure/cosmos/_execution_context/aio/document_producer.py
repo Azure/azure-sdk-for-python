@@ -65,7 +65,8 @@ class _DocumentProducer(object):
                                                 response_hook=response_hook, raw_response_hook=raw_response_hook)
 
         self._ex_context = _DefaultQueryExecutionContext(client, self._options, fetch_fn,
-                                                         resource_link=collection_link)
+                                                         resource_link=collection_link,
+                                                         retry_on_partition_split=False)
 
     def __aiter__(self):
         return self

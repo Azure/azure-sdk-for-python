@@ -21,6 +21,9 @@ from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes
 from azure.cosmos.aio import CosmosClient  # noqa: F401 - needed to resolve circular imports
 from azure.cosmos.aio._cosmos_client_connection_async import CosmosClientConnection
 from azure.cosmos._execution_context.aio.base_execution_context import _DefaultQueryExecutionContext
+from azure.cosmos._execution_context.aio.execution_dispatcher import _ProxyQueryExecutionContext
+from azure.cosmos._execution_context.query_execution_info import _PartitionedQueryExecutionInfo
+from azure.cosmos.documents import ConnectionPolicy
 from azure.cosmos._routing import routing_range
 from azure.cosmos._routing.feed_range_continuation import (
     _FIELD_BACKEND_CONTINUATION,
@@ -134,6 +137,66 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
         client.availability_strategy_executor = None
         client.availability_strategy_max_concurrency = None
         return client
+
+    async def test_top_query_replaces_gone_range_in_request_headers_async(self):
+        for ordered in (False, True):
+            with self.subTest(ordered=ordered):
+                client = self._create_minimal_connection()
+                client.UseMultipleWriteLocations = False
+                client.master_key = None
+                client.resource_tokens = None
+                client.client_id = None
+                client.connection_policy = ConnectionPolicy()
+                client._CosmosClientConnection__container_properties_cache = {}
+                client._query_compatibility_mode = client._QueryCompatibilityMode.Default
+                client._global_endpoint_manager = MagicMock()
+                client._routing_map_provider = MagicMock()
+                client.refresh_routing_map_provider = AsyncMock()
+                parent = {"id": "0", "minInclusive": "", "maxExclusive": "80"}
+                children = [
+                    {"id": "2", "minInclusive": "", "maxExclusive": "40"},
+                    {"id": "3", "minInclusive": "40", "maxExclusive": "80"},
+                ]
+                stable = {"id": "1", "minInclusive": "80", "maxExclusive": "FF"}
+
+                async def overlapping(_link, ranges, _options):
+                    targets = children + [stable] if client.refresh_routing_map_provider.called else [parent, stable]
+                    return [
+                        target
+                        for target in targets
+                        if any(target["minInclusive"] < r.max and r.min < target["maxExclusive"] for r in ranges)
+                    ]
+
+                client._routing_map_provider.get_overlapping_ranges = AsyncMock(side_effect=overlapping)
+                seen_range_ids = []
+
+                async def post(_path, _params, _query, headers, **_kwargs):
+                    range_id = headers.get(HttpHeaders.PartitionKeyRangeID)
+                    seen_range_ids.append(range_id)
+                    if range_id == parent["id"]:
+                        raise create_410_partition_split_error()
+                    rows = [{"id": {"2": "A", "3": "B", "1": "C"}[range_id]}]
+                    if ordered:
+                        rows = [{"payload": row, "orderByItems": [{"item": row["id"]}]} for row in rows]
+                    return {"Documents": rows}, {}
+
+                query = "SELECT TOP 2 c.id FROM c" + (" ORDER BY c.id" if ordered else "")
+                info = _PartitionedQueryExecutionInfo(
+                    {
+                        "queryInfo": {"top": 2, "orderBy": ["Ascending"] if ordered else [], "distinctType": "None"},
+                        "queryRanges": [{"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}],
+                    }
+                )
+                with patch.object(client, "_CosmosClientConnection__Post", side_effect=post), patch(
+                    "azure.cosmos.aio._cosmos_client_connection_async.base.set_session_token_header_async",
+                    new_callable=AsyncMock,
+                ):
+                    proxy = _ProxyQueryExecutionContext(client, "dbs/db/colls/c", query, {}, None, None, None, "docs")
+                    pipeline = await proxy._create_pipelined_execution_context(info)
+                    self.assertEqual([row async for row in pipeline], [{"id": "A"}, {"id": "B"}])
+
+                self.assertEqual(seen_range_ids, ["0", "2", "3", "1"])
+                client.refresh_routing_map_provider.assert_awaited_once()
 
     async def test_queryfeed_internal_capture_uses_options_dict_async(self):
         """Async QueryFeed should honor _internal_response_headers_capture from options."""
