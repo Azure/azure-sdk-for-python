@@ -134,7 +134,6 @@ def test_rust_credentials_and_target_setup_are_opt_in():
 
 
 def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
-    from cibuildwheel.environment import parse_environment
     from cibuildwheel.oci_container import OCIContainerEngineConfig
 
     build = load_template("steps/build-package-artifacts.yml")
@@ -155,19 +154,16 @@ def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
     assert variables["CARGO_TARGET_CACHE"] == str(cache_path)
     engine = OCIContainerEngineConfig.from_config_string(variables["CIBW_CONTAINER_ENGINE_LINUX"])
     assert engine.name == "docker"
-    assert engine.create_args == (f"--volume={cache_path}:/cargo-cache",)
+    assert engine.create_args == (
+        f"--volume={cache_path}:/cargo-cache",
+        "--env=CARGO_TARGET_DIR=/cargo-cache/target",
+    )
 
     assert cache["task"] == "Cache@2"
     assert cache["inputs"]["path"] == "$(CARGO_TARGET_CACHE)"
     assert "Cargo.lock" in cache["inputs"]["key"] and "rust-toolchain.toml" in cache["inputs"]["key"]
     assert prepare["env"] == {"CACHE": "$(CARGO_TARGET_CACHE)"}
     assert "sudo -n chown -R" in prepare["script"]
-
-    # The opt-in documented in the template gives each architecture its own target directory.
-    opt_in = parse_environment('CARGO_TARGET_DIR="/cargo-cache/target-$(uname -m)"')
-    assert opt_in.as_dictionary({}, executor=lambda command, env: "aarch64")["CARGO_TARGET_DIR"] == (
-        "/cargo-cache/target-aarch64"
-    )
 
 
 @pytest.mark.parametrize("rust", ["true", "false"])
