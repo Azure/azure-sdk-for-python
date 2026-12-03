@@ -1,5 +1,10 @@
-# Azure Monitor Cloudhealth client library for Python
-<!-- write necessary description of service -->
+# Azure Monitor Health Models data-plane client library for Python
+
+The Azure Monitor Health Models data-plane client library lets Python applications
+query health models, inspect entity health, and submit health reports.
+
+For control-plane operations, such as creating and managing health model resources,
+use the separate [`azure-mgmt-cloudhealth`](https://pypi.org/project/azure-mgmt-cloudhealth/) package.
 
 ## Getting started
 
@@ -13,7 +18,27 @@ python -m pip install azure-monitor-cloudhealth
 
 - Python 3.10 or later is required to use this package.
 - You need an [Azure subscription][azure_sub] to use this package.
-- An existing Azure Monitor Cloudhealth instance.
+- An existing health model provisioned through the Azure Monitor Health Models control plane.
+- The data-plane URL for your health model and Microsoft Entra authorization to
+  access its data plane. Retrieve the URL as described in
+  [Get the data-plane endpoint](#get-the-data-plane-endpoint).
+
+### Get the data-plane endpoint
+
+Before using this SDK, call the Azure Monitor Health Models control-plane
+[Health Models - Get](https://learn.microsoft.com/rest/api/health-models/health-models/get?view=rest-health-models-2026-11-01)
+operation to retrieve your health model resource:
+
+```http
+GET https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.CloudHealth/healthmodels/{healthModelName}?api-version=2026-11-01
+```
+
+Use the data-plane URL returned in the health model response as the `endpoint`
+when constructing `DataPlaneClient`. The `management.azure.com` URL above is the
+control-plane URL, not the endpoint to pass to this SDK.
+
+The SDK's `client.model.status()` method is a data-plane status query; it does not
+discover the data-plane URL.
 
 ### Use with AI tools
 
@@ -34,7 +59,8 @@ Set the values of the client ID, tenant ID, and client secret of the AAD applica
 
 Use the returned token credential to authenticate the client:
 
-Set `CLOUDHEALTH_ENDPOINT` to the data-plane endpoint of your health model, such as
+Set `CLOUDHEALTH_ENDPOINT` to the data-plane URL returned by the
+[control-plane GET operation](#get-the-data-plane-endpoint), such as
 `https://contoso-1f33ba.eastus.data.cloudhealth.azure.com`.
 
 ```python
@@ -59,7 +85,9 @@ when finished, as shown in [Close the client](#close-the-client).
 - **Entities** represent the resources or components whose health you want to monitor.
 - **Signals** provide the health information used to evaluate an entity.
 
-The `DataPlaneClient` provides operations for querying entity health, health and transition history, diagnosis, signal history, and data annotations, and for ingesting health reports.
+The `DataPlaneClient` provides data-plane operations for querying entity health, health and transition history, diagnosis, signal history, and data annotations, and for ingesting health reports.
+Configure health models and their entities through the separate Cloud Health
+control plane before querying them with this client.
 
 ## Examples
 
