@@ -11,6 +11,7 @@
 - Validated datastore storage account names before creating storage clients.
 - Fixed artifact cache path validation for component `additional_includes` on Python 3.15.
 - Fixed online and batch endpoint `invoke()` to build request headers for each call.
+- Fixed `MLClient.jobs.download()` to keep each named output inside the `named-outputs` folder of the download path. Outputs whose names would place them elsewhere are skipped with a warning.
 - Fixed `.amlignore` and `.gitignore` rules not applying to files in symlinked folders when uploading local folders.
 - Fixed `ComponentOperations.prepare_for_sign()` listing files that ignore rules exclude from the uploaded code.
 
