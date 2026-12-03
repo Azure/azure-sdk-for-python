@@ -10,13 +10,8 @@
 
 #### Bugs Fixed
 
-* Fixed duplicate or missing query results during partition-split initialization in the synchronous and asynchronous clients.
-  Partition repair now preserves unaffected producers and pending ranges, including during cascading splits.
-  Fixed-range query producers also hand split recovery to the aggregator after refreshing routing metadata,
-  rather than retrying requests with the retired partition key range ID.
-  Split recovery after a consumed page now carries the latest backend continuation to each child range,
-  avoiding replay of previously returned records, including when a replacement range splits again.
-  See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
+* Fixed duplicate or missing query results during partition splits, including cascading splits and recovery after consumed pages, in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
+* Fixed per-range queries retrying retired partition IDs after routing metadata refresh in sync and async clients. See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 
 * Fixed hybrid-search reciprocal rank fusion (RRF) results being ranked incorrectly when component scores are tied.
   Each result now receives a unique ordinal rank, with deterministic tie-breaking based on the decoded document ID
