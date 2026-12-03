@@ -70,7 +70,8 @@ steps:
         CONDARC: $(Agent.TempDirectory)/.condarc
         ARTIFACTS_CONDA_TOKEN: $(System.AccessToken)
         # Repo-wide component detection (PipReport) has grown past the 20-minute default.
-        ManifestGeneratorTaskTimeoutInMinutes: 45
+        # The task reads this via taskLib.getVariable, which looks up the uppercased env name.
+        MANIFESTGENERATORTASKTIMEOUTINMINUTES: 45
 
   - template: /eng/common/pipelines/templates/steps/publish-1es-artifact.yml
     parameters:
