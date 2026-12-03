@@ -353,7 +353,7 @@ before either builder is called.
 
 The build check compares only versions. The rest of the package information
 written in both `setup.py` and `pyproject.toml` is compared by a unit test,
-`test_python_metadata_stays_aligned_rust` in
+`test_pyproject_and_setup_py_metadata_match_rust` in
 `tests\common\test_build_configuration_unit.py`, which the pipeline's
 offline Python tests run (section 13). This covers the name, required Python version,
 dependencies, the `aio` extra, classifiers, description, license, authors,
