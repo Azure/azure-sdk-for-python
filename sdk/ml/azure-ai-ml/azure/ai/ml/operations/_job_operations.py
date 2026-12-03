@@ -167,6 +167,28 @@ def _strip_none_values(obj: Any) -> None:
             _strip_none_values(item)
 
 
+def _is_path_in_directory(path: Union[str, PathLike], directory: Union[str, PathLike]) -> bool:
+    """Check whether a path is inside a directory, without accessing the file system.
+
+    Both paths are made absolute, their "." and ".." parts are removed and, on Windows, their case is normalized first,
+    so the check works the same way on every platform and Python version, including for paths that don't exist yet.
+
+    :param path: The path to check.
+    :type path: Union[str, PathLike]
+    :param directory: The directory that should contain the path.
+    :type directory: Union[str, PathLike]
+    :return: True if the path is inside the directory and isn't the directory itself, False otherwise.
+    :rtype: bool
+    """
+    abs_path = os.path.normcase(os.path.abspath(path))
+    abs_directory = os.path.normcase(os.path.abspath(directory))
+    try:
+        return abs_path != abs_directory and os.path.commonpath([abs_directory, abs_path]) == abs_directory
+    except ValueError:
+        # The paths are on different drives.
+        return False
+
+
 class JobOperations(_ScopeDependentOperations):
     """Initiates an instance of JobOperations
 
@@ -1218,6 +1240,15 @@ class JobOperations(_ScopeDependentOperations):
                 destination = download_path / artifact_directory_name
             else:
                 destination = download_path / output_directory_name / item_name
+                # Output names come from the job's run history, so skip names such as absolute paths that would put
+                # the output outside the named-outputs folder.
+                if not _is_path_in_directory(destination, download_path / output_directory_name):
+                    module_logger.warning(
+                        "Skipping output %r because its download path would be outside %s.",
+                        item_name,
+                        download_path / output_directory_name,
+                    )
+                    continue
 
             module_logger.info("Downloading artifact %s to %s", uri, destination)
             download_artifact_from_aml_uri(
