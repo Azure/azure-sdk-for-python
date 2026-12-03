@@ -8,6 +8,10 @@
 
 ### Bugs Fixed
 
+- Keep SDK Statistics on the customer's latest accepted ingestion redirect when it starts or is re-enabled,
+  including redirects accepted while it was waiting for its initial OneSettings configuration or disabled, so
+  EU customers' statistics use the EU destination.
+
 ### Other Changes
 
 ## 1.0.0b60 (2026-12-01)
