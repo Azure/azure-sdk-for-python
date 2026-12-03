@@ -80,7 +80,7 @@ This repo defaults to using Central Feed Services (CFS) as the package source in
 **Authentication for upstream pull-through:**
 When a package version is not yet cached in the CFS feed, uv/pip pulls it through from PyPI upstream, which requires authentication. See [CONTRIBUTING.md](https://github.com/Azure/azure-sdk-for-python/blob/main/CONTRIBUTING.md#authentication-for-upstream-pull-through) for details.
 
-If `azpysdk next-mypy --isolate .` or `azpysdk mypy --next=True --isolate .` fails with a `401` or `404` from `pkgs.dev.azure.com` while installing a third-party dependency (such as `ast-serialize`), the failure occurs before mypy starts, not during type checking. Check the package index and its authentication, using the CFS authentication guidance above; the response alone does not establish an authentication or upstream pull-through issue. If the dependency is available on public PyPI and direct access is permitted, you can bypass CFS using `--pypi` as shown below.
+If an `azpysdk` command fails with a `401` or `404` from `pkgs.dev.azure.com` while installing a third-party dependency, the failure occurs before the target tool starts. Check the package index and its authentication, using the CFS authentication guidance above; the response alone does not establish an authentication or upstream pull-through issue. If the dependency is available on public PyPI and direct access is permitted, you can bypass CFS using `--pypi` as shown below.
 
 **Bypassing CFS:**
 If you need to install directly from PyPI (e.g., for a package not yet in the feed and auth isn't set up), use:
