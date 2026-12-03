@@ -1,4 +1,5 @@
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -90,6 +91,26 @@ class TestCacheUtils:
         assert cache_root.stat().st_uid == os.getuid()
         assert stat.S_IMODE(cache_root.stat().st_mode) == 0o700
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX file permissions are not used on Windows")
+    def test_on_disk_cache_root_is_private_after_it_is_removed(
+        self, mock_machinelearning_client: MLClient, cache_root: Path
+    ) -> None:
+        resolver = self.create_resolver(mock_machinelearning_client)
+        target_cache_path = self._get_cache_path(self.get_target_node().component, resolver)
+        self.register_target_node_and_resolve(resolver)
+        assert target_cache_path.exists()
+
+        # For example, a temporary file cleaner removes the cache root while the resolver is still in use.
+        shutil.rmtree(cache_root)
+        old_umask = os.umask(0o002)
+        try:
+            self.register_target_node_and_resolve(resolver)
+        finally:
+            os.umask(old_umask)
+
+        assert target_cache_path.exists()
+        assert stat.S_IMODE(cache_root.stat().st_mode) == 0o700
+
     def test_on_disk_cache_ignored_when_cache_root_is_not_private(
         self, mock_machinelearning_client: MLClient, cache_root: Path, mocker
     ) -> None:
@@ -105,6 +126,29 @@ class TestCacheUtils:
         assert self.register_target_node_and_resolve(resolver) == target_component._get_anonymous_hash()
         assert target_cache_path.read_text(encoding="utf-8") == untrusted_arm_id
         update_on_disk_hash.assert_not_called()
+
+    def test_on_disk_cache_checks_cache_root_before_each_use(
+        self, mock_machinelearning_client: MLClient, cache_root: Path, mocker
+    ) -> None:
+        ensure_private_directory = mocker.patch(
+            "azure.ai.ml._utils._cache_utils.ensure_private_directory", return_value=True
+        )
+        resolver = self.create_resolver(mock_machinelearning_client)
+        target_component = self.get_target_node().component
+        target_cache_path = self._get_cache_path(target_component, resolver)
+        self.register_target_node_and_resolve(resolver)
+        assert target_cache_path.exists()
+
+        # The cache root is no longer private after it was first checked, for example because it was removed and
+        # another user created it again, so entries in it can't be trusted.
+        target_cache_path.write_text("azureml:/subscriptions/other/components/untrusted/versions/1", encoding="utf-8")
+        ensure_private_directory.return_value = False
+        assert self.register_target_node_and_resolve(resolver) == target_component._get_anonymous_hash()
+
+        # Once the check fails, the on-disk cache stays disabled without checking again.
+        call_count = ensure_private_directory.call_count
+        assert self.register_target_node_and_resolve(resolver) == target_component._get_anonymous_hash()
+        assert ensure_private_directory.call_count == call_count
 
     def test_on_disk_cache_uses_the_directory_it_checked(
         self, mock_machinelearning_client: MLClient, cache_root: Path, tmp_path: Path, mocker

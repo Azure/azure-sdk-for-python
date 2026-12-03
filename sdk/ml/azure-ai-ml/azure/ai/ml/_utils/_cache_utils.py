@@ -114,7 +114,7 @@ class CachedNodeResolver(object):
         self._client_hash = hash_obj.hexdigest()
         # the same client share 1 lock
         self._lock = _node_resolution_lock[self._client_hash]
-        self._on_disk_cache_is_private: Optional[bool] = None
+        self._on_disk_cache_disabled = False
         # Work out the cache location once, so that reads and writes always use the directory that was checked.
         self._on_disk_cache_root = get_base_directory_for_cache()
         self._on_disk_cache_dir = get_versioned_base_directory_for_cache().joinpath("components", self._client_hash)
@@ -237,22 +237,26 @@ class CachedNodeResolver(object):
     def _is_on_disk_cache_private(self) -> bool:
         """Check that the on-disk cache is stored in a directory that other users cannot access.
 
+        The check runs again before each read and write of the cache, because the directory can be removed after it
+        was checked, for example by a temporary file cleaner, and then created again by another user. Once the check
+        fails, the on-disk cache stays disabled for this resolver, so the warning is logged only once.
+
         :return: True if the on-disk cache can be used, False otherwise
         :rtype: bool
         """
-        if self._on_disk_cache_is_private is None:
-            cache_root = self._on_disk_cache_root
-            # A symlink inside the cache root could also send the cache to a directory that other users can access.
-            self._on_disk_cache_is_private = ensure_private_directory(cache_root) and is_path_inside_directory(
-                self._on_disk_cache_dir, cache_root
-            )
-            if not self._on_disk_cache_is_private:
-                logger.warning(
-                    "On-disk cache for components is disabled because %s is not a directory that only the "
-                    "current user can access.",
-                    cache_root.as_posix(),
-                )
-        return self._on_disk_cache_is_private
+        if self._on_disk_cache_disabled:
+            return False
+        cache_root = self._on_disk_cache_root
+        # A symlink inside the cache root could also send the cache to a directory that other users can access.
+        if ensure_private_directory(cache_root) and is_path_inside_directory(self._on_disk_cache_dir, cache_root):
+            return True
+        self._on_disk_cache_disabled = True
+        logger.warning(
+            "On-disk cache for components is disabled because %s is not a directory that only the "
+            "current user can access.",
+            cache_root.as_posix(),
+        )
+        return False
 
     def _load_from_on_disk_cache(self, on_disk_hash: str) -> Optional[str]:
         """Load component arm id from on disk cache.
