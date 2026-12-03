@@ -1,5 +1,15 @@
 # Release History
 
+## 12.18.3 (Unreleased)
+
+### Features Added
+
+### Breaking Changes
+
+### Bugs Fixed
+
+### Other Changes
+
 ## 12.18.2 (2026-11-18)
 
 ### Bugs Fixed
