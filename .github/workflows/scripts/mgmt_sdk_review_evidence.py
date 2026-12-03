@@ -24,6 +24,7 @@ CHECKS = AUTOMATIC_CHECKS + SEMANTIC_CHECKS
 MAX_REGISTERED_FILES = 20
 MAX_REGISTERED_BYTES = 1024 * 1024
 MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
+SUPPRESSION_REPOSITORY = "Azure/azure-rest-api-specs"
 RULES_SHA256 = "7fc8c130317dc8b856d247cdd7f880a23ad784b5a2e75612b50c59c42b577b88"
 
 
@@ -74,6 +75,137 @@ def citation(record, start=0, end=0, reason=""):
     if start:
         url += f"#L{start}" + (f"-L{end}" if end != start else "")
     return {"url": url, "line_status": "verified" if start else "unavailable", "reason": reason}
+
+
+def suppression_location(breaking):
+    latest = breaking["specificationSources"]["latest"]
+    provenance = breaking.get("provenance", {}).get("latest", {})
+    directory = ((provenance.get("metadata") or {}).get("typespec_src") or {}).get("value")
+    directory = directory or (provenance.get("tspLocation") or {}).get("directory")
+    if (
+        latest["status"] != "available"
+        or not isinstance(directory, str)
+        or not directory.startswith("specification/")
+        or any(part in {"", ".", ".."} for part in directory.split("/"))
+        or re.search(r"[%\\?#\x00-\x1f]", directory)
+    ):
+        return None
+    return latest["repository"], latest["revision"], directory + "/sdk-suppressions.yaml"
+
+
+def normalize_breaking_change(value):
+    return " ".join(value.replace("`", "").split()).removesuffix(".")
+
+
+def trusted_suppression_source(record):
+    approval = record.get("suppressionApproval") or {}
+    return (
+        record["repository"].lower() == SUPPRESSION_REPOSITORY.lower()
+        and approval.get("repository") == SUPPRESSION_REPOSITORY
+        and approval.get("revision") == record["revision"]
+        and re.fullmatch(r"[0-9a-f]{40}", approval.get("mainRevision", "")) is not None
+    )
+
+
+def parse_suppressions(content, package):
+    """Read the generated suppression YAML subset; unsupported syntax cannot authorize skips."""
+
+    def scalar(value):
+        if value.startswith('"'):
+            result = json.loads(value)
+        elif value.startswith("'"):
+            if not value.endswith("'") or re.search(r"(?<!')'(?!')", value[1:-1]):
+                raise ValueError("Invalid quoted scalar")
+            result = value[1:-1].replace("''", "'")
+        else:
+            value = value.split(" #", 1)[0].rstrip()
+            if not value or value[0] in "[]{}&*!|>@%" or re.search(r":\s", value):
+                raise ValueError("Unsupported scalar")
+            result = value
+        if not isinstance(result, str) or not result.strip():
+            raise ValueError("Expected a nonempty string")
+        return result
+
+    language = name = None
+    languages, packages = set(), set()
+    scope_line = 0
+    in_changes = False
+    change_indent = None
+    result = {}
+    lines = [
+        (index, line)
+        for index, line in enumerate(content.splitlines(), 1)
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if not lines or lines[0][1].rstrip() != "suppressions:":
+        return {}
+    try:
+        for index, line in lines[1:]:
+            match = re.fullmatch(r"  ([a-z0-9-]+):\s*(?:#.*)?", line)
+            if match:
+                language = match[1]
+                if language in languages:
+                    return {}
+                languages.add(language)
+                name, in_changes, scope_line = None, False, index
+                continue
+            match = re.fullmatch(r"    - package:\s*(.+)", line)
+            if match and language:
+                name = scalar(match[1])
+                if (language, name) in packages:
+                    return {}
+                packages.add((language, name))
+                in_changes = False
+                continue
+            if re.fullmatch(r"      breaking-changes:\s*(?:#.*)?", line) and name and not in_changes:
+                in_changes = True
+                change_indent = None
+                continue
+            match = re.fullmatch(r"( {6}(?: {2})?)- (.+)", line)
+            if match and in_changes:
+                indent = len(match[1])
+                if change_indent is not None and indent != change_indent:
+                    return {}
+                change_indent = indent
+                value = scalar(match[2])
+                if language == "azure-sdk-for-python" and name == package:
+                    result[normalize_breaking_change(value)] = (scope_line, index)
+                continue
+            return {}
+    except (ValueError, TypeError):
+        return {}
+    return result
+
+
+def approved_breaking_changes(context, breaking):
+    location = suppression_location(breaking)
+    if location is None:
+        return {}
+    source = next(
+        (
+            record
+            for record in context["sources"]
+            if record["package"] == breaking["packagePath"]
+            and "suppression" in record["roles"]
+            and (record["repository"], record["revision"], record["path"]) == location
+            and record["status"] == "available"
+            and trusted_suppression_source(record)
+        ),
+        None,
+    )
+    if source is None:
+        return {}
+    suppressions = parse_suppressions(source["content"], breaking["packagePath"].rsplit("/", 1)[-1])
+    return {
+        index: {"source": source, "start_line": suppressions[key][0], "end_line": suppressions[key][1]}
+        for index, entry in enumerate(breaking["introducedEntries"])
+        if (key := normalize_breaking_change(entry["text"])) in suppressions
+    }
+
+
+def reviewable_breaking_changes(context, breaking):
+    approved = approved_breaking_changes(context, breaking)
+    return [(index, entry) for index, entry in enumerate(breaking["introducedEntries"]) if index not in approved]
 
 
 def normalize_api_versions(value):
