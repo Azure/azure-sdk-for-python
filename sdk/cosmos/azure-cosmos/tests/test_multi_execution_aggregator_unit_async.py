@@ -7,8 +7,9 @@ from unittest.mock import AsyncMock, Mock, patch
 from azure.cosmos import exceptions
 from azure.cosmos.aio import CosmosClient  # noqa: F401 - needed to resolve circular imports
 from azure.cosmos._execution_context.aio.multi_execution_aggregator import _MultiExecutionContextAggregator
+from azure.cosmos._execution_context.aio.endpoint_component import _QueryExecutionTopEndpointComponent
 from azure.cosmos._execution_context.query_execution_info import _PartitionedQueryExecutionInfo
-from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
+from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes
 
 
 class _DummyAsyncQueue:
@@ -82,6 +83,9 @@ class _ReplayAwareAsyncProducer:
     def get_target_range(self):
         return self._target_range
 
+    def get_continuation(self):
+        return None
+
 
 class _AsyncOrderComparator:
     async def compare(self, p1, p2):
@@ -91,13 +95,14 @@ class _AsyncOrderComparator:
 
 
 class TestMultiExecutionAggregatorUnitAsync(unittest.IsolatedAsyncioTestCase):
-    def _setup_aggregator(self, ordered, replacements, rows, error=None):
+    def _setup_aggregator(self, ordered, replacements, rows, error=None, pages=None):
         ranges = {
             "A": {"id": "A", "minInclusive": "", "maxExclusive": "40"},
             "B": {"id": "B", "minInclusive": "40", "maxExclusive": "80"},
             "C": {"id": "C", "minInclusive": "80", "maxExclusive": "FF"},
         }
         client = Mock()
+        client.query_requests = []
 
         async def overlapping(_resource_link, requested, _options):
             return sorted(
@@ -110,6 +115,13 @@ class TestMultiExecutionAggregatorUnitAsync(unittest.IsolatedAsyncioTestCase):
             )
 
         async def fetch(_path, _collection_id, _query, _options, range_id, **_kwargs):
+            token = _options.get("continuation")
+            client.query_requests.append((range_id, token))
+            if pages is not None and (range_id, token) in pages:
+                items, continuation = pages[range_id, token]
+                return [{"id": item, "payload": {"id": item}, "orderByItems": [{"item": item}]} for item in items], {
+                    HttpHeaders.Continuation: continuation
+                }
             if range_id in replacements:
                 ranges.pop(range_id, None)
                 ranges.update({child["id"]: child for child in replacements[range_id]})
@@ -206,6 +218,53 @@ class TestMultiExecutionAggregatorUnitAsync(unittest.IsolatedAsyncioTestCase):
                 self.assertIs(raised.exception, error)
                 client.refresh_routing_map_provider.assert_not_called()
 
+    async def test_consumed_page_split_preserves_continuation_async(self):
+        for ordered in (False, True):
+            for top in (None, 3):
+                for cascading in (False, True):
+                    with self.subTest(ordered=ordered, top=top, cascading=cascading):
+                        replacements = {
+                            "A": [
+                                {"id": "Aa", "minInclusive": "", "maxExclusive": "20"},
+                                {"id": "Ab", "minInclusive": "20", "maxExclusive": "40"},
+                            ],
+                        }
+                        pages = {
+                            ("A", None): (["A1", "A2"], "page-1"),
+                            ("A", "page-1"): ([], "page-2"),
+                            ("Aa", "page-2"): ([], None),
+                            ("Ab", "page-2"): (["A3", "A4"], None),
+                        }
+                        rows = {"Aa": ["A1", "A2"], "Ab": ["A3", "A4"], "B": ["B1"], "C": ["C1"]}
+                        if cascading:
+                            replacements["Aa"] = [
+                                {"id": "Aaa", "minInclusive": "", "maxExclusive": "10"},
+                                {"id": "Aab", "minInclusive": "10", "maxExclusive": "20"},
+                            ]
+                            pages["Aa", "page-2"] = (["A3"], "page-3")
+                            pages["Aaa", "page-3"] = ([], None)
+                            pages["Aab", "page-3"] = (["A4"], None)
+                            pages["Ab", "page-2"] = (["A5"], None)
+                            rows.update({"Aaa": ["A1"], "Aab": ["A2", "A3", "A4"]})
+                        aggregator, client = self._setup_aggregator(ordered, replacements, rows, pages=pages)
+                        await aggregator._configure_partition_ranges()
+                        endpoint = _QueryExecutionTopEndpointComponent(aggregator, top) if top else aggregator
+                        expected = ["A1", "A2", "A3", "A4"] + (["A5"] if cascading else []) + ["B1", "C1"]
+                        self.assertEqual([item["id"] async for item in endpoint], expected[:top])
+                        requests = [
+                            ("A", None),
+                            ("B", None),
+                            ("C", None),
+                            ("A", "page-1"),
+                            ("A", "page-2"),
+                            ("Aa", "page-2"),
+                            ("Ab", "page-2"),
+                        ]
+                        if cascading:
+                            requests.extend([("Aa", "page-3"), ("Aaa", "page-3"), ("Aab", "page-3")])
+                        self.assertEqual(client.query_requests, requests)
+                        self.assertNotIn("continuation", aggregator._options)
+
     async def test_setup_limits_repeated_split_repairs_async(self):
         same_range = {"id": "A", "minInclusive": "", "maxExclusive": "40"}
         aggregator, _ = self._setup_aggregator(False, {"A": [same_range]}, {})
@@ -283,7 +342,7 @@ class TestMultiExecutionAggregatorUnitAsync(unittest.IsolatedAsyncioTestCase):
 
         created = {"count": 0}
 
-        def _create(range_dict):
+        def _create(range_dict, **_kwargs):
             created["count"] += 1
             return child1 if range_dict["id"] == "1a" else child2
 

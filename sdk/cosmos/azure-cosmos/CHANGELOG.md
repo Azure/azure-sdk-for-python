@@ -14,6 +14,8 @@
   Partition repair now preserves unaffected producers and pending ranges, including during cascading splits.
   Fixed-range query producers also hand split recovery to the aggregator after refreshing routing metadata,
   rather than retrying requests with the retired partition key range ID.
+  Split recovery after a consumed page now carries the latest backend continuation to each child range,
+  avoiding replay of previously returned records, including when a replacement range splits again.
   See [PR 50223](https://github.com/Azure/azure-sdk-for-python/pull/50223).
 
 * Fixed hybrid-search reciprocal rank fusion (RRF) results being ranked incorrectly when component scores are tied.

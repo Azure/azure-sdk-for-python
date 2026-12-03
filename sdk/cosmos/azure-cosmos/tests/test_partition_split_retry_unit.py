@@ -133,8 +133,8 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
         return client
 
     def test_top_query_replaces_gone_range_in_request_headers(self):
-        for ordered in (False, True):
-            with self.subTest(ordered=ordered):
+        for ordered, continuation_split in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(ordered=ordered, continuation_split=continuation_split):
                 client = self._create_minimal_connection()
                 client.UseMultipleWriteLocations = False
                 client.master_key = None
@@ -163,16 +163,24 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
 
                 client._routing_map_provider.get_overlapping_ranges.side_effect = overlapping
                 seen_range_ids = []
+                seen_continuations = []
 
                 def post(_path, _params, _query, headers, **_kwargs):
                     range_id = headers.get(HttpHeaders.PartitionKeyRangeID)
                     seen_range_ids.append(range_id)
+                    continuation = headers.get(HttpHeaders.Continuation)
+                    seen_continuations.append(continuation)
+                    response_headers = {}
                     if range_id == parent["id"]:
-                        raise create_410_partition_split_error()
-                    rows = [{"id": {"2": "A", "3": "B", "1": "C"}[range_id]}]
+                        if not continuation_split or continuation:
+                            raise create_410_partition_split_error()
+                        rows = [{"id": "0"}]
+                        response_headers[HttpHeaders.Continuation] = "after-0"
+                    else:
+                        rows = [{"id": {"2": "A", "3": "B", "1": "C"}[range_id]}]
                     if ordered:
                         rows = [{"payload": row, "orderByItems": [{"item": row["id"]}]} for row in rows]
-                    return {"Documents": rows}, {}
+                    return {"Documents": rows}, response_headers
 
                 query = "SELECT TOP 2 c.id FROM c" + (" ORDER BY c.id" if ordered else "")
                 info = _PartitionedQueryExecutionInfo(
@@ -186,9 +194,14 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
                 ):
                     proxy = _ProxyQueryExecutionContext(client, "dbs/db/colls/c", query, {}, None, None, None, "docs")
                     pipeline = proxy._create_pipelined_execution_context(info)
-                    self.assertEqual(list(pipeline), [{"id": "A"}, {"id": "B"}])
+                    expected = [{"id": "0"}, {"id": "A"}] if continuation_split else [{"id": "A"}, {"id": "B"}]
+                    self.assertEqual(list(pipeline), expected)
 
-                self.assertEqual(seen_range_ids, ["0", "2", "3", "1"])
+                if continuation_split:
+                    self.assertEqual(seen_range_ids, ["0", "1", "0", "2", "3"])
+                    self.assertEqual(seen_continuations, [None, None, "after-0", "after-0", "after-0"])
+                else:
+                    self.assertEqual(seen_range_ids, ["0", "2", "3", "1"])
                 client.refresh_routing_map_provider.assert_called_once()
 
     def test_queryfeed_internal_capture_uses_options_dict(self):

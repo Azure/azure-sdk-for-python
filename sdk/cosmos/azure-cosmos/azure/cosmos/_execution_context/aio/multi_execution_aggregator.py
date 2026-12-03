@@ -164,8 +164,11 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
             [failed_range],
             self._options,
         )
+        # A split is observed only when the producer's buffered page is exhausted.
+        # Each child must resume from that page's backend continuation, not restart.
+        continuation = failed_query_ex_context.get_continuation()
         return [
-            self._createTargetPartitionQueryExecutionContext(partitionTargetRange)
+            self._createTargetPartitionQueryExecutionContext(partitionTargetRange, continuation=continuation)
             for partitionTargetRange in repaired_ranges
         ]
 
@@ -193,7 +196,7 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
             except StopAsyncIteration:
                 continue
 
-    def _createTargetPartitionQueryExecutionContext(self, partition_key_target_range):
+    def _createTargetPartitionQueryExecutionContext(self, partition_key_target_range, continuation=None):
 
         rewritten_query = self._partitioned_query_ex_info.get_rewritten_query()
         if rewritten_query:
@@ -206,13 +209,16 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
         else:
             query = self._query
 
+        options = self._options
+        if continuation is not None:
+            options = dict(options, continuation=continuation)
         return document_producer._DocumentProducer(
             partition_key_target_range,
             self._client,
             self._resource_link,
             query,
             self._document_producer_comparator,
-            self._options,
+            options,
             self._response_hook,
             self._raw_response_hook
         )
