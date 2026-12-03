@@ -5,8 +5,10 @@
 
 Range retirement and routing metadata are simulated; document pages, query plans,
 and continuations come from the service. This does not induce a physical split.
-Initialization expands one parent into two real ranges. Consumed-page recovery
-retires an alias for one real range, preserving that range's real continuation.
+Initialization expands parents into real ranges, including cascading splits.
+Consumed-page recovery retires aliases for one real range, preserving its real
+continuations. An empty-page transform defers real rows until the next response;
+it never invents document data or continuation tokens.
 """
 
 import json
@@ -23,18 +25,63 @@ from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes
 
 
-class _SplitScenario:
+class _SplitScenario:  # pylint: disable=too-many-instance-attributes
     parent_id = "900000"
 
-    def __init__(self, ranges, after_page):
+    def __init__(
+        self,
+        ranges,
+        after_page=False,
+        start=0,
+        cascading=False,
+        empty_page=False,
+        exhaust=False,
+        status=StatusCodes.GONE,
+        sub_status=SubStatusCodes.PARTITION_KEY_RANGE_GONE,
+    ):
         self.ranges = ranges
         self.after_page = after_page
-        self.retired = False
+        self.start = start
+        self.cascading = cascading
+        self.empty_page = empty_page
+        self.exhaust = exhaust
+        self.status = status
+        self.sub_status = sub_status
+        self.width = 1 if after_page or exhaust else 3 if cascading else 2
+        self.aliases = {self.parent_id: self.width}
+        self.retired = []
         self.requests = []
-        self.fault_count = 0
+        self.faults = Counter()
+        self.successful_pages = Counter()
+        self.returned_rows = Counter()
+        self.forwarded = {}
         self.metadata_refreshes = 0
         self.inbound_etag = None
         self.parent_page_rows = 0
+        self.deferred_rows = []
+        self.empty_checkpoint = None
+
+    def _metadata_ranges(self):
+        ranges = [
+            dict(
+                target,
+                parents=[alias for alias in self.retired if self.start <= index < self.start + self.aliases[alias]],
+            )
+            for index, target in enumerate(self.ranges)
+        ]
+        generation = len(self.retired)
+        if self.exhaust or generation < (2 if self.cascading else 1):
+            alias = str(int(self.parent_id) + generation)
+            width = max(1, self.width - generation)
+            self.aliases[alias] = width
+            parent = dict(
+                ranges[self.start],
+                id=alias,
+                maxExclusive=ranges[self.start + width - 1]["maxExclusive"],
+                parents=list(self.retired),
+            )
+            ranges[self.start : self.start + width] = [parent]
+        return ranges
 
     def prepare_request(self, request):
         if request.url.rstrip("/").endswith("/pkranges"):
@@ -46,34 +93,69 @@ class _SplitScenario:
             return
         token = request.headers.get(HttpHeaders.Continuation)
         self.requests.append((range_id, token))
-        if range_id == self.parent_id:
-            if not self.after_page or token:
-                self.retired = True
+        if range_id in self.aliases and range_id not in self.retired:
+            pages_before_retirement = 2 if self.empty_page and range_id == self.parent_id else 1
+            if not self.after_page or (token and self.successful_pages[range_id] >= pages_before_retirement):
+                self.retired.append(range_id)
             else:
                 # The pre-retirement reader uses a real range's pages and tokens.
-                request.headers[HttpHeaders.PartitionKeyRangeID] = self.ranges[0]["id"]
+                self.forwarded[id(request)] = range_id
+                request.headers[HttpHeaders.PartitionKeyRangeID] = self.ranges[self.start]["id"]
 
     def is_retired_request(self, request):
-        return self.retired and request.headers.get(HttpHeaders.PartitionKeyRangeID) == self.parent_id
+        return request.headers.get(HttpHeaders.PartitionKeyRangeID) in self.retired
 
-    def observe_page(self, request, response):
-        if self.after_page and not self.retired:
-            if request.headers.get(HttpHeaders.PartitionKeyRangeID) == self.ranges[0]["id"]:
-                self.parent_page_rows += len(json.loads(response.body()).get("Documents", []))
-        return response
+    def observe_page(self, request, response, response_class):
+        range_id = request.headers.get(HttpHeaders.PartitionKeyRangeID)
+        if range_id is None or response.status_code != 200:
+            return response
+        alias = self.forwarded.pop(id(request), None)
+        content = json.loads(response.body())
+        rows = content["Documents"]
+        self.returned_rows[range_id] += len(rows)
+        if alias:
+            self.successful_pages[alias] += 1
+            if alias == self.parent_id:
+                self.parent_page_rows += len(rows)
+        if self.empty_page and alias == self.parent_id and self.successful_pages[alias] == 2:
+            self.deferred_rows = rows
+            self.empty_checkpoint = response.headers.get(HttpHeaders.Continuation)
+            content["Documents"] = []
+        elif self.deferred_rows and self.retired:
+            content["Documents"] = self.deferred_rows + rows
+            self.deferred_rows = []
+        else:
+            return response
+        content["_count"] = len(content["Documents"])
+        transformed = response_class(request, 200, content)
+        transformed.headers.update(response.headers)
+        transformed.headers["x-ms-item-count"] = str(content["_count"])
+        return transformed
 
-    def gone(self):
-        self.fault_count += 1
+    def gone(self, request):
+        self.faults[request.headers[HttpHeaders.PartitionKeyRangeID]] += 1
         return exceptions.CosmosHttpResponseError(
-            status_code=StatusCodes.GONE,
-            sub_status=SubStatusCodes.PARTITION_KEY_RANGE_GONE,
-            message="Injected partition range retirement.",
+            status_code=self.status,
+            sub_status=self.sub_status,
+            message="Injected query failure.",
         )
+
+    def assert_failure(self, test, error):
+        test.assertEqual(error.status_code, self.status)
+        test.assertEqual(error.sub_status, self.sub_status)
+        if self.exhaust:
+            test.assertEqual(list(self.faults.values()), [1, 1, 1, 1], "Split recovery must stop after three repairs")
+            test.assertGreater(self.metadata_refreshes, 0)
+        else:
+            test.assertEqual(dict(self.faults), {self.parent_id: 1})
+            test.assertEqual(self.metadata_refreshes, 0, "Unrelated failures must not initiate split repair")
+        for alias in self.faults:
+            test.assertEqual(sum(range_id == alias for range_id, _ in self.requests), 1)
 
     def metadata_response(self, request, response_class, original_response):
         if original_response.status_code not in (200, 304):
             return original_response
-        etag = '"split-test-{}"'.format(int(self.retired))
+        etag = '"split-test-{}"'.format(len(self.retired))
         if self.retired:
             self.metadata_refreshes += 1
         response = response_class(request, 304 if self.inbound_etag == etag else 200, {})
@@ -81,20 +163,7 @@ class _SplitScenario:
         response.headers[HttpHeaders.ETag] = etag
         if response.status_code == 304:
             return response
-        count = 1 if self.after_page else 2
-        if self.retired:
-            ranges = [
-                dict(target, parents=[self.parent_id]) if index < count else dict(target)
-                for index, target in enumerate(self.ranges)
-            ]
-        else:
-            parent = dict(
-                self.ranges[0],
-                id=self.parent_id,
-                maxExclusive=self.ranges[count - 1]["maxExclusive"],
-                parents=[],
-            )
-            ranges = [parent] + self.ranges[count:]
+        ranges = self._metadata_ranges()
         # Use the same response type as the framework's existing topology transforms.
         response = response_class(request, 200, {"PartitionKeyRanges": ranges, "_count": len(ranges)})
         response.headers.update(original_response.headers)
@@ -102,38 +171,59 @@ class _SplitScenario:
         return response
 
     def assert_recovery(self, test):
-        test.assertEqual(self.fault_count, 1, "The retired-range error must not be retried")
+        test.assertEqual(len(self.faults), 2 if self.cascading else 1)
+        test.assertTrue(all(count == 1 for count in self.faults.values()), "A retired-range error was retried")
         test.assertGreater(self.metadata_refreshes, 0, "Routing metadata refresh was not exercised")
-        attempts = [(r, token) for r, token in self.requests if r == self.parent_id]
-        test.assertEqual(len(attempts), 2 if self.after_page else 1)
-        checkpoint = attempts[-1][1]
-        if self.after_page:
-            test.assertTrue(checkpoint, "The injected failure must occur on a continuation fetch")
-            test.assertGreater(self.parent_page_rows, 0, "The parent must return records before retirement")
-        else:
-            test.assertIsNone(checkpoint)
-        replacements = self.ranges[: 1 if self.after_page else 2]
-        for target in replacements:
-            tokens = [token for range_id, token in self.requests if range_id == target["id"]]
-            test.assertTrue(tokens, "A replacement range was not queried")
-            test.assertEqual(tokens[0], checkpoint)
-        for target in self.ranges[len(replacements) :]:
-            starts = sum(range_id == target["id"] and not token for range_id, token in self.requests)
-            test.assertEqual(starts, 1, "An unaffected range was restarted")
+        checkpoints = []
+        for generation, alias in enumerate(self.retired):
+            attempts = [token for range_id, token in self.requests if range_id == alias]
+            successful = 2 if self.empty_page and generation == 0 else 1
+            test.assertEqual(len(attempts), 1 + successful if self.after_page else 1)
+            checkpoint = attempts[-1]
+            if self.after_page:
+                test.assertTrue(checkpoint, "The injected failure must occur on a continuation fetch")
+                test.assertGreater(self.parent_page_rows, 0, "The parent must return records before retirement")
+            else:
+                test.assertIsNone(checkpoint)
+            checkpoints.append(checkpoint)
+            end = self.start + self.aliases[alias]
+            if generation + 1 < len(self.retired):
+                child = self.retired[generation + 1]
+                replacements = [child] + [
+                    target["id"] for target in self.ranges[self.start + self.aliases[child] : end]
+                ]
+            else:
+                replacements = [target["id"] for target in self.ranges[self.start : end]]
+            for target in replacements:
+                tokens = [token for range_id, token in self.requests if range_id == target]
+                test.assertTrue(tokens, "A replacement range was not queried")
+                test.assertEqual(tokens[0], checkpoint)
+        if self.after_page and self.cascading:
+            test.assertNotEqual(checkpoints[0], checkpoints[1], "The replacement must advance its own checkpoint")
+        if self.empty_page:
+            attempts = [token for range_id, token in self.requests if range_id == self.parent_id]
+            test.assertTrue(self.empty_checkpoint, "The empty page must have a real continuation")
+            test.assertNotEqual(attempts[-2], self.empty_checkpoint)
+            test.assertEqual(attempts[-1], self.empty_checkpoint)
+            test.assertFalse(self.deferred_rows, "Deferred service rows were not delivered after the empty page")
+        for index, target in enumerate(self.ranges):
+            if not self.start <= index < self.start + self.width:
+                starts = sum(range_id == target["id"] and not token for range_id, token in self.requests)
+                test.assertEqual(starts, 1, "An unaffected range was restarted")
 
 
 class _SplitTransport(FaultInjectionTransport):
     def __init__(self, scenario):
         super().__init__()
         self.scenario = scenario
-        self.add_fault(scenario.is_retired_request, lambda request: scenario.gone())
+        self.add_fault(scenario.is_retired_request, scenario.gone)
         self.add_response_transformation(
             lambda request: request.url.rstrip("/").endswith("/pkranges"),
             lambda request, inner: scenario.metadata_response(request, self.MockHttpResponse, inner()),
         )
         self.add_response_transformation(
             lambda request: request.method == "POST" and request.url.rstrip("/").endswith("/docs"),
-            lambda request, inner: scenario.observe_page(request, inner()),
+            lambda request, inner: scenario.observe_page(request, inner(), self.MockHttpResponse),
         )
 
     def send(self, request, **kwargs):
@@ -151,14 +241,14 @@ class _AsyncSplitTransport(FaultInjectionTransportAsync):
             lambda request: request.method == "POST" and request.url.rstrip("/").endswith("/docs"), self._page
         )
 
-    async def _gone(self, _request):
-        return self.scenario.gone()
+    async def _gone(self, request):
+        return self.scenario.gone(request)
 
     async def _metadata(self, request, inner):
         return self.scenario.metadata_response(request, self.MockHttpResponse, await inner())
 
     async def _page(self, request, inner):
-        return self.scenario.observe_page(request, await inner())
+        return self.scenario.observe_page(request, await inner(), self.MockHttpResponse)
 
     async def send(self, request, **kwargs):
         self.scenario.prepare_request(request)
@@ -179,74 +269,141 @@ class _ServiceFixture(unittest.TestCase):
             database.create_container,
             id="items",
             partition_key=PartitionKey(path="/pk"),
-            offer_throughput=21000,
+            offer_throughput=31000,
         )
-        cls.expected = [{"id": f"item-{index:03}", "ordinal": index} for index in range(90)]
-        for row in cls.expected:
-            cls.container.create_item(dict(row, pk=row["id"]))
         cls.ranges = sorted(
             cls.container.client_connection._ReadPartitionKeyRanges(cls.container.container_link),
             key=lambda target: target["minInclusive"],
         )
-        if len(cls.ranges) < 3:
-            raise AssertionError("This test requires at least three physical ranges")
+        if len(cls.ranges) < 4:
+            raise AssertionError("This test requires at least four physical ranges")
+        partition_key = PartitionKey(path="/pk")
+        cls.expected = [{"id": f"item-{index:03}", "ordinal": index} for index in range(max(120, 24 * len(cls.ranges)))]
+        cls.excluded = []
+        # Balance service data so every range has enough pages for continuation failures.
+        for row in cls.expected:
+            range_index = row["ordinal"] % len(cls.ranges)
+            target = cls.ranges[range_index]
+            for attempt in range(10000):
+                pk = f"{row['id']}-{attempt}"
+                epk = partition_key._get_effective_partition_key_string([pk])
+                if target["minInclusive"] <= epk < target["maxExclusive"]:
+                    break
+            else:
+                raise AssertionError("Could not generate a partition key in the required physical range")
+            cls.container.create_item(dict(row, pk=pk))
+            if range_index == 0:
+                cls.excluded.append(row["id"])
 
-    def assert_results(self, rows, ordered, take):
+    def recovery_cases(self):
+        for ordered in (False, True):
+            for after_page in (False, True):
+                for take in (None, 40):
+                    yield {"ordered": ordered, "take": take, "after_page": after_page}
+            for start in (1, len(self.ranges) - 2):
+                yield {"ordered": ordered, "start": start}
+            for after_page in (False, True):
+                yield {"ordered": ordered, "after_page": after_page, "cascading": True}
+            yield {"ordered": ordered, "empty_child": True}
+            yield {"ordered": ordered, "after_page": True, "empty_page": True}
+
+    def query_case(self, case):
+        options = dict(case)
+        ordered = options.pop("ordered")
+        take = options.pop("take", None)
+        empty_child = options.pop("empty_child", False)
+        scenario = _SplitScenario(self.ranges, **options)
+        query = "SELECT " + (f"TOP {take} " if take else "") + "c.id, c.ordinal FROM c"
+        parameters = None
+        if empty_child:
+            query += " WHERE NOT ARRAY_CONTAINS(@excluded, c.id)"
+            parameters = [{"name": "@excluded", "value": self.excluded}]
+        if ordered:
+            query += " ORDER BY c.ordinal"
+        return scenario, query, parameters
+
+    def assert_results(self, rows, case, scenario):
+        expected = [row for row in self.expected if not case.get("empty_child") or row["id"] not in self.excluded]
+        take = case.get("take") or len(expected)
         self.assertEqual(len(rows), take)
         self.assertEqual(len(Counter(row["id"] for row in rows)), take)
-        expected_by_id = {row["id"]: row for row in self.expected}
+        expected_by_id = {row["id"]: row for row in expected}
         for row in rows:
             self.assertEqual(row, expected_by_id[row["id"]])
-        if ordered:
-            self.assertEqual(rows, self.expected[:take])
-        elif take == len(self.expected):
-            self.assertCountEqual(rows, self.expected)
+        if case["ordered"]:
+            self.assertEqual(rows, expected[:take])
+        elif take == len(expected):
+            self.assertCountEqual(rows, expected)
+        if case.get("empty_child"):
+            self.assertEqual(scenario.returned_rows[self.ranges[0]["id"]], 0)
+        scenario.assert_recovery(self)
+
+    @staticmethod
+    def failure_cases():
+        return (
+            {"exhaust": True},
+            {"status": StatusCodes.BAD_REQUEST, "sub_status": 0},
+            {"status": StatusCodes.GONE, "sub_status": 0},
+        )
 
 
 @pytest.mark.cosmosEmulator
 class TestQuerySplitFaultInjection(_ServiceFixture):
     def test_query_recovers_from_range_retirement(self):
-        for after_page in (False, True):
-            for ordered in (False, True):
-                for take in (40, len(self.expected)):
-                    with self.subTest(after_page=after_page, ordered=ordered, take=take):
-                        scenario = _SplitScenario(self.ranges, after_page)
-                        with CosmosClient(self.host, self.key, transport=_SplitTransport(scenario)) as client:
-                            client.client_connection._routing_map_provider.clear_cache()
-                            container = client.get_database_client(self.database_id).get_container_client("items")
-                            query = f"SELECT TOP {take} c.id, c.ordinal FROM c"
-                            if ordered:
-                                query += " ORDER BY c.ordinal"
-                            pages = container.query_items(
-                                query, enable_cross_partition_query=True, max_item_count=7
-                            ).by_page()
-                            # Explicitly exercise the per-range pipeline even if the gateway can serve TOP.
-                            pages._ex_context._create_execution_context_with_query_plan()
-                            rows = [row for page in pages for row in page]
-                        self.assert_results(rows, ordered, take)
-                        scenario.assert_recovery(self)
+        for case in self.recovery_cases():
+            with self.subTest(**case):
+                scenario, query, parameters = self.query_case(case)
+                with CosmosClient(self.host, self.key, transport=_SplitTransport(scenario)) as client:
+                    client.client_connection._routing_map_provider.clear_cache()
+                    container = client.get_database_client(self.database_id).get_container_client("items")
+                    pages = container.query_items(
+                        query, parameters=parameters, enable_cross_partition_query=True, max_item_count=7
+                    ).by_page()
+                    # Explicitly exercise the per-range pipeline even if the gateway can serve TOP.
+                    pages._ex_context._create_execution_context_with_query_plan()
+                    rows = [row for page in pages for row in page]
+                self.assert_results(rows, case, scenario)
+
+    def test_query_propagates_failures(self):
+        for case in self.failure_cases():
+            with self.subTest(**case):
+                scenario = _SplitScenario(self.ranges, **case)
+                with CosmosClient(self.host, self.key, transport=_SplitTransport(scenario)) as client:
+                    client.client_connection._routing_map_provider.clear_cache()
+                    container = client.get_database_client(self.database_id).get_container_client("items")
+                    with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
+                        pages = container.query_items("SELECT * FROM c", enable_cross_partition_query=True).by_page()
+                        pages._ex_context._create_execution_context_with_query_plan()
+                        _ = [row for page in pages for row in page]
+                scenario.assert_failure(self, raised.exception)
 
 
 @pytest.mark.cosmosEmulator
 class TestQuerySplitFaultInjectionAsync(_ServiceFixture, unittest.IsolatedAsyncioTestCase):
     async def test_query_recovers_from_range_retirement_async(self):
-        for after_page in (False, True):
-            for ordered in (False, True):
-                for take in (40, len(self.expected)):
-                    with self.subTest(after_page=after_page, ordered=ordered, take=take):
-                        scenario = _SplitScenario(self.ranges, after_page)
-                        async with AsyncCosmosClient(
-                            self.host, self.key, transport=_AsyncSplitTransport(scenario)
-                        ) as client:
-                            client.client_connection._routing_map_provider.clear_cache()
-                            container = client.get_database_client(self.database_id).get_container_client("items")
-                            query = f"SELECT TOP {take} c.id, c.ordinal FROM c"
-                            if ordered:
-                                query += " ORDER BY c.ordinal"
-                            pages = container.query_items(query, max_item_count=7).by_page()
-                            await pages._ex_context._create_execution_context_with_query_plan()
-                            rows = []
-                            async for page in pages:
-                                rows.extend([row async for row in page])
-                        self.assert_results(rows, ordered, take)
-                        scenario.assert_recovery(self)
+        for case in self.recovery_cases():
+            with self.subTest(**case):
+                scenario, query, parameters = self.query_case(case)
+                async with AsyncCosmosClient(self.host, self.key, transport=_AsyncSplitTransport(scenario)) as client:
+                    client.client_connection._routing_map_provider.clear_cache()
+                    container = client.get_database_client(self.database_id).get_container_client("items")
+                    pages = container.query_items(query, parameters=parameters, max_item_count=7).by_page()
+                    await pages._ex_context._create_execution_context_with_query_plan()
+                    rows = []
+                    async for page in pages:
+                        rows.extend([row async for row in page])
+                self.assert_results(rows, case, scenario)
+
+    async def test_query_propagates_failures_async(self):
+        for case in self.failure_cases():
+            with self.subTest(**case):
+                scenario = _SplitScenario(self.ranges, **case)
+                async with AsyncCosmosClient(self.host, self.key, transport=_AsyncSplitTransport(scenario)) as client:
+                    client.client_connection._routing_map_provider.clear_cache()
+                    container = client.get_database_client(self.database_id).get_container_client("items")
+                    with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
+                        pages = container.query_items("SELECT * FROM c").by_page()
+                        await pages._ex_context._create_execution_context_with_query_plan()
+                        async for page in pages:
+                            _ = [row async for row in page]
+                scenario.assert_failure(self, raised.exception)
