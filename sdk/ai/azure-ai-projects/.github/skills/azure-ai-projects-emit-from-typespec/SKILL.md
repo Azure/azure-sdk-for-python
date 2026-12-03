@@ -185,13 +185,39 @@ Replace `<topic-branch>` with the name provided by the user in Step 2a.
 
 ## Step 5: Emit SDK from TypeSpec
 
+### 5a. Locate the TypeSpec location file
+
+`tsp-client update` reads only `tsp-location.yaml` in the current folder, for both the remote and the local TypeSpec source. This package may keep that file as `tsp-location.yaml.saved` instead, so that release validation (which requires a spec commit from the `main` branch of `Azure/azure-rest-api-specs`) and repository-wide regeneration skip the package. In the folder `sdk/ai/azure-ai-projects`:
+
+- If `tsp-location.yaml` exists, use it.
+- Otherwise, if `tsp-location.yaml.saved` exists, accept it as a fallback. Rename it for the emit, and restore its name in Step 5c:
+
+  ```
+  git mv tsp-location.yaml.saved tsp-location.yaml
+  ```
+
+- If neither file exists, stop and report the error to the user. Do not continue.
+
+### 5b. Run the emitter
+
 If you are emitting from latest commit or a given commit number, edit file `tsp-location.yaml` to update the full hash commit number, then in the folder `sdk/ai/azure-ai-projects` run the command: `tsp-client update --debug`
 
 If you are emitting from a local TypeSpec folder, do not edit the file `tsp-location.yaml`. Run the command: `tsp-client update --debug --local-spec-repo <local-folder-path>`, where `<local-folder-path>` is the full path to the local TypeSpec folder ending with `specification\ai-foundry\data-plane\Foundry\src\sdk-python-js-azure-ai-projects`.
 
+### 5c. Restore the saved file name
+
+If Step 5a renamed `tsp-location.yaml.saved`, restore its name as soon as the command finishes, whether it succeeded or failed:
+
+```
+git mv tsp-location.yaml tsp-location.yaml.saved
+```
+
+This keeps any commit update in `tsp-location.yaml.saved`, so the later commit steps never add a `tsp-location.yaml` file.
+
 Note:
 - You are only allowed to use the `tsp-client update` command. Do not use any of the other `tsp-client` commands.
-- **If the generation fails**, stop and report the error to the user. Do not continue.
+- For a remote TypeSpec source, `tsp-client update` clones `Azure/azure-rest-api-specs` from GitHub itself. Run the command instead of predicting that the clone will fail.
+- **If the generation fails**, complete Step 5c, then stop and report the error to the user. Do not continue.
 
 ---
 
