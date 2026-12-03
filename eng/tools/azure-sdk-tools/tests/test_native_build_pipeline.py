@@ -114,6 +114,7 @@ def test_rust_credentials_and_target_setup_are_opt_in():
     assert generate["${{ else }}"]["timeoutInMinutes"] == 80
     assert generate["env"]["LOGLEVEL"] == "$(SDK_BUILD_LOGLEVEL)"
     assert generate["env"]["TMPDIR"] == "$(Agent.TempDirectory)"
+    assert generate["env"]["AZURESDK_CIBW_STATE_DIR"] == "$(Agent.WorkFolder)/.azure-sdk-python-cibw"
     assert generate["env"]["AZURESDK_REMOVE_CIBW_IMAGES"] is True
     assert generate["env"][RUST_GATE]["MSRUSTUP_ACCESS_TOKEN"] == "$(System.AccessToken)"
     assert "MSRUSTUP_ACCESS_TOKEN" not in generate["env"]

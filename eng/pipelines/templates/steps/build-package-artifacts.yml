@@ -195,7 +195,9 @@ steps:
       CIBW_BUILD_VERBOSITY: 3
       # Keep build temporary files under the agent temp directory, which the agent cleans between jobs.
       TMPDIR: $(Agent.TempDirectory)
-      # Remove container images each package's Linux build pulled before building the next package.
+      # Persist the private image manifest across jobs on this agent.
+      AZURESDK_CIBW_STATE_DIR: $(Agent.WorkFolder)/.azure-sdk-python-cibw
+      # Remove job-pulled images after their last package use.
       AZURESDK_REMOVE_CIBW_IMAGES: true
       # The platform resolver selects DEBUG to stream native build output.
       LOGLEVEL: $(SDK_BUILD_LOGLEVEL)
