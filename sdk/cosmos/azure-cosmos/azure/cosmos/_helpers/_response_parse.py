@@ -82,7 +82,7 @@ def with_response_header_snapshot(
 
     def on_response(headers: Mapping[str, Any], body: Any) -> None:
         response_hook(
-            CaseInsensitiveDict(headers), deepcopy(body) if copy_body else body
+            _copy_response_headers(headers), deepcopy(body) if copy_body else body
         )
 
     return on_response
@@ -91,30 +91,30 @@ def with_response_header_snapshot(
 def process_create_response(
     response: BackendResponse,
     *,
-    client_connection: Any,
+    response_state: ClientLastResponseHeaders,
 ) -> CosmosDict:
     """Parse a container-creation response; HTTP 304 is treated as an error.
 
     :param BackendResponse response: Creation response to validate and parse.
-    :keyword Any client_connection: Connection whose last response headers are updated.
+    :keyword ClientLastResponseHeaders response_state: Historical client header view.
     :return: Parsed creation properties with response headers.
     :rtype: ~azure.cosmos.CosmosDict
     """
     if response.status_code == 304:
         raise map_backend_response_to_exception(response, message="Container creation returned HTTP 304, not success.")
-    return process_backend_response(response, client_connection=client_connection)
+    return process_backend_response(response, response_state=response_state)
 
 
 def process_database_read_response(
     response: BackendResponse,
     *,
-    client_connection: Any,
+    response_state: ClientLastResponseHeaders,
     response_hook: Optional[Callable[[Mapping[str, Any], Any], None]] = None,
 ) -> CosmosDict:
     """Parse a database-read response. On HTTP 304 the hook receives None as the body.
 
     :param BackendResponse response: Database read response to parse.
-    :keyword Any client_connection: Connection whose last response headers are updated.
+    :keyword ClientLastResponseHeaders response_state: Historical client header view.
     :keyword callable or None response_hook: Callback receiving copied headers and the body, or None for HTTP 304.
     :return: Parsed database properties with response headers.
     :rtype: ~azure.cosmos.CosmosDict
@@ -126,7 +126,7 @@ def process_database_read_response(
 
     return process_backend_response(
         response,
-        client_connection=client_connection,
+        response_state=response_state,
         response_hook=on_response if response_hook is not None else None,
     )
 
@@ -134,20 +134,18 @@ def process_database_read_response(
 def process_delete_response(
     response: BackendResponse,
     *,
-    client_connection: Optional[Any] = None,
     response_state: Optional[ClientLastResponseHeaders] = None,
     response_hook: Optional[Callable[[Mapping[str, Any], None], None]] = None,
 ) -> None:
     """Check a delete response, record its headers, and call the hook with None as the body.
 
     :param BackendResponse response: Deletion response to validate and parse.
-    :keyword Any client_connection: Optional connection whose last response headers are updated.
     :keyword ClientLastResponseHeaders or None response_state: Optional client-owned header state to update.
     :keyword callable or None response_hook: Callback receiving response headers and a None body.
     :return: None.
     :rtype: None
     """
-    result = process_backend_response(response, client_connection=client_connection, response_state=response_state)
+    result = process_backend_response(response, response_state=response_state)
     if response_hook is not None:
         response_hook(result.get_response_headers(), None)
 
@@ -155,7 +153,6 @@ def process_delete_response(
 def process_backend_response(
     response: BackendResponse,
     *,
-    client_connection: Optional[Any] = None,
     response_state: Optional[ClientLastResponseHeaders] = None,
     response_hook: Optional[Callable[[Mapping[str, Any], Any], None]] = None,
 ) -> CosmosDict:
@@ -164,13 +161,7 @@ def process_backend_response(
     :param response: A response with UTF-8 JSON or an empty body. Invalid
         encoding and malformed JSON in a successful response raise errors.
     :type response: BackendResponse
-    :keyword client_connection: When supplied, its
-        ``last_response_headers`` attribute is updated with the parsed
-        headers. ``None`` skips updating a connection.
-    :type client_connection: Optional[Any]
-    :keyword response_state: When supplied, its ``last_response_headers``
-        attribute is updated with the parsed headers. Callers that have no
-        client connection object pass this instead.
+    :keyword response_state: Optional historical client header view. Never read for this operation.
     :type response_state: Optional[ClientLastResponseHeaders]
     :keyword response_hook: Optional callable invoked once after parsing and
         result construction with ``(headers, parsed_body)``. Exceptions it
@@ -188,8 +179,6 @@ def process_backend_response(
     apply_request_charge_format(headers)
     apply_response_diagnostics(headers, response.diagnostics)
 
-    if client_connection is not None:
-        client_connection.last_response_headers = _copy_response_headers(headers)
     if response_state is not None:
         response_state.last_response_headers = _copy_response_headers(headers)
 
@@ -211,17 +200,6 @@ def build_response_headers(response: BackendResponse) -> CaseInsensitiveDict:
     apply_request_charge_format(headers)
     apply_response_diagnostics(headers, response.diagnostics)
     return headers
-
-
-def parse_backend_response(response: BackendResponse) -> CosmosDict:
-    """Decode a response without updating client state or invoking callbacks.
-
-    :param BackendResponse response: Backend response to validate and decode.
-    :return: Parsed body carrying normalized response headers.
-    :rtype: ~azure.cosmos.CosmosDict
-    """
-    headers = build_response_headers(response)
-    return CosmosDict(parse_response_body(replace(response, headers=headers)), response_headers=headers)
 
 
 def parse_response_body(response: BackendResponse) -> Any:

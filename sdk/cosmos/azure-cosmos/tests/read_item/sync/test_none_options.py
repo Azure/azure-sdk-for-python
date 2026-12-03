@@ -1,15 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Sync ``test_container_read_item_none_options`` test against the
-``_backend="rust"`` path.
-
-Source: ``tests/test_none_options.py``. The class name and method name
-match the source (apart from the method's ``_rust`` suffix) so the parity reporter can
-pair the two runs by
-``(file basename, class name, method name)``. The other methods in the
-source ``TestNoneOptions`` class cover ``create_item``, ``upsert_item``,
-``replace_item``, etc.; they belong to their own operations' ``legacy/``
-folders.
+Rust path.
 
 Self-contained: builds its own database + container in a fixture and
 registers cleanup immediately after acquisition, including on setup failure.
@@ -34,9 +26,9 @@ from config.settings import TestSettings, check_gateway_v2_account
 def container(require_gateway_v2, request):
     if require_gateway_v2:
         check_gateway_v2_account(TestSettings.host)
-    key_client = create_setup_client(_backend="rust")
+    key_client = create_setup_client()
     request.addfinalizer(key_client.close)
-    client = create_data_client(_backend="rust")
+    client = create_data_client()
     request.addfinalizer(client.close)
     db_id = "legacy_ri_none_opts_" + uuid.uuid4().hex
     container_id = "c_" + uuid.uuid4().hex[:8]
@@ -64,7 +56,6 @@ class TestNoneOptions:
         initial_headers, max_integrated_cache_staleness_in_ms, priority and
         throughput_bucket.
         """
-        # Source: tests/test_none_options.py::TestNoneOptions.test_container_read_item_none_options
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}
         container.create_item(
             item,

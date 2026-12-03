@@ -7,7 +7,7 @@ import os
 import re
 
 from azure.identity import DefaultAzureCredential
-from workload_config_helpers import manage_client_lifecycle
+from workload_config_helpers import configured_driver_ppcb, manage_client_lifecycle
 
 
 def _parse_region_list(env_var_name):
@@ -36,7 +36,6 @@ __all__ = [
     "PREFERRED_LOCATIONS",
     "CLIENT_EXCLUDED_LOCATIONS",
     "REQUEST_EXCLUDED_LOCATIONS",
-    "COSMOS_PROXY_URI",
     "COSMOS_URI",
     "COSMOS_KEY",
     "COSMOS_CREDENTIAL",
@@ -79,7 +78,6 @@ __all__ = [
 PREFERRED_LOCATIONS = _parse_region_list("COSMOS_PREFERRED_LOCATIONS")
 CLIENT_EXCLUDED_LOCATIONS = _parse_region_list("COSMOS_CLIENT_EXCLUDED_LOCATIONS")
 REQUEST_EXCLUDED_LOCATIONS = _parse_region_list("COSMOS_REQUEST_EXCLUDED_LOCATIONS")
-COSMOS_PROXY_URI = os.environ.get("COSMOS_PROXY_URI", "0.0.0.0")
 COSMOS_URI = os.environ.get("COSMOS_URI", "")
 COSMOS_KEY = os.environ.get("COSMOS_KEY", "")
 COSMOS_CREDENTIAL = COSMOS_KEY if COSMOS_KEY else DefaultAzureCredential()
@@ -97,12 +95,12 @@ ENABLE_DIAGNOSTICS_LOGGING = (
     os.environ.get("COSMOS_ENABLE_DIAGNOSTICS_LOGGING", "false").lower() == "true"
 )
 APP_INSIGHTS_CONNECTION_STRING = os.environ.get("APP_INSIGHTS_CONNECTION_STRING", "")
-CIRCUIT_BREAKER_ENABLED = (
-    os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "false").lower() == "true"
-)
+CIRCUIT_BREAKER_ENABLED = configured_driver_ppcb()
 USE_MULTIPLE_WRITABLE_LOCATIONS = (
     os.environ.get("COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS", "false").lower() == "true"
 )
+if USE_MULTIPLE_WRITABLE_LOCATIONS:
+    raise ValueError("COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS is unsupported; the Rust client uses account settings")
 CONCURRENT_REQUESTS = _safe_int(os.environ.get("COSMOS_CONCURRENT_REQUESTS", "100"), 100)
 CONCURRENT_QUERIES = _safe_int(os.environ.get("COSMOS_CONCURRENT_QUERIES", "2"), 2)
 WORKLOAD_NUM_CLIENTS = _safe_int(os.environ.get("WORKLOAD_NUM_CLIENTS", "1"), 1)
@@ -140,6 +138,8 @@ if _unknown_ops:
         f"(plus 'write' as an alias for 'upsert')."
     )
 WORKLOAD_USE_PROXY = os.environ.get("WORKLOAD_USE_PROXY", "false").lower() == "true"
+if WORKLOAD_USE_PROXY:
+    raise ValueError("WORKLOAD_USE_PROXY requires a custom aiohttp transport, which the Rust client does not support")
 WORKLOAD_USE_SYNC = os.environ.get("WORKLOAD_USE_SYNC", "false").lower() == "true"
 
 # Fixed-rate arrival rate (ops/sec). Default 0 uses the send-and-wait wave driver.
@@ -266,7 +266,7 @@ if WORKLOAD_READ_MEASUREMENT_SECONDS < 0:
     raise ValueError("WORKLOAD_READ_MEASUREMENT_SECONDS must be nonnegative")
 if WORKLOAD_READ_MEASUREMENT_SECONDS and (
     WORKLOAD_OPERATIONS != {"read"} or WORKLOAD_MIX or WORKLOAD_USE_SYNC
-    or WORKLOAD_USE_PROXY or WORKLOAD_NUM_CLIENTS != 1 or CONCURRENT_REQUESTS != 1
+    or WORKLOAD_NUM_CLIENTS != 1 or CONCURRENT_REQUESTS != 1
     or WORKLOAD_ARRIVAL_RATE or not WORKLOAD_MANAGE_CLIENT_LIFECYCLE
 ):
     raise ValueError(
@@ -279,7 +279,7 @@ if WORKLOAD_MEASUREMENT_SECONDS:
     if WORKLOAD_READ_MEASUREMENT_SECONDS:
         raise ValueError("Select WORKLOAD_MEASUREMENT_SECONDS or the read-only duration, not both")
     if any((
-        len(WORKLOAD_OPERATIONS) != 1, WORKLOAD_MIX, WORKLOAD_USE_SYNC, WORKLOAD_USE_PROXY,
+        len(WORKLOAD_OPERATIONS) != 1, WORKLOAD_MIX, WORKLOAD_USE_SYNC,
         WORKLOAD_NUM_CLIENTS != 1,
         CONCURRENT_REQUESTS != 1 and WORKLOAD_OPERATIONS != {"delete"},
         WORKLOAD_ARRIVAL_RATE, not WORKLOAD_MANAGE_CLIENT_LIFECYCLE,

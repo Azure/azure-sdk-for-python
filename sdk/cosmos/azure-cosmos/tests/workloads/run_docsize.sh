@@ -13,12 +13,10 @@
 # probe container and skewing later read-based phases -- no dedicated container or
 # reseeding needed. This is a write-shape test; a read-side size test is deferred.
 #
-#   ./run_docsize.sh 600                          # core-python + rust (default)
-#   DOCSIZE_BACKENDS=rust ./run_docsize.sh 600     # rust
-#   DOCSIZE_BACKENDS="core-python rust" ./run_docsize.sh 600
+#   ./run_docsize.sh 600                          # Rust (default)
 # Results land in perfdb/perfresults-v2 tagged docsize-create-<backend>-<profile>-<stamp>;
 # read them back with latency_report.py --prefix docsize- (backend column shows
-# <backend>-<profile>, e.g. core-python-large).
+# <backend>-<profile>, e.g. rust-large).
 set -euo pipefail
 cd "$(dirname "$0")"
 source ~/perf_secrets.env
@@ -36,7 +34,8 @@ if [[ "${#PROFILES[@]}" -eq 0 ]]; then
   echo "ERROR: DOCSIZE_PROFILES is empty. Provide at least one profile." >&2
   exit 2
 fi
-BACKENDS=(${DOCSIZE_BACKENDS:-core-python rust})
+[[ "${DOCSIZE_BACKENDS-rust}" == rust ]] || { echo "ERROR: DOCSIZE_BACKENDS must be rust." >&2; exit 2; }
+BACKENDS=(rust)
 
 _ns="$(date +%N 2>/dev/null || echo 000000000)"
 [[ "${_ns}" =~ ^[0-9]{9}$ ]] || _ns="000000000"
@@ -72,13 +71,13 @@ for prof in "${PROFILES[@]}"; do
   for bk in "${BACKENDS[@]}"; do
     # op field is the real op (create) so latency_report's _OP_ORDER matches; the
     # profile is folded into the backend segment, so _split_wid reads
-    # backend="<bk>-<profile>" (e.g. core-python-large) and shows one row per
+    # backend="<bk>-<profile>" (e.g. rust-large) and shows one row per
     # backend/profile. "rust" stays inside the backend string so the driver commit
     # gate still fires on rust rows.
     wid="docsize-create-${bk}-${prof}-${STAMP}"
     log="${LOG_DIR}/${wid}.log"
     echo ">>> profile=${prof} backend=${bk} -> ${wid}"
-    if COSMOS_BACKEND="${bk}" WORKLOAD_DOC_PROFILE="${prof}" PERF_WORKLOAD_ID="${wid}" \
+    if WORKLOAD_DOC_PROFILE="${prof}" PERF_WORKLOAD_ID="${wid}" \
       timeout --signal=INT --kill-after=120s --preserve-status "${DURATION}s" \
         python3 workload.py >"${log}" 2>&1; then
       rc=0

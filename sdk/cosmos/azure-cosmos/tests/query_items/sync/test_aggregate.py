@@ -1,15 +1,13 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied aggregate query tests against the ``_backend="rust"`` path.
+"""Aggregate query tests against the Rust path.
 
-Self-contained: ``setUpClass`` creates an owned database and the original's
-10,100 RU/s ``/key`` container with Range indexes, inserts the original
-documents and deletes the database in ``tearDownClass``. The original's shared
-test database becomes an owned one; its key/data client split is kept (key
-client provisions, data client inserts and queries). Class
-and method names match ``tests/test_aggregate.py``; no original test module is
-imported. Simple non-VALUE aggregates intentionally return projected objects
-in V5 instead of raising the original's error.
+Self-contained: ``setUpClass`` creates an owned database and the original's 10,100 RU/s
+``/key`` container with Range indexes, inserts the original documents and deletes the
+database in ``tearDownClass``. The original's shared test database becomes an owned one; its
+key/data client split is kept (key client provisions, data client inserts and queries).
+Simple non-VALUE aggregates intentionally return projected objects in V5 instead of raising
+the original's error.
 
 Run with::
 
@@ -28,12 +26,10 @@ from azure.cosmos import CosmosClient
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
 
-# Source helper: tests/test_config.py::TestConfig.data_auth_mode
 DATA_AUTH_MODE = TestSettings.data_auth_mode
 
 
 class _config:
-    # Source helper: tests/test_aggregate.py::_config
     is_aad_mode = DATA_AUTH_MODE == "aad"
     PARTITION_KEY = 'key'
     UNIQUE_PARTITION_KEY = 'uniquePartitionKey'
@@ -69,10 +65,10 @@ class TestAggregateQuery(unittest.TestCase):
 
     @classmethod
     def _setup(cls):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         cls.key_client = create_setup_client()
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls.database_id = "legacy_query_aggregate_" + uuid.uuid4().hex[:8]
         cls.key_db = cls.key_client.create_database(cls.database_id)
         print(f"\nOwned aggregate database: {cls.database_id}")
@@ -157,7 +153,6 @@ class TestAggregateQuery(unittest.TestCase):
                 {'$1': expected}])
 
     def test_run_all_rust(self):
-        # Source: tests/test_aggregate.py::TestAggregateQuery.test_run_all
         for test_name, query, expected_result in self._all_tests:
             test_name = "test_%s" % test_name
             try:
@@ -168,10 +163,9 @@ class TestAggregateQuery(unittest.TestCase):
                 raise e
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 - undefined AVG/SUM returns no rows instead of legacy [None]."
+        reason="driver-gap: undefined AVG/SUM returns no rows instead of [None]."
     )
     def test_undefined_aggregate_results_rust(self):
-        # Source: tests/test_aggregate.py::TestAggregateQuery.test_run_all
         for operator in ("AVG", "SUM"):
             for ordering in ("", " ORDER BY r.key"):
                 self._run_one(f"SELECT VALUE {operator}(r.key) FROM r WHERE true{ordering}", None)
@@ -179,10 +173,9 @@ class TestAggregateQuery(unittest.TestCase):
     @pytest.mark.cosmosAADLong
     @pytest.mark.skipif(
         DATA_AUTH_MODE != "aad",
-        reason="environment-gap: Query ENV-4 - AAD-only smoke subset; full coverage runs under cosmosQuery (key auth).",
+        reason="environment-gap: AAD-only smoke subset; full coverage runs under cosmosQuery (key auth).",
     )
     def test_aad_aggregate_subset_rust(self):
-        # Source: tests/test_aggregate.py::TestAggregateQuery.test_aad_aggregate_subset
         same_partition_avg = (
             _config.DOCS_WITH_SAME_PARTITION_KEY * (_config.DOCS_WITH_SAME_PARTITION_KEY + 1) / 2.0
         ) / _config.DOCS_WITH_SAME_PARTITION_KEY

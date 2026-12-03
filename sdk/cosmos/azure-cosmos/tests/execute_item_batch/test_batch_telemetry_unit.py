@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-pytest.importorskip("opentelemetry.sdk.trace", reason="environment-gap: Batch ENV-2 - telemetry tests need the OpenTelemetry SDK.")
+pytest.importorskip("opentelemetry.sdk.trace", reason="environment-gap: telemetry tests need the OpenTelemetry SDK.")
 # pylint: disable=wrong-import-position
 from opentelemetry import trace
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF

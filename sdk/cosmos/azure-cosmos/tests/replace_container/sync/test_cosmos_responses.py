@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original replacement response-header assertion, with Rust and owned setup."""
+"""Replacement response-header assertion, with Rust and owned setup."""
 
 import uuid
 
@@ -15,7 +15,7 @@ from replace_container._container_setup import SyncReplacementCase
 @pytest.mark.cosmosAADLong
 class TestCosmosResponses(SyncReplacementCase):
     def _create_key_client(self):
-        return CosmosClient(self.host, self.key, _backend="rust")
+        return CosmosClient(self.host, self.key)
 
     def test_replace_container_headers_rust(self):
         """``replace_container`` with ``return_properties`` returns populated headers.
@@ -24,7 +24,6 @@ class TestCosmosResponses(SyncReplacementCase):
         half of the returned pair carries the response headers a customer reads
         the request unit charge from, and it must not be empty.
         """
-        # Source: tests/test_cosmos_responses.py::TestCosmosResponses.test_replace_container_headers
         first_response = self.test_database.create_container_if_not_exists(id="responses_test" + str(uuid.uuid4()),
                                                         partition_key=PartitionKey(path="/company"))
         second_response = self.test_database.replace_container(first_response.id,

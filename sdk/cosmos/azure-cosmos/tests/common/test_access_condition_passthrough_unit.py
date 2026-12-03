@@ -28,8 +28,8 @@ class TestAccessConditionPassthroughUnit(unittest.TestCase):
     def _client():
         """A minimal ``CosmosClient`` with a mocked connection, so nothing is sent."""
         client = cosmos_client.CosmosClient.__new__(cosmos_client.CosmosClient)
-        client.client_connection = mock.MagicMock()
-        client.client_connection.last_response_headers = {}
+        client._response_state = mock.MagicMock()
+        client._response_state.last_response_headers = {}
         client._adapter = mock.MagicMock()
         client._adapter.name = "rust"
         client._client_context = CosmosClientContext(client._adapter)
@@ -76,7 +76,9 @@ class TestAccessConditionPassthroughUnit(unittest.TestCase):
 
         connection = mock.MagicMock()
         connection._backend = mock.MagicMock(name="backend")
-        database = database_module.DatabaseProxy(connection, "db-id")
+        database = database_module.DatabaseProxy(
+            connection, "db-id", _client_context=CosmosClientContext(connection._backend)
+        )
         captured = {}
 
         def fake_create(database_link, definition, request_options, **kwargs):

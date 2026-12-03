@@ -3,16 +3,12 @@
 # Phase A -- Latency / throughput matrix (sdkdev-dikshi drill).
 #
 # WHAT IT DOES, AND WHY THIS SHAPE:
-#   Runs every point operation, on both backends, ONE AT A TIME. Latency is the
+#   Runs every point operation, on Rust, ONE AT A TIME. Latency is the
 #   one measurement that CPU contention can quietly distort, so nothing else may
 #   be running on the box while a run is timed -- hence strictly sequential, no
 #   parallelism here. Each operation gets its OWN process (one operation per
 #   process) so the throughput and CPU-per-op numbers are trustworthy (with all
 #   six sharing a process they throttle and bleed into each other).
-#
-#   For each operation we run the BASELINE (core-python) and then the RUST run
-#   BACK-TO-BACK, so neither lands in a quieter period on Cosmos and the only
-#   thing that changed between them is the one COSMOS_BACKEND switch.
 #
 #   The whole matrix repeats (default twice) so the result is reproducible, not
 #   a single lucky sample.
@@ -54,7 +50,7 @@ REPEATS="${2:-2}"
 perf_require_positive "${DURATION_SECONDS}" "${REPEATS}"
 
 OPERATIONS=(read create upsert replace delete patch)
-BACKENDS=(core-python rust)
+BACKENDS=(rust)
 # Operations the harness accepts in fixed-rate mode. create/delete are NOT
 # supported there (each does an extra untimed step), so they always run
 # send-and-wait regardless of WORKLOAD_ARRIVAL_RATE.
@@ -81,7 +77,7 @@ done >"${LOG_DIR}/expected-workloads.txt"
 
 echo "=== Phase A: latency matrix ==="
 echo "    per-run = ${DURATION_SECONDS}s, repeats = ${REPEATS}, ops = ${OPERATIONS[*]}"
-echo "    backends = ${BACKENDS[*]} (baseline then rust, back-to-back per op)"
+echo "    backends = ${BACKENDS[*]}"
 echo "    logs -> ${LOG_DIR}"
 echo "    total sequential time ~= $(( DURATION_SECONDS * ${#OPERATIONS[@]} * ${#BACKENDS[@]} * REPEATS / 3600 )) h"
 echo
@@ -117,7 +113,6 @@ for (( r=1; r<=REPEATS; r++ )); do
       # escalates to SIGKILL after a 120s grace window so one wedged cell can
       # never stall the whole unattended matrix again. A SIGKILLed cell exits
       # 137 -> flagged below as a failure; restoration mode stops the matrix.
-      COSMOS_BACKEND="${bk}" \
       WORKLOAD_OPERATIONS="${op}" \
       WORKLOAD_ARRIVAL_RATE="${run_arrival}" \
       PERF_WORKLOAD_ID="${wid}" \
@@ -170,11 +165,11 @@ echo "    filtering workload_id LIKE 'lat-%-${STAMP}'."
 echo "    Retain all measurement intervals for the initial short comparison; no warm-up exclusion."
 echo
 # Integrity gate: before anyone reads a percentile, prove every cell did real,
-# low-error work on both backends, that no reporting window was dropped, and that
+# low-error work on Rust, that no reporting window was dropped, and that
 # the reporter logged no failed writes. It never aborts the matrix; it just prints
 # PASS/FAIL so an unattended run cannot pass unnoticed.
 echo "=== Running post-run integrity gate ==="
-if perf_check_run "${LOG_DIR}" "${STAMP}" "lat-" "core-python,rust"; then
+if perf_check_run "${LOG_DIR}" "${STAMP}" "lat-" "rust"; then
   echo "=== integrity gate PASSED ==="
 else
   echo "!! integrity gate FAILED -- inspect the rows/logs above before trusting results." >&2

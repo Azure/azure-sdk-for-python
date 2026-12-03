@@ -38,7 +38,7 @@ async def test_point_read_operation_timeout_async_rust(owned_target, monkeypatch
     rule_id = "read-timeout-" + uuid.uuid4().hex
     async with CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
-        _backend="rust", consistency_level="Session",
+        read_consistency_strategy="Session",
         _fault_injection_rules=[read_operation_timeout_rule(rule_id, observer.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(observer.id)
@@ -89,7 +89,6 @@ async def test_database_read_operation_timeout_async_rust(
     async with CosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        _backend="rust",
         _fault_injection_rules=[database_read_operation_timeout_rule(rule_id, inject)],
     ) as client:
         database = client.get_database_client(database_id)

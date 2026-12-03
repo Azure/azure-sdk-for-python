@@ -1,16 +1,13 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async CRUD tests that call ``query_items``, re-run on the Rust path.
+"""Async CRUD tests that call ``query_items``.
 
-Source: ``tests/test_crud_async.py::TestCRUDOperationsAsync``. Each method
-keeps the original steps, query inputs and assertions; only setup changed.
-Every client uses ``_backend="rust"`` and each test owns a uniquely named
-database with the ``/pk`` multi-partition container the original setup
-provided, deleted afterwards. Known Rust gaps are skipped at the failing step.
+Every client uses Rust and each test owns a uniquely named database with the ``/pk``
+multi-partition container the original setup provided, deleted afterwards. Known Rust gaps
+are skipped at the failing step.
 """
 
 import asyncio
-import importlib.util
 import os
 import unittest
 import uuid
@@ -20,19 +17,10 @@ import pytest
 from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
-from azure.cosmos.aio import CosmosClient
 from azure.cosmos.http_constants import StatusCodes
 from common.priority_contract import assert_priority_contract_async
 from azure.cosmos.partition_key import PartitionKey
-from _client_transport import create_client_with_transport
 from config.clients import create_data_client_async, create_setup_client_async
-
-# The whl_no_aio CI check uninstalls aiohttp. Only the paged-timeout test needs it,
-# so the other tests in this file must still load and run without it.
-HAS_AIOHTTP = importlib.util.find_spec("aiohttp") is not None
-if HAS_AIOHTTP:
-    from azure.core.pipeline.transport import AioHttpTransport
-
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosLong
@@ -57,12 +45,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.host = os.environ["ACCOUNT_HOST"]
         self.masterKey = os.environ["ACCOUNT_KEY"]
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self._db_id = "qi_crud_async_" + uuid.uuid4().hex
@@ -86,7 +74,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_database_for_test.delete_container(cid)
 
     async def test_document_crud_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_document_crud_async
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
@@ -230,7 +217,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                                      replaced_document['id'])
 
     async def test_geospatial_index_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_geospatial_index_async
         db = self.database_for_test
         # partial policy specified
         collection = await self._create_container_for_test(
@@ -280,78 +266,22 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(collection.id)
 
     async def test_timeout_for_paged_request_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_timeout_for_paged_request_async
-        """Test that timeout applies to each individual page request, not cumulatively"""
-        if not HAS_AIOHTTP:
-            pytest.skip("environment-gap: Query ENV-6 - aiohttp is not installed; this test builds an aiohttp-based delayed transport.")
+        """Waiting between public pages must not consume the next page's timeout."""
+        container = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        for item_id in ("first", "second"):
+            await container.create_item({"id": item_id, "pk": "page-timeout"})
 
-        # Create container and add items
-        created_container = await self._create_container_for_test(
-            container_id='paged_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        # Create enough items to ensure multiple pages
-        for i in range(100):
-            await created_container.create_item({'id': f'item_{i}', 'pk': i % 10, 'data': 'x' * 1000})
-
-        # Create a transport that delays each request
-        class DelayedTransport(AioHttpTransport):
-            def __init__(self, delay_seconds=1):
-                self.delay_seconds = delay_seconds
-                super().__init__()
-
-            async def send(self, request, **kwargs):
-                await asyncio.sleep(self.delay_seconds)
-                return await super().send(request, **kwargs)
-
-        # Test with delayed transport - reduced delay to 1 second for stability
-        delayed_transport = DelayedTransport(delay_seconds=1)
-        async with create_client_with_transport(CosmosClient,
-                self.host, self.masterKey, transport=delayed_transport, _backend="rust"
-        ) as client_with_delay:
-            container_with_delay = client_with_delay.get_database_client(
-                self.database_for_test.id
-            ).get_container_client(created_container.id)
-
-            # Test 1: Timeout should apply per page
-            item_pages = container_with_delay.query_items(
-                query="SELECT * FROM c",
-                #enable_cross_partition_query=True,
-                max_item_count=10,  # Small page size
-                timeout=3  # 3s timeout > 1s delay, should succeed
-            ).by_page()
-
-            # First page should succeed with 3s timeout (1s delay < 3s timeout)
-            first_page = [item async for item in await item_pages.__anext__()]
-            self.assertGreater(len(first_page), 0)
-
-            # Second page should also succeed (timeout resets per page)
-            second_page = [item async for item in await item_pages.__anext__()]
-            self.assertGreater(len(second_page), 0)
-
-            # Test 2: Timeout too short should fail
-            # Known gap 5: Closed: runtime and operation timeout scopes (sub-second budgets are rejected).
-            # Known gap 10: the Rust client also ignores the injected DelayedTransport, so no request is delayed.
-            pytest.skip("accepted-vnext-change: Rust rejects the sub-second per-call timeout=0.5 with ValueError "
-                        "(known gap 5) and ignores the injected "
-                        "custom transport (known gap 10). "
-                        "The per-page 3 s timeout steps ran.")
-            item_pages_short_timeout = container_with_delay.query_items(
-                query="SELECT * FROM c",
-                #enable_cross_partition_query=True,
-                max_item_count=10,
-                timeout=0.5  # 0.5s timeout < 1s delay, should fail
-            ).by_page()
-
-            with self.assertRaises(exceptions.CosmosClientTimeoutError):
-                first_page = [item async for item in await item_pages_short_timeout.__anext__()]
-
-        # Cleanup
-        await self.key_database_for_test.delete_container(created_container.id)
+        timeout = 5
+        pages = container.query_items(
+            "SELECT * FROM c ORDER BY c.id", partition_key="page-timeout", max_item_count=1, timeout=timeout,
+        ).by_page()
+        first = [item async for item in await pages.__anext__()]
+        self.assertEqual([item["id"] for item in first], ["first"])
+        await asyncio.sleep(timeout + 0.1)
+        second = [item async for item in await pages.__anext__()]
+        self.assertEqual([item["id"] for item in second], ["second"])
 
     async def test_priority_level_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_priority_level_async
         container = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

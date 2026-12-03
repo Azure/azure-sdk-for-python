@@ -26,6 +26,7 @@ const OPERATIONS: &[&str] = &[
     "read_item",
     "upsert_item",
     "delete_item",
+    "delete_all_items_by_partition_key",
     "delete_container",
     "read_feed_ranges",
     "feed_range_from_partition_key",
@@ -73,7 +74,7 @@ def prepared(op, settings, partition_key):
     elif op == "is_feed_range_subset":
         body = b'{"parent":{"Range":{"min":"","max":"FF","isMinInclusive":true,"isMaxInclusive":false}},"child":{"Range":{"min":"","max":"FF","isMinInclusive":true,"isMaxInclusive":false}}}'
     return SimpleNamespace(
-        protocol_version=3, op=op, container_link="dbs/db/colls/c",
+        protocol_version=4, op=op, container_link="dbs/db/colls/c",
         item_id="item", item_self_link=None, headers={}, body_bytes=body,
         partition_key=partition_key, settings=settings)
 
@@ -95,6 +96,23 @@ def invoke(function, handle, request, asynchronous, timeout, attempts, fault_dia
     if asynchronous:
         return asyncio.run(await_call(function, handle, request, kwargs))
     return function(handle, request, **kwargs)
+
+def check_partition_delete(exports, handle, request, asynchronous):
+    def call(op, key):
+        request.op = op
+        request.partition_key = SimpleNamespace(kind="components", values=(key,))
+        request.body_bytes = ('{"id":"item","pk":"%s"}' % key).encode() if op == "upsert_item" else b""
+        function = getattr(exports, op + ("_async" if asynchronous else ""))
+        return invoke(function, handle, request, asynchronous, None, False, False)[0]
+
+    original_key = request.partition_key
+    for key in ("A", "B"):
+        assert call("upsert_item", key) in (200, 201)
+    assert 200 <= call("delete_all_items_by_partition_key", "A") < 300
+    assert call("read_item", "A") == 404
+    assert call("read_item", "B") == 200
+    request.partition_key = original_key
+    request.op = "delete_all_items_by_partition_key"
 "#, "adapter_contract_test.py", "adapter_contract_test").unwrap();
         let runtime = Py::new(py, RuntimeHandle::new(runtime)).unwrap();
         let config = delayed.then(|| helper.getattr("config").unwrap().call0().unwrap());
@@ -128,6 +146,17 @@ def invoke(function, handle, request, asynchronous, timeout, attempts, fault_dia
                 .call1((&handle, &request))
                 .unwrap();
             request.setattr("op", operation).unwrap();
+        }
+        if operation == "delete_all_items_by_partition_key"
+            && !delayed
+            && !attempts
+            && timeout.is_none()
+        {
+            helper
+                .getattr("check_partition_delete")
+                .unwrap()
+                .call1((&exports, &handle, &request, asynchronous))
+                .unwrap();
         }
         let name = format!("{operation}{}", if asynchronous { "_async" } else { "" });
         let result = helper.getattr("invoke").unwrap().call1((

@@ -13,12 +13,10 @@ from get_database_client._fixtures import AsyncDatabaseCase
 class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(AsyncDatabaseCase):
     async def asyncSetUp(self):
         await self.prepare_database(
-            clients.create_data_client_async(_backend="rust", no_response_on_write=True)
+            clients.create_data_client_async(no_response_on_write=True)
         )
 
     async def test_get_resource_with_dictionary_and_object_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_get_resource_with_dictionary_and_object_async
         created_db = self.database_for_test
 
         # read database with id

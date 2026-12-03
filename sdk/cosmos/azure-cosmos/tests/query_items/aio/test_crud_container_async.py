@@ -1,12 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async partitioned-container CRUD and query test, re-run on the Rust path.
+"""Async partitioned-container CRUD and query test.
 
-Source: ``tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync``.
-The method keeps the original steps, query inputs and assertions; only setup
-changed. The client uses ``_backend="rust"`` and the test owns a uniquely named
-database (the original creates its own ``/id`` container inside it), deleted
-afterwards.
+The client uses Rust and the test owns a uniquely named database (the original creates its
+own ``/id`` container inside it), deleted afterwards.
 """
 
 import unittest
@@ -25,12 +22,12 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
     """
 
     async def asyncSetUp(self):
-        # Same split as the original: key_databaseForTest provisions,
+        # Key_databaseForTest provisions,
         # data_databaseForTest (AAD in the cosmosAAD* lanes) runs the item operations.
         self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self._db_id = "qi_crud_container_async_" + uuid.uuid4().hex
@@ -40,8 +37,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.database_for_test = self.key_databaseForTest
 
     async def test_partitioned_collection_document_crud_and_query_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_partitioned_collection_document_crud_and_query_async
         created_collection_ref = await self.key_databaseForTest.create_container(
             str(uuid.uuid4()), PartitionKey(path="/id")
         )

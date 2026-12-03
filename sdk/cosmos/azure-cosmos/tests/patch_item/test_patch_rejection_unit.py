@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original patch assertions must require errors and distinguish absent fields."""
+"""The patch test's assertions must require errors and tell absent fields apart."""
 
 import ast
 import asyncio
@@ -17,25 +17,39 @@ from azure.cosmos import exceptions
 from azure.cosmos.http_constants import StatusCodes
 
 
-ROOT = Path(__file__).resolve().parents[2]
+TESTS = Path(__file__).resolve().parent
 NEGATIVE_OPERATIONS = ("replace", "remove", "incr", "move")
 
 
-def _original_patch_method(asynchronous):
-    filename = "test_crud_async.py" if asynchronous else "test_crud.py"
-    name = "test_patch_operations_async" if asynchronous else "test_patch_operations"
-    tree = ast.parse((ROOT / "tests" / filename).read_text(encoding="utf-8"))
-    method = next(node for node in ast.walk(tree) if getattr(node, "name", None) == name)
+def _load_method(asynchronous, name):
+    """Load one method of the CRUD test class from the patch test copy, without its
+    class setup.
+    """
+    folder, filename, cls_name = (
+        ("aio", "test_crud_async.py", "TestCRUDOperationsAsync") if asynchronous
+        else ("sync", "test_crud.py", "TestCRUDOperations")
+    )
+    tree = ast.parse((TESTS / folder / filename).read_text(encoding="utf-8"))
+    cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == cls_name)
+    method = next(node for node in cls.body if getattr(node, "name", None) == name)
     namespace = {"uuid": uuid, "exceptions": exceptions, "StatusCodes": StatusCodes}
     exec(compile(ast.Module(body=[method], type_ignores=[]), filename, "exec"), namespace)
     return namespace[name]
 
 
+def _patch_method(asynchronous):
+    return _load_method(
+        asynchronous, "test_patch_operations_async_rust" if asynchronous else "test_patch_operations_rust"
+    )
+
+
+
+
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("operation", NEGATIVE_OPERATIONS)
 @pytest.mark.parametrize("outcome", ["400", "success", "503", "wrong_exception"])
-def test_original_patch_requires_each_rejection_rust(asynchronous, operation, outcome):
-    method = _original_patch_method(asynchronous)
+def test_patch_requires_each_rejection_rust(asynchronous, operation, outcome):
+    method = _patch_method(asynchronous)
     calls = []
 
     def patch_item(*, item, partition_key, patch_operations):
@@ -88,8 +102,8 @@ def test_original_patch_requires_each_rejection_rust(asynchronous, operation, ou
     "stored_destination_missing", "stored_destination_wrong", "stored_destination_null",
     "returned_destination_wrong",
 ])
-def test_original_patch_requires_removed_and_moved_fields_absent_rust(asynchronous, outcome):
-    method = _original_patch_method(asynchronous)
+def test_patch_requires_removed_and_moved_fields_absent_rust(asynchronous, outcome):
+    method = _patch_method(asynchronous)
     stored, events, requests = {}, [], []
     expected_operations = [
         {"op": "add", "path": "/color", "value": "yellow"},

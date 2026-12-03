@@ -1,10 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Owned diagnostics and controls for explicitly approved real-split tests.
-
-Stage/range helpers were copied from tests/_split_test_utils.py; throughput
-polling was copied from tests/test_config.py. Neither module is imported.
-"""
+"""Owned diagnostics and controls for explicitly approved real-split tests."""
 
 import asyncio
 import json

@@ -1,12 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Async ``test_query_iterable_functionality_async`` test against the
-``_backend="rust"`` path.
+Rust path.
 
 Self-contained: builds its own database + container in ``asyncSetUp``
-and deletes them in ``asyncTearDown``. The class name and method name
-match the source (apart from the method's ``_rust`` suffix) at
-``tests/test_crud_async.py`` so test IDs differ by path and method suffix.
+and deletes them in ``asyncTearDown``.
 
 Run with::
 
@@ -29,10 +27,10 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         # Key client owns the database and container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
-        self.key_client = create_setup_client_async(_backend="rust", timeout=30)
+        self.key_client = create_setup_client_async(timeout=30)
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.client = create_data_client_async(_backend="rust", timeout=30)
+        self.client = create_data_client_async(timeout=30)
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "rust_read_all_crud_async_" + uuid.uuid4().hex[:8]
@@ -63,7 +61,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         partition key, so it is a whole-container read served through a live
         Rust read-many cursor. No continuation token is required between pages.
         """
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_query_iterable_functionality_async
         doc1 = await self.container.upsert_item(body={"id": "doc1", "prop1": "value1"})
         doc2 = await self.container.upsert_item(body={"id": "doc2", "prop1": "value2"})
         doc3 = await self.container.upsert_item(body={"id": "doc3", "prop1": "value3"})

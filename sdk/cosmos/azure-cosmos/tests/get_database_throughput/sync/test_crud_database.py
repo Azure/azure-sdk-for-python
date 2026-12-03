@@ -1,25 +1,18 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy database-throughput check, re-run on the Rust engine.
+"""Database-throughput check.
 
 Why this file exists: a database can own throughput that all of its containers
 share. A customer reads that number with ``get_throughput`` and puts it into
 cost and capacity dashboards. If Rust returned a different RU/s here, a
 customer would size their database against a wrong figure.
 
-These copies retain the full original database CRUD sequence and the
-manual-throughput checks. Owned fixtures and ``_backend="rust"`` isolate
-execution; ``get_throughput`` replaces the removed ``read_offer`` alias.
-The CRUD copy checks that get-or-create preserves existing 5000 RU/s despite
-a later 6000 RU/s creation argument. The manual copy reads 1000 RU/s and
-checks a replacement result of 2000 RU/s.
+Calling ``create_database_if_not_exists`` with 6000 RU/s must leave an existing
+5000 RU/s database unchanged. An explicit throughput change from 1000 to
+2000 RU/s must be visible on the next read.
 
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: it creates and deletes its own database, so it shares no state
-with any other test. The class name and method name match the source (apart from the
-method's ``_rust`` suffix), so the
-two test IDs differ by path and method suffix.
+Self-contained: it creates and deletes its own database, so it shares no state with any
+other test.
 
 Run with::
 
@@ -46,7 +39,7 @@ KEY = os.environ.get(
 class TestCRUDDatabaseOperations(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self._created_db_ids = []
 
     def tearDown(self) -> None:
@@ -62,7 +55,6 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
     @pytest.mark.cosmosLong
     def test_database_crud_rust(self):
         """Keep the original create/query/read/delete and shared-throughput checks."""
-        # Source: tests/test_crud_database.py::TestCRUDDatabaseOperations.test_database_crud
         database_id = settings.unique_database_id()
         self._created_db_ids.append(database_id)
         created_db = self.key_client.create_database(database_id)
@@ -104,7 +96,6 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
         The replacement result is checked here; a separate response-contract
         copy checks a subsequent read of the persisted value.
         """
-        # Source: tests/test_crud_database.py::TestCRUDDatabaseOperations.test_database_level_offer_throughput
         # Create a database with throughput
         offer_throughput = 1000
         database_id = str(uuid.uuid4())

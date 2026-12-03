@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.cosmosCircuitBreaker, pytest.mark.cosmosMultiRegion, p
 
 @pytest.fixture(scope="module")
 def orders():
-    with clients.create_setup_client(_backend="rust") as setup, owned_database(setup, settings.unique_database_id("patch-regions")) as db:
+    with clients.create_setup_client() as setup, owned_database(setup, settings.unique_database_id("patch-regions")) as db:
         yield db.id, db.create_container("orders", PartitionKey(path=["/customer", "/store"], kind="MultiHash"))
 
 
@@ -31,14 +31,14 @@ def orders():
 def account_regions(request):
     if not request.param:
         return None
-    with clients.create_setup_client(_backend="rust") as client:
+    with clients.create_setup_client() as client:
         regions = _rust._debug_cached_account_regions(client._adapter._ensure_driver_handle())
     writes, reads = regions
     preferred = set(map(normalize_region, PREFERRED_LOCATIONS))
     if not preferred.issubset(map(normalize_region, reads)) or (
         len(writes) > 1 and not preferred.issubset(map(normalize_region, writes))
     ):
-        pytest.skip("environment-gap: Patch ENV-1 - the account lacks the configured regions for the exclusion matrix.")
+        pytest.skip("environment-gap: the account lacks the configured regions for the exclusion matrix.")
     return regions
 
 
@@ -50,7 +50,7 @@ async def check_patch(orders, row, asynchronous, account_regions):
     key = ["customer", item_id]
     orders.create_item({"id": item_id, "customer": key[0], "store": key[1]})
     async with AsyncExitStack() as stack:
-        client = factory(_backend="rust", preferred_locations=PREFERRED_LOCATIONS, excluded_locations=client_exclusions)
+        client = factory(preferred_locations=PREFERRED_LOCATIONS, excluded_locations=client_exclusions)
         if asynchronous:
             await stack.enter_async_context(client)
         else:
@@ -90,7 +90,6 @@ async def check_patch(orders, row, asynchronous, account_regions):
 
 @pytest.mark.parametrize("row", CREATE_ITEM_TEST_DATA)
 def test_patch_item_excluded_locations_rust(orders, row, account_regions):
-    # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_patch_item
     asyncio.run(check_patch(orders, row, False, account_regions))
 
 
@@ -98,5 +97,4 @@ def test_patch_item_excluded_locations_rust(orders, row, account_regions):
 class TestExcludedLocationsAsync:
     @pytest.mark.parametrize("row", CREATE_ITEM_TEST_DATA)
     async def test_patch_item_excluded_locations_async_rust(self, orders, row, account_regions):
-        # Source: tests/test_excluded_locations_async.py::TestExcludedLocationsAsync.test_patch_item_async
         await check_patch(orders, row, True, account_regions)

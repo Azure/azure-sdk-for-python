@@ -8,11 +8,9 @@ These tests check that:
   before any request is sent;
 * the response hook cannot change the result or the client's cached container
   properties;
-* a failed read is not retried on another request path, and nothing is cached.
+* a failed read is not retried, and nothing is cached.
 
-Most tests run with the sync and async clients on the current request path. The
-old-request-path variants run only when old-path tests are included. All responses
-are faked.
+Most tests run with both the sync and async clients. All responses are faked.
 """
 from common.typed_requests import wire_headers, settings_options, settings_from_options
 
@@ -22,8 +20,10 @@ import inspect
 import json
 import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-from unittest.mock import AsyncMock, MagicMock
+from threading import Event
+from unittest.mock import MagicMock
 
 import pytest
 from azure.core import MatchConditions
@@ -34,30 +34,23 @@ from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import OP_READ_CONTAINER
 from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos._cosmos_responses import CosmosDict
+from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from .test_delete_container_backend_unit import delete_case
 
 
-@pytest.fixture(params=[False, True], ids=["current", "old"])
-def read_case(delete_case, request):
-    """Build a container whose read runs on the current or the old request path.
-
-    Both paths are set up to return the same properties and headers, so the response
-    itself does not depend on the path.
+@pytest.fixture
+def read_case(delete_case):
+    """Build a container whose read goes to a fake Rust sender.
 
     The properties are nested on purpose: a partition key holding a list of paths,
     and an indexing policy holding a list of dictionaries. That lets a test show
     that a response hook's edits do not reach the caller's result or the cached
     copy, which a shallow copy would not guarantee.
 
-    On the old request path, the fake read checks that it is never given the
-    customer's ``response_hook``. The SDK calls the hook itself, so passing it down
-    would run the customer's callback twice. On the current request path, calling
-    the old read fails the test.
     """
     case = delete_case
-    case.old_path = request.param
     case.properties = {
         "id": "c1", "_rid": "rid1", "partitionKey": {"paths": ["/pk"], "kind": "Hash"},
         "indexingPolicy": {"indexingMode": "consistent", "excludedPaths": [{"path": "/hidden/*"}]},
@@ -67,22 +60,7 @@ def read_case(delete_case, request):
         status_code=200, headers=case.headers.copy(),
         body=json.dumps(case.properties).encode(), diagnostics="read trace",
     )
-    if case.old_path:
-        from azure.cosmos._backend.legacy import LEGACY_BACKEND
-        from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 
-        case.connection._backend = ASYNC_LEGACY_BACKEND if case.is_async else LEGACY_BACKEND
-
-        def old_read(link, options, **kwargs):
-            assert "response_hook" not in kwargs
-            case.connection.last_response_headers = case.headers.copy()
-            return CosmosDict(copy.deepcopy(case.properties), response_headers=case.headers.copy())
-
-        read = old_read
-    else:
-        read = AssertionError("the current request path called the old ReadContainer")
-
-    case.connection.ReadContainer = (AsyncMock if case.is_async else MagicMock)(side_effect=read)
     case.container = case.database.get_container_client("c1")
     return case
 
@@ -93,30 +71,85 @@ def _read(case, *args, **kwargs):
     return asyncio.run(result) if inspect.isawaitable(result) else result
 
 
+def test_recreated_container_metadata_shared_only_with_own_client_rust(read_case):
+    case = read_case
+    sibling = case.database.get_container_client(case.container.id)
+    link = sibling.container_link
+    metadata = case.client_context.container_metadata
+    other_context = CosmosClientContext(case.sender)
+    other = type(case.container)(
+        None, case.database.database_link, sibling.id, properties=dict(case.properties, _rid="other"),
+        _client_context=other_context,
+    )
+
+    def cached(proxy):
+        value = proxy._get_properties()
+        return asyncio.run(value) if inspect.isawaitable(value) else value
+
+    _read(case)
+    assert cached(sibling) is metadata.properties["rid1"]
+    new = dict(case.properties, _rid="rid2", partitionKey={"paths": ["/new"]})
+    case.sender.response = BackendResponse(status_code=200, headers=case.headers, body=json.dumps(new).encode())
+    _read(case)
+
+    assert cached(sibling) is metadata.properties["rid2"] is metadata.properties[link]
+    assert cached(sibling)["partitionKey"] == new["partitionKey"]
+    assert metadata.properties["rid1"]["container_link"] == link
+    assert cached(other)["_rid"] == "other"
+    assert set(other_context.container_metadata.properties) == {link, "other"}
+    assert case.sender.execute.call_count == 2
+
+
+def test_concurrent_proxies_share_one_cold_metadata_read_rust(read_case, monkeypatch):
+    case = read_case
+    metadata = case.client_context.container_metadata
+    proxies = [case.container, case.database.get_container_client(case.container.id)]
+    ready = asyncio.Event() if case.is_async else Event()
+    get_lock = metadata.async_lock_for if case.is_async else metadata.lock_for
+    lookups = []
+
+    def lock_for(link):
+        lock = get_lock(link)
+        lookups.append(link)
+        if len(lookups) == 2:
+            ready.set()
+        return lock
+
+    monkeypatch.setattr(metadata, get_lock.__name__, lock_for)
+    if case.is_async:
+        async def send(*args, **kwargs):
+            await asyncio.wait_for(ready.wait(), timeout=5)
+            return case.sender.response
+
+        async def run():
+            return await asyncio.gather(*(proxy._get_properties() for proxy in proxies))
+
+        case.sender.execute.side_effect = send
+        first, second = asyncio.run(run())
+    else:
+        def send(*args, **kwargs):
+            assert ready.wait(5)
+            return case.sender.response
+
+        case.sender.execute.side_effect = send
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = pool.map(lambda proxy: proxy._get_properties(), proxies)
+    assert first is second
+    case.sender.execute.assert_called_once()
+
+
 def _assert_no_request(case):
-    """Check that no read was sent on either request path and nothing was cached.
+    """Check that no read was sent and nothing was cached.
 
     A rejected read must not leave a stale or half-built entry in the container
     properties cache, because later calls would trust it.
     """
     case.sender.execute.assert_not_called()
-    case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
-
-
-@pytest.fixture
-def metadata_read_case(read_case):
-    """Like ``read_case``, but with a real dictionary as the client's container
-    properties cache, so tests can check what is stored in it.
-    """
-    cache = {}
-    read_case.connection._container_properties_cache = cache
-    read_case.connection._set_container_properties_cache.side_effect = cache.__setitem__
-    return read_case
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
 @pytest.mark.parametrize("with_deadline", [False, True])
-def test_metadata_preload_accepts_internal_start_time_and_keeps_time_limit_rust(metadata_read_case, with_deadline):
+def test_metadata_preload_accepts_internal_start_time_and_keeps_time_limit_rust(read_case, with_deadline):
     """Loading container properties for another operation accepts the SDK's internal
     start time in the options.
 
@@ -124,12 +157,10 @@ def test_metadata_preload_accepts_internal_start_time_and_keeps_time_limit_rust(
     with and without an operation time limit. Properties are loaded with one request
     and then served from the cache, and the caller's options are not changed.
 
-    On the current request path, the excluded region, the timeout, and the time
-    limit reach the request, and the internal start time is not sent as a header. On
-    the old request path, the excluded region reaches the old read, along with the
-    time limit when there is one and the start time when there is not.
+    The excluded region, the timeout, and the time limit reach the request, and the
+    internal start time is not sent as a header.
     """
-    case = metadata_read_case
+    case = read_case
     deadline = time.monotonic() + 30 if with_deadline else None
     options = {Constants.OperationStartTime: time.time() - 1, "excludedLocations": ["West US"], "timeout": 20}
     if deadline is not None:
@@ -143,33 +174,22 @@ def test_metadata_preload_accepts_internal_start_time_and_keeps_time_limit_rust(
     assert properties()["_rid"] == "rid1"
     assert properties()["_rid"] == "rid1"
     assert options == original
-    case.connection._set_container_properties_cache.assert_called_once()
-    if case.old_path:
-        case.sender.execute.assert_not_called()
-        case.connection.ReadContainer.assert_called_once()
-        call = case.connection.ReadContainer.call_args
-        assert call.kwargs["options"]["excludedLocations"] == ["West US"]
-        if deadline is None:
-            assert call.kwargs[Constants.OperationStartTime] == original[Constants.OperationStartTime]
-        else:
-            assert call.kwargs["options"]["_item_operation_deadline"] == deadline
-    else:
-        case.connection.ReadContainer.assert_not_called()
-        case.sender.execute.assert_called_once()
-        call = case.sender.execute.call_args
-        assert call.kwargs["deadline"] == deadline
-        prepared = call.args[0]
-        assert prepared.op == OP_READ_CONTAINER
-        assert prepared.settings.excluded_locations == ("West US",)
-        assert prepared.settings.timeout_seconds == 20
-        assert "operationstarttime" not in {name.lower() for name in wire_headers(prepared)}
+    case.client_context.container_metadata.set_properties.assert_called_once()
+    case.sender.execute.assert_called_once()
+    call = case.sender.execute.call_args
+    assert call.kwargs["deadline"] == deadline
+    prepared = call.args[0]
+    assert prepared.op == OP_READ_CONTAINER
+    assert prepared.settings.excluded_locations == ("West US",)
+    assert prepared.settings.timeout_seconds == 20
+    assert "operationstarttime" not in {name.lower() for name in wire_headers(prepared)}
 
 
-def test_expired_metadata_preload_time_limit_sends_no_request_rust(metadata_read_case, recwarn):
+def test_expired_metadata_preload_time_limit_sends_no_request_rust(read_case, recwarn):
     """If the operation's time limit has already passed, loading container properties
     raises a timeout error without sending a request or caching anything.
     """
-    case = metadata_read_case
+    case = read_case
     options = {
         Constants.OperationStartTime: time.time(),
         "_item_operation_deadline": time.monotonic() - 1,
@@ -218,7 +238,7 @@ def test_obsolete_options_rejected_by_presence_rust(read_case, option, wire_opti
     value, including None and False, whether passed as a keyword or inside
     ``request_options`` or ``feed_options``. Ignoring a false value would leave a
     customer believing the setting still applies. The hook does not run, nothing is
-    sent on either request path, and nothing is cached.
+    sent, and nothing is cached.
     """
     response_hook = MagicMock()
     kwargs = {option: value} if source == "keyword" else {source: {wire_option: value}}
@@ -232,15 +252,12 @@ def test_obsolete_options_rejected_by_presence_rust(read_case, option, wire_opti
 
 @pytest.mark.parametrize("quota", [None, False, True])
 @pytest.mark.parametrize("statistics", [None, False, True])
-def test_metadata_flags_and_none_timeout_keep_request_path_rust(read_case, quota, statistics):
-    """The two metadata flags reach the request on whichever request path is in use,
-    and the read does not switch paths.
+def test_quota_and_statistics_flags_reach_request_rust(read_case, quota, statistics):
+    """The quota and partition statistics flags reach the request as headers.
 
-    On the current request path the flags become request headers; on the old path
-    they stay named options. When unset, they are left out of the request instead of
-    being sent with a default value. On the current request path, a flag set to
-    False is also left out, since asking for no extra metadata is the same as not
-    asking.
+    When unset, they are left out of the request instead of being sent with a
+    default value. A flag set to False is also left out, since asking for no extra
+    information is the same as not asking.
 
     The read returns the container properties and fills the properties cache exactly
     once.
@@ -248,31 +265,25 @@ def test_metadata_flags_and_none_timeout_keep_request_path_rust(read_case, quota
     case = read_case
     result = _read(
         case, populate_quota_info=quota, populate_partition_key_range_statistics=statistics,
+        read_consistency_strategy="Session",
     )
     assert isinstance(result, CosmosDict)
     assert result == case.properties
-    case.connection._set_container_properties_cache.assert_called_once()
-    if case.old_path:
-        case.sender.execute.assert_not_called()
-        call = case.connection.ReadContainer.call_args
-        options = call.kwargs["options"]
-    else:
-        case.connection.ReadContainer.assert_not_called()
-        prepared = case.sender.execute.call_args.args[0]
-        assert prepared.op == OP_READ_CONTAINER
-        assert prepared.container_link == "dbs/db1/colls/c1"
-        assert prepared.body_bytes == b""
-        options = wire_headers(prepared)
-    for name, value in [("populateQuotaInfo", quota), ("populatePartitionKeyRangeStatistics", statistics)]:
-        if not case.old_path:
-            name = {
-                "populateQuotaInfo": "x-ms-documentdb-populatequotainfo",
-                "populatePartitionKeyRangeStatistics": "x-ms-documentdb-populatepartitionstatistics",
-            }[name]
-        if value is None or (not case.old_path and value is False):
-            assert name not in options
+    case.client_context.container_metadata.set_properties.assert_called_once()
+    prepared = case.sender.execute.call_args.args[0]
+    assert prepared.op == OP_READ_CONTAINER
+    assert prepared.settings.read_consistency_strategy == "Session"
+    assert prepared.container_link == "dbs/db1/colls/c1"
+    assert prepared.body_bytes == b""
+    headers = wire_headers(prepared)
+    for header, value in [
+        ("x-ms-documentdb-populatequotainfo", quota),
+        ("x-ms-documentdb-populatepartitionstatistics", statistics),
+    ]:
+        if not value:
+            assert header not in headers
         else:
-            assert str(options[name]).lower() == str(value).lower()
+            assert str(headers[header]).lower() == str(value).lower()
 
 
 @pytest.mark.parametrize("kwargs,expected", [
@@ -283,8 +294,7 @@ def test_metadata_flags_and_none_timeout_keep_request_path_rust(read_case, quota
     ({"etag": "unused", "match_condition": MatchConditions.IfMissing}, ("IfNoneMatch", "*")),
 ])
 def test_conditions_preserved_without_unused_etag_fallback_rust(read_case, kwargs, expected):
-    """Conditional reads carry the customer's match condition, with no warning and no
-    change of request path.
+    """Conditional reads carry the customer's match condition, with no warning.
 
     An etag with ``IfNotModified`` becomes an if-match condition, and with
     ``IfModified`` an if-none-match condition. ``IfPresent`` and ``IfMissing``
@@ -297,17 +307,9 @@ def test_conditions_preserved_without_unused_etag_fallback_rust(read_case, kwarg
         warnings.simplefilter("always")
         _read(case, **kwargs)
     assert not notices
-    if case.old_path:
-        call = case.connection.ReadContainer.call_args
-        assert "etag" not in call.kwargs
-        assert call.kwargs["options"].get("accessCondition") == (
-            {"type": expected[0], "condition": expected[1]} if expected else None
-        )
-    else:
-        case.connection.ReadContainer.assert_not_called()
-        conditions = case.sender.execute.call_args.args[0].settings.item
-        assert conditions.if_match == (expected[1] if expected and expected[0] == "IfMatch" else None)
-        assert conditions.if_none_match == (expected[1] if expected and expected[0] == "IfNoneMatch" else None)
+    conditions = case.sender.execute.call_args.args[0].settings.item
+    assert conditions.if_match == (expected[1] if expected and expected[0] == "IfMatch" else None)
+    assert conditions.if_none_match == (expected[1] if expected and expected[0] == "IfNoneMatch" else None)
 
 
 @pytest.mark.parametrize("kwargs,error", [
@@ -334,18 +336,14 @@ def test_supported_timeout_rust(read_case, timeout):
     """A valid timeout reaches the request exactly as given, in seconds.
 
     Whole numbers, fractions, and no timeout at all are covered. Rounding the value
-    would give the customer a different limit than the one they set. The request
-    details are checked on the current request path.
+    would give the customer a different limit than the one they set.
     """
     case = read_case
     _read(case, timeout=timeout)
-    if not case.old_path:
-        options = settings_options(case.sender.execute.call_args.args[0])
-        assert options.get("timeout_seconds") == timeout
-        case.connection.ReadContainer.assert_not_called()
+    options = settings_options(case.sender.execute.call_args.args[0])
+    assert options.get("timeout_seconds") == timeout
 
 
-@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 def test_read_preserves_options_after_rejecting_nested_timeout_rust(read_case, source):
     options = {"timeout": 10}
@@ -359,33 +357,26 @@ def test_read_preserves_options_after_rejecting_nested_timeout_rust(read_case, s
     {"timeout": 0.5}, {"timeout": False}, {"timeout": float("nan")},
     {"timeout": float("inf")}, {"timeout": "10"},
     {"connection_timeout": 2}, {"connection_timeout": None},
-    {"consistency_level": "Unknown"},
     {Constants.OperationStartTime: 123, "unsupported_option": True},
     {"initial_headers": {"User-Agent": "custom"}},
 ])
-def test_unsupported_settings_fail_without_switching_request_path_rust(read_case, kwargs):
-    """Settings that the current request path does not support raise an error there,
-    and still work on the old request path.
+def test_unsupported_settings_fail_before_request_rust(read_case, kwargs):
+    """Settings that the Rust driver does not support raise an error before any
+    request is sent.
 
     The settings are timeouts that are too small, False, NaN, infinite, or a string;
-    a connection timeout; an unknown consistency level; an unknown keyword; and a
+    a connection timeout; an unknown keyword; and a
     custom ``User-Agent`` header.
 
-    An invalid timeout raises ``ValueError`` on both paths. On the current request
-    path, each of the other settings raises ``TypeError`` naming
-    ``ContainerProxy.read``, with nothing sent and nothing cached. On the old
-    request path they succeed, because that path supports them. A customer must not
-    be moved to another request path without asking.
+    An invalid timeout raises ``ValueError``. Each of the other settings raises
+    ``TypeError`` naming ``ContainerProxy.read``, with nothing sent and nothing
+    cached.
     """
     case = read_case
     if "timeout" in kwargs:
         with pytest.raises(ValueError, match="timeout must be"):
             _read(case, **kwargs)
         _assert_no_request(case)
-        return
-    if case.old_path:
-        _read(case, **kwargs)
-        case.sender.execute.assert_not_called()
         return
     with pytest.raises(TypeError, match=r"ContainerProxy\.read") as caught:
         _read(case, **kwargs)
@@ -395,7 +386,6 @@ def test_unsupported_settings_fail_without_switching_request_path_rust(read_case
     _assert_no_request(case)
 
 
-@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("option,value", [
     ("raw_request_hook", None),
@@ -407,7 +397,7 @@ def test_unsupported_settings_fail_without_switching_request_path_rust(read_case
     ("retry_write", 0),
 ])
 def test_unsupported_transport_settings_raise_type_error_without_request_rust(read_case, source, option, value):
-    """Transport settings that the current request path does not support raise
+    """Transport settings that the Rust driver does not support raise
     ``TypeError``, wherever they are passed.
 
     The settings are ``raw_request_hook``, ``raw_response_hook``,
@@ -425,37 +415,18 @@ def test_unsupported_transport_settings_raise_type_error_without_request_rust(re
     _assert_no_request(read_case)
 
 
-@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
-@pytest.mark.parametrize("source", ["request_options", "feed_options", "initial_headers"])
-def test_unknown_consistency_raises_value_error_from_installed_module_rust(read_case, source):
-    """An unknown consistency level raises ``ValueError`` from the installed module,
-    before the client handle is checked.
-
-    The level is passed inside ``request_options``, inside ``feed_options``, and as
-    an ``x-ms-consistency-level`` header. The test calls the installed module's read
-    function with a handle that is not valid, so the error proves the consistency
-    check runs first. The old read is not called and nothing is cached.
-    """
-    from azure.cosmos import _rust
-
-    case = read_case
-    method = _rust.read_container_async if case.is_async else _rust.read_container
-    case.sender.execute.side_effect = lambda prepared, **kwargs: method(
-        driver_handle="not-a-handle", prepared=prepared,
-    )
-    kwargs = {
-        "request_options": {"request_options": {"consistencyLevel": "Unknown"}},
-        "feed_options": {"feed_options": {"consistencyLevel": "Unknown"}},
-        "initial_headers": {"initial_headers": {"x-ms-consistency-level": "Unknown"}},
-    }[source]
-    with pytest.raises(ValueError, match="per-call consistency"):
-        _read(case, **kwargs)
-    case.sender.execute.assert_called_once()
-    case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+@pytest.mark.parametrize("kwargs", [
+    {"consistency_level": "Session"},
+    {"request_options": {"consistencyLevel": "Session"}},
+    {"feed_options": {"consistencyLevel": "Session"}},
+    {"initial_headers": {"x-ms-consistency-level": "Session"}},
+])
+def test_read_rejects_removed_consistency_before_dispatch_rust(read_case, kwargs):
+    with pytest.raises(TypeError, match="read_consistency_strategy"):
+        _read(read_case, **kwargs)
+    _assert_no_request(read_case)
 
 
-@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
 @pytest.mark.parametrize("status,body", [(200, b"{}"), (304, b"")])
 def test_empty_read_response_hook_preserves_not_modified_none_rust(read_case, status, body):
     """An empty read response returns an empty result, and the hook can tell a not-
@@ -486,14 +457,12 @@ def test_empty_read_response_hook_preserves_not_modified_none_rust(read_case, st
         assert received[0] == {}
         assert received[0] is not result
     assert result.get_response_headers()["etag"] == '"v1"'
-    assert case.connection.last_response_headers["etag"] == '"v1"'
+    assert case.client_context.response_state.last_response_headers["etag"] == '"v1"'
     case.sender.execute.assert_called_once()
-    case.connection.ReadContainer.assert_not_called()
 
 
-@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
 @pytest.mark.parametrize("warm_cache", [False, True], ids=["cold-cache", "warm-cache"])
-def test_not_modified_read_preserves_metadata_cache_rust(metadata_read_case, warm_cache):
+def test_not_modified_read_preserves_metadata_cache_rust(read_case, warm_cache):
     """A not-modified (304) read leaves the container properties cache as it was.
 
     This is checked with an empty cache and with a cache filled by an earlier read.
@@ -501,13 +470,13 @@ def test_not_modified_read_preserves_metadata_cache_rust(metadata_read_case, war
     properties lookup then uses the cached entry if there is one, and otherwise
     reads the real properties.
     """
-    case = metadata_read_case
-    cache = case.connection._container_properties_cache
+    case = read_case
+    cache = case.client_context.container_metadata.properties
     success = case.sender.response
     if warm_cache:
         _read(case)
     original_cache = copy.deepcopy(cache)
-    case.connection._set_container_properties_cache.reset_mock()
+    case.client_context.container_metadata.set_properties.reset_mock()
     case.sender.execute.reset_mock()
     case.sender.response = BackendResponse(
         status_code=304, headers=case.headers.copy(), body=b"",
@@ -518,9 +487,8 @@ def test_not_modified_read_preserves_metadata_cache_rust(metadata_read_case, war
     assert result == {}
     assert result.get_response_headers()["etag"] == '"v1"'
     assert cache == original_cache
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
     case.sender.execute.assert_called_once()
-    case.connection.ReadContainer.assert_not_called()
 
     case.sender.response = success
     case.sender.execute.reset_mock()
@@ -571,7 +539,6 @@ def test_async_response_hook_is_rejected_before_request_rust(read_case, hook_kin
     _assert_no_request(read_case)
 
 
-@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
 def test_not_modified_hook_error_is_not_retried_or_cached_rust(read_case):
     """An error raised by the hook for a not-modified (304) response reaches the caller
     unchanged.
@@ -595,8 +562,7 @@ def test_not_modified_hook_error_is_not_retried_or_cached_rust(read_case):
     assert caught.value is error
     response_hook.assert_called_once()
     case.sender.execute.assert_called_once()
-    case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
 def test_response_hook_cannot_mutate_results_or_cached_properties_rust(read_case):
@@ -629,8 +595,8 @@ def test_response_hook_cannot_mutate_results_or_cached_properties_rust(read_case
     assert len(received) == 1 and received[0] is not result
     assert result == case.properties
     assert result.get_response_headers()["etag"] == '"v1"'
-    assert case.connection.last_response_headers["x-ms-request-charge"] == "1"
-    cached = case.connection._set_container_properties_cache.call_args.args[1]
+    assert case.client_context.response_state.last_response_headers["x-ms-request-charge"] == "1"
+    cached = case.client_context.container_metadata.set_properties.call_args.args[1]
     assert cached["partitionKey"] == case.properties["partitionKey"]
 
 
@@ -673,8 +639,8 @@ def test_response_hook_error_is_not_retried_or_cached_rust(read_case, error_type
         _read(case, response_hook=response_hook)
     assert caught.value is error
     response_hook.assert_called_once()
-    case.connection._set_container_properties_cache.assert_not_called()
-    (case.connection.ReadContainer if case.old_path else case.sender.execute).assert_called_once()
+    case.client_context.container_metadata.set_properties.assert_not_called()
+    case.sender.execute.assert_called_once()
 
 
 @pytest.mark.parametrize("status", [403, 404, 412])
@@ -683,55 +649,45 @@ def test_service_errors_have_no_success_response_hook_rust(read_case, status):
 
     Forbidden (403), not found (404), and precondition failed (412) are covered. The
     hook does not run because there is no successful response to report, and nothing
-    is written to the properties cache. On the current request path, the old read is
-    never tried as a second attempt.
+    is written to the properties cache. The connection's own read is never tried as
+    a second attempt.
     """
     case = read_case
     response_hook = MagicMock()
-    if case.old_path:
-        error_type = exceptions.CosmosResourceNotFoundError if status == 404 else exceptions.CosmosHttpResponseError
-        case.connection.ReadContainer.side_effect = error_type(status_code=status, message="read failed")
-    else:
-        case.sender.response = BackendResponse(
-            status_code=status, headers=case.headers.copy(), body=b'{"message":"read failed"}',
-        )
+    case.sender.response = BackendResponse(
+        status_code=status, headers=case.headers.copy(), body=b'{"message":"read failed"}',
+    )
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
         _read(case, response_hook=response_hook)
     assert caught.value.status_code == status
     response_hook.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
-    if not case.old_path:
-        case.connection.ReadContainer.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
-@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
-def test_sender_failure_is_not_retried_on_old_path_rust(read_case):
+def test_sender_failure_is_not_retried_rust(read_case):
     """If the request sender reports that it cannot carry out the read, the call fails
-    instead of being retried on the old request path.
+    instead of being retried another way.
 
-    The customer must be told, not quietly served by another request path with
-    different retries and diagnostics. Nothing is cached.
+    The customer must be told, not quietly served by other code with different
+    retries and diagnostics. Nothing is cached.
     """
     case = read_case
     case.sender.execute.side_effect = NotImplementedError("not supported")
     with pytest.raises(NotImplementedError):
         _read(case)
-    case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
-@pytest.mark.parametrize("read_case", [False], indirect=True, ids=["current"])
 @pytest.mark.parametrize("delete_case", ["async"], indirect=True)
 def test_async_cancellation_is_not_retried_rust(read_case):
     """A cancelled async read stays cancelled.
 
     Cancellation means the customer or their framework asked the work to stop.
-    Catching it and retrying on the old request path would keep running work that
-    was told to end. Nothing is cached. This test runs only with the async client.
+    Catching it and retrying would keep running work that was told to end. Nothing
+    is cached. This test runs only with the async client.
     """
     case = read_case
     case.sender.execute.side_effect = asyncio.CancelledError()
     with pytest.raises(asyncio.CancelledError):
         _read(case)
-    case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()

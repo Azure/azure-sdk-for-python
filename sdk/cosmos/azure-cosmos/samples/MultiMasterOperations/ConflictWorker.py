@@ -15,11 +15,11 @@ class ConflictWorker(object):
         self.basic_collection_name = basic_collection_name
         self.lww_collection_name = lww_collection_name
 
-    def add_client(self, client):
-        self.clients.append(client)
+    def add_client(self, client, preferred_region):
+        self.clients.append((client, preferred_region))
 
     def initialize_async(self):
-        create_client = self.clients[0]
+        create_client, _ = self.clients[0]
         database = create_client.create_database_if_not_exists(self.database_name)
 
         self.create_document_collection(database, self.basic_collection_name, None)
@@ -52,8 +52,8 @@ class ConflictWorker(object):
             i = 0
             pool = ThreadPool(processes = len(self.clients))
             insert_document_futures = []
-            for client in self.clients:
-                conflict_document = {'id': id, 'regionId': i, 'regionEndpoint': client.client_connection.ReadEndpoint}
+            for client, region in self.clients:
+                conflict_document = {'id': id, 'regionId': i, 'preferredRegion': region}
                 insert_document_future = pool.apply_async(self.try_insert_document, (client, self.lww_collection_name, conflict_document))
                 insert_document_futures.append(insert_document_future)
                 i += 1
@@ -75,8 +75,9 @@ class ConflictWorker(object):
     def run_update_conflict_on_LWW_async(self):
         while True:
             id = str(uuid.uuid4())
-            conflict_document_for_insertion = {'id': id, 'regionId': 0, 'regionEndpoint': self.clients[0].client_connection.ReadEndpoint}
-            conflict_document_for_insertion = self.try_insert_document(self.clients[0], self.lww_collection_name, conflict_document_for_insertion)
+            first_client, region = self.clients[0]
+            conflict_document_for_insertion = {'id': id, 'regionId': 0, 'preferredRegion': region}
+            conflict_document_for_insertion = self.try_insert_document(first_client, self.lww_collection_name, conflict_document_for_insertion)
             time.sleep(1) #1 Second for write to sync.
 
             print("1) Performing conflicting update across %d regions on %s" % (len(self.clients), self.lww_collection_link))
@@ -85,10 +86,10 @@ class ConflictWorker(object):
             etag = conflict_document_for_insertion['_etag']
             pool = ThreadPool(processes = len(self.clients))
             update_document_futures = []
-            for client in self.clients:
+            for client, region in self.clients:
                 database = client.get_database_client(self.database_name)
                 container = database.get_container_client(self.lww_collection_name)
-                conflict_document = {'id': id, 'regionId': i, 'regionEndpoint': client.client_connection.ReadEndpoint}
+                conflict_document = {'id': id, 'regionId': i, 'preferredRegion': region}
                 update_document_future = pool.apply_async(self.try_update_document, (container, conflict_document, etag))
                 update_document_futures.append(update_document_future)
                 i += 1
@@ -110,8 +111,9 @@ class ConflictWorker(object):
     def run_delete_conflict_on_LWW_async(self):
         while True:
             id = str(uuid.uuid4())
-            conflict_document_for_insertion = {'id': id, 'regionId': 0, 'regionEndpoint': self.clients[0].client_connection.ReadEndpoint}
-            conflict_document_for_insertion = self.try_insert_document(self.clients[0], self.lww_collection_name, conflict_document_for_insertion)
+            first_client, region = self.clients[0]
+            conflict_document_for_insertion = {'id': id, 'regionId': 0, 'preferredRegion': region}
+            conflict_document_for_insertion = self.try_insert_document(first_client, self.lww_collection_name, conflict_document_for_insertion)
             time.sleep(1) #1 Second for write to sync.
 
             print("1) Performing conflicting update/delete across %d regions on %s" % (len(self.clients), self.lww_collection_link))
@@ -120,10 +122,10 @@ class ConflictWorker(object):
             etag = conflict_document_for_insertion['_etag']
             pool = ThreadPool(processes = len(self.clients))
             delete_document_futures = []
-            for client in self.clients:
+            for client, region in self.clients:
                 database = client.get_database_client(self.database_name)
                 container = database.get_container_client(self.lww_collection_name)
-                conflict_document = {'id': id, 'regionId': i, 'regionEndpoint': client.client_connection.ReadEndpoint}
+                conflict_document = {'id': id, 'regionId': i, 'preferredRegion': region}
                 delete_document_future = pool.apply_async(self.try_update_or_delete_document, (container, conflict_document, etag))
                 delete_document_futures.append(delete_document_future)
                 i += 1
@@ -177,10 +179,10 @@ class ConflictWorker(object):
             return self.try_update_document(container, conflict_document, etag)
 
     def validate_LWW_async(self, clients, conflict_document, has_delete_conflict):
-        for client in clients:
-            self.validate_LWW_async_internal(client, conflict_document, has_delete_conflict)
+        for client, region in clients:
+            self.validate_LWW_async_internal(client, region, conflict_document, has_delete_conflict)
 
-    def validate_LWW_async_internal(self, client, conflict_document, has_delete_conflict):
+    def validate_LWW_async_internal(self, client, region, conflict_document, has_delete_conflict):
         database = client.get_database_client(self.database_name)
         container = database.get_container_client(self.lww_collection_name)
 
@@ -188,12 +190,12 @@ class ConflictWorker(object):
             while True:
                 try:
                     container.read_item(conflict_document[0]['id'], conflict_document[0]['id'])
-                    self.trace_error("Delete conflict for document %s didn't win @ %s" %
-                                     (conflict_document[0]['id'], client.client_connection.ReadEndpoint))
+                    self.trace_error("Document %s is still visible (preferred region: %s)" %
+                                     (conflict_document[0]['id'], region))
 
                     time.sleep(0.5)
                 except exceptions.CosmosResourceNotFoundError:
-                    print("Delete conflict won @ %s" % client.client_connection.ReadEndpoint)
+                    print("Delete conflict won (preferred region: %s)" % region)
                     return
 
         winner_document: Optional[Dict[str, Any]] = None
@@ -211,17 +213,17 @@ class ConflictWorker(object):
                 existing_document = container.read_item(winner_document['id'], winner_document['id'])
 
                 if int(existing_document['regionId']) == int(winner_document['regionId']):
-                    print("Winner document from region %d found at %s" %
-                          (int(existing_document['regionId']), client.client_connection.ReadEndpoint))
+                    print("Found winner from region %d (preferred region: %s)" %
+                          (int(existing_document['regionId']), region))
                     break
                 else:
-                    self.trace_error("Winning document version from region %d is not found @ %s, retrying..." %
-                                     (int(winner_document["regionId"]), client.client_connection.WriteEndpoint))
+                    self.trace_error("Winner from region %d not yet visible (preferred region: %s); retrying" %
+                                     (int(winner_document["regionId"]), region))
 
                     time.sleep(0.5)
             except exceptions.CosmosResourceNotFoundError:
-                self.trace_error("Winner document from region %d is not found @ %s, retrying..." %
-                                (int(winner_document["regionId"]), client.client_connection.WriteEndpoint))
+                self.trace_error("Winner from region %d not yet visible (preferred region: %s); retrying" %
+                                (int(winner_document["regionId"]), region))
 
                 time.sleep(0.5)
 

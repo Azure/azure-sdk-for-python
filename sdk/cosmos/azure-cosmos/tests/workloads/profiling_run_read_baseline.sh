@@ -9,11 +9,10 @@
 # Primary latency is SDK-call duration, not the delay before entering the SDK.
 # Scheduled-start total duration and scheduling health remain separate evidence.
 #
-# Backend is selectable so the same workload runs both paths. Explicitly load
-# the intended profiling session before starting:
+# Explicitly load the intended profiling session before starting:
 #   bash ./profiling_run_read_baseline.sh 480  # five comparisons by default
 #   BASELINE_COMPARISONS=1 bash ./profiling_run_read_baseline.sh 480
-#   BASELINE_COMPARISONS=5 BASELINE_BACKENDS=rust bash ./profiling_run_read_baseline.sh 480
+#   BASELINE_COMPARISONS=5 bash ./profiling_run_read_baseline.sh 480
 # BASELINE_COMPARISONS controls the runner, not the workload configuration.
 # Each comparison gets a separate session; the first uses the loaded session.
 # A failed comparison stops the batch without discarding evidence or retrying.
@@ -55,16 +54,8 @@ DURATION="${1:-480}"
 perf_require_positive "${DURATION}" || exit 2
 profiling_require_read_workload || exit 2
 OPERATIONS=(read)
-read -r -a BACKENDS <<< "${BASELINE_BACKENDS-core-python rust}"
-[[ ${#BACKENDS[@]} -gt 0 ]] || { echo "ERROR: BASELINE_BACKENDS is empty." >&2; exit 2; }
-seen_backends=" "
-for backend in "${BACKENDS[@]}"; do
-  if [[ "$backend" != core-python && "$backend" != rust ]] || [[ "$seen_backends" == *" $backend "* ]]; then
-    echo "ERROR: BASELINE_BACKENDS must select core-python and/or rust without duplicates." >&2
-    exit 2
-  fi
-  seen_backends+="$backend "
-done
+[[ "${BASELINE_BACKENDS-rust}" == rust ]] || { echo "ERROR: BASELINE_BACKENDS must be rust." >&2; exit 2; }
+BACKENDS=(rust)
 
 if (( BASELINE_COMPARISONS > 1 )); then
   SOURCE_SESSION_DIR="${PROFILING_SESSION_DIR}"
@@ -221,7 +212,7 @@ for op in "${OPERATIONS[@]}"; do
     # timeout sends SIGINT so the workload stops the same way a Ctrl-C would,
     # letting the reporter flush one final row; --kill-after escalates if a cell
     # ever swallows the signal so one wedged cell cannot stall the whole probe.
-    if COSMOS_BACKEND="${bk}" WORKLOAD_OPERATIONS="${op}" PERF_WORKLOAD_ID="${wid}" \
+    if WORKLOAD_OPERATIONS="${op}" PERF_WORKLOAD_ID="${wid}" \
       timeout --signal=INT --kill-after=120s --preserve-status "${DURATION}s" \
         python3 workload.py >"${log}" 2>&1; then
       rc=0

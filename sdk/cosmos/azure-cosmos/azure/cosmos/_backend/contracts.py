@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Mapping, Optional, Union
 from azure.core.utils import CaseInsensitiveDict
 from .request_settings import RequestSettings, _ValidatedSettings, validate_utf8_decoding_mode
 from .partition_key_input import BindingPartitionKey
+from .read_consistency import validate_read_consistency_strategy
 from ._immutable import freeze_headers, freeze_json
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ class ContainerMetadata:
 class ReadManyItem:
     """An item ID and its full partition key for a read-many request."""
 
-    protocol_version: ClassVar[int] = 3
+    protocol_version: ClassVar[int] = 4
 
     item_id: str
     partition_key: BindingPartitionKey
@@ -57,7 +58,7 @@ class ReadManyItem:
 class PreparedRequest:
     """Inputs for one operation or page fetch, which may still require a metadata lookup."""
 
-    protocol_version: ClassVar[int] = 3
+    protocol_version: ClassVar[int] = 4
 
     #: One of the ``OP_*`` constants in :mod:`~azure.cosmos._backend.operations`.
     op: str
@@ -201,10 +202,8 @@ class PreparedClientConfig(_ValidatedSettings):  # pylint: disable=too-many-inst
     #: and that it has only letters, digits, "-", "_", ".", or "~".
     user_agent_suffix: Optional[str] = None
 
-    #: Read consistency for reads: Eventual, ConsistentPrefix, Session,
-    #: BoundedStaleness, or Strong. None keeps the account default.
-    #: This does not change account settings or write consistency.
-    consistency_level: Optional[str] = None
+    #: Default strategy for reads. None leaves the driver default unchanged.
+    read_consistency_strategy: Optional[str] = None
     utf8_decoding_mode: Optional[str] = None
 
     #: Default time limit for each operation; per-call settings override it.
@@ -232,7 +231,7 @@ class PreparedClientConfig(_ValidatedSettings):  # pylint: disable=too-many-inst
             self._check_number("throttling_max_retry_wait_time_seconds", self.throttling_max_retry_wait_time_seconds)
         self._check_type("hedging_threshold_ms", self.hedging_threshold_ms, int)
         self._check_type("user_agent_suffix", self.user_agent_suffix, str)
-        self._check_type("consistency_level", self.consistency_level, str)
+        validate_read_consistency_strategy(self.read_consistency_strategy)
         validate_utf8_decoding_mode(self.utf8_decoding_mode)
         if self.operation_timeout_seconds is not None:
             self._check_number("operation_timeout_seconds", self.operation_timeout_seconds)
@@ -311,7 +310,7 @@ class PreparedPageRequest:  # pylint: disable=too-many-instance-attributes
     Some queries must collect results before returning their first page.
     """
 
-    protocol_version: ClassVar[int] = 3
+    protocol_version: ClassVar[int] = 4
 
     #: An operation name supported by the page-function tables for this cursor mode.
     op: str

@@ -13,10 +13,9 @@ from get_container_client._fixtures import AsyncContainerCase
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperationsAsync(AsyncContainerCase):
     async def asyncSetUp(self):
-        await self.prepare_container(clients.create_data_client_async(_backend="rust"))
+        await self.prepare_container(clients.create_data_client_async())
 
     async def test_get_resource_with_dictionary_and_object_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_get_resource_with_dictionary_and_object_async
         created_db = self.database_for_test
 
         created_container = self.database_for_test.get_container_client(self.container_id)

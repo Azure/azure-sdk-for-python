@@ -38,13 +38,13 @@ async def collect(container, asynchronous, **kwargs):
 @pytest.mark.parametrize("asynchronous", [False, True])
 async def test_native_full_container_live_paging_and_empty_container_rust(native_database, asynchronous):
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-        TestSettings.host, TestSettings.masterKey, _backend="rust", timeout=30
+        TestSettings.host, TestSettings.masterKey, timeout=30
     )
     if asynchronous:
         await client.__aenter__()
     try:
         container = client.get_database_client(native_database.id).get_container_client("items")
-        container.client_connection = ForbiddenConnection()
+        container._response_state = ForbiddenConnection()
         completed, captured, hooks = [], [], []
         container._client_context = replace(
             container._client_context, telemetry_handlers=(CompletionHandler(completed.append),)
@@ -85,7 +85,7 @@ async def test_native_full_container_live_paging_and_empty_container_rust(native
         adapter.execute_pages = original
         empty = native_database.create_container(id="empty-" + uuid.uuid4().hex, partition_key=PartitionKey(path="/pk"))
         empty_proxy = client.get_database_client(native_database.id).get_container_client(empty.id)
-        empty_proxy.client_connection = ForbiddenConnection()
+        empty_proxy._response_state = ForbiddenConnection()
         assert await collect(empty_proxy, asynchronous) == []
     finally:
         closed = client.close()
@@ -124,14 +124,14 @@ async def test_native_read_all_faults_and_fresh_enumeration_rust(native_database
         "enabled": failure not in ("later-page", "timeout"),
     }
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-        TestSettings.host, TestSettings.masterKey, _backend="rust", timeout=20,
+        TestSettings.host, TestSettings.masterKey, timeout=20,
         retry_throttle_total=2 if failure == "retry" else 0, _fault_injection_rules=[rule],
     )
     if asynchronous:
         await client.__aenter__()
     try:
         container = client.get_database_client(native_database.id).get_container_client("items")
-        container.client_connection = ForbiddenConnection()
+        container._response_state = ForbiddenConnection()
         if failure == "timeout":
             # Warm the query path before measuring the injected page delay.
             assert len(await collect(container, asynchronous)) == 76
@@ -184,11 +184,11 @@ async def test_native_read_all_cancellation_releases_cursor_rust(native_database
         "status_code": 429, "probability": 1.0, "hit_limit": 1, "delay_ms": 5000,
     }
     async with AsyncCosmosClient(
-        TestSettings.host, TestSettings.masterKey, _backend="rust", timeout=20,
+        TestSettings.host, TestSettings.masterKey, timeout=20,
         _fault_injection_rules=[rule],
     ) as client:
         container = client.get_database_client(native_database.id).get_container_client("items")
-        container.client_connection = ForbiddenConnection()
+        container._response_state = ForbiddenConnection()
         pages = container.read_all_items().by_page()
         pending = asyncio.create_task(pages.__anext__())
         try:

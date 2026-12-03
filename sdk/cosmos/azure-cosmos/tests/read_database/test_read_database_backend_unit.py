@@ -20,13 +20,14 @@ from common.typed_requests import wire_headers, settings_options
 from azure.core import MatchConditions
 from azure.core.exceptions import ServiceRequestError
 from azure.core.utils import CaseInsensitiveDict
+from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import OP_READ_DATABASE
 from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos._cosmos_responses import CosmosDict
 from azure.cosmos._helpers._request_database import (
     build_read_database_prepared,
-    is_read_database_supported,
+    resource_request_options_error,
 )
 from azure.cosmos._helpers._database_operations import DatabaseHelper
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
@@ -37,12 +38,14 @@ from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFo
 
 @pytest.fixture(params=["sync", "async"])
 def database_read_case(request):
-    """Exercise each public surface without constructing a legacy backend."""
+    """Run each test on the sync and async clients."""
     return make_database_read_case(request.param == "async")
 
 
-def test_database_read_test_dependencies_do_not_require_legacy_rust(monkeypatch):
-    """Reload test code with legacy imports forbidden after SDK initialization."""
+def test_database_read_test_dependencies_do_not_require_old_request_code_rust(monkeypatch):
+    """The read tests and their helpers still load when the old request path code
+    cannot be imported.
+    """
     import builtins
     import runpy
     from importlib.util import resolve_name
@@ -50,12 +53,9 @@ def test_database_read_test_dependencies_do_not_require_legacy_rust(monkeypatch)
 
     original_import = builtins.__import__
     forbidden = {
-        "azure.cosmos._backend.legacy",
-        "azure.cosmos.aio._backend.legacy",
         "azure.cosmos._cosmos_client_connection",
         "azure.cosmos.aio._cosmos_client_connection_async",
         "common.test_create_database_backend_unit",
-        "read_database.test_read_database_legacy_unit",
     }
 
     def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
@@ -65,7 +65,7 @@ def test_database_read_test_dependencies_do_not_require_legacy_rust(monkeypatch)
         requested = {absolute, *(f"{absolute}.{item}" for item in (fromlist or ()))}
         if requested & forbidden:
             raise ImportError(
-                f"Rust read tests require legacy code: {requested & forbidden}"
+                f"Read tests must not import old request path code: {requested & forbidden}"
             )
         return original_import(name, globals, locals, fromlist, level)
 
@@ -198,7 +198,7 @@ def test_read_database_rust_eligibility_never_drops_transport_kwargs_rust(
     request_options, operation_kwargs, expected
 ):
     """Unsupported transport settings make a Rust read ineligible, without enabling fallback."""
-    assert is_read_database_supported(request_options, operation_kwargs) is expected
+    assert (resource_request_options_error(request_options, operation_kwargs) is None) is expected
 
 
 @pytest.mark.parametrize(
@@ -209,7 +209,7 @@ def test_read_database_rust_eligibility_rejects_bad_timeout_as_value_error_rust(
 ):
     """A bad timeout is a wrong value, so eligibility raises instead of answering "not eligible"."""
     with pytest.raises(ValueError, match="timeout must be None or a finite number"):
-        is_read_database_supported({}, {"timeout": timeout})
+        resource_request_options_error({}, {"timeout": timeout})
 
 
 def test_sync_read_database_routes_to_rust_and_parses_response_rust():
@@ -230,7 +230,7 @@ def test_sync_read_database_routes_to_rust_and_parses_response_rust():
         side_effect=AssertionError("unexpected container lookup")
     )
 
-    result = DatabaseHelper(connection, backend).read_database(
+    result = DatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database(
         "db1",
         {"throughputBucket": 7},
         response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -263,9 +263,7 @@ def test_sync_read_database_maps_not_found_and_skips_hook_rust():
     hook_calls = []
 
     with pytest.raises(CosmosResourceNotFoundError):
-        DatabaseHelper(
-            SimpleNamespace(last_response_headers={}), backend
-        ).read_database(
+        DatabaseHelper(CosmosClientContext(backend)).read_database(
             "missing",
             {},
             response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -289,7 +287,7 @@ def test_sync_database_proxy_read_selects_rust_backend_rust():
         last_response_headers={},
     )
 
-    result = DatabaseProxy(connection, "db1").read(throughput_bucket=7)
+    result = DatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._backend, response_state=connection)).read(throughput_bucket=7)
 
     assert result == {"id": "db1", "_rid": "existing"}
     assert backend.prepared.op == OP_READ_DATABASE
@@ -309,7 +307,7 @@ def test_sync_database_proxy_read_rejects_deprecated_session_token_rust():
     connection = SimpleNamespace(_backend=backend, last_response_headers={})
 
     with pytest.raises(TypeError, match="session_token"):
-        DatabaseProxy(connection, "db1").read(session_token="ignored")
+        DatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._backend, response_state=connection)).read(session_token="ignored")
 
     assert backend.prepared is None
 
@@ -440,6 +438,7 @@ def test_database_read_preserves_supported_options_and_refreshes_properties_rust
         timeout=timeout,
         throughput_bucket=7,
         initial_headers={"x-my-app": "catalog"},
+        read_consistency_strategy="LatestCommitted",
     )
     assert isinstance(result, CosmosDict)
     assert result == {"id": "db1", "_etag": "v1"}
@@ -454,7 +453,9 @@ def test_database_read_preserves_supported_options_and_refreshes_properties_rust
     )
     assert wire_headers(prepared)["x-ms-cosmos-throughput-bucket"] == "7"
     assert settings_options(prepared).get("timeout_seconds") == timeout
+    assert prepared.settings.read_consistency_strategy == "LatestCommitted"
     _call_database_read(case)
+    assert case.sender.prepared.settings.read_consistency_strategy is None
     assert case.sender.execute.call_count == 2
     case.connection.ReadDatabase.assert_not_called()
 
@@ -627,14 +628,14 @@ def test_database_read_hook_snapshot_is_isolated_and_falsey_callable_runs_rust(
             assert type(body) is dict
             calls.append(headers)
             headers["x-ms-request-charge"] = "modified"
-            assert case.connection.last_response_headers["x-ms-request-charge"] == "1.5"
+            assert case.proxy._client_context.response_state.last_response_headers["x-ms-request-charge"] == "1.5"
 
     result = _call_database_read(case, response_hook=Hook())
     assert len(calls) == 1
     assert result.get_response_headers()["x-ms-request-charge"] == "1.5"
     assert calls[0] is not result.get_response_headers()
-    assert calls[0] is not case.connection.last_response_headers
-    case.connection.last_response_headers["x-ms-activity-id"] = "later"
+    assert calls[0] is not case.proxy._client_context.response_state.last_response_headers
+    case.proxy._client_context.response_state.last_response_headers["x-ms-activity-id"] = "later"
     assert calls[0]["x-ms-activity-id"] == "read-one"
     case.sender.execute.assert_called_once()
     case.connection.ReadDatabase.assert_not_called()
@@ -841,7 +842,7 @@ def test_async_read_database_routes_to_rust():
             side_effect=AssertionError("unexpected container lookup")
         )
 
-        result = await AsyncDatabaseHelper(connection, backend).read_database(
+        result = await AsyncDatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database(
             "db1",
             {"throughputBucket": 9},
             response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -888,10 +889,7 @@ def test_async_read_database_maps_not_found_and_skips_hook_rust():
         hook_calls = []
 
         with pytest.raises(CosmosResourceNotFoundError):
-            await AsyncDatabaseHelper(
-                SimpleNamespace(last_response_headers={}),
-                backend,
-            ).read_database(
+            await AsyncDatabaseHelper(CosmosClientContext(backend)).read_database(
                 "missing",
                 {},
                 response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -932,7 +930,7 @@ def test_read_database_rejects_options_rust_cannot_honor_rust(
     backend = _FakeBackend()
 
     with pytest.raises(error, match=message):
-        DatabaseHelper(connection, backend).read_database(
+        DatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database(
             "db1",
             {},
             kwargs=dict(operation_kwargs),
@@ -952,7 +950,7 @@ def test_read_database_rejects_driver_owned_initial_header_rust():
     backend = _FakeBackend()
 
     with pytest.raises(TypeError, match="initial_headers.*Accept"):
-        DatabaseHelper(connection, backend).read_database("db1", request_options)
+        DatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database("db1", request_options)
 
     assert backend.prepared is None
     connection.ReadDatabase.assert_not_called()
@@ -988,7 +986,7 @@ def test_async_read_database_rejects_options_rust_cannot_honor_rust(
         backend = _AsyncFakeBackend()
 
         with pytest.raises(error, match=message):
-            await AsyncDatabaseHelper(connection, backend).read_database(
+            await AsyncDatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database(
                 "db1",
                 {},
                 kwargs=dict(operation_kwargs),
@@ -1013,7 +1011,7 @@ def test_async_read_database_rejects_driver_owned_initial_header_rust():
         backend = _AsyncFakeBackend()
 
         with pytest.raises(TypeError, match="initial_headers.*x-ms-version"):
-            await AsyncDatabaseHelper(connection, backend).read_database(
+            await AsyncDatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database(
                 "db1", request_options
             )
 
@@ -1041,7 +1039,7 @@ def test_async_database_proxy_read_selects_rust_backend_rust():
             last_response_headers={},
         )
 
-        result = await AsyncDatabaseProxy(connection, "db1").read(throughput_bucket=9)
+        result = await AsyncDatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._backend, response_state=connection)).read(throughput_bucket=9)
 
         assert result == {"id": "db1", "_rid": "existing"}
         assert backend.prepared.op == OP_READ_DATABASE
@@ -1066,7 +1064,7 @@ def test_async_database_proxy_read_rejects_deprecated_session_token_rust():
         connection = SimpleNamespace(_backend=backend, last_response_headers={})
 
         with pytest.raises(TypeError, match="session_token"):
-            await AsyncDatabaseProxy(connection, "db1").read(session_token="ignored")
+            await AsyncDatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._backend, response_state=connection)).read(session_token="ignored")
 
         assert backend.prepared is None
 

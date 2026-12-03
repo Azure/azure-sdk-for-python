@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy ``test_offer_methods`` check, re-run on the Rust engine.
+"""``test_offer_methods`` check.
 
 Why this file exists: ``get_throughput`` hands the customer an object whose
 type name changed over time. The class was renamed from ``Offer`` to
@@ -9,22 +9,14 @@ customer code written years ago (``isinstance(result, Offer)``) still works.
 Old code depending on that alias must not break when a resource is read
 through the new Rust engine.
 
-What it does: it is the real legacy test copied verbatim from
-``tests/test_backwards_compatibility.py``, changed in exactly one place --
-the client is built with ``_backend="rust"`` -- so the same assertions now
-run against the Rust path. It checks that ``get_throughput`` still returns an
-object that is BOTH named ``ThroughputProperties`` AND an instance of
-``Offer``. Without this copy, a Rust return-type regression (a customer
-unpacking the wrong object) would slip through.
+It checks that ``get_throughput`` still returns an object that is BOTH named
+``ThroughputProperties`` AND an instance of ``Offer``. Without this test, a Rust return-type
+regression (a customer unpacking the wrong object) would slip through.
 
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: builds its own database + container in ``setUp`` and deletes
-them in ``tearDown``. The class name and method name match the source (apart from the
-method's ``_rust`` suffix) so the
-two test IDs differ by path and method suffix. The database is created with shared
-throughput and the container with dedicated throughput, because
-``get_throughput`` only returns an offer when the resource owns one.
+Self-contained: builds its own database + container in ``setUp`` and deletes them in
+``tearDown``. The database is created with shared throughput and the container with
+dedicated throughput, because ``get_throughput`` only returns an offer when the resource
+owns one.
 
 Run with::
 
@@ -50,7 +42,7 @@ KEY = os.environ.get(
 class TestBackwardsCompatibility(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self._db_id = "legacy_get_throughput_bwc_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.databaseForTest = self.client.create_database(self._db_id, offer_throughput=400)
@@ -80,7 +72,6 @@ class TestBackwardsCompatibility(unittest.TestCase):
         a plain new type would compile and run, then silently take the wrong
         branch in that code.
         """
-        # Source: tests/test_backwards_compatibility.py::TestBackwardsCompatibility.test_offer_methods
         database_offer = self.databaseForTest.get_throughput()
         container_offer = self.containerForTest.get_throughput()
 

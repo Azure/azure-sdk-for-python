@@ -78,12 +78,8 @@ def test_delete_works_without_old_request_path_code_rust(
 
     original_import = builtins.__import__
     forbidden = {
-        "azure.cosmos._backend.legacy",
-        "azure.cosmos.aio._backend.legacy",
         "azure.cosmos._cosmos_client_connection",
         "azure.cosmos.aio._cosmos_client_connection_async",
-        "common.test_delete_container_legacy_unit",
-        "common.test_container_legacy_unit",
     }
 
     def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
@@ -158,7 +154,7 @@ def test_delete_accepts_target_forms_and_returns_none_rust(delete_case, target_k
     hook.assert_called_once()
     assert hook.call_args.args[1] is None
     case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
     case.connection.DeleteContainer.assert_not_called()
     prepared = case.sender.execute.call_args.args[0]
     assert prepared.op == OP_DELETE_CONTAINER
@@ -562,13 +558,13 @@ def test_delete_hook_runs_once_with_own_headers_and_none_rust(delete_case, false
         def __call__(self, headers, body):
             assert body is None
             assert headers["X-MS-REQUEST-CHARGE"] == "3"
-            assert headers is not case.connection.last_response_headers
+            assert headers is not case.client_context.response_state.last_response_headers
             headers["x-ms-request-charge"] = "changed"
             seen.append(body)
 
     assert _call_container_delete(case, "c1", response_hook=Hook()) is None
     assert seen == [None]
-    assert case.connection.last_response_headers["x-ms-request-charge"] == "3"
+    assert case.client_context.response_state.last_response_headers["x-ms-request-charge"] == "3"
 
 
 @pytest.mark.parametrize(
@@ -709,7 +705,7 @@ def test_delete_parser_returns_none_and_does_not_expose_empty_properties_rust():
     )
     assert (
         process_delete_response(
-            response, client_connection=connection, response_hook=hook
+            response, response_state=connection, response_hook=hook
         )
         is None
     )

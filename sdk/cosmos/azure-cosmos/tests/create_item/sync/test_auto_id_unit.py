@@ -14,7 +14,6 @@ import re
 import unittest
 import uuid
 
-from azure.cosmos._base import GenerateGuidId
 from azure.cosmos._helpers._document import ensure_item_id
 
 # Standard UUID4 string shape: 8-4-4-4-12 hex with the version nibble
@@ -137,58 +136,6 @@ class TestEnsureItemIdProperties(unittest.TestCase):
         """The generated id parses back as a UUID with version == 4."""
         minted = ensure_item_id({})
         self.assertEqual(uuid.UUID(minted).version, 4)
-
-
-class TestParityWithLegacyGenerator(unittest.TestCase):
-    """Cross-check ``ensure_item_id`` against the legacy id-generation branch.
-
-    The legacy code (still in ``_base.GenerateGuidId`` + the inline
-    check on the create_item path) does this::
-
-        if not document.get("id") and not options.get("disableAutomaticIdGeneration"):
-            document["id"] = base.GenerateGuidId()
-
-    The new helper must be a drop-in replacement for that block: same
-    falsy-trigger rule, same key (``"id"``), same shape of value
-    (lowercase UUID4 string). This class re-implements the legacy
-    branch inline and asserts both paths agree on a representative
-    set of inputs.
-    """
-
-    @staticmethod
-    def _legacy_mint_if_needed(document, generate):
-        """Inline reproduction of the legacy id-generation branch, kept identical to the original."""
-        if not document.get("id") and generate:
-            document["id"] = GenerateGuidId()
-            return document["id"]
-        return document.get("id") if document.get("id") else None
-
-    def test_helper_and_core_python_produce_same_shape_for_each_input_rust(self):
-        """For preset / empty / None / missing ids, helper and legacy agree on shape."""
-        inputs = [
-            {"id": "preset"},
-            {"id": "", "v": 1},
-            {"id": None},
-            {"v": 1},
-        ]
-        for body in inputs:
-            with self.subTest(body=body):
-                helper_body = dict(body)
-                legacy_body = dict(body)
-                helper_id = ensure_item_id(helper_body)
-                legacy_id = self._legacy_mint_if_needed(legacy_body, generate=True)
-                # Both paths agree on whether an id is now present.
-                self.assertEqual(
-                    "id" in helper_body and bool(helper_body["id"]),
-                    "id" in legacy_body and bool(legacy_body["id"]),
-                )
-                # Both produce a non-None id (preset or generated).
-                self.assertIsNotNone(helper_id)
-                self.assertIsNotNone(legacy_id)
-                # When the input had no truthy id, both ids must be UUID4.
-                if not body.get("id"):
-                    self.assertEqual(uuid.UUID(helper_id).version, 4)
-                    self.assertEqual(uuid.UUID(legacy_id).version, 4)
 
 
 if __name__ == "__main__":

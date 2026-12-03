@@ -33,7 +33,7 @@ def test_query_page_timeout_rust(owned_target, monkeypatch, inject):
     rule_id = "query-timeout-" + uuid.uuid4().hex
     with CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
-        _backend="rust", consistency_level="Session",
+        read_consistency_strategy="Session",
         _fault_injection_rules=[query_timeout_rule(rule_id, observer.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(observer.id)

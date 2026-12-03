@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original async activity-id logging test, run on the Rust path.
+"""Async activity-id logging test.
 
 Uses a test-owned database. The upserts run on a Rust-backed client; the
 per-request activity-id log records the legacy HTTP logging policy produced
@@ -17,10 +17,9 @@ from config import settings
 from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
 
-# Known gap 33: `CosmosClient(...)`: settings from first principles, bites 1-15. Logging is resolved only under the summary-logging contract; Rust emits one summary record per operation (activity id inside the message) with no request/response records and no `activity_id` record attribute.
-_GAP_33_ACTIVITY_ID_SKIP = (
+_ACTIVITY_ID_LOG_SKIP = (
     "accepted-vnext-change: Rust emits one diagnostics summary record per operation, not legacy "
-    "request/response HTTP log records with an activity_id attribute (known gap 33: summary-logging contract)."
+    "request/response HTTP log records with an activity_id attribute."
 )
 
 
@@ -58,7 +57,6 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
             await self.client_activity_id.close()
 
     async def test_activity_id_logging_policy_async_rust(self):
-        # Source: tests/test_cosmos_http_logging_policy_async.py::TestCosmosHttpLoggerAsync.test_activity_id_logging_policy_async
         # Create a mock handler and logger for the new client
         self.logger.addHandler(self.mock_handler_activity_id)
 
@@ -66,10 +64,9 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         self.client_activity_id = CosmosClient(
             self.host,
             self.masterKey,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             logger=self.logger,
             enable_diagnostics_logging=True,
-            _backend="rust",
         )
         # Generate a custom activity ID
         custom_activity_id = str(uuid.uuid4())
@@ -92,7 +89,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
 
             # Verify that the request activity ID matches the response activity ID
             if not _has_request_response_records(self.mock_handler_activity_id):
-                pytest.skip(_GAP_33_ACTIVITY_ID_SKIP)
+                pytest.skip(_ACTIVITY_ID_LOG_SKIP)
             log_record_request = self.mock_handler_activity_id.records[0]
             log_record_response = self.mock_handler_activity_id.records[1]
             assert log_record_request.activity_id == log_record_response.activity_id

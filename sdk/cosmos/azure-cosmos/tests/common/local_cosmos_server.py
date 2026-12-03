@@ -21,14 +21,15 @@ class RecordedRequest:
 
 
 @contextmanager
-def local_cosmos_server(respond=None):
+def local_cosmos_server(respond=None, *, account_locations=None):
     """Starts a local server and records every request it receives.
 
     Yields an object with ``endpoint`` (the URL to give the client) and ``requests``
     (the recorded requests). The server answers the client's account lookup
-    (GET /) itself, as a single-region account in East US. Every other request is
-    passed to ``respond(request)``, which returns an HTTP status and a body that can
-    be turned into JSON. If ``respond`` is not given, those requests get HTTP 500.
+    (GET /) itself, as a single-region account in East US unless ``account_locations()``
+    supplies another topology. Every other request is passed to ``respond(request)``,
+    which returns a status, a JSON body and optionally a mapping of response headers.
+    If ``respond`` is not given, those requests get HTTP 500.
 
     The server supports HTTP/1.x only, so callers run the test in a separate
     process with AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED set to "false".
@@ -43,6 +44,7 @@ def local_cosmos_server(respond=None):
                 self.rfile.read(int(self.headers.get("Content-Length", "0"))),
             )
             requests.append(request)
+            headers = {}
             if request.method == "GET" and request.path == "/":
                 location = {"name": "East US", "databaseAccountEndpoint": endpoint}
                 status, body = 200, {
@@ -54,15 +56,21 @@ def local_cosmos_server(respond=None):
                         "maxStalenessPrefix": 100, "maxIntervalInSeconds": 5,
                     },
                 }
+                if account_locations is not None:
+                    body.update(account_locations())
             elif respond is not None:
-                status, body = respond(request)
+                status, body, *extra = respond(request)
+                if extra:
+                    headers, = extra
             else:
                 status, body = 500, {
                     "code": "UnexpectedRequest",
                     "message": f"Unexpected {request.method} {request.path}",
                 }
-            data = json.dumps(body).encode("utf-8")
+            data = b"" if status == 304 else json.dumps(body).encode("utf-8")
             self.send_response(status)
+            for name, value in headers.items():
+                self.send_header(name, value)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -88,3 +96,26 @@ def local_cosmos_server(respond=None):
         server.server_close()
         worker.join(3)
         assert not worker.is_alive(), "Local test server did not stop"
+
+
+def item_response(request):
+    """Reply as the service would: container details, partition key ranges and the created item.
+
+    Any other request gets a 500 error.
+    """
+    # cspell:ignore AQAAAAEAAAA
+    path = request.path.rstrip("/")
+    if request.method == "GET" and path == "/dbs/db/colls/coll":
+        return 200, {
+            "id": "coll", "_rid": "AQAAAAEAAAA=", "_self": "dbs/AQAAAA==/colls/AQAAAAEAAAA=/",
+            "_etag": '"container"', "_ts": 1,
+            "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
+        }
+    if request.method == "GET" and path.endswith("/pkranges"):
+        return 200, {
+            "_rid": "AQAAAAEAAAA=", "_count": 1,
+            "PartitionKeyRanges": [{"id": "0", "minInclusive": "", "maxExclusive": "FF"}],
+        }
+    if request.method == "POST" and path == "/dbs/db/colls/coll/docs":
+        return 201, dict(json.loads(request.body), _etag='"item"', _ts=1)
+    return 500, {"code": "UnexpectedRequest", "message": f"Unexpected {request.method} {request.path}"}

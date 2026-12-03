@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original batch serialization vectors at the Python/native boundary, not HTTP."""
+"""Batch serialization vectors at the Python/native boundary, not HTTP."""
 
 import asyncio
 import json

@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy container-read checks, re-run on the Rust engine.
+"""Container-read checks.
 
 Why this file exists: ``ContainerProxy.read`` returns the container's stored
 settings -- its id, its partition key, its indexing policy, and on request its
@@ -9,23 +9,17 @@ container and how much it costs them. If Rust returned a different partition
 key path or dropped the indexing policy, application code that branches on
 those fields would take the wrong branch.
 
-What it does: original tests copied from main's ``tests/test_crud_container.py``.
-Key authentication provisions resources; reads use the configured Rust data
-credential (key or AAD).
-``test_collection_crud`` creates a container, reads it back and checks the
-indexing mode and partition key survived the round trip.
+Key authentication provisions resources; reads use the configured Rust data credential (key
+or AAD). ``test_collection_crud`` creates a container, reads it back and checks the indexing
+mode and partition key survived the round trip.
 
 ``test_partitioned_collection`` also verifies partition statistics and quota
 usage through Rust. Every container read is guarded by a binding-operation
 counter and a zero-fallback assertion.
 
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: it creates and deletes its own database, so it shares no state
-with any other test. The originals read a shared container named by
-``test_config.TestConfig``; this copy creates that container itself. The class
-name and method names match the source (apart from the method's ``_rust`` suffix), so
-the two test IDs differ by path and method suffix.
+Self-contained: it creates and deletes its own database, so it shares no state with any
+other test. The originals read a shared container named by ``test_config.TestConfig``; this
+test creates that container itself.
 
 Run with::
 
@@ -65,11 +59,8 @@ class TestCRUDContainerOperations(SyncContainerReadCase):
         A read layer that keeps serving a container that no longer exists is a
         correctness bug a customer would hit immediately.
 
-        The same scenario remains in ``query_containers`` for combined listing
-        and query checks. This copy's setup additionally guards container reads
-        against legacy fallback and requires Rust binding execution.
+        Container reads must go through the Rust binding.
         """
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_collection_crud
         created_db = self.databaseForTest
         collections = list(created_db.list_containers())
         # create a collection
@@ -124,7 +115,6 @@ class TestCRUDContainerOperations(SyncContainerReadCase):
         Throughput is checked separately through ``get_throughput``, which must
         report the same value the container was created with.
         """
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_partitioned_collection
         created_db = self.databaseForTest
 
         collection_definition = {'id': 'test_partitioned_collection ' + str(uuid.uuid4()),
@@ -150,7 +140,7 @@ class TestCRUDContainerOperations(SyncContainerReadCase):
         self.assertEqual(collection_definition.get('partitionKey').get('kind'),
                          created_collection_properties['partitionKey']['kind'])
         self.assertIsNotNone(created_collection_properties.get("statistics"))
-        self.assertIsNotNone(created_db.client_connection.last_response_headers.get("x-ms-resource-usage"))
+        self.assertIsNotNone(created_db.last_response_headers.get("x-ms-resource-usage"))
 
         expected_offer = created_collection.get_throughput()
 

@@ -150,7 +150,6 @@ async def test_lost_write_response_rust(proxy_route, proxy_target, monkeypatch, 
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
         endpoint,
         key,
-        _backend="rust",
         runtime=runtime,
         retry_throttle_total=0,
     )

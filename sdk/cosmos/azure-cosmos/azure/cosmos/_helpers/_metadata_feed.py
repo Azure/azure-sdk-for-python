@@ -22,8 +22,7 @@ class MetadataFeedConfig(Protocol):
     """Settings and page builders required by the database and container pagers.
 
     ``response_key`` identifies the list of rows in each response. A missing
-    ``telemetry_owner`` disables tracing. ``legacy_page`` supplies the page only
-    when the pager does not use a prepared request.
+    ``telemetry_owner`` disables tracing.
     """
 
     operation: str
@@ -36,7 +35,6 @@ class MetadataFeedConfig(Protocol):
     backend: Any
     response_state: Any
     telemetry_owner: Any
-    rust: bool
 
     @property
     def query_payload(self) -> Optional[dict[str, Any]]: ...
@@ -47,13 +45,6 @@ class MetadataFeedConfig(Protocol):
     def deadline(self) -> Optional[float]: ...
 
     def prepared(self, token: Optional[str], deadline: Optional[float]) -> PreparedPageRequest: ...
-
-    def legacy_page(
-        self,
-        token: Optional[str],
-        deadline: Optional[float],
-        response_headers: Optional[CaseInsensitiveDict] = None,
-    ) -> Any: ...
 
 
 class MetadataFeedTiming:
@@ -212,21 +203,17 @@ class MetadataFeedPageIterator(PageIterator):
 
         def fetch(_owner: Any, **_tracing_kwargs: Any) -> list[Any]:
             remaining_timeout(deadline)
-            if state.config.rust:
-                pages = state.config.backend.execute_pages(
-                    state.config.prepared(state.token, deadline),
-                    deadline=deadline,
-                )
-                try:
-                    page = next(pages)
-                except StopIteration as error:
-                    raise BindingProtocolError("No page was returned for this request.") from error
-                finally:
-                    pages.close()
-                response = state.parse(page)
-            else:
-                response = state.config.legacy_page(state.token, deadline)
-            return state.accept(response, deadline)
+            pages = state.config.backend.execute_pages(
+                state.config.prepared(state.token, deadline),
+                deadline=deadline,
+            )
+            try:
+                page = next(pages)
+            except StopIteration as error:
+                raise BindingProtocolError("No page was returned for this request.") from error
+            finally:
+                pages.close()
+            return state.accept(state.parse(page), deadline)
 
         if state.config.telemetry_owner is not None:
             fetch = trace_operation(

@@ -24,7 +24,7 @@ PartitionKeyKind = Literal[
 
 @dataclass(frozen=True, eq=False)
 class BindingPartitionKey:
-    """A partition-key input whose kind and values must match the native request contract."""
+    """A partition-key input whose kind and values must match what the Rust request expects."""
 
     kind: PartitionKeyKind
     values: tuple[PartitionKeyComponent, ...] = ()

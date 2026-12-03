@@ -43,7 +43,7 @@ def test_read_item_uses_client_headers_call_headers_and_call_response_hook(
     """
     client_headers = {"X-Alpha-App": "orders", "x-alpha-run": "normal"}
     constructor_hook = Mock()
-    client_options = {"_backend": "rust", "headers": client_headers, "response_hook": constructor_hook}
+    client_options = {"headers": client_headers, "response_hook": constructor_hook}
     if from_connection_string:
         client = client_module.CosmosClient.from_connection_string(
             "AccountEndpoint=https://headers.invalid;AccountKey=ZmFrZQ==;", **client_options
@@ -128,7 +128,7 @@ def test_non_string_header_name_raises_before_opening_a_handle(
     ``initialHeaders`` inside the ``request_options`` or ``feed_options``
     keyword. The caller's dict is not changed.
     """
-    client = client_module.CosmosClient("https://headers.invalid", "ZmFrZQ==", _backend="rust")
+    client = client_module.CosmosClient("https://headers.invalid", "ZmFrZQ==")
     assert client._adapter.name == "rust"
     asynchronous = ".aio." in client_module.__name__
     # Fails the test if the SDK tries to open a handle.

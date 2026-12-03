@@ -56,7 +56,7 @@ async def fault_client(asynchronous, batch_database, observer, monkeypatch):
             if rules:
                 kwargs["_fault_injection_rules"] = rules
                 kwargs["retry_throttle_total"] = 0
-            client = factory(_backend="rust", consistency_level="Session", timeout=30, **kwargs)
+            client = factory(read_consistency_strategy="Session", timeout=30, **kwargs)
             if asynchronous:
                 await stack.enter_async_context(client)
             else:
@@ -66,7 +66,7 @@ async def fault_client(asynchronous, batch_database, observer, monkeypatch):
             name = "execute_item_batch_async" if asynchronous else "execute_item_batch"
             native = Mock(wraps=getattr(_rust, name))
             monkeypatch.setattr(_rust, name, native)
-            connection = getattr(client, "client_connection", None)
+            connection = getattr(client, "_response_state", None)
             if hasattr(connection, "Batch"):
                 monkeypatch.setattr(connection, "Batch", Mock(side_effect=AssertionError("Rust batch called legacy Batch")))
             return SimpleNamespace(client=client, container=container, handle=handle, native=native)

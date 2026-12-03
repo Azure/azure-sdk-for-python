@@ -21,7 +21,7 @@ def test_fault_setup_uses_independent_direct_rust_runtimes_rust(monkeypatch):
     for runtime in runtimes:
         clients.create_fault_setup_client("https://localhost:8081/", "test-key")
         constructor.assert_called_with(
-            "https://localhost:8081/", "test-key", _backend="rust", runtime=runtime, timeout=30,
+            "https://localhost:8081/", "test-key", runtime=runtime, timeout=30,
         )
     assert create_runtime.call_count == 2
     assert all(call.kwargs["connection_pool"].proxy_allowed is False for call in create_runtime.call_args_list)

@@ -9,7 +9,7 @@ Run from the package root:
 python -m mypy tests/typing/client_context.py --follow-imports=silent
     --ignore-missing-imports --warn-unused-ignores
 """
-from typing import Optional, Union
+from typing import Optional
 
 from typing_extensions import assert_type
 
@@ -18,19 +18,15 @@ from azure.cosmos._backend.cosmos_backend import CosmosBackend
 from azure.cosmos._backend.contracts import BackendResponse, PreparedRequest, PreparedPageRequest, QueryScope
 from azure.cosmos._backend.capabilities import OperationRouting
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey
-from azure.cosmos._cosmos_client_connection import CosmosClientConnection
 from azure.cosmos._helpers._client_context import ClientLastResponseHeaders, CosmosClientContext
 from azure.cosmos._helpers._item_operations import ItemHelper
-from azure.cosmos._helpers._legacy_item_operations import LegacyItemHelper
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.database import DatabaseProxy
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
-from azure.cosmos.aio._cosmos_client_connection_async import CosmosClientConnection as AsyncCosmosClientConnection
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
-from azure.cosmos.aio._helpers._legacy_item_operations import AsyncLegacyItemHelper
 
 
 def check_client_propagation(client: CosmosClient, async_client: AsyncCosmosClient) -> None:
@@ -44,15 +40,15 @@ def check_client_propagation(client: CosmosClient, async_client: AsyncCosmosClie
     async_container = async_database.get_container_client("orders")
     assert_type(container._client_context, Optional[CosmosClientContext[CosmosBackend]])
     assert_type(async_container._client_context, Optional[CosmosClientContext[AsyncCosmosBackend]])
-    assert_type(container._get_item_helper(), Union[ItemHelper, LegacyItemHelper])
-    assert_type(async_container._get_item_helper(), Union[AsyncItemHelper, AsyncLegacyItemHelper])
+    assert_type(container._get_item_helper(), ItemHelper)
+    assert_type(async_container._get_item_helper(), AsyncItemHelper)
 
 
 def check_backend_separation(
     backend: CosmosBackend,
     async_backend: AsyncCosmosBackend,
-    connection: CosmosClientConnection,
-    async_connection: AsyncCosmosClientConnection,
+    connection: ClientLastResponseHeaders,
+    async_connection: ClientLastResponseHeaders,
 ) -> None:
     context = CosmosClientContext(backend)
     async_context = CosmosClientContext(async_backend)
@@ -112,4 +108,3 @@ async def check_request_builder_types(backend: CosmosBackend, async_backend: Asy
     PreparedPageRequest(op="query_items", container_link="c", cursor=backend.create_item_feed_cursor(), query_scope=QueryScope())
     PreparedPageRequest(op="query_items", container_link="c", cursor={})  # type: ignore[arg-type]
     PreparedPageRequest(op="query_items", container_link="c", query_scope={})  # type: ignore[arg-type]
-    await async_backend.run_operation(build_request=build_request, routing=routing, process_response=lambda r: r, legacy_call=lambda: None)  # type: ignore[arg-type,return-value]

@@ -1,6 +1,5 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Authentication failures through real Rust-backed listing on the local emulator."""
 
 import base64
@@ -17,7 +16,7 @@ from config.settings import TestSettings
 pytestmark = [pytest.mark.cosmosSdkFaultInjection, pytest.mark.asyncio, pytest.mark.cosmosEmulator]
 
 
-# Source: (new) Incorrect-key authentication during lazy listing initialization.
+# Incorrect-key authentication during lazy listing initialization.
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_incorrect_key_preserves_401_during_listing_rust(monkeypatch, record_property, asynchronous):
     """An invalid key is locally well formed; record where real authentication fails."""
@@ -43,7 +42,7 @@ async def test_incorrect_key_preserves_401_during_listing_rust(monkeypatch, reco
 
     monkeypatch.setattr(_rust, "acquire_driver_handle", observed_acquire)
     monkeypatch.setattr(_rust, operation, observed_fetch)
-    client = (AsyncCosmosClient if asynchronous else CosmosClient)(endpoint, incorrect_key, _backend="rust")
+    client = (AsyncCosmosClient if asynchronous else CosmosClient)(endpoint, incorrect_key)
     hooks = []
     try:
         pager = client.list_databases(timeout=10, response_hook=hooks.append).by_page()
@@ -73,7 +72,7 @@ async def test_incorrect_key_preserves_401_during_listing_rust(monkeypatch, reco
             client.close()
 
 
-# Source: (new) A driver-injected listing 401 after successful account initialization.
+# A driver-injected listing 401 after successful account initialization.
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_listing_response_preserves_401_after_initialization_rust(monkeypatch, record_property, asynchronous):
     endpoint = TestSettings.host
@@ -90,7 +89,7 @@ async def test_listing_response_preserves_401_after_initialization_rust(monkeypa
         "enabled": False,
     }
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-        endpoint, TestSettings.masterKey, _backend="rust", _fault_injection_rules=[rule]
+        endpoint, TestSettings.masterKey, _fault_injection_rules=[rule]
     )
     handle = None
     calls = []

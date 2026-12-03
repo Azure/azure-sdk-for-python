@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-"""Unchanged legacy policy-replacement methods with isolated Rust setup."""
+"""Policy-replacement methods with isolated Rust setup."""
 
 import re
 import uuid
@@ -13,7 +13,7 @@ from replace_container._container_setup import SyncReplacementCase
 @pytest.mark.cosmosSearchQuery
 class TestFullTextPolicy(SyncReplacementCase):
     def _create_key_client(self):
-        return CosmosClient(self.host, self.key, _backend="rust")
+        return CosmosClient(self.host, self.key)
 
     def test_replace_full_text_container_rust(self):
         """Replace can both add a full text policy and change an existing one.
@@ -31,7 +31,6 @@ class TestFullTextPolicy(SyncReplacementCase):
         As with vector search, the policy and the indexes live in different
         parts of the definition and have to move together.
         """
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_replace_full_text_container
         # Replace a container without a full text policy and full text indexing policy
 
         created_container = self.test_db.create_container(
@@ -129,7 +128,6 @@ class TestFullTextPolicy(SyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     def test_supported_languages_in_full_text_policy_rust(self):
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_supported_languages_in_full_text_policy
         # Create the container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -163,7 +161,6 @@ class TestFullTextPolicy(SyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     def test_default_language_fallback_rust(self):
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_default_language_fallback
         # Use centralized dictionaries
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -211,7 +208,6 @@ class TestFullTextPolicy(SyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     def test_mismatched_default_and_path_languages_rust(self):
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_mismatched_default_and_path_languages
         # Create the initial container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -254,7 +250,6 @@ class TestFullTextPolicy(SyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     def test_replace_full_text_policy_with_different_languages_rust(self):
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_replace_full_text_policy_with_different_languages
         # Create the initial container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -298,7 +293,6 @@ class TestFullTextPolicy(SyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     def test_replace_full_text_policy_with_different_path_languages_rust(self):
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_replace_full_text_policy_with_different_path_languages
         # Create the initial container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -342,7 +336,6 @@ class TestFullTextPolicy(SyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     def test_unsupported_language_in_full_text_policy_rust(self):
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_unsupported_language_in_full_text_policy
         # Create the container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",

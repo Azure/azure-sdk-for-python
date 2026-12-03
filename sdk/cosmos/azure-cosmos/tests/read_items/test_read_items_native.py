@@ -31,7 +31,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
 
 @pytest.fixture(scope="module")
 def native_database():
-    with CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust", timeout=30) as client:
+    with CosmosClient(TestSettings.host, TestSettings.masterKey, timeout=30) as client:
         database = client.create_database("read-many-native-" + uuid.uuid4().hex)
         try:
             container = database.create_container(id="items", partition_key=PartitionKey(path="/pk"))
@@ -53,13 +53,13 @@ def native_database():
 @pytest.mark.parametrize("asynchronous", [False, True])
 async def test_native_collection_paging_keys_and_read_all_live_cursor_rust(native_database, asynchronous):
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-        TestSettings.host, TestSettings.masterKey, _backend="rust", timeout=30
+        TestSettings.host, TestSettings.masterKey, timeout=30
     )
     if asynchronous:
         await client.__aenter__()
     try:
         container = client.get_database_client(native_database.id).get_container_client("items")
-        container.client_connection = ForbiddenConnection()
+        container._response_state = ForbiddenConnection()
         container._get_properties_with_options = MagicMock(side_effect=AssertionError("legacy metadata"))
         completed = []
         container._client_context = replace(
@@ -119,9 +119,19 @@ async def test_native_collection_paging_keys_and_read_all_live_cursor_rust(nativ
             rest = [row async for group in pages async for row in group]
         else:
             rest = [row for group in pages for row in group]
+        assert rest
         all_rows = first + rest
         identities = {(row["id"], partition_key_identity(row.get("pk", NonePartitionKeyValue))) for row in all_rows}
         assert len(all_rows) == len(identities) == 76
+
+        hpk = client.get_database_client(native_database.id).get_container_client("hpk")
+        selected = hpk.read_items([("a", ["t", "u"]), ("missing", ["t", "u"])])
+        selected = await selected if asynchronous else selected
+        assert [row["id"] for row in selected] == ["a"]
+        with pytest.raises(ValueError):
+            invalid = hpk.read_items([("a", ["t"])])
+            if asynchronous:
+                await invalid
     finally:
         result = client.close()
         if inspect.isawaitable(result):
@@ -141,14 +151,14 @@ async def test_native_read_many_faults_and_same_client_recovery_rust(native_data
         "enabled": failure != "later-page",
     }
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-        TestSettings.host, TestSettings.masterKey, _backend="rust", timeout=20,
+        TestSettings.host, TestSettings.masterKey, timeout=20,
         retry_throttle_total=2 if failure == "retry" else 0, _fault_injection_rules=[rule],
     )
     if asynchronous:
         await client.__aenter__()
     try:
         container = client.get_database_client(native_database.id).get_container_client("items")
-        container.client_connection = ForbiddenConnection()
+        container._response_state = ForbiddenConnection()
         delivered = []
         if failure == "later-page":
             handle = client._adapter._ensure_driver_handle()
@@ -217,11 +227,11 @@ async def test_native_read_many_cancellation_releases_cursor_rust(native_databas
         "status_code": 429, "probability": 1.0, "hit_limit": 1, "delay_ms": 5000,
     }
     async with AsyncCosmosClient(
-        TestSettings.host, TestSettings.masterKey, _backend="rust", timeout=20,
+        TestSettings.host, TestSettings.masterKey, timeout=20,
         _fault_injection_rules=[rule],
     ) as client:
         container = client.get_database_client(native_database.id).get_container_client("items")
-        container.client_connection = ForbiddenConnection()
+        container._response_state = ForbiddenConnection()
         adapter = client._adapter
         original = adapter.execute_pages
         captured = []

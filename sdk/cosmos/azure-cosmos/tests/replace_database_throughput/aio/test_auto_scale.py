@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy async autoscale-change check, re-run on the Rust engine.
+"""Async autoscale-change check.
 
 Why this file exists: it covers the one combination the other three files in
 this operation leave out -- changing an autoscale setting on the async client.
@@ -9,14 +9,9 @@ part of the offer document, and the async client builds and sends that document
 through its own code path. Neither the sync autoscale test nor the async
 fixed-number test would catch Rust dropping the new ceiling here.
 
-What it does: the real legacy test copied from
-``tests/test_auto_scale_async.py``, with a Rust-pinned client and failure-safe
-owned-resource setup. It creates a database with a 5000 ceiling and 0%
-step, changes it to a 7000 ceiling and 20% step, reads it back and checks both
-new values. It then does the same change on a container, which is the
-neighbouring operation that shares the offer document format.
-
-This file runs on Rust only and reuses assertions the team already trusts.
+It creates a database with a 5000 ceiling and 0% step, changes it to a 7000 ceiling and 20%
+step, reads it back and checks both new values. It then does the same change on a container,
+which is the neighbouring operation that shares the offer document format.
 
 Self-contained: it creates and deletes its own database and container.
 
@@ -47,7 +42,7 @@ KEY = os.environ.get(
 class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addAsyncCleanup(self.key_client.close)
         self._databases = AsyncExitStack()
         self.addAsyncCleanup(self._databases.aclose)
@@ -68,7 +63,6 @@ class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
         Starting the container at 0 also means a dropped increment cannot hide
         behind a falsy default.
         """
-        # Source: tests/test_auto_scale_async.py::TestAutoScaleAsync.test_replace_throughput_async
         database_id = "replace_db" + str(uuid.uuid4())
         created_database = await self._databases.enter_async_context(owned_database_async(
             self.key_client, database_id, offer_throughput=ThroughputProperties(

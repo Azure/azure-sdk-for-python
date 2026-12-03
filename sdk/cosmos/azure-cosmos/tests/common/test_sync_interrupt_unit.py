@@ -115,7 +115,7 @@ def _interrupt_case(phase, continue_after_signal=False):
     endpoint = f"http://127.0.0.1:{server.server_port}"
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()
-    client = CosmosClient(endpoint, "ZmFrZQ==", _backend="rust")
+    client = CosmosClient(endpoint, "ZmFrZQ==")
     adapter = client._adapter
     handle = object()
     release = MagicMock()

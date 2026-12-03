@@ -1,10 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Selected async legacy database-query tests pinned to the Rust backend.
-
-Original: tests/test_crud_database_async.py
-Copy:     tests/query_databases/aio/test_crud_database_async.py
-"""
+"""Selected async legacy database-query tests on the Rust backend."""
 
 import unittest
 
@@ -21,7 +17,7 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
     masterKey = configs.masterKey
 
     async def asyncSetUp(self):
-        self.key_client = CosmosClient(self.host, self.masterKey, _backend="rust")
+        self.key_client = CosmosClient(self.host, self.masterKey)
         await self.key_client.__aenter__()
 
     async def asyncTearDown(self):
@@ -29,7 +25,6 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_sql_query_crud_async_rust(self):
         """Query databases by id with a parameterized query, a no-match filter and a plain query string."""
-        # Source: tests/test_crud_database_async.py::TestCRUDDatabaseOperationsAsync.test_sql_query_crud_async
         # create two databases.
         db1 = await self.key_client.create_database(settings.unique_database_id("db1"))
         db2 = await self.key_client.create_database(settings.unique_database_id("db2"))

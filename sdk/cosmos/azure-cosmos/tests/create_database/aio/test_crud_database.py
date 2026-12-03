@@ -24,7 +24,7 @@ KEY = os.environ.get(
 class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
 
     async def asyncTearDown(self):
         await self.key_client.close()
@@ -38,7 +38,6 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         The replace must return the new value, not the value the database was created with.
         """
-        # Source: tests/test_crud_database_async.py::TestCRUDDatabaseOperationsAsync.test_database_level_offer_throughput_async
         offer_throughput = 1000
         database_id = str(uuid.uuid4())
         created_db = await self.key_client.create_database(

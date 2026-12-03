@@ -26,12 +26,12 @@ class TestBackwardsCompatibility(unittest.TestCase):
 
     def setUp(self):
         self._owned_database_ids = []
-        self.client = CosmosClient(self.host, self.masterKey, _backend="rust")
+        self.client = CosmosClient(self.host, self.masterKey)
         self.addCleanup(self.client.close)
         self.addCleanup(self._delete_owned_databases)
         self.TEST_DATABASE_ID = self._unique_database_id("backcompat_db")
         self.databaseForTest = self.client.create_database(self.TEST_DATABASE_ID)
-        self.data_client = clients.create_data_client(_backend="rust")
+        self.data_client = clients.create_data_client()
         self.addCleanup(self.data_client.close)
         self.data_database = self.data_client.get_database_client(self.TEST_DATABASE_ID)
 
@@ -48,7 +48,6 @@ class TestBackwardsCompatibility(unittest.TestCase):
                 pass
 
     def test_etag_match_condition_compatibility_rust(self):
-        # Source: tests/test_backwards_compatibility.py::TestBackwardsCompatibility.test_etag_match_condition_compatibility
         self.databaseForTest.create_container(id="orders", partition_key=PartitionKey(path="/pk"))
         container = self.data_database.get_container_client("orders")
         for etag, condition in ((str(uuid.uuid4()), MatchConditions.IfNotModified), (None, None)):

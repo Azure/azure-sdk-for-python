@@ -36,7 +36,6 @@ def create_setup_client(*, settings=TestSettings, **kwargs):
 
     Tests use it to create and delete their databases and containers.
     """
-    kwargs.setdefault("_backend", "rust")
     return CosmosClient(settings.host, settings.masterKey, **kwargs)
 
 
@@ -45,7 +44,6 @@ def create_setup_client_async(*, settings=TestSettings, **kwargs):
 
     The caller must open it with ``async with`` and close it.
     """
-    kwargs.setdefault("_backend", "rust")
     return AsyncCosmosClient(settings.host, settings.masterKey, **kwargs)
 
 
@@ -72,7 +70,6 @@ def create_data_client(*, settings=TestSettings, **kwargs):
 
 def create_data_client_for_endpoint(endpoint, *, settings=TestSettings, **kwargs):
     """Create a synchronous client, optionally overriding the configured endpoint."""
-    kwargs.setdefault("_backend", "rust")
     return CosmosClient(endpoint or settings.host, _credential(settings, False), **kwargs)
 
 
@@ -89,5 +86,4 @@ def create_data_client_async_for_endpoint(endpoint, *, settings=TestSettings, **
 
     The caller must open it with ``async with`` and close it.
     """
-    kwargs.setdefault("_backend", "rust")
     return AsyncCosmosClient(endpoint or settings.host, _credential(settings, True), **kwargs)

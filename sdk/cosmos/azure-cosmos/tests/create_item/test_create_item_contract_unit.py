@@ -99,6 +99,7 @@ def point_create(point_read, monkeypatch):
     def wrap(function):
         return AsyncMock(side_effect=function) if async_mode else MagicMock(side_effect=function)
 
+    monkeypatch.setattr(context.proxy, "read", wrap(context.proxy.read))
     if context.current_path:
         rust_module = (async_rust if async_mode else sync_rust)._rust_module
         monkeypatch.setattr(rust_module, "create_item_async" if async_mode else "create_item",
@@ -326,19 +327,6 @@ def test_supported_create_request_and_telemetry_options_still_send_rust(point_cr
 
 
 @pytest.mark.parametrize(
-    "point_read", [(False, False), (True, False)], ids=["sync-legacy", "async-legacy"], indirect=True
-)
-@pytest.mark.parametrize("name,value", [
-    ("retry_total", 0), ("retry_connect", 0), ("retry_read", 0), ("retry_status", 0),
-    ("retry_backoff_factor", 0), ("retry_backoff_max", 0), ("retry_on_methods", ["POST"]),
-])
-def test_retry_policy_controls_still_reach_explicit_legacy_create_rust(point_create, name, value):
-    assert point_create.call({"id": "order-42"}, **{name: value})["id"] == "order-42"
-    point_create.connection.CreateItem.assert_called_once()
-    assert point_create.connection.CreateItem.call_args.kwargs[name] == value
-
-
-@pytest.mark.parametrize(
     "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
 )
 @pytest.mark.parametrize("name,internal,value", [
@@ -400,18 +388,6 @@ def test_create_without_unsupported_overrides_still_sends_rust(point_create, str
     assert point_create.compiled_calls == 1
     assert wire_headers(point_create.prepared)["x-ms-custom"] == "value"
     point_create.connection.CreateItem.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    "point_read", [(False, False), (True, False)], ids=["sync-legacy", "async-legacy"], indirect=True
-)
-@pytest.mark.parametrize("options", [
-    {"retry_write": 0}, {"connection_timeout": 2},
-    {"initial_headers": {"User-Agent": "custom"}}, {"availability_strategy": True},
-])
-def test_explicit_legacy_create_keeps_its_supported_settings_rust(point_create, options):
-    assert point_create.call({"id": "order-42"}, **options)["id"] == "order-42"
-    point_create.connection.CreateItem.assert_called_once()
 
 
 def test_only_body_is_positional_rust(point_create):

@@ -23,7 +23,6 @@ class TestGlobalSecondaryIndexLiveAsync(AsyncCreationCase):
         return AsyncCosmosClient(
             os.environ["GSI_ACCOUNT_HOST"],
             os.environ["GSI_ACCOUNT_KEY"],
-            _backend="rust",
         )
 
     async def test_create_gsi_container_async_rust(self):

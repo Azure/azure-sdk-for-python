@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Rust-path copies of tests/test_query_feed_range.py (``query_items(feed_range=...)``).
+"""Queries scoped to a feed range.
 
 Shared ``test_config`` provisioning is replaced by owned fixtures:
 
@@ -11,8 +11,8 @@ Shared ``test_config`` provisioning is replaced by owned fixtures:
   full-range SUM/MIN and scoped AVG copies. Three logical partition keys
   are seeded there; multiple physical partitions are not guaranteed.
 
-Queries, feed ranges and assertions are unchanged. As in the original, the
-real-split copy runs unconditionally under its split lane marker.
+Queries, feed ranges and assertions are unchanged. the real-split copy runs unconditionally
+under its split lane marker.
 """
 
 import time
@@ -39,7 +39,6 @@ SLEEP_TIME = 30
 
 
 def add_all_pk_values_to_set(items: List[Mapping[str, str]], pk_value_set: Set[str]) -> None:
-    # Source helper: tests/test_query_feed_range.py::add_all_pk_values_to_set
     if len(items) == 0:
         return
 
@@ -48,7 +47,6 @@ def add_all_pk_values_to_set(items: List[Mapping[str, str]], pk_value_set: Set[s
 
 
 def trigger_split(container, throughput):
-    # Source helper: tests/test_config.py::TestConfig.trigger_split
     print("Triggering a split in session token helpers")
     container.replace_throughput(throughput)
     print(f"changed offer to {throughput}")
@@ -60,7 +58,7 @@ def trigger_split(container, throughput):
         offer = container.get_throughput()
         if offer.properties['content'].get('isOfferReplacePending', False):
             if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: Query ENV-1 - Partition split didn't complete in time")
+                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
             print("Waiting for split to complete")
             time.sleep(SLEEP_TIME)
         else:
@@ -71,10 +69,10 @@ def trigger_split(container, throughput):
 @pytest.fixture(scope="class")
 def setup():
     """Owned replacement for the original class-scoped ``setup_and_teardown``."""
-    # Same split as the original: key client provisions, data client (AAD in
+    # Key client provisions, data client (AAD in
     # the cosmosAAD* lanes) seeds and queries.
     client = create_setup_client()
-    data_client = create_data_client(_backend="rust")
+    data_client = create_data_client()
     try:
         database_id = "legacy_query_feed_range_" + uuid.uuid4().hex
         database = client.create_database(database_id)
@@ -108,7 +106,7 @@ def owned_orders(request):
     """Per-test owned database for the retained SUM/MIN/AVG copies."""
     test = request.instance
     test.key_client = create_setup_client()
-    test.client = create_data_client(_backend="rust")
+    test.client = create_data_client()
     try:
         test.database_id = "legacy_query_sum_" + uuid.uuid4().hex
         test.key_db = test.key_client.create_database(test.database_id)
@@ -153,8 +151,6 @@ class TestQueryFeedRange:
     @pytest.mark.usefixtures("owned_orders")
     def test_query_value_min_across_full_feed_range_returns_scalar_rust(self):
         """MIN over a multi-partition feed_range should return one value (the smallest)."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_value_min_across_full_feed_range_returns_scalar
         container = self.container
         query = (
             f'SELECT VALUE MIN(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -183,8 +179,6 @@ class TestQueryFeedRange:
     @pytest.mark.usefixtures("owned_orders")
     def test_query_value_sum_across_full_feed_range_still_sums_rust(self):
         """SUM should still add per-partition totals together."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_value_sum_across_full_feed_range_still_sums
         container = self.container
         query = (
             f'SELECT VALUE SUM(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -213,8 +207,6 @@ class TestQueryFeedRange:
     @pytest.mark.usefixtures("owned_orders")
     def test_query_with_avg_aggregate_single_partition_feed_range_succeeds_rust(self):
         """AVG scoped to a single-partition feed_range must still succeed."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_avg_aggregate_single_partition_feed_range_succeeds
         container = self.container
         query = (
             f'SELECT VALUE AVG(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -244,7 +236,6 @@ class TestQueryFeedRange:
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_both_feed_range_and_partition_key_rust(self, setup, container_id):
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_both_feed_range_and_partition_key
         container = get_container(setup, container_id)
 
         expected_error_message = "'feed_range' and 'partition_key' are exclusive parameters, please only set one of them."
@@ -261,7 +252,6 @@ class TestQueryFeedRange:
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_feed_range_for_a_full_range_rust(self, setup, container_id):
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_feed_range_for_a_full_range
         container = get_container(setup, container_id)
         query = 'SELECT * from c'
 
@@ -282,12 +272,10 @@ class TestQueryFeedRange:
         assert expected_pk_values.issubset(actual_pk_values)
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 - multi-partition feed-range AVG succeeds instead of legacy ValueError."
+        reason="driver-gap: multi-partition feed-range AVG succeeds instead of raising ValueError."
     )
     def test_query_with_avg_aggregate_across_full_feed_range_raises_rust(self, setup):
         """AVG over a feed_range spanning multiple partitions must raise."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_avg_aggregate_across_full_feed_range_raises
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE AVG(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -330,8 +318,6 @@ class TestQueryFeedRange:
 
     def test_query_value_numeric_field_across_full_feed_range_returns_list_rust(self, setup):
         """Numeric VALUE projections should return one row per document, not a sum."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_value_numeric_field_across_full_feed_range_returns_list
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE c["value"] FROM c WHERE IS_DEFINED(c["value"]) '
@@ -363,8 +349,6 @@ class TestQueryFeedRange:
 
     def test_query_value_boolean_expression_across_full_feed_range_returns_list_rust(self, setup):
         """Boolean VALUE projections should return one boolean per document."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_value_boolean_expression_across_full_feed_range_returns_list
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE c["value"] > 0 FROM c WHERE IS_DEFINED(c["value"]) '
@@ -394,8 +378,6 @@ class TestQueryFeedRange:
 
     def test_query_value_max_across_full_feed_range_returns_scalar_rust(self, setup):
         """MAX over a multi-partition feed_range should return one value (the largest)."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_value_max_across_full_feed_range_returns_scalar
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE MAX(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -423,8 +405,6 @@ class TestQueryFeedRange:
 
     def test_query_value_count_across_full_feed_range_still_counts_rust(self, setup):
         """COUNT should still return a single total across partitions."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_value_count_across_full_feed_range_still_counts
         container = get_container(setup, MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE COUNT(1) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -451,8 +431,6 @@ class TestQueryFeedRange:
     @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_feed_range_during_partition_split_combined_rust(self, setup, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_feed_range_during_partition_split_combined
         container = get_container(setup, container_id)
 
         # Differentiate behavior based on container type
@@ -556,11 +534,9 @@ class TestQueryFeedRange:
         print("Test 4 (sum aggregate with stale feed ranges) passed")
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
-        "(covered by test_query_with_feed_range_during_partition_split_combined)"))
+        "environment-gap: requires a physical partition split during the query."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_feed_range_during_partition_split_rust(self, setup, container_id):
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_feed_range_during_partition_split
         container = get_container(setup, container_id)
         query = 'SELECT * from c'
 
@@ -578,12 +554,9 @@ class TestQueryFeedRange:
         assert expected_pk_values == actual_pk_values
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
-        "(covered by test_query_with_feed_range_during_partition_split_combined)"))
+        "environment-gap: requires a physical partition split during the query."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_order_by_and_feed_range_during_partition_split_rust(self, setup, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_order_by_and_feed_range_during_partition_split
         container = get_container(setup, container_id)
         query = 'SELECT * FROM c ORDER BY c.id'
 
@@ -603,12 +576,9 @@ class TestQueryFeedRange:
         assert expected_pk_values == actual_pk_values
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
-        "(covered by test_query_with_feed_range_during_partition_split_combined)"))
+        "environment-gap: requires a physical partition split during the query."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_count_aggregate_and_feed_range_during_partition_split_rust(self, setup, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_count_aggregate_and_feed_range_during_partition_split
         container = get_container(setup, container_id)
         # Get initial counts per feed range before split
         feed_ranges = list(container.read_feed_ranges())
@@ -636,12 +606,9 @@ class TestQueryFeedRange:
         assert post_split_total_count == len(PK_VALUES)
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
-        "(covered by test_query_with_feed_range_during_partition_split_combined)"))
+        "environment-gap: requires a physical partition split during the query."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_sum_aggregate_and_feed_range_during_partition_split_rust(self, setup, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_sum_aggregate_and_feed_range_during_partition_split
         container = get_container(setup, container_id)
         # Get initial sums per feed range before split
         feed_ranges = list(container.read_feed_ranges())
@@ -671,10 +638,8 @@ class TestQueryFeedRange:
         assert initial_total_sum == post_split_total_sum
         assert post_split_total_sum == expected_total_sum
 
-    @pytest.mark.skip(reason='driver-gap: on a feed-range query the Rust driver rejects a service continuation token with 400/20116, while legacy resumes from it (known gap 30 item 7).')
+    @pytest.mark.skip(reason='driver-gap: on a feed-range query the Rust driver rejects a service continuation token with 400/20116, but the test expects the query to resume.')
     def test_query_with_static_continuation_rust(self, setup):
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_static_continuation
-        # Known gap 30 item 7
         # The legacy original passes without checking anything: its made-up token returns no pages.
         container = get_container(setup, SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
@@ -694,7 +659,6 @@ class TestQueryFeedRange:
                 assert len(items) > 0
 
     def test_query_with_continuation_rust(self, setup):
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_continuation
         container = get_container(setup, SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
 

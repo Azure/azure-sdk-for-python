@@ -36,7 +36,7 @@ KEY = os.environ.get(
 class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self._database_id = "cc_if_not_exists_responses_async_" + str(uuid.uuid4())
         self.test_database = await self.client.create_database(self._database_id)
 
@@ -53,7 +53,6 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         This is the create branch: nothing exists yet, so the call really does
         create. The headers carry the request unit charge.
         """
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_container_if_not_exists_headers_async
         first_response = await self.test_database.create_container_if_not_exists(
             id="responses_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/company"), return_properties=True)
@@ -70,7 +69,6 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         come from a different response. A customer reading the request unit
         charge must get a value either way.
         """
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_container_if_not_exists_headers_negative_async
         await self.test_database.create_container_if_not_exists(
             id="responses_test1",
             partition_key=PartitionKey(path="/company"), return_properties=True)

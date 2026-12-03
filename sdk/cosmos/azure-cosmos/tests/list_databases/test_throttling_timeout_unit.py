@@ -45,7 +45,6 @@ async def test_throttling_listing_uses_configured_authentication_rust(monkeypatc
     assert constructor.call_args.args == (
         TestSettings.host, credential if auth == "aad" else TestSettings.masterKey,
     )
-    assert constructor.call_args.kwargs["_backend"] == "rust"
     assert constructor.call_args.kwargs["_fault_injection_rules"]
     if auth == "aad":
         credential_factory.assert_called_once_with(asynchronous)

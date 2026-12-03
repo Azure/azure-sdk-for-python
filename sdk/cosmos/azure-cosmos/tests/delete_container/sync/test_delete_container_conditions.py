@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """``delete_container`` with ``etag`` and ``match_condition``: a condition that isn't met raises 412 and keeps the container; a condition that is met deletes it."""
 
 import os
@@ -22,7 +21,7 @@ pytestmark = [pytest.mark.cosmosEmulator]
 
 def _rust_client():
     return CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     )
 
 
@@ -43,7 +42,7 @@ def _delete(database_id, name, **options):
     with _rust_client() as client:
         database = client.get_database_client(database_id)
         with patch.object(
-            client.client_connection,
+            client._response_state,
             "DeleteContainer",
             create=True,
             side_effect=AssertionError("Rust delete_container fell back to the old request path"),
@@ -57,7 +56,7 @@ def _delete(database_id, name, **options):
 def test_delete_container_with_stale_etag_raises_precondition_failed_rust(
     owned_database,
 ):
-    # Source: (new) Rejected conditional deletion preserves the container.
+    # Rejected conditional deletion preserves the container.
     """A delete with an etag the container no longer has and ``IfNotModified`` fails with 412, and the container is kept."""
     name = "conditional_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
@@ -83,12 +82,10 @@ def test_item_read_after_rejected_container_delete_preserves_session_rust(
     owned_database,
 ):
     """A rejected container deletion must not break later reads of an existing item."""
-    # Source: (new) Regression for Azure/azure-sdk-for-rust#5669.
     with CosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        consistency_level="Session",
-        _backend="rust",
+        read_consistency_strategy="Session",
     ) as client:
         database = client.get_database_client(owned_database.id)
         container = database.create_container(
@@ -98,7 +95,7 @@ def test_item_read_after_rejected_container_delete_preserves_session_rust(
         assert container.read_item(item["id"], partition_key=item["id"]) == item
 
         with patch.object(
-            client.client_connection,
+            client._response_state,
             "DeleteContainer",
             create=True,
             side_effect=AssertionError("Rust delete_container fell back to the old request path"),
@@ -123,7 +120,7 @@ def test_item_read_after_rejected_container_delete_preserves_session_rust(
 
 @pytest.mark.cosmosLong
 def test_delete_container_with_if_missing_deletes_container_rust(owned_database):
-    # Source: (new) IfMissing deletion succeeds and subsequent reads return 404.
+    # IfMissing deletion succeeds and subsequent reads return 404.
     """A delete with ``IfMissing`` succeeds and removes the container."""
     name = "conditional_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
@@ -141,7 +138,6 @@ def test_delete_container_with_nonmatching_etag_if_modified_deletes_container_ru
     owned_database,
 ):
     """A delete with ``IfModified`` and an etag that doesn't match the container's deletes it, and a later read returns 404."""
-    # Source: tests/test_backwards_compatibility.py::TestBackwardsCompatibility.test_etag_match_condition_compatibility
     container = owned_database.create_container(
         "conditional_" + uuid.uuid4().hex, PartitionKey(path="/pk")
     )

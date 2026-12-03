@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """``DatabaseProxy.read`` on Rust keeps the service's handling of conditional reads."""
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ from common._rust_checks import run_on_rust
 
 
 def _rust_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 @pytest.fixture(scope="module")

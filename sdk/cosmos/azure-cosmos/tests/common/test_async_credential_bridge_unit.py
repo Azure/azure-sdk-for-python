@@ -72,7 +72,7 @@ def test_get_token_result_is_used_rust(monkeypatch, returns_async_result):
             _DriverTransportError=type("_DriverTransportError", (RuntimeError,), {}),
         ),
     )
-    client = CosmosClient("https://account.example", credential, _backend="rust")
+    client = CosmosClient("https://account.example", credential)
     assert not calls
 
     async def run():
@@ -328,9 +328,9 @@ def test_identity_credential_stays_usable_after_client_closes_rust(monkeypatch):
         transport=transport,
     )
     with pytest.raises(TypeError, match="Synchronous CosmosClient"):
-        CosmosClient("https://account.example", credential, _backend="rust")
+        CosmosClient("https://account.example", credential)
     # The async client can be created before the event loop starts.
-    client = AsyncCosmosClient("https://account.example", credential, _backend="rust")
+    client = AsyncCosmosClient("https://account.example", credential)
     assert client._adapter._token_credential is credential
     handles = []
 

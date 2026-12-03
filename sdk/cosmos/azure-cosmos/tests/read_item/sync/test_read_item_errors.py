@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live ``read_item`` not-found behavior on the Rust backend."""
 
 import os
@@ -21,7 +20,7 @@ pytestmark = pytest.mark.cosmosEmulator
 @pytest.fixture
 def container():
     """Yield a Rust client and a ``/pk`` container in an owned database deleted afterwards."""
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.create_database("read_errors_" + uuid.uuid4().hex)
         try:
             yield client, database.create_container("orders", partition_key=PartitionKey(path="/pk"))

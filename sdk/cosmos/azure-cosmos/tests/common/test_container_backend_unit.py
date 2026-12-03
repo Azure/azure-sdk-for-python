@@ -85,11 +85,11 @@ from azure.cosmos._helpers._client_context import (
     ClientOperationDefaults,
     CosmosClientContext,
 )
-from azure.cosmos._query_rust_routing import (
+from azure.cosmos._metadata_feed_requests import (
     build_list_containers_page,
     build_query_containers_page,
-    can_use_rust_list_containers,
-    can_use_rust_query_containers,
+    is_list_containers_supported,
+    is_query_containers_supported,
 )
 from azure.cosmos.aio._helpers._container_operations import AsyncContainerHelper
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
@@ -153,11 +153,8 @@ def test_container_tests_do_not_import_old_request_code_rust(monkeypatch):
 
     original_import = builtins.__import__
     forbidden = {
-        "azure.cosmos._backend.legacy",
-        "azure.cosmos.aio._backend.legacy",
         "azure.cosmos._cosmos_client_connection",
         "azure.cosmos.aio._cosmos_client_connection_async",
-        "common.test_container_legacy_unit",
         "common.container_feed_stubs",
     }
 
@@ -168,7 +165,7 @@ def test_container_tests_do_not_import_old_request_code_rust(monkeypatch):
         requested = {absolute, *(f"{absolute}.{item}" for item in (fromlist or ()))}
         if requested & forbidden:
             raise ImportError(
-                f"Rust container tests require legacy code: {requested & forbidden}"
+                f"Container tests must not import old request path code: {requested & forbidden}"
             )
         return original_import(name, globals, locals, fromlist, level)
 
@@ -261,7 +258,7 @@ def test_container_create_rejects_obsolete_options_in_option_dicts_rust(
     assert kwargs == kwargs_before
     case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
     hook.assert_not_called()
 
 
@@ -281,7 +278,7 @@ def test_container_create_rejects_non_callable_hook_before_sending_rust(
         )
     case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -337,7 +334,7 @@ def test_container_create_rejects_async_hook_before_sending_rust(
         )
     case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -479,7 +476,7 @@ def test_container_create_invalid_arguments_fail_before_sending_rust(
     hook.assert_not_called()
     case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
 @pytest.mark.parametrize("positional_count", [0, 1, 2])
@@ -541,7 +538,7 @@ def test_container_create_returns_same_result_however_arguments_are_passed_rust(
         assert isinstance(result[1], CosmosDict)
         assert result[1]["id"] == proxy.id
         assert result[1].get_response_headers()["x-ms-request-charge"] == "5.25"
-    case.connection._set_container_properties_cache.assert_called_once()
+    case.client_context.container_metadata.set_properties.assert_called_once()
     case.connection.CreateContainer.assert_not_called()
     case.sender.execute.assert_called_once()
 
@@ -646,7 +643,7 @@ def test_empty_body_create_reads_container_only_when_properties_requested_rust(
     kwargs = {"timeout": 5} if timeout_source == "call" else {}
     if timeout_source == "client":
         case.client_context = CosmosClientContext(
-            case.sender, defaults=ClientOperationDefaults(operation_timeout_seconds=5)
+            case.sender, container_metadata=case.client_context.container_metadata, defaults=ClientOperationDefaults(operation_timeout_seconds=5)
         )
         case.database._client_context = case.client_context
     hook = MagicMock()
@@ -678,9 +675,9 @@ def test_empty_body_create_reads_container_only_when_properties_requested_rust(
         headers = wire_headers(case.operations[1][0])
         assert "if-none-match" not in headers
         assert "if-match" not in headers
-        case.connection._set_container_properties_cache.assert_called_once()
+        case.client_context.container_metadata.set_properties.assert_called_once()
     else:
-        case.connection._set_container_properties_cache.assert_not_called()
+        case.client_context.container_metadata.set_properties.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
 
 
@@ -1196,7 +1193,7 @@ def test_container_create_reports_broken_compiled_module_before_connection_setup
     monkeypatch.setattr(sender_module, "_rust_module", None if failure == "missing_module" else fake_compiled_module)
     case.connection._backend = sender
     case.connection.ReadContainer = AsyncMock() if asynchronous else MagicMock()
-    case.client_context = CosmosClientContext(sender)
+    case.client_context = CosmosClientContext(sender, container_metadata=case.client_context.container_metadata)
     case.database._client_context = case.client_context
     hook = MagicMock()
     kwargs = {"global_secondary_index": {"sourceCollectionId": "orders"}} if operation == "read_container" else {}
@@ -1254,7 +1251,7 @@ def test_container_create_calls_falsy_hook_with_its_own_headers_copy_rust(
     assert hook_calls[0][1] == properties
     assert proxy.id == properties["id"]
     assert properties.get_response_headers()["x-ms-request-charge"] == "5.25"
-    assert hook_calls[0][0] is not case.connection.last_response_headers
+    assert hook_calls[0][0] is not case.client_context.response_state.last_response_headers
 
 
 @pytest.mark.parametrize("outcome", ["create", "existing", "missing"])
@@ -1313,8 +1310,8 @@ def test_container_create_hook_cannot_change_result_or_cached_partition_key_rust
     proxy = result[0] if return_properties else result
     assert proxy.id == "c1"
     assert proxy.container_link == "dbs/db1/colls/c1"
-    case.connection._set_container_properties_cache.assert_called_once()
-    link, cached = case.connection._set_container_properties_cache.call_args.args
+    case.client_context.container_metadata.set_properties.assert_called_once()
+    link, cached = case.client_context.container_metadata.set_properties.call_args.args
     assert link == proxy.container_link
     assert cached["partitionKey"] == container_settings["partitionKey"]
     assert len(hook_bodies) == 1
@@ -1524,7 +1521,7 @@ def test_container_get_or_create_returns_same_result_and_keeps_existing_settings
     if not case.missing:
         assert properties["partitionKey"]["paths"] == ["/original"]
         assert properties["defaultTtl"] == 10
-    case.connection._set_container_properties_cache.assert_called_once()
+    case.client_context.container_metadata.set_properties.assert_called_once()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     operations = [call.args[0] for call in case.sender.execute.call_args_list]
@@ -1648,7 +1645,7 @@ def test_container_get_or_create_rejects_retry_write_before_read_rust(
     case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
     case.database._resolve_gsi_definition.assert_not_called()
     hook.assert_not_called()
 
@@ -1724,7 +1721,7 @@ def test_container_get_or_create_checks_create_options_before_read_rust(containe
     case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
     hook.assert_not_called()
 
 
@@ -1751,7 +1748,7 @@ def test_container_get_or_create_validates_conditions_before_read_rust(
     case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -1823,7 +1820,7 @@ def test_container_get_or_create_hook_errors_are_not_treated_as_not_found_rust(
         _call_get_or_create(case, response_hook=hook)
     assert raised.value is error
     hook.assert_called_once()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
     assert case.sender.execute.call_count == (2 if case.missing else 1)
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
@@ -1849,7 +1846,7 @@ def test_container_get_or_create_calls_falsy_hook_with_its_own_headers_copy_rust
         def __call__(self, headers, properties):
             assert headers is not properties.get_response_headers()
             headers["X-MS-REQUEST-CHARGE"] = "changed"
-            case.connection.last_response_headers = {"x-ms-request-charge": "another request"}
+            case.client_context.response_state.last_response_headers = {"x-ms-request-charge": "another request"}
             hook_results.append(properties)
 
     _, properties = _call_get_or_create(case, return_properties=True, response_hook=FalsyHook())
@@ -1916,7 +1913,7 @@ def test_container_get_or_create_reads_again_once_after_create_conflict_rust(
             _call_get_or_create(case, **call_kwargs)
         assert raised.value.status_code == read_status
         assert not hook_headers
-        case.connection._set_container_properties_cache.assert_not_called()
+        case.client_context.container_metadata.set_properties.assert_not_called()
     else:
         result = _call_get_or_create(case, **call_kwargs)
         proxy = result[0] if return_properties else result
@@ -1925,8 +1922,8 @@ def test_container_get_or_create_reads_again_once_after_create_conflict_rust(
         if return_properties:
             assert result[1] == other_callers_container
         assert len(hook_headers) == 1
-        case.connection._set_container_properties_cache.assert_called_once()
-        cached = case.connection._set_container_properties_cache.call_args.args[1]
+        case.client_context.container_metadata.set_properties.assert_called_once()
+        cached = case.client_context.container_metadata.set_properties.call_args.args[1]
         assert cached["partitionKey"]["paths"] == ["/original"]
     operations = [call.args[0] for call in case.sender.execute.call_args_list]
     assert [op.op for op in operations] == [
@@ -1998,7 +1995,7 @@ def test_container_get_or_create_raises_failures_without_retry_rust(
         _call_get_or_create(case, response_hook=hook)
     assert raised.value.status_code == status
     hook.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
     assert case.sender.execute.call_count == (
         1 + int(case.missing) + int(case.missing and status == 409)
     )
@@ -2096,7 +2093,7 @@ def test_concurrent_container_get_or_create_calls_all_return_the_container_rust(
             results = list(pool.map(lambda _: _call_get_or_create(case, response_hook=hook), range(8)))
     assert [result.id for result in results] == ["c1"] * 8
     assert hook.call_count == 8
-    assert case.connection._set_container_properties_cache.call_count == 8
+    assert case.client_context.container_metadata.set_properties.call_count == 8
     assert read_count == 15
     assert case.sender.execute.call_count == 23
     case.connection.CreateContainer.assert_not_called()
@@ -2441,7 +2438,7 @@ def test_sync_create_container_helper_uses_the_sender_and_calls_the_hook_once_ru
     sender = _FakeBackend()
     hook_calls = []
 
-    result = ContainerHelper(connection, sender).create_container(
+    result = ContainerHelper(CosmosClientContext(sender, response_state=connection)).create_container(
         "dbs/db1",
         {"id": "c1"},
         {"offerThroughput": 400},
@@ -2470,7 +2467,7 @@ def test_async_create_container_helper_uses_the_sender_rust():
     sender = _AsyncFakeBackend()
 
     result = asyncio.run(
-        AsyncContainerHelper(connection, sender).create_container(
+        AsyncContainerHelper(CosmosClientContext(sender, response_state=connection)).create_container(
             "dbs/db1",
             {"id": "c1"},
             {"offerThroughput": 400},
@@ -2547,10 +2544,10 @@ def test_container_list_request_keeps_custom_headers_rust():
 
 
 def _list_containers_supported(path="dbs/db1/colls", options=None, kwargs=None, resource_type=_COLLECTION):
-    """Call ``can_use_rust_list_containers`` with default arguments, so each test
+    """Call ``is_list_containers_supported`` with default arguments, so each test
     passes only what it changes.
     """
-    return can_use_rust_list_containers(
+    return is_list_containers_supported(
         path=path,
         options=options or {},
         kwargs=kwargs or {},
@@ -2583,7 +2580,7 @@ def test_list_containers_is_not_supported_for_another_resource_type_rust():
 def test_query_containers_is_supported_for_a_dict_query_rust():
     """A query passed as a dict, sent as ``application/query+json``, is supported.
     """
-    assert can_use_rust_query_containers(
+    assert is_query_containers_supported(
         path="dbs/db1/colls",
         query_payload={"query": "SELECT * FROM c"},
         options={},
@@ -2599,7 +2596,7 @@ def test_query_containers_is_not_supported_for_a_string_query_rust():
     The SDK sends a string query as ``text/plain``, while supported queries are
     sent as ``application/query+json``.
     """
-    assert can_use_rust_query_containers(
+    assert is_query_containers_supported(
         path="dbs/db1/colls",
         query_payload="SELECT * FROM c",
         options={},
@@ -2612,7 +2609,7 @@ def test_query_containers_is_not_supported_for_a_string_query_rust():
 def test_query_containers_is_not_supported_for_a_query_plan_request_rust():
     """A query plan request is not supported for container queries.
     """
-    assert can_use_rust_query_containers(
+    assert is_query_containers_supported(
         path="dbs/db1/colls",
         query_payload={"query": "SELECT * FROM c"},
         options={},
@@ -2708,7 +2705,7 @@ def test_sync_read_container_helper_uses_the_sender_and_calls_the_hook_once_rust
     sender = _FakeBackend(_read_container_response())
     hook_calls = []
 
-    result = ContainerHelper(connection, sender).read_container(
+    result = ContainerHelper(CosmosClientContext(sender, response_state=connection)).read_container(
         "dbs/db1/colls/c1",
         {},
         response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -2732,7 +2729,7 @@ def test_async_read_container_helper_uses_the_sender_rust():
     sender = _AsyncFakeBackend(_read_container_response())
 
     result = asyncio.run(
-        AsyncContainerHelper(connection, sender).read_container(
+        AsyncContainerHelper(CosmosClientContext(sender, response_state=connection)).read_container(
             "dbs/db1/colls/c1",
             {},
         )
@@ -2757,7 +2754,7 @@ def test_async_create_container_helper_calls_the_hook_once_rust():
     hook_calls = []
 
     result = asyncio.run(
-        AsyncContainerHelper(connection, _AsyncFakeBackend()).create_container(
+        AsyncContainerHelper(CosmosClientContext(_AsyncFakeBackend(), response_state=connection)).create_container(
             "dbs/db1",
             {"id": "c1"},
             {},
@@ -2783,7 +2780,7 @@ def test_async_read_container_helper_calls_the_hook_once_rust():
     hook_calls = []
 
     result = asyncio.run(
-        AsyncContainerHelper(connection, _AsyncFakeBackend(_read_container_response())).read_container(
+        AsyncContainerHelper(CosmosClientContext(_AsyncFakeBackend(_read_container_response()), response_state=connection)).read_container(
             "dbs/db1/colls/c1",
             {},
             response_hook=lambda headers, body: hook_calls.append((headers, body)),

@@ -144,6 +144,16 @@ def test_query_retains_cache_staleness_rust(query, value, expected, source):
     assert all(prepared.settings.item.max_staleness_ms == expected for prepared, _, _ in query.calls)
 
 
+def test_query_strategy_is_scoped_to_its_own_pager_rust(query):
+    pager = query.proxy.query_items("SELECT * FROM c", read_consistency_strategy="LatestCommitted")
+    query.collect(pager)
+    assert len(query.calls) > 1
+    assert all(p.settings.read_consistency_strategy == "LatestCommitted" for p, _, _ in query.calls)
+    query.calls.clear()
+    query.collect(query.proxy.query_items("SELECT * FROM c"))
+    assert all(p.settings.read_consistency_strategy is None for p, _, _ in query.calls)
+
+
 @pytest.mark.parametrize("value", [None, "1", "50000", "0"])
 def test_vector_buffer_allowance_is_snapshotted_per_query_not_page_size_rust(query, monkeypatch, value):
     if value is None:
@@ -434,8 +444,6 @@ def query(request, monkeypatch):
     module = async_rust if async_mode else sync_rust
     compiled_module = SimpleNamespace(
         _ItemFeedCursor=MagicMock(side_effect=cursor),
-        query_items=MagicMock(),
-        query_items_async=AsyncMock(),
         fetch_page_with_cursor=MagicMock(side_effect=page),
         fetch_page_with_cursor_async=AsyncMock(side_effect=page),
     )
@@ -584,17 +592,17 @@ def test_typed_scope_is_prepared_without_creating_a_cursor_rust(query, interval)
     query.compiled_module._ItemFeedCursor.assert_not_called()
 
 
-def test_complete_iteration_scalar_results_and_no_core_python_metadata_rust(query):
-    """A full enumeration returns scalars untouched and never touches the legacy path.
+def test_complete_iteration_returns_scalars_through_one_cursor_rust(query):
+    """A full enumeration returns scalars untouched and uses only the query cursor.
 
     Nothing is fetched until iteration starts. Draining the pager then returns
     an object followed by bare scalars -- ``7``, ``None``, a list and a string
     -- because ``SELECT VALUE`` can project any JSON value. A ``None`` row in
     particular must survive rather than being read as "no more rows".
 
-    All four fetches share one cursor. Neither the legacy query method, the
-    container metadata read, nor the driver's one-shot query entry points are
-    used: a plain query pages through the cursor and nothing else.
+    All four fetches share one cursor. Neither the connection's query method, the
+    container read, nor the driver's one-shot query entry points are used: a plain
+    query pages through the cursor and nothing else.
     """
     pager = query.proxy.query_items("SELECT VALUE c.value FROM c", max_item_count=1)
     assert query.calls == []
@@ -610,8 +618,6 @@ def test_complete_iteration_scalar_results_and_no_core_python_metadata_rust(quer
     assert len({id(cursor) for _, cursor, _ in query.calls}) == 1
     query.connection.QueryItems.assert_not_called()
     query.connection.ReadContainer.assert_not_called()
-    query.compiled_module.query_items.assert_not_called()
-    query.compiled_module.query_items_async.assert_not_called()
 
 
 @pytest.mark.parametrize("token_prefix", ["c1.", "service-"])
@@ -691,50 +697,6 @@ def test_partition_scope_normalization_rust(query, key, expected):
 
 
 @pytest.mark.parametrize("limit", [None, 0, 1, 2])
-# NOTE: Legacy query/QueryItems execution was retired; retained for reference.
-# @pytest.mark.parametrize(
-#     "scope,unscoped",
-#     [
-#         pytest.param({}, True, id="omitted-scope"),
-#         pytest.param({"partition_key": None}, True, id="none-key"),
-#         pytest.param({"feed_range": None}, True, id="none-range"),
-#         pytest.param({"partition_key": "customer-501"}, False, id="complete-key"),
-#         pytest.param({"partition_key": False}, False, id="false-key"),
-#         pytest.param({"partition_key": 0}, False, id="zero-key"),
-#         pytest.param({"partition_key": NullPartitionKeyValue}, False, id="null-key"),
-#         pytest.param({"partition_key": NonePartitionKeyValue}, False, id="undefined-key"),
-#         pytest.param(
-#             {"feed_range": {"Range": {"min": "", "max": "FF"}}},
-#             False,
-#             id="feed-range",
-#         ),
-#     ],
-# )
-# @pytest.mark.parametrize(
-#     "query_options",
-#     [
-#         pytest.param({}, id="omitted-flag"),
-#         pytest.param({"enable_cross_partition_query": None}, id="none-flag"),
-#         pytest.param({"enable_cross_partition_query": True}, id="true-flag"),
-#         pytest.param({"enable_cross_partition_query": False}, id="false-flag"),
-#     ],
-# )
-# def test_core_python_query_cross_partition_defaults_rust(legacy_query, scope, unscoped, query_options):
-#     """Both public clients default only unscoped queries and retain explicit flags."""
-#     result = legacy_query.proxy.query_items("SELECT * FROM c", **scope, **query_options)
-#     assert result is legacy_query.connection.QueryItems.return_value
-#     options = legacy_query.connection.QueryItems.call_args.kwargs["options"]
-#     if inspect.isawaitable(options.get("partitionKey")):
-#         asyncio.run(options["partitionKey"])
-#     explicit = query_options.get("enable_cross_partition_query")
-#     expected = explicit if explicit is not None else (True if unscoped else None)
-#     if expected is None:
-#         assert "enableCrossPartitionQuery" not in options
-#     else:
-#         assert options["enableCrossPartitionQuery"] is expected
-#     assert not legacy_query.calls
-
-
 @pytest.mark.parametrize(
     "scope",
     [
@@ -845,7 +807,7 @@ def test_binding_query_preserves_service_body_scope_and_requires_typed_handle_ru
 
     from azure.cosmos._backend.contracts import PreparedPageRequest, QueryScope
 
-    native = pytest.importorskip("azure.cosmos._rust", reason="environment-gap: Query ENV-6 - the native Cosmos extension is not installed.")
+    native = pytest.importorskip("azure.cosmos._rust", reason="environment-gap: the native Cosmos extension is not installed.")
     cursor = native._ItemFeedCursor()
     body = b'{"query":"SELECT VALUE @p","parameters":[{"name":"@p","value":1}]}'
     prepared = PreparedPageRequest(
@@ -1022,10 +984,10 @@ def test_rejected_query_keywords_name_options_without_dispatch_rust(query, kwarg
     ],
 )
 def test_raw_page_size_header_becomes_typed_page_size_rust(query, kwargs, expected):
-    """A raw ``x-ms-max-item-count`` header sets the page size, as on legacy.
+    """A raw ``x-ms-max-item-count`` header sets the page size, as in earlier SDK versions.
 
     The page size travels as the typed setting, so the driver sees one value.
-    When ``max_item_count`` is also given, it wins, matching legacy.
+    When ``max_item_count`` is also given, it wins, as in earlier SDK versions.
     """
     headers = dict(kwargs["initial_headers"])
     query.collect(query.proxy.query_items("SELECT * FROM c", **kwargs))
@@ -1179,8 +1141,8 @@ def test_errors_do_not_replay_and_keep_last_delivered_bookmark_rust(query):
     they really received -- advancing it would skip the failed page's rows for
     good.
 
-    The pager then refuses further use instead of retrying, the fetch count
-    confirms no replay, and the failure never falls back to the legacy path.
+    The pager then refuses further use instead of retrying, and the fetch count
+    confirms no replay.
     """
     pages = query.proxy.query_items("SELECT * FROM c").by_page()
     query.next_page(pages)
@@ -1237,38 +1199,6 @@ def test_hook_failure_does_not_advance_public_bookmark_rust(query):
         query.next_page(pages)
 
 
-# NOTE: Legacy query/QueryItems execution was retired; original code is retained for recovery only.
-
-# @pytest.fixture(name="legacy_query")
-# def _legacy_query(query):
-#     query.proxy._client_context = None
-#     query.connection._backend = SimpleNamespace(name="core-python")
-#     query.proxy._get_properties_with_options = MagicMock(
-#         return_value={
-#             "_rid": "rid",
-#             "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
-#         }
-#     )
-#     properties = query.proxy._get_properties_with_options.return_value
-#     query.proxy._get_properties = (
-#         AsyncMock(return_value=properties) if query.async_mode else MagicMock(return_value=properties)
-#     )
-#     return query
-
-# NOTE: Legacy query/QueryItems execution was retired; original code is retained for recovery only.
-
-# @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-# def test_core_python_query_rejects_negative_cache_staleness_rust(legacy_query, source):
-#     kwargs = (
-#         {"max_integrated_cache_staleness_in_ms": -1}
-#         if source == "keyword" else {source: {"maxIntegratedCacheStaleness": -1}}
-#     )
-#     with pytest.raises(ValueError, match="max_integrated_cache_staleness_in_ms"):
-#         legacy_query.proxy.query_items("SELECT * FROM c", **kwargs)
-#     legacy_query.proxy._get_properties_with_options.assert_not_called()
-#     legacy_query.connection.QueryItems.assert_not_called()
-#     assert not legacy_query.calls
-
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 def test_query_rejects_negative_cache_staleness_rust(query, source):
     kwargs = (
@@ -1280,33 +1210,6 @@ def test_query_rejects_negative_cache_staleness_rust(query, source):
     assert not query.connection.mock_calls
     assert not query.calls
 
-
-# NOTE: Legacy query/QueryItems execution was retired; original code is retained for recovery only.
-
-# @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-# @pytest.mark.parametrize("value", [None, 0, 1000])
-# def test_core_python_query_preserves_valid_cache_staleness_rust(legacy_query, source, value):
-#     kwargs = (
-#         {"max_integrated_cache_staleness_in_ms": value}
-#         if source == "keyword" else {source: {"maxIntegratedCacheStaleness": value}}
-#     )
-#     result = legacy_query.proxy.query_items("SELECT * FROM c", **kwargs)
-#     assert result is legacy_query.connection.QueryItems.return_value
-#     options = legacy_query.connection.QueryItems.call_args.kwargs["options"]
-#     assert options["maxIntegratedCacheStaleness"] == value
-#     assert not legacy_query.calls
-
-# NOTE: Legacy query/QueryItems execution was retired; original code is retained for recovery only.
-
-# @pytest.mark.parametrize("source", ["request_options", "feed_options"])
-# def test_core_python_query_validates_effective_cache_staleness_rust(legacy_query, source):
-#     legacy_query.proxy.query_items(
-#         "SELECT * FROM c",
-#         max_integrated_cache_staleness_in_ms=1000,
-#         **{source: {"maxIntegratedCacheStaleness": -1}},
-#     )
-#     options = legacy_query.connection.QueryItems.call_args.kwargs["options"]
-#     assert options["maxIntegratedCacheStaleness"] == 1000
 
 @pytest.mark.parametrize("source", ["request_options", "feed_options"])
 def test_query_validates_effective_cache_staleness_rust(query, source):
@@ -1387,70 +1290,16 @@ def test_reused_query_hook_is_cleared_before_iteration_rust(query):
     assert hook == ["second"]
 
 
-@pytest.mark.parametrize("client_context", ["legacy", "missing"])
-def test_query_requires_rust_without_legacy_execution_rust(query, client_context, monkeypatch):
-    backend = SimpleNamespace(name="core-python")
-    query.connection._backend = backend
-    query.proxy._client_context = (
-        CosmosClientContext(backend) if client_context == "legacy" else None
-    )
-    metadata = MagicMock(side_effect=AssertionError("query_items must not load legacy metadata"))
-    monkeypatch.setattr(query.proxy, "_get_properties_with_options", metadata)
-    with pytest.raises(RuntimeError if client_context == "missing" else ValueError,
-                       match="query_items requires a container client"):
+def test_query_requires_client_context_rust(query, monkeypatch):
+    query.proxy._client_context = None
+    read_properties = MagicMock(side_effect=AssertionError("query_items must not read container properties"))
+    monkeypatch.setattr(query.proxy, "_get_properties_with_options", read_properties)
+    with pytest.raises(RuntimeError, match="query_items requires a container client"):
         query.proxy.query_items("SELECT * FROM c")
-    metadata.assert_not_called()
+    read_properties.assert_not_called()
     assert not query.connection.mock_calls
     assert not query.calls
     query.compiled_module._ItemFeedCursor.assert_not_called()
-
-
-# NOTE: Legacy query/QueryItems execution was retired; original code is retained for recovery only.
-
-# @pytest.mark.parametrize("token", ["q1.saved", "c1.saved", "c2.saved", "cf1.saved"])
-# def test_core_python_public_query_stays_on_core_python_and_rejects_rust_tokens_rust(legacy_query, token):
-#     """On the core-python backend queries run the legacy path and refuse Rust tokens.
-#
-#     With the legacy backend selected, the query returns the legacy iterable
-#     and the driver is never used.
-#
-#     A ``q1.`` token issued by the Rust path is refused as incompatible -- both
-#     through the public call and through the query iterable directly, since
-#     customers can construct one themselves. The two backends encode position
-#     differently, so reading the wrong kind could restart the query or skip
-#     rows.
-#     """
-#     query = legacy_query
-#     result = query.proxy.query_items("SELECT * FROM c")
-#     assert result is query.connection.QueryItems.return_value
-#     assert not query.calls
-#     with pytest.raises(ValueError, match="incompatible"):
-#         query.proxy.query_items("SELECT * FROM c", continuation=token)
-#     iterable = (
-#         __import__(
-#             "azure.cosmos.aio._query_iterable_async", fromlist=["QueryIterable"]
-#         ).QueryIterable
-#         if query.async_mode
-#         else __import__(
-#             "azure.cosmos._query_iterable", fromlist=["QueryIterable"]
-#         ).QueryIterable
-#     )
-#     with pytest.raises(ValueError, match="incompatible"):
-#         iterable(query.connection, "SELECT * FROM c", {}, continuation_token=token)
-
-@pytest.mark.parametrize("token", ["q1.saved", "c1.saved", "c2.saved", "cf1.saved"])
-def test_shared_legacy_query_iterable_rejects_rust_tokens_rust(query, token):
-    iterable = (
-        __import__(
-            "azure.cosmos.aio._query_iterable_async", fromlist=["QueryIterable"]
-        ).QueryIterable
-        if query.async_mode
-        else __import__(
-            "azure.cosmos._query_iterable", fromlist=["QueryIterable"]
-        ).QueryIterable
-    )
-    with pytest.raises(ValueError, match="incompatible"):
-        iterable(query.connection, "SELECT * FROM c", {}, continuation_token=token)
 
 
 def test_query_advice_and_index_headers_are_decoded_before_hooks_rust(query, monkeypatch):
@@ -1500,6 +1349,15 @@ def test_query_advice_and_index_headers_are_decoded_before_hooks_rust(query, mon
         ]
         == "advice:raw"
     )
+
+
+def test_query_page_headers_survive_another_operation_rust(query):
+    state = query.proxy._client_context.response_state
+
+    pager = query.proxy.query_items("SELECT * FROM c")
+    assert query.next_page(pager.by_page()) == [{"id": "a", "nested": [1]}]
+    state.last_response_headers["x-custom"] = "later-operation"
+    assert pager.get_response_headers()["x-custom"] == "preserved"
 
 
 def test_driver_initialization_consumes_public_page_budget_rust(query, monkeypatch):

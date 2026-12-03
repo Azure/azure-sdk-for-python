@@ -1,13 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Rust-path copy of the sync AAD credential test that runs query_items.
+"""Sync AAD credential test that runs query_items.
 
-Source: ``tests/test_aad.py::TestAAD``. Only ``test_aad_credentials`` calls
-query_items, so only it is copied. Its steps and assertions are unchanged. Settings
-come from ``config.settings`` and the client pins ``_backend="rust"``. Like the
-original, it signs requests with a fake emulator credential (localhost audience), so
-it keeps the original's emulator-only gate and is skipped against a live account.
+Settings come from ``config.settings`` and the client uses Rust.
+Like the original, it signs requests with a fake emulator credential (localhost audience),
+so it keeps the original's emulator-only gate and is skipped against a live account.
 """
 import base64
 import json
@@ -81,19 +79,18 @@ class TestAAD(unittest.TestCase):
     credential = CosmosEmulatorCredential()
     _skip_on_non_emulator = pytest.mark.skipif(
         not configs.is_emulator,
-        reason="environment-gap: Query ENV-5 - emulator credential tests are emulator-specific (localhost audience), "
-               "and the target account is not the emulator (original emulator-only gate from tests/test_aad.py)."
+        reason="environment-gap: emulator credential tests are emulator-specific (localhost audience), "
+               "and the target account is not the emulator."
     )
 
     @classmethod
     def setUpClass(cls):
-        cls.client = cosmos_client.CosmosClient(cls.host, cls.credential, _backend="rust")
+        cls.client = cosmos_client.CosmosClient(cls.host, cls.credential)
         cls.database = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.container = cls.database.get_container_client(cls.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
     @_skip_on_non_emulator
     def test_aad_credentials_rust(self):
-        # Source: tests/test_aad.py::TestAAD.test_aad_credentials
         print("Container info: " + str(self.container.read()))
         self.container.create_item(get_test_item(0))
         print("Point read result: " + str(self.container.read_item(item='Item_0', partition_key='pk')))

@@ -45,9 +45,8 @@ def test_live_sharing_tests_use_account_key_client_for_setup_rust(monkeypatch, s
 
     # A fake CosmosClient that records which client did each step.
     class Client:
-        def __init__(self, host, auth, *, _backend):
+        def __init__(self, host, auth):
             assert host == "https://offline.invalid"
-            assert _backend == "rust"
             self.key_auth = auth == account_key
             self.auth = auth
             self.closed = False

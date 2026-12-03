@@ -22,7 +22,7 @@ from ..._backend.operations import (
 )
 from ..._backend.contracts import PreparedRequest
 from ..._cosmos_responses import CosmosDict
-from ..._operation_deadline import legacy_deadline_kwargs, legacy_deadline_options, remaining_timeout, run_with_deadline
+from ..._operation_deadline import remaining_timeout, run_with_deadline
 from ..._helpers._database_operations import DatabaseHelperBase
 from ..._helpers._resource_validation import validate_resource
 from ..._helpers._request_database import (
@@ -92,11 +92,6 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
                     OP_CREATE_DATABASE,
                     is_create_database_supported(request_options, operation_kwargs),
                 ),
-                legacy_call=lambda: self._client_connection.CreateDatabase(
-                    database=database,
-                    options=legacy_deadline_options(request_options, deadline),
-                    **legacy_deadline_kwargs(operation_kwargs, deadline),
-                ),
                 process_response=self._parse_response,
                 deadline=deadline,
             ),
@@ -151,14 +146,9 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
             lambda: self._backend.run_operation(
                 build_request=build_request,
                 routing=database_read_or_delete_routing(OP_READ_DATABASE, request_options, operation_kwargs),
-                legacy_call=lambda: self._client_connection.ReadDatabase(
-                    "dbs/{}".format(database_id),
-                    options=legacy_deadline_options(request_options, deadline),
-                    **legacy_deadline_kwargs(operation_kwargs, deadline),
-                ),
                 process_response=lambda response: process_database_read_response(
                     response,
-                    client_connection=self._client_connection,
+                    response_state=self._response_state,
                     response_hook=response_hook,
                 ),
                 deadline=deadline,
@@ -206,14 +196,9 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
         await self._backend.run_operation(
             build_request=build_request,
             routing=database_read_or_delete_routing(OP_DELETE_DATABASE, request_options, operation_kwargs),
-            legacy_call=lambda: self._client_connection.DeleteDatabase(
-                database_link,
-                options=request_options,
-                **operation_kwargs,
-            ),
             process_response=lambda response: process_delete_response(
                 response,
-                client_connection=self._client_connection,
+                response_state=self._response_state,
                 response_hook=on_response,
             ),
         )
@@ -278,11 +263,6 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
                     options_supported,
                     capability="create_database_if_not_exists",
                 ),
-                legacy_call=lambda: self._client_connection.ReadDatabase(
-                    "dbs/{}".format(database["id"]),
-                    options=legacy_deadline_options(read_options, deadline),
-                    **legacy_deadline_kwargs(operation_kwargs, deadline),
-                ),
                 process_response=self._parse_response,
                 deadline=deadline,
             )
@@ -301,11 +281,6 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
                             OP_CREATE_DATABASE,
                             options_supported,
                             capability="create_database_if_not_exists",
-                        ),
-                        legacy_call=lambda: self._client_connection.CreateDatabase(
-                            database=database,
-                            options=legacy_deadline_options(request_options, deadline),
-                            **legacy_deadline_kwargs(operation_kwargs, deadline),
                         ),
                         process_response=self._parse_response,
                         deadline=deadline,

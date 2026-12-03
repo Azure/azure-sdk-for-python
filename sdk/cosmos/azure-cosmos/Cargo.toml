@@ -49,10 +49,8 @@ uninlined_format_args = "allow"
 # --- azure-sdk-for-rust crates ---
 # azure_core aligned with the driver's published version so the two unify.
 azure_core     = "1.1.0"
-# Pinned to one commit of Azure/azure-sdk-for-rust so CI, which does not check
-# out that repo, builds the same driver. To build against a local driver
-# checkout instead, see docs/build_and_release.md section 7.
-azure_data_cosmos_driver = { git = "https://github.com/Azure/azure-sdk-for-rust", rev = "36c6f191ffe45ef44e5ef4efa26c59f0d71c3300" }
+# Pin the driver revision so local and CI builds use the same source.
+azure_data_cosmos_driver = { git = "https://github.com/Azure/azure-sdk-for-rust", rev = "e23a46d7c6623fa423555d2678ca444372a33b24" }
 
 # --- crates.io deps the binding uses ---
 # List only crates the binding declares. Cargo ignores entries no member

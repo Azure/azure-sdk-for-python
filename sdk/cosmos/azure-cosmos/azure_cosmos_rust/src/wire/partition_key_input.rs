@@ -16,8 +16,12 @@ use pyo3::{
 };
 
 use super::feed_range::{FeedRangePartitionKeyInput, FeedRangePartitionKeySource};
-use super::query::QueryTarget;
 use super::request::partition_key_from_components;
+
+pub(super) enum QueryTarget {
+    Partition(PartitionKey),
+    CrossPartition,
+}
 
 /// The partition key of a request, or where to find it.
 #[derive(Clone, Debug, PartialEq)]
@@ -217,7 +221,7 @@ mod tests {
 
     fn request<'py>(py: Python<'py>, key: Bound<'py, PyAny>) -> Bound<'py, PyAny> {
         let kwargs = PyDict::new_bound(py);
-        kwargs.set_item("protocol_version", 3).unwrap();
+        kwargs.set_item("protocol_version", 4).unwrap();
         kwargs.set_item("partition_key", key).unwrap();
         py.import_bound("types")
             .unwrap()
@@ -320,7 +324,7 @@ mod tests {
             key.setattr("values", PyTuple::empty_bound(py)).unwrap();
             assert!(extract_partition_key(&request(py, key)).is_err());
             let request = request(py, test_partition_key(py, None));
-            request.setattr("protocol_version", 2).unwrap();
+            request.setattr("protocol_version", 3).unwrap();
             assert!(extract_partition_key(&request).is_err());
         });
     }

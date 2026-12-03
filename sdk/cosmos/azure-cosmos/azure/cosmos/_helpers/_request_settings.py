@@ -18,7 +18,7 @@ from .._backend.request_settings import (
     QuerySettings,
     RequestSettings,
     ResourceSettings,
-    reject_trigger_header,
+    reject_unsupported_header,
     reject_trigger_option,
 )
 from .._backend.capabilities import reject_removed_options
@@ -108,7 +108,7 @@ def normalize_metadata_page_size(
     """Validate the effective page size and store it as a typed option.
 
     :param dict[str, Any] options: Working options updated with the effective typed page size.
-    :param Mapping[str, Any] default_headers: Connection headers supplying the lowest-precedence page size.
+    :param Mapping[str, Any] default_headers: Client headers supplying the lowest-precedence page size.
     :keyword str operation: Operation name used in validation errors.
     :return: None.
     :rtype: None
@@ -174,6 +174,7 @@ def normalize_query_specification(
 
 # snake_case kwarg name -> internal option-dict key.
 COMMON_OPTIONS: Dict[str, str] = {
+    "read_consistency_strategy": "read_consistency_strategy",
     "utf8_decoding_mode": "utf8DecodingMode",
     "initial_headers": "initialHeaders",
     "pre_trigger_include": "preTriggerInclude",
@@ -289,7 +290,6 @@ def compose_item_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
 _TRUTHY_GATED_OPTION_KEYS = frozenset(
     {
         "autoUpgradePolicy",
-        "consistencyLevel",
         "containerRID",
         "continuation",
         "contentType",
@@ -512,7 +512,7 @@ OPTION_FIELDS = {
     "throughputBucket": ("", "throughput_bucket"),
     "sessionToken": ("", "session_token"),
     "correlatedActivityId": ("", "correlated_activity_id"),
-    "consistencyLevel": ("", "consistency_level"),
+    "read_consistency_strategy": ("", "read_consistency_strategy"),
     "responsePayloadOnWriteDisabled": ("", "no_response"),
     "excludedLocations": ("", "excluded_locations"),
     "timeout": ("", "timeout_seconds"),
@@ -549,7 +549,6 @@ _HEADER_FIELDS.update(
     {
         "if-match": ("item", "if_match"),
         "if-none-match": ("item", "if_none_match"),
-        "x-ms-consistency-level": ("", "consistency_level"),
         "x-ms-activity-id": ("", "activity_id"),
     }
 )
@@ -567,7 +566,7 @@ def build_customer_headers(
     :return: Headers keyed by lowercase name.
     :rtype: dict[str, str]
     :raises TypeError: initial_headers is not a mapping, a name is not a string,
-        or a name is a trigger header.
+        or a name is a trigger or consistency header.
     """
     if initial_headers is None:
         return {}
@@ -577,7 +576,7 @@ def build_customer_headers(
     for name, value in initial_headers.items():
         if not isinstance(name, str):
             raise TypeError("Request header names must be strings")
-        reject_trigger_header(name)
+        reject_unsupported_header(name)
         result[name.lower()] = str(value)
     return result
 
@@ -606,7 +605,7 @@ def build_request_headers_and_settings(
     for key, value in options.items():
         reject_trigger_option(key)
         if isinstance(key, str):
-            reject_trigger_header(key)
+            reject_unsupported_header(key)
         if key in ("partitionKey", "disableAutomaticIdGeneration") or (
             key in _NON_WIRE_INTERNAL_OPTION_KEYS
         ):
@@ -658,9 +657,7 @@ def build_request_headers_and_settings(
                 )
             value = tuple(value)
         groups[target[0]][target[1]] = value
-        wire_name = OPTION_HEADER_NAMES.get(
-            key, "x-ms-consistency-level" if key == "consistencyLevel" else ""
-        )
+        wire_name = OPTION_HEADER_NAMES.get(key, "")
         headers.pop(wire_name, None)
     for name in ("x-ms-activity-id", "x-ms-session-token"):
         target = _HEADER_FIELDS[name]

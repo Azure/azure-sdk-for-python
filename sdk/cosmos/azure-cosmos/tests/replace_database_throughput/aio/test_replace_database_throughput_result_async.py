@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Async database ``replace_throughput`` on Rust reports the new shared throughput faithfully."""
 from __future__ import annotations
 
@@ -23,7 +22,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.cosmosEmulator]
 @pytest.fixture
 def database_id():
     """A database with 1000 RU/s of shared throughput, deleted after the test."""
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         with owned_database(client, "rust_repl_db_a_" + uuid.uuid4().hex, offer_throughput=1000) as database:
             yield database.id
 
@@ -37,7 +36,7 @@ async def test_replace_database_throughput_hook_cannot_change_result_async_rust(
         headers.clear()
         offer["content"]["offerThroughput"] = 999
 
-    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
         updated = await run_on_rust_async(client, lambda: database.replace_throughput(2000, response_hook=hook))
 

@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original sync hierarchical-partition CRUD tests that call ``query_items``, re-run on the Rust path.
+"""Sync hierarchical-partition CRUD tests that call ``query_items``.
 
-Source: ``tests/test_crud_subpartition.py::TestSubpartitionCrud``. Each method
-keeps the original steps, query inputs and assertions; only setup changed. The
-client uses ``_backend="rust"`` and each test owns a uniquely named database
-(the originals create their own MultiHash containers inside it), deleted
-afterwards. Known Rust gaps are skipped at the failing step.
+The client uses Rust and each test owns a uniquely named database (the originals create
+their own MultiHash containers inside it), deleted afterwards. Known Rust gaps are skipped
+at the failing step.
 """
 
 import pytest
@@ -17,6 +15,7 @@ import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
+from common.partition_delete import assert_remaining_items, partition_delete_enabled
 from config.clients import create_data_client, create_setup_client
 
 
@@ -25,11 +24,11 @@ from config.clients import create_data_client, create_setup_client
 class TestSubpartitionCrud(unittest.TestCase):
 
     def setUp(self):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         self._db_id = "qi_crud_subpartition_" + uuid.uuid4().hex
         self.key_databaseForTest = self.key_client.create_database(self._db_id)
@@ -44,9 +43,22 @@ class TestSubpartitionCrud(unittest.TestCase):
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         self.key_databaseForTest.delete_container(cid)
 
+    def test_delete_all_items_by_partition_key_subpartition_rust(self):
+        container = self._create_container_for_test(
+            "hierarchical-" + uuid.uuid4().hex,
+            PartitionKey(path=["/tenant", "/region", "/customer"], kind="MultiHash"),
+        )
+        for customer in ("one", "two"):
+            container.create_item({"id": "order", "tenant": "T", "region": "R", "customer": customer})
+        survivor = container.read_item("order", partition_key=["T", "R", "two"])
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as error:
+            container.delete_all_items_by_partition_key(["T", "R"])
+        self.assertEqual(error.exception.status_code, 400)
+        with partition_delete_enabled():
+            container.delete_all_items_by_partition_key(["T", "R", "one"])
+        assert_remaining_items(container.read_all_items, [survivor])
+
     def test_partitioned_collection_document_crud_and_query_subpartition_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_document_crud_and_query_subpartition
         created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_partition_document_crud_and_query_MH ' + str(uuid.uuid4())
@@ -182,8 +194,6 @@ class TestSubpartitionCrud(unittest.TestCase):
         self._delete_container_for_test(collection_id)
 
     def test_partitioned_collection_prefix_partition_query_subpartition_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_prefix_partition_query_subpartition
         created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_partition_key_prefix_query_MH ' + str(uuid.uuid4())
@@ -332,8 +342,6 @@ class TestSubpartitionCrud(unittest.TestCase):
         self.assertEqual(len(document_list), len(document_definitions))
 
     def test_partitioned_collection_full_partition_key_pagination_resume_subpartition_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_full_partition_key_pagination_resume_subpartition
         created_db = self.databaseForTest
         collection_id = 'test_partitioned_collection_full_partition_key_resume_MH ' + str(uuid.uuid4())
         created_collection = created_db.create_container(
@@ -385,8 +393,6 @@ class TestSubpartitionCrud(unittest.TestCase):
         created_db.delete_container(created_collection.id)
 
     def test_partitioned_collection_prefix_partition_key_pagination_resume_subpartition_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_prefix_partition_key_pagination_resume_subpartition
         created_db = self.databaseForTest
         collection_id = 'test_partitioned_collection_prefix_partition_key_resume_MH ' + str(uuid.uuid4())
         created_collection = created_db.create_container(
@@ -445,8 +451,6 @@ class TestSubpartitionCrud(unittest.TestCase):
         created_db.delete_container(created_collection.id)
 
     def test_partitioned_collection_query_with_tuples_subpartition_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_query_with_tuples_subpartition
         created_db = self.databaseForTest
 
         collection_id = 'test_partitioned_collection_query_with_tuples_MH ' + str(uuid.uuid4())

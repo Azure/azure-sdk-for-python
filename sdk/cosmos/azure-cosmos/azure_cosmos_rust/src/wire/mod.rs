@@ -29,7 +29,6 @@ mod items;
 pub(crate) mod lifecycle;
 mod offers;
 pub(crate) mod partition_key_input;
-mod query;
 mod request;
 mod response;
 pub(crate) mod settings;
@@ -81,7 +80,6 @@ pub(crate) use offers::{
     run_get_throughput_operation, run_get_throughput_operation_async,
     run_replace_throughput_operation, run_replace_throughput_operation_async,
 };
-pub(crate) use query::{run_query_operation, run_query_operation_async};
 
 // ---------------------------------------------------------------------------
 // Task cancellation

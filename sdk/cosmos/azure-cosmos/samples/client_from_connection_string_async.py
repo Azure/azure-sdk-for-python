@@ -20,7 +20,7 @@ async def main():
     # [START client_from_connection_string]
     async with CosmosClient.from_connection_string(
         os.environ["AZURE_COSMOS_CONNECTION_STRING"],
-        consistency_level="Session",
+        read_consistency_strategy="Session",
     ) as client:
         orders = client.get_database_client("sales").get_container_client("orders")
         order = await orders.read_item("order-42", partition_key="customer-17")

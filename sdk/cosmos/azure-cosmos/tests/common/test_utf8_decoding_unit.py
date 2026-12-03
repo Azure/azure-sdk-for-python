@@ -134,8 +134,6 @@ def _run_client_cases(surface):
     would accept; - Lossy still raises a JSON error for broken JSON; - an error
     status still raises the normal not-found error.
 
-    The old request path, which reads that environment variable, is checked once for
-    comparison.
     """
     os.environ["AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED"] = "false"
     env_name = "AZURE_COSMOS_CHARSET_DECODER_ERROR_ACTION_ON_MALFORMED_INPUT"
@@ -236,7 +234,7 @@ def _run_client_cases(surface):
     async def run():
         client_type = AsyncCosmosClient if surface == "async" else CosmosClient
         for mode in (None, "Lossy", "Strict"):
-            kwargs = {"_backend": "rust", "timeout": 5}
+            kwargs = {"timeout": 5}
             if mode is not None:
                 kwargs["utf8_decoding_mode"] = mode
             if surface == "async":
@@ -245,17 +243,6 @@ def _run_client_cases(surface):
             else:
                 with client_type(endpoint, "ZmFrZQ==", **kwargs) as client:
                     await check(client, mode)
-        # The old request path with the REPLACE setting gives the same text as Lossy.
-        if surface == "async":
-            async with client_type(
-                endpoint, "ZmFrZQ==", _backend="core-python", timeout=5
-            ) as client:
-                assert (await read(client, None))["note"] == replacement
-        else:
-            with client_type(
-                endpoint, "ZmFrZQ==", _backend="core-python", timeout=5
-            ) as client:
-                assert (await read(client, None))["note"] == replacement
         assert any(path.rstrip("/") == "/dbs/db" for path in received)
         assert any(path.rstrip("/") == "/dbs" for path in received)
 

@@ -1,10 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 # cspell:ignore Michoac
-"""Main's recreation assertions with warmed readers, not a restored Python cache.
+"""Recreation assertions with warmed readers, not a restored Python cache.
 
 Two readers load the original container before it is recreated. Setup supplies
-the replacement partition keys explicitly to isolate reads from write gap 22.
+the replacement partition keys explicitly to isolate reads from stale-key extraction on writes.
 """
 from contextlib import ExitStack
 import unittest
@@ -23,14 +23,14 @@ class TestContainerPropertiesCache(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()
         self.addCleanup(stack.close)
-        setup = stack.enter_context(clients.create_setup_client(_backend="rust"))
+        setup = stack.enter_context(clients.create_setup_client())
         self.database = stack.enter_context(owned_database(setup, "read-recreate-" + uuid.uuid4().hex))
-        self.readers = [stack.enter_context(clients.create_data_client(_backend="rust")) for _ in range(2)]
+        self.readers = [stack.enter_context(clients.create_data_client()) for _ in range(2)]
 
     def _recreate(self, old_paths, new_paths, old_items, new_items, old_key):
         name = "orders"
         self.database.create_container(name, partition_key=PartitionKey(path=old_paths))
-        with clients.create_data_client(_backend="rust") as writer:
+        with clients.create_data_client() as writer:
             container = writer.get_database_client(self.database.id).get_container_client(name)
             saved = [container.create_item(body=item) for item in old_items]
         readers = [client.get_database_client(self.database.id).get_container_client(name) for client in self.readers]
@@ -38,8 +38,8 @@ class TestContainerPropertiesCache(unittest.TestCase):
             reader.read_item(saved[0]["id"], partition_key=old_key)
         self.database.delete_container(name)
         self.database.create_container(name, partition_key=PartitionKey(path=new_paths))
-        # Explicit setup keys avoid stale-key extraction (gap 22) without resetting the readers.
-        with clients.create_data_client(_backend="rust") as writer:
+        # Explicit setup keys avoid stale-key extraction without resetting the readers.
+        with clients.create_data_client() as writer:
             container = writer.get_database_client(self.database.id).get_container_client(name)
             for item in new_items:
                 key = [item[path[1:]] for path in new_paths] if isinstance(new_paths, list) else item[new_paths[1:]]
@@ -47,7 +47,6 @@ class TestContainerPropertiesCache(unittest.TestCase):
         return saved, readers
 
     def test_container_recreate_read_item_rust(self):
-        # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_read_item
         saved, readers = self._recreate(
             "/PK", "/partkey",
             [{"id": "item1", "PK": "val"}, {"id": "item2", "PK": "OtherValue"}],
@@ -66,7 +65,6 @@ class TestContainerPropertiesCache(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 404)
 
     def test_container_recreate_read_item_sub_partition_rust(self):
-        # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_read_item_sub_partition
         saved, readers = self._recreate(
             ["/country", "/state"], ["/county", "/city"],
             [{"id": "item1", "country": "USA", "state": "CA"},

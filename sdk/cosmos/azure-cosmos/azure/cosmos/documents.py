@@ -100,11 +100,10 @@ class DatabaseAccount:  # pylint: disable=too-many-instance-attributes
 
 
 class ConsistencyLevel:
-    """Represents the consistency levels supported for Azure Cosmos client
-    operations.
+    """Names of the consistency levels configured on a database account.
 
-    The requested ConsistencyLevel must match or be weaker than that provisioned
-    for the database account. Consistency levels.
+    To select how the SDK reads data, use the ``read_consistency_strategy``
+    keyword. Not every account consistency level is a read strategy.
 
     Consistency levels by order of strength are Strong, BoundedStaleness,
     Session, ConsistentPrefix and Eventual.
@@ -217,7 +216,7 @@ class ConnectionMode:
 
 
 class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
-    """Represents the Connection policy associated with a CosmosClientConnection.
+    """Represents the connection policy for a Cosmos client.
 
     :ivar int RequestTimeout:
         Gets or sets the request timeout (time to wait for a response from a
@@ -344,24 +343,3 @@ class _OperationType:
             _OperationType.SqlQuery,
             _OperationType.QueryPlan
         )
-
-class _QueryFeature:
-    NoneQuery: Literal["NoneQuery"] = "NoneQuery"
-    Aggregate: Literal["Aggregate"] = "Aggregate"
-    CompositeAggregate: Literal["CompositeAggregate"] = "CompositeAggregate"
-    Distinct: Literal["Distinct"] = "Distinct"
-    GroupBy: Literal["GroupBy"] = "GroupBy"
-    MultipleAggregates: Literal["MultipleAggregates"] = "MultipleAggregates"
-    MultipleOrderBy: Literal["MultipleOrderBy"] = "MultipleOrderBy"
-    OffsetAndLimit: Literal["OffsetAndLimit"] = "OffsetAndLimit"
-    OrderBy: Literal["OrderBy"] = "OrderBy"
-    Top: Literal["Top"] = "Top"
-    NonStreamingOrderBy: Literal["NonStreamingOrderBy"] = "NonStreamingOrderBy"
-    HybridSearch: Literal["HybridSearch"] = "HybridSearch"
-    CountIf: Literal["CountIf"] = "CountIf"
-    WeightedRankFusion: Literal["WeightedRankFusion"] = "WeightedRankFusion"
-
-class _DistinctType:
-    NoneType: Literal["None"] = "None"
-    Ordered: Literal["Ordered"] = "Ordered"
-    Unordered: Literal["Unordered"] = "Unordered"

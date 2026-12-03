@@ -19,20 +19,10 @@ from typing import Any, Optional, Sequence, Tuple
 from .._availability_strategy_config import (
     CrossRegionHedgingStrategy, DEFAULT_THRESHOLD_MS, reject_threshold_steps,
 )
-from ..documents import ConsistencyLevel
 from .constants import FAULT_INJECTION_ENV_VAR
 from .contracts import PreparedClientConfig, PreparedFaultInjectionRule
 from ._immutable import freeze_headers
-from .request_settings import reject_trigger_header
-
-# The public consistency names; azure.cosmos._rust maps them to read settings.
-_ALL_CONSISTENCY_LEVELS = (
-    ConsistencyLevel.Strong,
-    ConsistencyLevel.BoundedStaleness,
-    ConsistencyLevel.Session,
-    ConsistencyLevel.Eventual,
-    ConsistencyLevel.ConsistentPrefix,
-)
+from .request_settings import reject_unsupported_header
 
 _FAULT_OPERATION_TYPES = frozenset(
     (
@@ -99,7 +89,7 @@ def build_client_config(
     throttling_max_retry_wait_time_seconds: Optional[float] = None,
     availability_strategy: Any = None,
     user_agent_suffix: Optional[str] = None,
-    consistency_level: Optional[str] = None,
+    read_consistency_strategy: Optional[str] = None,
     utf8_decoding_mode: Optional[str] = None,
     operation_timeout_seconds: Optional[float] = None,
     fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -123,8 +113,8 @@ def build_client_config(
     :paramtype availability_strategy: typing.Any
     :keyword user_agent_suffix: Optional application label appended to the User-Agent.
     :paramtype user_agent_suffix: str or None
-    :keyword consistency_level: Requested Python consistency name, or None for the account default.
-    :paramtype consistency_level: str or None
+    :keyword read_consistency_strategy: Default strategy for reads, or None to leave it unset.
+    :paramtype read_consistency_strategy: str or None
     :keyword utf8_decoding_mode: Strict or Lossy response decoding, or None for the default.
     :paramtype utf8_decoding_mode: str or None
     :keyword operation_timeout_seconds: Default time limit in seconds for each operation, or None.
@@ -167,11 +157,10 @@ def build_client_config(
     hedging_threshold_ms = _resolve_hedging(availability_strategy)
     # An empty label should not add anything to the User-Agent header.
     suffix = user_agent_suffix or None
-    consistency = _resolve_consistency_level(consistency_level)
     prepared_fault_rules = _prepare_fault_injection_rules(fault_injection_rules)
     prepared_headers = freeze_headers(headers if headers is not None else {})
     for name in prepared_headers:
-        reject_trigger_header(name)
+        reject_unsupported_header(name)
     if (
         not preferred
         and not excluded
@@ -180,7 +169,7 @@ def build_client_config(
             throttling_max_retry_wait_time_seconds,
             hedging_threshold_ms,
             suffix,
-            consistency,
+            read_consistency_strategy,
             utf8_decoding_mode,
             operation_timeout_seconds,
         ))
@@ -195,7 +184,7 @@ def build_client_config(
         throttling_max_retry_wait_time_seconds=throttling_max_retry_wait_time_seconds,
         hedging_threshold_ms=hedging_threshold_ms,
         user_agent_suffix=suffix,
-        consistency_level=consistency,
+        read_consistency_strategy=read_consistency_strategy,
         utf8_decoding_mode=utf8_decoding_mode,
         operation_timeout_seconds=operation_timeout_seconds,
         fault_injection_rules=prepared_fault_rules,
@@ -421,26 +410,6 @@ def _prepare_fault_injection_rules(
             )
         )
     return tuple(prepared)
-
-
-def _resolve_consistency_level(consistency_level: Optional[str]) -> Optional[str]:
-    """Validate the requested read consistency level, using the account default for an empty value.
-
-    :param consistency_level: Python consistency name, or None.
-    :type consistency_level: str or None
-    :return: Validated name, or None for absent or empty input.
-    :rtype: str or None
-    """
-    if not consistency_level:
-        return None
-    if consistency_level in _ALL_CONSISTENCY_LEVELS:
-        return consistency_level
-    raise ValueError(
-        "consistency_level {!r} is not a recognized Cosmos consistency level; "
-        "expected one of {}.".format(
-            consistency_level, ", ".join(_ALL_CONSISTENCY_LEVELS)
-        )
-    )
 
 
 def _resolve_hedging(availability_strategy: Any) -> Optional[int]:

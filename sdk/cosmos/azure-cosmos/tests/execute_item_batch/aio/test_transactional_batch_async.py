@@ -44,13 +44,13 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         # Key-auth client for control-plane (container create/delete)
         self.TEST_DATABASE_ID = settings.unique_database_id("batch-parity-async")
-        self.key_client = clients.create_setup_client_async(_backend="rust")
+        self.key_client = clients.create_setup_client_async()
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
         self.key_database = await self.key_client.create_database(self.TEST_DATABASE_ID)
         self.addAsyncCleanup(self.key_client.delete_database, self.TEST_DATABASE_ID)
 
-        self.client = clients.create_data_client_async(_backend="rust")
+        self.client = clients.create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self.test_database = self.client.get_database_client(self.TEST_DATABASE_ID)

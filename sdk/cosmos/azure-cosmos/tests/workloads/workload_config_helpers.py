@@ -31,3 +31,8 @@ def manage_client_lifecycle(environ=None):
         )
         current = converted
     return True if current is None else current
+
+
+def configured_driver_ppcb():
+    """Configured base value, not effective account-level partition failover state."""
+    return os.environ.get("AZURE_COSMOS_PPCB_ENABLED", "true") == "true"

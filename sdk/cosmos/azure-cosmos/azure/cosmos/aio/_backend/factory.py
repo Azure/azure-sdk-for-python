@@ -11,13 +11,10 @@ from typing import Any, Mapping, Optional, Sequence
 from azure.cosmos._backend.factory import _make_backend
 from azure.cosmos.runtime import CosmosRuntime
 
-from .cosmos_backend import AsyncCosmosBackend
-from .legacy import ASYNC_LEGACY_BACKEND
 from .binding_adapter import AsyncBindingAdapter
 
 
 def make_async_backend(
-    explicit: Optional[str],
     *,
     url: Optional[str] = None,
     credential: Any = None,
@@ -29,15 +26,13 @@ def make_async_backend(
     throttling_max_retry_wait_time_seconds: Optional[float] = None,
     availability_strategy: Any = None,
     user_agent_suffix: Optional[str] = None,
-    consistency_level: Optional[str] = None,
+    read_consistency_strategy: Optional[str] = None,
     utf8_decoding_mode: Optional[str] = None,
     fault_injection_rules: Any = None,
     headers: Optional[Mapping[str, str]] = None,
-) -> AsyncCosmosBackend:
+) -> AsyncBindingAdapter:
     """Create the async adapter synchronously without starting the default runtime.
 
-    :param explicit: Private backend selection, or None to consult the environment.
-    :type explicit: str or None
     :keyword url: Account endpoint URL.
     :paramtype url: str or None
     :keyword credential: Account key, master-key mapping, or synchronous or asynchronous token credential.
@@ -59,8 +54,8 @@ def make_async_backend(
     :paramtype availability_strategy: typing.Any
     :keyword user_agent_suffix: Optional application label appended to the User-Agent.
     :paramtype user_agent_suffix: str or None
-    :keyword consistency_level: Requested Python consistency name, or None for the account default.
-    :paramtype consistency_level: str or None
+    :keyword read_consistency_strategy: Default strategy for reads, or None to leave it unset.
+    :paramtype read_consistency_strategy: str or None
     :keyword utf8_decoding_mode: Strict or Lossy response decoding, or None for the default.
     :paramtype utf8_decoding_mode: str or None
     :keyword fault_injection_rules: Internal test-only fault rule mappings, or None.
@@ -68,12 +63,10 @@ def make_async_backend(
     :keyword headers: Default application request headers, or None.
     :paramtype headers: typing.Mapping[str, str] or None
     :return: The async adapter; no driver handle is created yet.
-    :rtype: ~azure.cosmos.aio._backend.cosmos_backend.AsyncCosmosBackend
+    :rtype: ~azure.cosmos.aio._backend.binding_adapter.AsyncBindingAdapter
     """
     return _make_backend(
-        explicit,
         rust_backend_type=AsyncBindingAdapter,
-        legacy_backend=ASYNC_LEGACY_BACKEND,
         allow_async_credential=True,
         url=url,
         credential=credential,
@@ -85,7 +78,7 @@ def make_async_backend(
         throttling_max_retry_wait_time_seconds=throttling_max_retry_wait_time_seconds,
         availability_strategy=availability_strategy,
         user_agent_suffix=user_agent_suffix,
-        consistency_level=consistency_level,
+        read_consistency_strategy=read_consistency_strategy,
         utf8_decoding_mode=utf8_decoding_mode,
         fault_injection_rules=fault_injection_rules,
         headers=headers,

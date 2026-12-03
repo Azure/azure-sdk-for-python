@@ -18,9 +18,7 @@ import threading
 import time
 from typing import (
     Any,
-    Awaitable,
     Callable,
-    Dict,
     Iterator,
     Mapping,
     Optional,
@@ -29,26 +27,23 @@ from typing import (
 from azure.core.async_paging import AsyncList
 from azure.core.utils import CaseInsensitiveDict
 
+from ._client_context import CosmosClientContext
 from .._backend.capabilities import OperationRouting
 from .._backend.contracts import BackendResponse, PreparedRequest
-from .._constants import _Constants as Constants
 from .._cosmos_responses import CosmosAsyncItemPaged, CosmosItemPaged
-from .._feed_ranges_rust_routing import (
+from .._feed_range_requests import (
     build_partition_key_range_request,
     build_feed_range_subset_request,
     build_read_feed_ranges_request,
-    can_use_rust_partition_key_range,
-    can_use_rust_read_feed_ranges,
+    is_read_feed_ranges_supported,
     parse_partition_key_range_payload,
     parse_is_feed_range_subset_payload,
     parse_read_feed_ranges_payload,
     validate_read_feed_ranges_force_refresh,
 )
-from .._change_feed.feed_range_internal import FeedRangeInternalEpk
 from .._helpers._response_parse import build_response_headers, parse_response_body, process_backend_response
 from .._helpers._item_prep import prepare_item_deadline
 from .._operation_deadline import remaining_timeout, run_with_deadline
-from .._routing.routing_range import Range
 from .._telemetry import trace_operation, trace_operation_async
 
 
@@ -118,52 +113,29 @@ def _parse_subset_response(response: BackendResponse) -> bool:
     :rtype: bool
     """
     return parse_is_feed_range_subset_payload(
-        process_backend_response(response, client_connection=None, response_hook=None)
+        process_backend_response(response)
     )
 
 
-def _partition_key_range_parser(client_connection: Any) -> Callable[[BackendResponse], dict[str, Any]]:
+def _partition_key_range_parser(client_context: CosmosClientContext) -> Callable[[BackendResponse], dict[str, Any]]:
     """Return a function that reads the feed range from a feed_range_from_partition_key response.
 
-    :param client_connection: Connection that keeps the last response headers.
-    :type client_connection: Any
+    :param client_context: Client context that owns the historical header view.
+    :type client_context: CosmosClientContext
     :return: The response-reading function.
     :rtype: Callable[[BackendResponse], dict[str, Any]]
     """
     def parse(response: BackendResponse) -> dict[str, Any]:
         return parse_partition_key_range_payload(
-            process_backend_response(response, client_connection=client_connection, response_hook=None)
+            process_backend_response(response, response_state=client_context.response_state)
         )
     return parse
 
 
-def _container_rid(
-    client_connection: Any,
-    container_link: str,
-    properties: Mapping[str, Any],
-) -> str:
-    """Return the container resource ID used by the legacy routing map.
-
-    :param client_connection: Connection with the cached container properties.
-    :type client_connection: Any
-    :param str container_link: Container link used to look up cached properties.
-    :param properties: Properties returned for the container.
-    :type properties: Mapping[str, Any]
-    :return: The container resource ID.
-    :rtype: str
-    """
-    rid = properties.get("_rid")
-    if isinstance(rid, str):
-        return rid
-    # Some connections fill the cache instead of returning the properties.
-    return client_connection._container_properties_cache[container_link]["_rid"]  # pylint: disable=protected-access
-
-
 def read_feed_ranges(
     *,
-    client_connection: Any,
+    client_context: CosmosClientContext,
     container_link: str,
-    get_properties: Callable[[], Mapping[str, Any]],
     force_refresh: bool,
     kwargs: Mapping[str, Any],
     telemetry_owner: Any = None,
@@ -175,9 +147,8 @@ def read_feed_ranges(
     any other keyword, including ``tracing_options`` and ``tracing_attributes``,
     raises TypeError when iteration starts.
 
-    :keyword Any client_connection: Connection providing the selected backend.
+    :keyword CosmosClientContext client_context: The owning client's context.
     :keyword str container_link: Container link made from database and container names.
-    :keyword callable get_properties: Reads the container's properties. Used only by the legacy lookup.
     :keyword bool force_refresh: Whether to refresh the cached range information first.
     :keyword Mapping[str, Any] kwargs: The caller's keyword arguments, kept until iteration starts.
     :keyword Any telemetry_owner: Container object used for tracing the fetch.
@@ -186,39 +157,15 @@ def read_feed_ranges(
     """
     validate_read_feed_ranges_force_refresh(force_refresh)
     kwargs = dict(kwargs)
-    backend = client_connection._backend  # pylint: disable=protected-access
-    supported = can_use_rust_read_feed_ranges(
-        backend=backend, kwargs=kwargs
+    backend = client_context.adapter
+    supported = is_read_feed_ranges_supported(
+        kwargs=kwargs
     )
     result = _FeedRangesResult()
 
     def get_next(
         continuation_token: Optional[str],
     ) -> list[dict[str, Any]]:
-        def run_legacy() -> list[dict[str, Any]]:
-            if force_refresh:
-                client_connection.refresh_routing_map_provider()
-            properties = get_properties()
-            feed_options: Dict[str, Any] = {
-                Constants.ContainerRID: _container_rid(
-                    client_connection, container_link, properties
-                )
-            }
-            partition_key_ranges = (
-                client_connection._routing_map_provider.get_overlapping_ranges(  # pylint: disable=protected-access
-                    container_link,
-                    [Range("", "FF", True, False)],
-                    feed_options,
-                    **kwargs,
-                )
-            )
-            return [
-                FeedRangeInternalEpk(
-                    Range.PartitionKeyRangeToRange(partition_key_range)
-                ).to_dict()
-                for partition_key_range in partition_key_ranges
-            ]
-
         @trace_operation(
             binding_operation="read_feed_ranges",
             operation_name="read_feed_ranges",
@@ -235,7 +182,6 @@ def read_feed_ranges(
                     force_refresh=force_refresh,
                 ),
                 routing=OperationRouting("read_feed_ranges", supported),
-                legacy_call=run_legacy,
                 process_response=result.process_response,
                 deadline=deadline,
             )
@@ -260,54 +206,44 @@ def read_feed_ranges(
 
 def feed_range_from_partition_key(
     *,
-    client_connection: Any,
+    client_context: CosmosClientContext,
     container_link: str,
     partition_key_value: Any,
 ) -> dict[str, Any]:
     """Return the feed range that holds one partition key.
 
-    :keyword Any client_connection: Connection that sends the request and keeps the last response headers.
+    :keyword CosmosClientContext client_context: The owning client's context.
     :keyword str container_link: Container link made from database and container names.
     :keyword Any partition_key_value: The partition key value.
     :return: The feed-range dictionary for the partition key.
     :rtype: dict[str, Any]
     """
-    backend = client_connection._backend  # pylint: disable=protected-access
+    backend = client_context.adapter
     return backend.run_operation(
         build_request=lambda: build_partition_key_range_request(
             container_link=container_link,
             partition_key_value=partition_key_value,
         ),
-        routing=OperationRouting(
-            "feed_range_from_partition_key",
-            can_use_rust_partition_key_range(
-                backend=backend
-            ),
-        ),
-        process_response=_partition_key_range_parser(client_connection),
+        routing=OperationRouting("feed_range_from_partition_key"),
+        process_response=_partition_key_range_parser(client_context),
     )
 
 
 def is_feed_range_subset(
     *,
-    client_connection: Any,
+    client_context: CosmosClientContext,
     parent_feed_range: dict[str, Any],
     child_feed_range: dict[str, Any],
 ) -> bool:
     """Check whether the child feed range lies inside the parent feed range.
 
-    :keyword Any client_connection: Connection that runs the operation.
+    :keyword CosmosClientContext client_context: The owning client's context.
     :keyword dict[str, Any] parent_feed_range: The feed range that may contain the child.
     :keyword dict[str, Any] child_feed_range: The feed range to check.
     :return: True if the child range is inside the parent range.
     :rtype: bool
     """
-    backend = client_connection._backend  # pylint: disable=protected-access
-
-    def run_legacy() -> bool:
-        parent = FeedRangeInternalEpk.from_json(parent_feed_range)
-        child = FeedRangeInternalEpk.from_json(child_feed_range)
-        return child.get_normalized_range().is_subset(parent.get_normalized_range())
+    backend = client_context.adapter
 
     return backend.run_operation(
         build_request=lambda: build_feed_range_subset_request(
@@ -315,25 +251,22 @@ def is_feed_range_subset(
             child_feed_range=child_feed_range,
         ),
         routing=OperationRouting("is_feed_range_subset"),
-        legacy_call=run_legacy,
         process_response=_parse_subset_response,
     )
 
 
 def read_feed_ranges_async(
     *,
-    client_connection: Any,
+    client_context: CosmosClientContext,
     container_link: str,
-    get_properties: Callable[[], Awaitable[Mapping[str, Any]]],
     force_refresh: bool,
     kwargs: Mapping[str, Any],
     telemetry_owner: Any = None,
 ) -> CosmosAsyncItemPaged:
     """Return an async pager that fetches the container's ranges on first iteration.
 
-    :keyword Any client_connection: Connection providing the selected backend.
+    :keyword CosmosClientContext client_context: The owning client's context.
     :keyword str container_link: Container link made from database and container names.
-    :keyword callable get_properties: Awaits the container's properties. Used only by the legacy lookup.
     :keyword bool force_refresh: Whether to refresh the cached range information first.
     :keyword Mapping[str, Any] kwargs: The caller's keyword arguments, kept until iteration starts.
     :keyword Any telemetry_owner: Container object used for tracing the fetch.
@@ -342,9 +275,9 @@ def read_feed_ranges_async(
     """
     validate_read_feed_ranges_force_refresh(force_refresh)
     kwargs = dict(kwargs)
-    backend = client_connection._backend  # pylint: disable=protected-access
-    supported = can_use_rust_read_feed_ranges(
-        backend=backend, kwargs=kwargs
+    backend = client_context.adapter
+    supported = is_read_feed_ranges_supported(
+        kwargs=kwargs
     )
     result = _FeedRangesResult()
 
@@ -356,30 +289,6 @@ def read_feed_ranges_async(
                 container_link=container_link,
                 force_refresh=force_refresh,
             )
-
-        async def run_legacy() -> list[dict[str, Any]]:
-            if force_refresh:
-                await client_connection.refresh_routing_map_provider()
-            properties = await get_properties()
-            feed_options: Dict[str, Any] = {
-                Constants.ContainerRID: _container_rid(
-                    client_connection, container_link, properties
-                )
-            }
-            partition_key_ranges = (
-                await client_connection._routing_map_provider.get_overlapping_ranges(  # pylint: disable=protected-access
-                    container_link,
-                    [Range("", "FF", True, False)],
-                    feed_options,
-                    **kwargs,
-                )
-            )
-            return [
-                FeedRangeInternalEpk(
-                    Range.PartitionKeyRangeToRange(partition_key_range)
-                ).to_dict()
-                for partition_key_range in partition_key_ranges
-            ]
 
         @trace_operation_async(
             binding_operation="read_feed_ranges",
@@ -395,7 +304,6 @@ def read_feed_ranges_async(
                 lambda: backend.run_operation(
                     build_request=build_request,
                     routing=OperationRouting("read_feed_ranges", supported),
-                    legacy_call=run_legacy,
                     process_response=result.process_response,
                     deadline=deadline,
                 ),
@@ -422,19 +330,19 @@ def read_feed_ranges_async(
 
 async def feed_range_from_partition_key_async(
     *,
-    client_connection: Any,
+    client_context: CosmosClientContext,
     container_link: str,
     partition_key_value: Any,
 ) -> dict[str, Any]:
     """Return the feed range that contains the partition key.
 
-    :keyword Any client_connection: Connection that sends the request and keeps the last response headers.
+    :keyword CosmosClientContext client_context: The owning client's context.
     :keyword str container_link: Container link made from database and container names.
     :keyword Any partition_key_value: The partition key value.
     :return: The feed-range dictionary for the partition key.
     :rtype: dict[str, Any]
     """
-    backend = client_connection._backend  # pylint: disable=protected-access
+    backend = client_context.adapter
 
     def build_request() -> PreparedRequest:
         return build_partition_key_range_request(
@@ -444,31 +352,26 @@ async def feed_range_from_partition_key_async(
 
     return await backend.run_operation(
         build_request=build_request,
-        routing=OperationRouting(
-            "feed_range_from_partition_key",
-            can_use_rust_partition_key_range(
-                backend=backend
-            ),
-        ),
-        process_response=_partition_key_range_parser(client_connection),
+        routing=OperationRouting("feed_range_from_partition_key"),
+        process_response=_partition_key_range_parser(client_context),
     )
 
 
 async def is_feed_range_subset_async(
     *,
-    client_connection: Any,
+    client_context: CosmosClientContext,
     parent_feed_range: dict[str, Any],
     child_feed_range: dict[str, Any],
 ) -> bool:
     """Return whether the parent range contains the child range.
 
-    :keyword Any client_connection: Connection that runs the operation.
+    :keyword CosmosClientContext client_context: The owning client's context.
     :keyword dict[str, Any] parent_feed_range: The feed range that may contain the child.
     :keyword dict[str, Any] child_feed_range: The feed range to check.
     :return: True if the child range is inside the parent range.
     :rtype: bool
     """
-    backend = client_connection._backend  # pylint: disable=protected-access
+    backend = client_context.adapter
 
     def build_request() -> PreparedRequest:
         return build_feed_range_subset_request(
@@ -476,14 +379,8 @@ async def is_feed_range_subset_async(
             child_feed_range=child_feed_range,
         )
 
-    async def run_legacy() -> bool:
-        parent = FeedRangeInternalEpk.from_json(parent_feed_range)
-        child = FeedRangeInternalEpk.from_json(child_feed_range)
-        return child.get_normalized_range().is_subset(parent.get_normalized_range())
-
     return await backend.run_operation(
         build_request=build_request,
         routing=OperationRouting("is_feed_range_subset"),
-        legacy_call=run_legacy,
         process_response=_parse_subset_response,
     )

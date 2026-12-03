@@ -27,7 +27,6 @@ from azure.cosmos._backend._binding_conversions import build_container_metadata
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.errors import BindingProtocolError
 from azure.cosmos._helpers._client_context import ClientLastResponseHeaders
-from azure.cosmos._helpers._pk_extract import extract_partition_key_value
 from azure.cosmos._helpers._item_operations import ItemHelper
 from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
 from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
@@ -79,59 +78,6 @@ def test_metadata_keeps_kind_and_system_key_and_cannot_be_changed_rust(kind, sys
     assert result == ContainerMetadata("rid", ("/pk",), kind, system_key)
     with pytest.raises(FrozenInstanceError):
         result.rid = "changed"
-
-
-@pytest.mark.parametrize(
-    "kind,paths,body,expected",
-    [
-        ("Hash", ("/pk",), {"pk": "customerA"}, "customerA"),
-        ("Hash", ("/address/city",), {"address": {"city": "Seattle"}}, "Seattle"),
-        ("MultiHash", ("/a", "/b"), {"a": "x", "b": "y"}, ["x", "y"]),
-        ("MultiHash", ("/a", "/b"), {"a": "x"}, ["x", None]),
-        ("MultiHash", ("/pk",), {"pk": "x"}, ["x"]),
-        ("Range", ("/pk",), {"pk": "x"}, "x"),
-    ],
-)
-def test_extraction_uses_kind_not_path_count_rust(kind, paths, body, expected):
-    """The shape of the partition key value depends on the kind, not on the number of
-    paths.
-
-    A ``MultiHash`` container always gives a list, even when it has only one path.
-    ``Hash`` and ``Range`` containers give a single value.
-
-    A nested path such as ``/address/city`` reads the value inside the nested
-    object. When a ``MultiHash`` item is missing one value, that position holds
-    ``None``, so the list keeps its length.
-    """
-    assert (
-        extract_partition_key_value(ContainerMetadata("rid", paths, kind), body)
-        == expected
-    )
-
-
-@pytest.mark.parametrize(
-    "flag,expected", [(True, _Empty), (False, _Undefined), (None, _Undefined)]
-)
-def test_missing_partition_key_value_depends_on_system_key_rust(flag, expected):
-    """An item with no partition key value gives "empty" or "undefined", depending on
-    the system-key flag.
-
-    With ``True`` the result is "empty". With ``False``, or when the flag is unknown
-    (``None``), the result is "undefined". The two are sent to the service in
-    different forms.
-    """
-    metadata = ContainerMetadata("rid", ("/pk",), "Hash", flag)
-    assert isinstance(extract_partition_key_value(metadata, {"id": "item"}), expected)
-
-
-def test_container_without_partition_key_definition_gives_empty_rust():
-    """A container with no partition key definition gives "empty", even when the item
-    has a ``pk`` field.
-
-    With no paths there is nothing to read, so the field is ignored.
-    """
-    metadata = build_container_metadata(("rid", (), None, None))
-    assert isinstance(extract_partition_key_value(metadata, {"pk": "ignored"}), _Empty)
 
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
@@ -328,7 +274,7 @@ def test_each_point_operation_makes_only_its_item_call_rust(
     method = op + ("_async" if case.asynchronous else "")
     monkeypatch.setattr(case.module._rust_module, method, case.item_call, raising=False)
     arguments = {"container_link": "dbs/db/colls/c"}
-    if op != "create_item":
+    if op not in ("create_item", "upsert_item"):
         arguments["item_id"] = "item"
     if op in ("create_item", "upsert_item", "replace_item"):
         arguments["body"] = {"id": "item", "pk": "key"}

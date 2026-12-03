@@ -1,15 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copies of the async cross-partition query tests.
+"""Async cross-partition query tests.
 
-Source: ``tests/test_query_cross_partition_async.py``. The class name, lane
-markers, query inputs and assertions match the original, except that simple
-non-VALUE aggregates now succeed in V5; method names add
-``_rust``. Each test owns a unique database (key-auth Rust client for control
-plane, Rust data client for data plane) with the original 5-partition ``/pk``
-container, and always deletes it. Rust-backed clients reject
-``multiple_write_locations`` (Rust owns multi-write routing), so the original's
-circuit-breaker toggle is omitted.
+Simple non-VALUE aggregates succeed. Each test owns a unique database (key-auth Rust client
+for control plane, Rust data client for data plane) with the original 5-partition ``/pk``
+container, and always deletes it. Rust-backed clients reject ``multiple_write_locations``
+(Rust owns multi-write routing), so the original's circuit-breaker toggle is omitted.
 
 Run with::
 
@@ -35,8 +31,6 @@ from config.settings import TestSettings, unique_database_id
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADQuery
 class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
-    """Rust-path copy of tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync."""
-
     created_db: DatabaseProxy = None
     key_db: DatabaseProxy = None
     created_container: ContainerProxy = None
@@ -53,12 +47,12 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         # Closed decision: Rust owns endpoint discovery and multi-write routing
         #. Rust-backed clients reject the
         # original's multiple_write_locations argument (even False), so it is omitted.
-        self.key_client = CosmosClient(self.host, self.masterKey, _backend="rust")
+        self.key_client = CosmosClient(self.host, self.masterKey)
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
         self.key_db = await self.key_client.create_database(self.TEST_DATABASE_ID)
         self.addAsyncCleanup(self.key_client.delete_database, self.TEST_DATABASE_ID)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self.created_db = self.client.get_database_client(self.TEST_DATABASE_ID)
@@ -73,8 +67,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         self.key_container = self.key_db.get_container_client(created_container_ref.id)
 
     async def test_first_and_last_slashes_trimmed_for_query_string_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_first_and_last_slashes_trimmed_for_query_string_async
         doc_id = 'myId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         await self.created_container.create_item(body=document_definition)
@@ -88,8 +80,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         assert iter_list[0]['id'] == doc_id
 
     async def test_populate_query_metrics_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_populate_query_metrics_async
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         await self.created_container.create_item(body=document_definition)
@@ -106,27 +96,24 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
 
         if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                        "query metrics header is missing (known gap 36)"
+                        "query metrics header is missing"
                         ". The query ran.")
         metrics_header_name = 'x-ms-documentdb-query-metrics'
-        assert metrics_header_name in self.created_container.client_connection.last_response_headers
-        metrics_header = self.created_container.client_connection.last_response_headers[metrics_header_name]
+        assert metrics_header_name in self.created_container.last_response_headers
+        metrics_header = self.created_container.last_response_headers[metrics_header_name]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         assert len(metrics) > 1
         assert all(['=' in x for x in metrics])
 
-    # Known gap 36: query advice is dropped by the driver's response headers on both transports.
+    # query advice is dropped by the driver's response headers on both transports.
     @pytest.mark.skip(
         reason=(
             "driver-gap: the x-ms-cosmos-query-advice response header never reaches Python, with "
-            "Gateway V2 on or off (known gap 36)"
-            ". "
-            "The original skip cites the emulator; the legacy test passes on a live account."
+            "Gateway V2 on or off."
         )
     )
     async def test_populate_query_advice_rust(self):
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_populate_query_advice
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {
             'pk': 'pk', 'id': doc_id, 'name': 'test document',
@@ -143,7 +130,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1000" in query_advice
 
@@ -153,7 +140,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1002" in query_advice
 
@@ -163,7 +150,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1003" in query_advice
 
@@ -173,7 +160,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1004" in query_advice
 
@@ -183,7 +170,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1007" in query_advice
 
@@ -193,7 +180,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1008" in query_advice
 
@@ -203,12 +190,11 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1009" in query_advice
 
     async def test_non_value_aggregate_queries_async_rust(self):
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_unsupported_queries_async
         assert [item async for item in self.created_container.query_items(
             query='SELECT COUNT(1) FROM c')] == [{'$1': 0}]
         queries = ['SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
@@ -221,14 +207,10 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
                 assert e.status_code == 400
 
     async def test_query_with_non_overlapping_pk_ranges_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_query_with_non_overlapping_pk_ranges_async
         query_iterable = self.created_container.query_items("select * from c where c.pk='1' or c.pk='2'")
         assert [item async for item in query_iterable] == []
 
     async def test_paging_with_continuation_token_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_paging_with_continuation_token_async
         document_definition = {'pk': 'pk', 'id': '1'}
         await self.created_container.upsert_item(body=document_definition)
         document_definition = {'pk': 'pk', 'id': '2'}
@@ -252,8 +234,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         assert second_page['id'] == second_page_fetched_with_continuation_token['id']
 
     async def test_cross_partition_query_with_continuation_token_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_cross_partition_query_with_continuation_token_async
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         await self.created_container.create_item(body=document_definition)
         document_definition = {'pk': 'pk2', 'id': str(uuid.uuid4())}
@@ -274,7 +254,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         assert second_page['id'] == second_page_fetched_with_continuation_token['id']
 
     async def test_value_max_query_async_rust(self):
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_value_max_query_async
         await self.created_container.create_item(
             {"id": str(uuid.uuid4()), "isComplete": True, "version": 3, "lookupVersion": "console_version"})
         await self.created_container.create_item(
@@ -288,8 +267,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         assert item_list[0] == 3
 
     async def test_continuation_token_size_limit_query_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_continuation_token_size_limit_query_async
         for i in range(1, 1000):
             await self.created_container.create_item(body=dict(pk='123', id=str(i), some_value=str(i % 3)))
         query = "Select * from c where c.some_value='2'"
@@ -309,8 +286,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         print("Test done")
 
     async def test_cross_partition_query_response_hook_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_cross_partition_query_response_hook_async
         created_collection_ref = await self.key_db.create_container_if_not_exists(
             id="query_response_hook_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -336,8 +311,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(created_collection_ref.id)
 
     async def test_cross_partition_query_pagination_with_max_item_count_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_cross_partition_query_pagination_with_max_item_count_async
         """Test cross-partition pagination showing per-page limits and total results."""
         created_collection_ref = await self.key_db.create_container(
             "cross_partition_pagination_test_" + str(uuid.uuid4()),
@@ -393,11 +366,9 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
     # TODO: migrate to AAD once service-side RBAC activation window (403/5302) fix ships.
     @pytest.mark.skipif(
         TestSettings.data_auth_mode == 'aad',
-        reason="environment-gap: Query ENV-4 - post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
+        reason="environment-gap: role assignments may not be active immediately after creation (403/5302)",
     )
     async def test_cross_partition_query_pagination_counting_results_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_cross_partition_query_pagination_counting_results_async
         """Test counting total results while paginating across partitions."""
         created_collection_ref = await self.key_db.create_container(
             "cross_partition_count_test_" + str(uuid.uuid4()),
@@ -458,8 +429,6 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(created_collection_ref.id)
 
     async def test_offset_limit_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_offset_limit_async
         values = []
         for i in range(10):
             document_definition = {'pk': i, 'id': 'myId' + str(uuid.uuid4()), 'value': i // 3}
@@ -497,10 +466,8 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
                                                  query='SELECT * from c ORDER BY c.pk OFFSET 100 LIMIT 1',
                                                  results=[])
 
-    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
+    @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
     async def test_distinct_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_distinct_async
         created_database = self.created_db
         distinct_field = 'distinct_field'
         pk_field = "pk"
@@ -563,10 +530,8 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
 
         await self.key_db.delete_container(created_collection_ref.id)
 
-    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
+    @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
     async def test_distinct_on_different_types_and_field_orders_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_distinct_on_different_types_and_field_orders_async
         payloads = [
             {'id': str(uuid.uuid4()), 'f1': 1, 'f2': 'value', 'f3': 100000000000000000, 'f4': [1, 2, '3'],
              'f5': {'f6': {'f7': 2}}},

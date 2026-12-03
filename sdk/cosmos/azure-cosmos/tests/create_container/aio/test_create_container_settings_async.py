@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Async ``create_container`` stores the settings the caller asked for.
 
 A partition key cannot be changed after creation, so the stored settings must
@@ -27,7 +26,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.cosmosLong]
 
 def _create_client():
     return AsyncCosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     )
 
 
@@ -39,7 +38,7 @@ def database_id():
     """
     name = "create_container_a_" + uuid.uuid4().hex[:8]
     with CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     ) as client:
         try:
             client.create_database(id=name)
@@ -119,7 +118,7 @@ async def test_create_container_persists_ttl_and_unique_keys_and_isolates_hook_a
         assert properties["uniqueKeyPolicy"] == {"uniqueKeys": [{"paths": ["/code"]}]}
         assert container.id == properties["id"]
         assert "x-hook-only" not in properties.get_response_headers()
-        assert "x-hook-only" not in client.client_connection.last_response_headers
+        assert "x-hook-only" not in client.last_response_headers
         assert properties["defaultTtl"] == 3600
         assert properties["uniqueKeyPolicy"] == {"uniqueKeys": [{"paths": ["/code"]}]}
 

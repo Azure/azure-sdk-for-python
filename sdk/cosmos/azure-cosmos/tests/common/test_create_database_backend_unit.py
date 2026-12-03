@@ -8,9 +8,6 @@ account is needed.
 
 Reading a database on its own is tested in
 ``read_database/test_read_database_backend_unit.py``.
-
-Some tests also check the old request path (``core-python``). They will be removed
-when that path is removed.
 """
 
 from __future__ import annotations
@@ -36,10 +33,8 @@ from azure.core import MatchConditions
 from azure.core.exceptions import ServiceRequestError
 from azure.core.utils import CaseInsensitiveDict
 
-from azure.cosmos import _base as base
 from azure.cosmos._backend.cosmos_backend import CosmosBackend
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._backend.legacy import LEGACY_BACKEND
 from azure.cosmos._backend.operations import (
     OP_CREATE_DATABASE,
     OP_DELETE_DATABASE,
@@ -56,7 +51,6 @@ from azure.cosmos._helpers._request_database import (
 from azure.cosmos._helpers._database_operations import DatabaseHelper
 from azure.cosmos._helpers._client_context import CosmosClientContext, ClientOperationDefaults
 from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 from azure.cosmos.aio._cosmos_client import CosmosClient as AsyncCosmosClient
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.aio._helpers._database_operations import AsyncDatabaseHelper
@@ -141,7 +135,7 @@ def test_sync_helper_creates_database_and_returns_response_rust():
     adapter = _FakeBackend()
     hooks = []
 
-    result = DatabaseHelper(connection, adapter).create_database(
+    result = DatabaseHelper(CosmosClientContext(adapter, response_state=connection)).create_database(
         {"id": "db1"},
         {"offerThroughput": 400},
         response_hook=lambda headers, body: hooks.append((headers, body)),
@@ -152,38 +146,6 @@ def test_sync_helper_creates_database_and_returns_response_rust():
     assert wire_headers(adapter.prepared)["x-ms-offer-throughput"] == '400'
     assert connection.last_response_headers["x-ms-request-charge"] == "5.25"
     assert hooks[0][1] == {"id": "db1", "_rid": "rid1"}
-
-
-def test_sync_helper_old_request_path_calls_create_database_rust():
-    """On the old request path, the sync helper calls the connection's
-    ``CreateDatabase`` directly.
-
-    It passes the database, the options and extra keywords, but not
-    ``response_hook``. It then calls the caller's hook once itself.
-    """
-    connection = SimpleNamespace(
-        CreateDatabase=MagicMock(return_value=CosmosDict(
-            {"id": "db1"}, response_headers={"x-ms-request-charge": "4.0"},
-        )),
-        last_response_headers={"x-ms-request-charge": "4.0"},
-    )
-    hook_calls = []
-    result = DatabaseHelper(connection, LEGACY_BACKEND).create_database(
-        {"id": "db1"},
-        {"offerThroughput": 400},
-        response_hook=lambda headers, body: hook_calls.append((headers, body)),
-        kwargs={"custom": "value", "response_hook": MagicMock()},
-    )
-
-    assert result == {"id": "db1"}
-    connection.CreateDatabase.assert_called_once_with(
-        database={"id": "db1"},
-        options={"offerThroughput": 400},
-        custom="value",
-    )
-    assert hook_calls == [
-        ({"x-ms-request-charge": "4.0"}, {"id": "db1"})
-    ]
 
 
 def test_sync_helper_maps_conflict_to_resource_exists_rust():
@@ -199,7 +161,7 @@ def test_sync_helper_maps_conflict_to_resource_exists_rust():
     )
     hook_calls = []
     with pytest.raises(CosmosResourceExistsError):
-        DatabaseHelper(SimpleNamespace(last_response_headers={}), adapter).create_database(
+        DatabaseHelper(CosmosClientContext(adapter)).create_database(
             {"id": "db1"},
             {},
             response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -211,13 +173,9 @@ def test_sync_if_not_exists_returns_existing_database_with_one_read_rust():
     """When the database already exists, get-or-create sends only a read and returns
     its result.
 
-    The old request path's ``ReadDatabase`` and ``CreateDatabase`` are set to fail
-    if called, and neither is called. ``response_hook`` gets the read's headers and
-    body.
+    ``response_hook`` gets the read's headers and body.
     """
     connection = SimpleNamespace(
-        ReadDatabase=MagicMock(side_effect=AssertionError("old read called")),
-        CreateDatabase=MagicMock(),
         last_response_headers={"x-ms-request-charge": "1.0"},
     )
     adapter = _FakeBackend(
@@ -229,7 +187,7 @@ def test_sync_if_not_exists_returns_existing_database_with_one_read_rust():
     )
     hooks = []
 
-    result = DatabaseHelper(connection, adapter).create_database_if_not_exists(
+    result = DatabaseHelper(CosmosClientContext(adapter, response_state=connection)).create_database_if_not_exists(
         {"id": "db1"},
         {"offerThroughput": 400},
         response_hook=lambda headers, body: hooks.append((headers, body)),
@@ -237,8 +195,6 @@ def test_sync_if_not_exists_returns_existing_database_with_one_read_rust():
 
     assert result["_rid"] == "existing"
     assert [request.op for request in adapter.prepared_requests] == [OP_READ_DATABASE]
-    connection.ReadDatabase.assert_not_called()
-    connection.CreateDatabase.assert_not_called()
     assert hooks == [
         (
             {"x-ms-request-charge": "1.0"},
@@ -252,11 +208,9 @@ def test_sync_if_not_exists_creates_after_not_found_rust():
 
     ``offerThroughput`` is sent only on the create, because it only applies when a
     database is made. ``throughputBucket`` is sent on both. ``response_hook`` is
-    called once, with the create's response. The old request path is not used.
+    called once, with the create's response. The connection methods are not used.
     """
     connection = SimpleNamespace(
-        ReadDatabase=MagicMock(side_effect=AssertionError("old read called")),
-        CreateDatabase=MagicMock(side_effect=AssertionError("old create called")),
         last_response_headers={},
     )
     adapter = _FakeBackend(
@@ -271,7 +225,7 @@ def test_sync_if_not_exists_creates_after_not_found_rust():
     )
     hook_calls = []
 
-    result = DatabaseHelper(connection, adapter).create_database_if_not_exists(
+    result = DatabaseHelper(CosmosClientContext(adapter, response_state=connection)).create_database_if_not_exists(
         {"id": "db1"},
         {"offerThroughput": 400, "throughputBucket": 7},
         response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -293,8 +247,6 @@ def test_sync_if_not_exists_creates_after_not_found_rust():
             {"id": "db1", "_rid": "rid1"},
         )
     ]
-    connection.ReadDatabase.assert_not_called()
-    connection.CreateDatabase.assert_not_called()
 
 
 def test_sync_if_not_exists_reads_again_after_create_conflict_rust():
@@ -304,8 +256,6 @@ def test_sync_if_not_exists_reads_again_after_create_conflict_rust():
     The requests sent are read, create, read.
     """
     connection = SimpleNamespace(
-        ReadDatabase=MagicMock(side_effect=AssertionError("old read called")),
-        CreateDatabase=MagicMock(side_effect=AssertionError("old create called")),
         last_response_headers={},
     )
     adapter = _FakeBackend(
@@ -328,7 +278,7 @@ def test_sync_if_not_exists_reads_again_after_create_conflict_rust():
         ]
     )
 
-    result = DatabaseHelper(connection, adapter).create_database_if_not_exists(
+    result = DatabaseHelper(CosmosClientContext(adapter, response_state=connection)).create_database_if_not_exists(
         {"id": "db1"},
         {"offerThroughput": 400},
     )
@@ -339,79 +289,6 @@ def test_sync_if_not_exists_reads_again_after_create_conflict_rust():
         OP_CREATE_DATABASE,
         OP_READ_DATABASE,
     ]
-    connection.ReadDatabase.assert_not_called()
-    connection.CreateDatabase.assert_not_called()
-
-
-def test_sync_if_not_exists_old_request_path_returns_existing_database_rust():
-    """On the old request path, an existing database is returned from the read, and
-    ``CreateDatabase`` is not called.
-
-    The read does not get ``offerThroughput`` or ``autoUpgradePolicy``, which only
-    apply when creating, but it does get ``throughputBucket``. The caller's hook is
-    not passed to the read; it is called once with the read's result.
-    """
-    hook_calls = []
-    properties = CosmosDict(
-        {"id": "db1", "_rid": "existing"},
-        response_headers={"x-ms-request-charge": "1.0"},
-    )
-    connection = SimpleNamespace(
-        ReadDatabase=MagicMock(return_value=properties),
-        CreateDatabase=MagicMock(),
-        last_response_headers={"x-ms-request-charge": "1.0"},
-    )
-
-    result = DatabaseHelper(connection, LEGACY_BACKEND).create_database_if_not_exists(
-        {"id": "db1"},
-        {
-            "offerThroughput": 400,
-            "autoUpgradePolicy": '{"maxThroughput":4000}',
-            "throughputBucket": 7,
-        },
-        response_hook=lambda headers, body: hook_calls.append((headers, body)),
-    )
-
-    assert result["_rid"] == "existing"
-    read_options = connection.ReadDatabase.call_args.kwargs["options"]
-    assert "offerThroughput" not in read_options
-    assert "autoUpgradePolicy" not in read_options
-    assert read_options["throughputBucket"] == 7
-    connection.CreateDatabase.assert_not_called()
-    assert "response_hook" not in connection.ReadDatabase.call_args.kwargs
-    assert hook_calls == [
-        ({"x-ms-request-charge": "1.0"}, {"id": "db1", "_rid": "existing"})
-    ]
-
-
-def test_sync_if_not_exists_old_request_path_reads_again_after_conflict_rust():
-    """On the old request path, a 409 from the create also leads to a second read,
-    which returns the database the other caller created.
-    """
-    connection = SimpleNamespace(
-        ReadDatabase=MagicMock(
-            side_effect=[
-                CosmosResourceNotFoundError(status_code=404, message="missing"),
-                {"id": "db1", "_rid": "winner"},
-            ]
-        ),
-        CreateDatabase=MagicMock(
-            side_effect=CosmosResourceExistsError(status_code=409, message="race")
-        ),
-        last_response_headers={},
-    )
-
-    result = DatabaseHelper(connection, LEGACY_BACKEND).create_database_if_not_exists(
-        {"id": "db1"},
-        {"offerThroughput": 400},
-    )
-
-    assert result["_rid"] == "winner"
-    assert connection.ReadDatabase.call_count == 2
-    connection.CreateDatabase.assert_called_once_with(
-        database={"id": "db1"},
-        options={"offerThroughput": 400},
-    )
 
 
 def test_async_helper_creates_database_and_calls_hook_rust():
@@ -424,7 +301,7 @@ def test_async_helper_creates_database_and_calls_hook_rust():
         connection = SimpleNamespace(last_response_headers={})
         adapter = _AsyncFakeBackend()
         hook_calls = []
-        result = await AsyncDatabaseHelper(connection, adapter).create_database(
+        result = await AsyncDatabaseHelper(CosmosClientContext(adapter, response_state=connection)).create_database(
             {"id": "db1"},
             {"throughputBucket": 9},
             response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -439,45 +316,6 @@ def test_async_helper_creates_database_and_calls_hook_rust():
         ]
 
     asyncio.run(run())
-
-
-@pytest.mark.parametrize(
-    "options,expected",
-    [
-        # Nothing supplied: return None so the resource method keeps its
-        # existing "fall back to the client's default headers" behavior.
-        (None, None),
-        ({}, None),
-        ({"initialHeaders": {}}, None),
-        # Supplied: the caller's headers layer over the defaults.
-        (
-            {"initialHeaders": {"x-custom": "value"}},
-            {"x-ms-version": "2020-07-15", "x-custom": "value"},
-        ),
-        # A name collision goes to the caller -- that is the point of passing it.
-        (
-            {"initialHeaders": {"x-ms-version": "2018-12-31"}},
-            {"x-ms-version": "2018-12-31"},
-        ),
-    ],
-)
-def test_resolve_initial_headers_layers_caller_headers_over_defaults_rust(options, expected):
-    """Caller headers are added on top of the client's default headers.
-
-    With no caller headers the result is ``None``, so the caller falls back to the
-    defaults. When a header is in both, the caller's value wins. The client's
-    default headers are never changed.
-
-    The sync and async connections both use this function, so it is tested once
-    here.
-    """
-    default_headers = {"x-ms-version": "2020-07-15"}
-
-    resolved = base.resolve_initial_headers(default_headers, options)
-
-    assert resolved == expected
-    # Never mutate the client's shared default headers.
-    assert default_headers == {"x-ms-version": "2020-07-15"}
 
 
 def test_async_helper_does_not_call_response_hook_on_failure_rust():
@@ -497,10 +335,7 @@ def test_async_helper_does_not_call_response_hook_on_failure_rust():
         hook_calls = []
 
         with pytest.raises(CosmosResourceExistsError):
-            await AsyncDatabaseHelper(
-                SimpleNamespace(last_response_headers={}),
-                adapter,
-            ).create_database(
+            await AsyncDatabaseHelper(CosmosClientContext(adapter)).create_database(
                 {"id": "db1"},
                 {},
                 response_hook=lambda headers, body: hook_calls.append(
@@ -513,86 +348,6 @@ def test_async_helper_does_not_call_response_hook_on_failure_rust():
     asyncio.run(run())
 
 
-def test_async_helper_old_request_path_calls_create_database_rust():
-    """On the old request path, the async helper awaits the connection's
-    ``CreateDatabase`` directly.
-
-    It passes the database, the options and extra keywords, but not
-    ``response_hook``. It then calls the caller's hook once itself.
-    """
-    async def run():
-        connection = SimpleNamespace(
-            CreateDatabase=AsyncMock(return_value=CosmosDict(
-                {"id": "db1"}, response_headers={"x-ms-request-charge": "4.0"},
-            )),
-            last_response_headers={"x-ms-request-charge": "4.0"},
-        )
-        hook_calls = []
-        result = await AsyncDatabaseHelper(connection, ASYNC_LEGACY_BACKEND).create_database(
-            {"id": "db1"},
-            {},
-            response_hook=lambda headers, body: hook_calls.append((headers, body)),
-            kwargs={"custom": "value", "response_hook": MagicMock()},
-        )
-        assert result == {"id": "db1"}
-        connection.CreateDatabase.assert_awaited_once_with(
-            database={"id": "db1"},
-            options={},
-            custom="value",
-        )
-        assert hook_calls == [
-            ({"x-ms-request-charge": "4.0"}, {"id": "db1"})
-        ]
-
-    asyncio.run(run())
-
-
-
-
-def test_async_if_not_exists_old_request_path_creates_after_not_found_rust():
-    """On the old request path, async get-or-create reads, gets 404 and then creates.
-
-    The caller's hook is not passed to the read, and it is called once with the
-    created database.
-    """
-    async def run():
-        properties = CosmosDict(
-            {"id": "db1", "_rid": "created"},
-            response_headers={"x-ms-request-charge": "5.0"},
-        )
-        connection = SimpleNamespace(
-            ReadDatabase=AsyncMock(
-                side_effect=CosmosResourceNotFoundError(status_code=404, message="missing")
-            ),
-            CreateDatabase=AsyncMock(return_value=properties),
-            last_response_headers={"x-ms-request-charge": "5.0"},
-        )
-        hook_calls = []
-
-        result = await AsyncDatabaseHelper(connection, ASYNC_LEGACY_BACKEND).create_database_if_not_exists(
-            {"id": "db1"},
-            {"offerThroughput": 400},
-            response_hook=lambda headers, body: hook_calls.append((headers, body)),
-            kwargs={"response_hook": MagicMock()},
-        )
-
-        assert result["_rid"] == "created"
-        connection.ReadDatabase.assert_awaited_once()
-        connection.CreateDatabase.assert_awaited_once_with(
-            database={"id": "db1"},
-            options={"offerThroughput": 400},
-        )
-        assert "response_hook" not in connection.ReadDatabase.call_args.kwargs
-        assert hook_calls == [
-            (
-                {"x-ms-request-charge": "5.0"},
-                {"id": "db1", "_rid": "created"},
-            )
-        ]
-
-    asyncio.run(run())
-
-
 def test_sync_public_create_database_returns_proxy_and_properties_rust():
     """With ``return_properties=True``, the public sync ``create_database`` returns the
     ``DatabaseProxy`` and the new database's properties.
@@ -601,7 +356,7 @@ def test_sync_public_create_database_returns_proxy_and_properties_rust():
     new database.
     """
     client = object.__new__(CosmosClient)
-    client.client_connection = SimpleNamespace(last_response_headers={})
+    client._response_state = SimpleNamespace(last_response_headers={})
     client._inference_client = MagicMock()
     client._adapter = _FakeBackend()
     from azure.cosmos._helpers._client_context import CosmosClientContext
@@ -626,7 +381,7 @@ def test_sync_public_create_database_preserves_zero_autoscale_increment_rust():
     were unset.
     """
     client = object.__new__(CosmosClient)
-    client.client_connection = SimpleNamespace(last_response_headers={})
+    client._response_state = SimpleNamespace(last_response_headers={})
     client._inference_client = None
     adapter = _FakeBackend()
     client._adapter = adapter
@@ -653,7 +408,7 @@ def test_async_public_create_database_returns_proxy_and_properties_rust():
     """
     async def run():
         client = object.__new__(AsyncCosmosClient)
-        client.client_connection = SimpleNamespace(last_response_headers={})
+        client._response_state = SimpleNamespace(last_response_headers={})
         client._inference_client = MagicMock()
         client._adapter = _AsyncFakeBackend()
         from azure.cosmos._helpers._client_context import CosmosClientContext
@@ -689,9 +444,7 @@ def test_public_create_database_if_not_exists_returns_final_properties_sync_and_
     """
     sync_client = object.__new__(CosmosClient)
     sync_client._inference_client = MagicMock()
-    sync_client.client_connection = SimpleNamespace(
-        ReadDatabase=MagicMock(side_effect=AssertionError("old read called")),
-        CreateDatabase=MagicMock(),
+    sync_client._response_state = SimpleNamespace(
         last_response_headers={},
     )
     sync_adapter = _FakeBackend(
@@ -717,9 +470,7 @@ def test_public_create_database_if_not_exists_returns_final_properties_sync_and_
     async def run():
         async_client = object.__new__(AsyncCosmosClient)
         async_client._inference_client = MagicMock()
-        async_client.client_connection = SimpleNamespace(
-            ReadDatabase=AsyncMock(side_effect=AssertionError("old read called")),
-            CreateDatabase=AsyncMock(),
+        async_client._response_state = SimpleNamespace(
             last_response_headers={},
         )
         async_adapter = _AsyncFakeBackend(
@@ -746,17 +497,13 @@ def test_public_create_database_if_not_exists_returns_final_properties_sync_and_
 @pytest.fixture(params=[False, True], ids=["sync", "aio"])
 def create_database_client(request):
     """A client with a fake connection layer, once sync and once async. It is built
-    without running its constructor, so no account is needed. The old request
-    methods ``CreateDatabase`` and ``ReadDatabase`` raise if called, so a test fails
-    loudly if the old request code is used by mistake.
+    without running its constructor, so no account is needed.
     """
     client_type = AsyncCosmosClient if request.param else CosmosClient
     client = object.__new__(client_type)
     client._inference_client = MagicMock()
-    client.client_connection = SimpleNamespace(
+    client._response_state = SimpleNamespace(
         last_response_headers={},
-        CreateDatabase=MagicMock(side_effect=AssertionError("old create called")),
-        ReadDatabase=MagicMock(side_effect=AssertionError("old read called")),
     )
     client._adapter = _AsyncFakeBackend() if request.param else _FakeBackend()
     from azure.cosmos._helpers._client_context import CosmosClientContext
@@ -779,7 +526,6 @@ def real_adapter_client_fixture(create_database_client):  # pylint: disable=rede
     adapter = adapter_type("https://example.documents.azure.com", master_key="unused")
     client._adapter = adapter
     client._client_context = replace(client._client_context, adapter=adapter)
-    client.client_connection._backend = adapter
     try:
         yield client
     finally:
@@ -844,8 +590,6 @@ def test_create_rejects_unsupported_options_before_sending_rust(
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert options == original
     assert not client._adapter.prepared_requests
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -863,8 +607,6 @@ def test_create_rejects_unknown_keywords_before_sending_rust(
     with pytest.raises(TypeError, match=rf"{method_name}\(\).*unexpected keyword.*'{name}'"):
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert client._adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -893,8 +635,6 @@ def test_create_rejects_transport_options_with_guidance_rust(
     assert guidance in str(raised.value)
     assert setting == {name: value}
     assert client._adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -925,8 +665,6 @@ def test_create_rejects_connection_timeout_and_retry_write_before_sending_rust(
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert setting == {setting_name: value}
     assert client._adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -954,8 +692,6 @@ def test_create_rejects_no_response_before_sending_rust(
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert setting == {setting_name: value}
     assert client._adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -980,8 +716,6 @@ def test_create_rejects_prefer_before_sending_rust(
     with pytest.raises(TypeError, match=rf"{method_name}.*Prefer.*database properties"):
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert client._adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -1021,8 +755,6 @@ def test_create_keeps_caller_headers_unchanged_rust(
     for prepared in client._adapter.prepared_requests:
         assert dict(prepared.headers) == {name.lower(): value for name, value in headers.items()}
         assert prepared.settings.no_response is None
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
@@ -1061,8 +793,6 @@ def test_create_rejects_query_options_before_sending_rust(
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert setting == {name: value}
     assert client._adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -1199,7 +929,7 @@ def test_create_hook_gets_headers_from_its_own_call_rust(create_database_client,
 
     def parse_with_interleaved_response(*args, **kwargs):
         result = original(*args, **kwargs)
-        client.client_connection.last_response_headers = {"x-ms-request-charge": "99"}
+        client._client_context.response_state.last_response_headers = {"x-ms-request-charge": "99"}
         client._client_context.response_state.last_response_headers = CaseInsensitiveDict(
             {"x-ms-request-charge": "99"}
         )
@@ -1227,7 +957,7 @@ def test_create_hook_error_is_raised_unchanged_and_not_retried_rust(create_datab
     second create.
 
     The hook raises ``TimeoutError``. The same error object comes back, only one
-    request was made and the old request code was not called. Retrying would be
+    request was made and the connection methods were not called. Retrying would be
     wrong because the database was already created.
     """
     failure = TimeoutError("customer callback failed")
@@ -1239,7 +969,6 @@ def test_create_hook_error_is_raised_unchanged_and_not_retried_rust(create_datab
         _call_create_database(create_database_client, "db1", timeout=5, response_hook=hook)
     assert caught.value is failure
     assert len(create_database_client._adapter.prepared_requests) == 1
-    create_database_client.client_connection.CreateDatabase.assert_not_called()
 
 
 def test_create_computes_deadline_once_from_raw_timeout_rust(create_database_client, monkeypatch):
@@ -1313,8 +1042,6 @@ def test_create_client_setup_counts_against_timeout_rust(real_adapter_client, mo
         fake_create.assert_called_once()
         assert fake_create.call_args.kwargs["timeout_seconds"] == pytest.approx(0.25)
         hook.assert_called_once()
-    client.client_connection.CreateDatabase.assert_not_called()
-    client.client_connection.ReadDatabase.assert_not_called()
 
 
 def test_create_async_timeout_cancels_pending_request_rust(monkeypatch):
@@ -1352,7 +1079,7 @@ def test_create_async_timeout_cancels_pending_request_rust(monkeypatch):
         adapter.execute = execute
         hook = MagicMock()
         with pytest.raises(CosmosClientTimeoutError):
-            await AsyncDatabaseHelper(SimpleNamespace(), adapter).create_database(
+            await AsyncDatabaseHelper(CosmosClientContext(adapter)).create_database(
                 {"id": "db1"}, {}, response_hook=hook, deadline=1.0,
             )
         assert cancelled.is_set()
@@ -1405,36 +1132,6 @@ def test_create_boolean_overload_preserves_literal_overloads_rust(client_type):
     _assert_return_properties_overloads(client_type, "create_database")
 
 
-@pytest.mark.parametrize("is_async", [False, True])
-def test_create_old_request_path_keeps_connection_timeout_and_copies_for_hook_rust(is_async):
-    """On the old request path, ``connection_timeout`` still reaches the old create
-    call, and the hook gets its own copy of the response. The hook edits the headers
-    and a nested field, and neither edit shows up in the result.
-    """
-    response = CosmosDict(
-        {"id": "db1", "nested": {"value": "original"}},
-        response_headers={"x-ms-activity-id": "own"},
-    )
-    call = AsyncMock(return_value=response) if is_async else MagicMock(return_value=response)
-    connection = SimpleNamespace(CreateDatabase=call, last_response_headers={"x-ms-activity-id": "other"})
-    helper = (AsyncDatabaseHelper(connection, ASYNC_LEGACY_BACKEND) if is_async
-              else DatabaseHelper(connection, LEGACY_BACKEND))
-
-    def hook(headers, body):
-        assert headers["x-ms-activity-id"] == "own"
-        headers["x-ms-activity-id"] = "edited"
-        body["nested"]["value"] = "edited"
-
-    result = helper.create_database(
-        {"id": "db1"}, {}, response_hook=hook, kwargs={"connection_timeout": 2},
-    )
-    if is_async:
-        result = asyncio.run(result)
-    assert result["nested"]["value"] == "original"
-    assert result.get_response_headers()["x-ms-activity-id"] == "own"
-    assert call.call_args.kwargs["connection_timeout"] == 2
-
-
 @pytest.mark.parametrize("option", ["populate_query_metrics", "session_token", "etag", "match_condition"])
 @pytest.mark.parametrize("value", [None, False, True, "value"])
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
@@ -1451,8 +1148,6 @@ def test_create_database_rejects_inapplicable_options_rust(create_database_clien
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **{option: value})
 
     assert client._adapter.prepared_requests == []
-    client.client_connection.CreateDatabase.assert_not_called()
-    client.client_connection.ReadDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -1477,8 +1172,6 @@ def test_create_database_rejects_invalid_arguments_rust(create_database_client, 
     with pytest.raises(TypeError):
         _call_create_database(client, *args, method_name=method_name, **kwargs)
     assert client._adapter.prepared_requests == []
-    client.client_connection.CreateDatabase.assert_not_called()
-    client.client_connection.ReadDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("keyword_id", [False, True])
@@ -1495,8 +1188,8 @@ def test_create_database_preserves_supported_settings_rust(
     In every case the custom header, throughput bucket and timeout are sent, the id
     works by position or by name, and ``return_properties`` decides whether
     properties are returned. Throughput is sent only on the create request, never on
-    a read. The hook is called once, with the final response, and the old request
-    code is never called.
+    a read. The hook is called once, with the final response, and the connection
+    methods are never called.
     """
     client = create_database_client
     method_name = "create_database" if workflow == "create" else "create_database_if_not_exists"
@@ -1569,8 +1262,6 @@ def test_create_database_preserves_supported_settings_rust(
     hook.assert_called_once_with(
         {"x-ms-request-charge": "5.25"}, {"id": "db1", "_rid": "rid1"}
     )
-    client.client_connection.CreateDatabase.assert_not_called()
-    client.client_connection.ReadDatabase.assert_not_called()
     expected_operations = {
         "create": [OP_CREATE_DATABASE],
         "existing": [OP_READ_DATABASE],
@@ -1650,8 +1341,6 @@ def test_if_not_exists_makes_at_most_three_requests_and_raises_last_error_rust(c
     ][:len(statuses)]
     assert client._client_context.response_state.last_response_headers["x-ms-activity-id"] == f"step-{len(statuses) - 1}"
     hook.assert_not_called()
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("failure_type", [ServiceRequestError, asyncio.CancelledError])
@@ -1687,15 +1376,13 @@ def test_if_not_exists_final_read_error_or_cancellation_is_raised_unchanged_rust
         OP_READ_DATABASE, OP_CREATE_DATABASE, OP_READ_DATABASE
     ]
     hook.assert_not_called()
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_public_create_database_hands_off_to_helper_rust(client_type):
     """The public ``create_database`` (sync and async) passes the work to an
-    internal helper. Its source does not build a request adapter, check which
-    request path to use, or call the old ``CreateDatabase`` directly.
+    internal helper. Its source does not build a request adapter, check whether
+    Rust can be used, or call the connection's ``CreateDatabase`` directly.
     """
     source = inspect.getsource(client_type.create_database)
     assert "BindingAdapter" not in source
@@ -1707,7 +1394,7 @@ def test_public_create_database_hands_off_to_helper_rust(client_type):
 def test_public_create_database_if_not_exists_hands_off_to_helper_rust(client_type):
     """The public ``create_database_if_not_exists`` (sync and async) passes the work
     to an internal helper. Its source does not build a request adapter or call the
-    old ``ReadDatabase`` or ``CreateDatabase`` directly.
+    connection's ``ReadDatabase`` or ``CreateDatabase`` directly.
     """
     source = inspect.getsource(client_type.create_database_if_not_exists)
     assert "BindingAdapter" not in source
@@ -1722,12 +1409,10 @@ def test_public_create_database_if_not_exists_hands_off_to_helper_rust(client_ty
 
 def test_async_if_not_exists_returns_existing_database_with_one_read_rust():
     """Async version: the database already exists, so one read is the only request.
-    The hook gets the read's response, and the old request code is not called.
+    The hook gets the read's response, and the connection methods are not called.
     """
     async def run():
         connection = SimpleNamespace(
-            ReadDatabase=AsyncMock(side_effect=AssertionError("old read called")),
-            CreateDatabase=AsyncMock(),
             last_response_headers={"x-ms-request-charge": "1.0"},
         )
         adapter = _AsyncFakeBackend(
@@ -1739,7 +1424,7 @@ def test_async_if_not_exists_returns_existing_database_with_one_read_rust():
         )
         hook_calls = []
 
-        result = await AsyncDatabaseHelper(connection, adapter).create_database_if_not_exists(
+        result = await AsyncDatabaseHelper(CosmosClientContext(adapter, response_state=connection)).create_database_if_not_exists(
             {"id": "db1"},
             {"offerThroughput": 400},
             response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -1747,8 +1432,6 @@ def test_async_if_not_exists_returns_existing_database_with_one_read_rust():
 
         assert result["_rid"] == "existing"
         assert [request.op for request in adapter.prepared_requests] == [OP_READ_DATABASE]
-        connection.ReadDatabase.assert_not_awaited()
-        connection.CreateDatabase.assert_not_awaited()
         assert hook_calls == [
             (
                 {"x-ms-request-charge": "1.0"},
@@ -1766,8 +1449,6 @@ def test_async_if_not_exists_creates_after_not_found_rust():
     """
     async def run():
         connection = SimpleNamespace(
-            ReadDatabase=AsyncMock(side_effect=AssertionError("old read called")),
-            CreateDatabase=AsyncMock(side_effect=AssertionError("old create called")),
             last_response_headers={},
         )
         adapter = _AsyncFakeBackend(
@@ -1782,10 +1463,7 @@ def test_async_if_not_exists_creates_after_not_found_rust():
         )
         hook_calls = []
 
-        result = await AsyncDatabaseHelper(
-            connection,
-            adapter,
-        ).create_database_if_not_exists(
+        result = await AsyncDatabaseHelper(CosmosClientContext(adapter, response_state=connection)).create_database_if_not_exists(
             {"id": "db1"},
             {"offerThroughput": 400, "throughputBucket": 7},
             response_hook=lambda headers, body: hook_calls.append((headers, body)),
@@ -1807,8 +1485,6 @@ def test_async_if_not_exists_creates_after_not_found_rust():
                 {"id": "db1", "_rid": "rid1"},
             )
         ]
-        connection.ReadDatabase.assert_not_awaited()
-        connection.CreateDatabase.assert_not_awaited()
 
     asyncio.run(run())
 
@@ -1820,8 +1496,6 @@ def test_async_if_not_exists_reads_again_after_create_conflict_rust():
     """
     async def run():
         connection = SimpleNamespace(
-            ReadDatabase=AsyncMock(side_effect=AssertionError("old read called")),
-            CreateDatabase=AsyncMock(side_effect=AssertionError("old create called")),
             last_response_headers={},
         )
         adapter = _AsyncFakeBackend(
@@ -1844,10 +1518,7 @@ def test_async_if_not_exists_reads_again_after_create_conflict_rust():
             ]
         )
 
-        result = await AsyncDatabaseHelper(
-            connection,
-            adapter,
-        ).create_database_if_not_exists(
+        result = await AsyncDatabaseHelper(CosmosClientContext(adapter, response_state=connection)).create_database_if_not_exists(
             {"id": "db1"},
             {"offerThroughput": 400},
         )
@@ -1858,100 +1529,6 @@ def test_async_if_not_exists_reads_again_after_create_conflict_rust():
             OP_CREATE_DATABASE,
             OP_READ_DATABASE,
         ]
-        connection.ReadDatabase.assert_not_awaited()
-        connection.CreateDatabase.assert_not_awaited()
-
-    asyncio.run(run())
-
-
-def test_async_if_not_exists_old_request_path_returns_existing_database_rust():
-    """Async version on the old request path: the read finds the database, so
-    ``CreateDatabase`` is never called. Throughput options are removed from the
-    read, and other options such as ``throughputBucket`` are kept. The SDK calls the
-    hook itself instead of passing it to the read.
-    """
-    async def run():
-        hook_calls = []
-        properties = CosmosDict(
-            {"id": "db1", "_rid": "existing"},
-            response_headers={"x-ms-request-charge": "1.0"},
-        )
-        connection = SimpleNamespace(
-            ReadDatabase=AsyncMock(return_value=properties),
-            CreateDatabase=AsyncMock(),
-            last_response_headers={"x-ms-request-charge": "1.0"},
-        )
-
-        result = await AsyncDatabaseHelper(connection, ASYNC_LEGACY_BACKEND).create_database_if_not_exists(
-            {"id": "db1"},
-            {
-                "offerThroughput": 400,
-                "autoUpgradePolicy": '{"maxThroughput":4000}',
-                "throughputBucket": 7,
-            },
-            response_hook=lambda headers, body: hook_calls.append((headers, body)),
-            kwargs={"response_hook": MagicMock()},
-        )
-
-        assert result["_rid"] == "existing"
-        read_options = connection.ReadDatabase.call_args.kwargs["options"]
-        assert "offerThroughput" not in read_options
-        assert "autoUpgradePolicy" not in read_options
-        assert read_options["throughputBucket"] == 7
-        connection.CreateDatabase.assert_not_awaited()
-        assert "response_hook" not in connection.ReadDatabase.call_args.kwargs
-        assert hook_calls == [
-            (
-                {"x-ms-request-charge": "1.0"},
-                {"id": "db1", "_rid": "existing"},
-            )
-        ]
-
-    asyncio.run(run())
-
-
-def test_sync_if_not_exists_old_request_path_raises_non_404_read_error_rust():
-    """On the old request path, a read error other than not found (here a 409
-    conflict) is raised straight away and no create is attempted. Only a not-found
-    read leads to a create.
-    """
-    connection = SimpleNamespace(
-        ReadDatabase=MagicMock(
-            side_effect=CosmosResourceExistsError(status_code=409, message="conflict")
-        ),
-        CreateDatabase=MagicMock(),
-        last_response_headers={},
-    )
-
-    with pytest.raises(CosmosResourceExistsError):
-        DatabaseHelper(connection, LEGACY_BACKEND).create_database_if_not_exists(
-            {"id": "db1"},
-            {"offerThroughput": 400},
-        )
-
-    connection.CreateDatabase.assert_not_called()
-
-
-def test_async_if_not_exists_old_request_path_raises_non_404_read_error_rust():
-    """Async version: on the old request path, a read error other than not found is
-    raised and no create is attempted.
-    """
-    async def run():
-        connection = SimpleNamespace(
-            ReadDatabase=AsyncMock(
-                side_effect=CosmosResourceExistsError(status_code=409, message="conflict")
-            ),
-            CreateDatabase=AsyncMock(),
-            last_response_headers={},
-        )
-
-        with pytest.raises(CosmosResourceExistsError):
-            await AsyncDatabaseHelper(connection, ASYNC_LEGACY_BACKEND).create_database_if_not_exists(
-                {"id": "db1"},
-                {"offerThroughput": 400},
-            )
-
-        connection.CreateDatabase.assert_not_awaited()
 
     asyncio.run(run())
 
@@ -1983,7 +1560,6 @@ def _get_or_create_responses(statuses):
     ]
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True])
 @pytest.mark.parametrize("exists", [False, True])
 @pytest.mark.parametrize("database_id,error_type", [
     ("db1/", ValueError),
@@ -1999,30 +1575,16 @@ def _get_or_create_responses(statuses):
     (123, TypeError),
 ])
 def test_if_not_exists_rejects_invalid_id_before_read_rust(
-    create_database_client, use_old_request_path, exists, database_id, error_type,
+    create_database_client, exists, database_id, error_type,
 ):
-    """The database id is checked before anything is read, on both the current and
-    the old request path. Ids with a slash, a backslash, ``#``, ``?``, a tab, a line
-    break or a trailing space raise ``ValueError``, and a non-string id raises
-    ``TypeError``. Nothing is sent and the hook is not called.
+    """The database id is checked before anything is read. Ids with a slash, a
+    backslash, ``#``, ``?``, a tab, a line break or a trailing space raise
+    ``ValueError``, and a non-string id raises ``TypeError``. Nothing is sent and
+    the hook is not called.
     """
-    from dataclasses import replace
-
     client = create_database_client
     fake_adapter = client._adapter
     fake_adapter.responses = _get_or_create_responses([200] if exists else [404, 201])
-    if use_old_request_path:
-        asynchronous = isinstance(client, AsyncCosmosClient)
-        client._adapter = ASYNC_LEGACY_BACKEND if asynchronous else LEGACY_BACKEND
-        client._client_context = replace(client._client_context, adapter=client._adapter)
-        mock_type = AsyncMock if asynchronous else MagicMock
-        client.client_connection.ReadDatabase = mock_type(
-            return_value=CosmosDict({"id": "db1"}, response_headers={}),
-            side_effect=None if exists else CosmosResourceNotFoundError(status_code=404, message="missing"),
-        )
-        client.client_connection.CreateDatabase = mock_type(
-            return_value=CosmosDict({"id": "db1"}, response_headers={}),
-        )
     hook = MagicMock()
 
     with pytest.raises(error_type, match="Id"):
@@ -2031,8 +1593,6 @@ def test_if_not_exists_rejects_invalid_id_before_read_rust(
         )
 
     assert fake_adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -2073,8 +1633,6 @@ def test_if_not_exists_checks_all_options_before_sending_rust(create_database_cl
     with pytest.raises(error):
         _call_create_database(client, "db1", method_name="create_database_if_not_exists", **options)
     assert client._adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("statuses", [[200], [404, 201], [404, 409, 200]])
@@ -2133,16 +1691,14 @@ def test_if_not_exists_ignores_later_option_changes_and_limits_throughput_to_cre
     assert set(options) == {"initialHeaders"}
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True])
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
 @pytest.mark.parametrize("kind", [
     "function", "method", "partial", "callable", "partial-callable", "async-generator",
 ])
-def test_creation_rejects_async_hook_before_sending_rust(create_database_client, use_old_request_path, method_name, kind):
+def test_creation_rejects_async_hook_before_sending_rust(create_database_client, method_name, kind):
     """An async response hook raises ``TypeError`` before anything is sent. This
     covers an async function, a method, a ``partial``, a callable object and an
-    async generator, for both create methods, on both the current and the old
-    request path.
+    async generator, for both create methods.
     """
     async def hook(_headers, _body):
         pytest.fail("An asynchronous response hook must not run")
@@ -2169,23 +1725,16 @@ def test_creation_rejects_async_hook_before_sending_rust(create_database_client,
     }
     client = create_database_client
     fake_adapter = client._adapter
-    if use_old_request_path:
-        client._adapter = ASYNC_LEGACY_BACKEND if isinstance(client, AsyncCosmosClient) else LEGACY_BACKEND
-        client._client_context = CosmosClientContext(client._adapter)
     with pytest.raises(TypeError, match=f"{method_name} response_hook must be synchronous"):
         _call_create_database(
             client, "db1", method_name=method_name, response_hook=hooks[kind],
         )
     assert fake_adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True])
-def test_if_not_exists_accepts_partial_of_sync_hook_rust(create_database_client, use_old_request_path):
+def test_if_not_exists_accepts_partial_of_sync_hook_rust(create_database_client):
     """A ``functools.partial`` that wraps a normal function is accepted as a hook.
-    It is called once with the read's response, on both the current and the old
-    request path.
+    It is called once with the read's response.
     """
     client = create_database_client
     calls = []
@@ -2193,21 +1742,12 @@ def test_if_not_exists_accepts_partial_of_sync_hook_rust(create_database_client,
     def hook(headers, body):
         calls.append((headers["x-ms-activity-id"], body["id"]))
 
-    if use_old_request_path:
-        client._adapter = ASYNC_LEGACY_BACKEND if isinstance(client, AsyncCosmosClient) else LEGACY_BACKEND
-        client._client_context = CosmosClientContext(client._adapter)
-        read = AsyncMock if isinstance(client, AsyncCosmosClient) else MagicMock
-        client.client_connection.ReadDatabase = read(return_value=CosmosDict(
-            {"id": "db1"}, response_headers={"x-ms-activity-id": "step-0"},
-        ))
-    else:
-        client._adapter.responses = _get_or_create_responses([200])
+    client._adapter.responses = _get_or_create_responses([200])
     proxy = _call_create_database(
         client, "db1", method_name="create_database_if_not_exists", response_hook=partial(hook),
     )
     assert proxy.id == "db1"
     assert calls == [("step-0", "db1")]
-    client.client_connection.CreateDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("statuses", [[200], [404, 201], [404, 409, 200]])
@@ -2373,8 +1913,6 @@ def test_if_not_exists_each_request_gets_only_time_left_rust(real_adapter_client
         OP_CREATE_DATABASE,
         OP_READ_DATABASE,
     ]
-    client.client_connection.CreateDatabase.assert_not_called()
-    client.client_connection.ReadDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("stage", [1, 2, 3])
@@ -2410,7 +1948,7 @@ def test_if_not_exists_async_timeout_or_cancel_stops_running_request_rust(stage,
 
         adapter.execute = blocking_execute
         hook = MagicMock()
-        task = asyncio.create_task(AsyncDatabaseHelper(SimpleNamespace(), adapter).create_database_if_not_exists(
+        task = asyncio.create_task(AsyncDatabaseHelper(CosmosClientContext(adapter)).create_database_if_not_exists(
             {"id": "db1"}, {}, response_hook=hook,
             deadline=None if cancel else time.monotonic() + 0.05,
         ))
@@ -2432,68 +1970,7 @@ def test_if_not_exists_boolean_overload_preserves_literal_overloads_rust(client_
     _assert_return_properties_overloads(client_type, "create_database_if_not_exists")
 
 
-@pytest.mark.parametrize("statuses", [[200], [404, 201], [404, 409, 200]])
-def test_if_not_exists_old_request_path_gets_time_left_and_copies_for_hook_rust(
-    create_database_client, monkeypatch, statuses
-):
-    """On the old request path, every call gets the same deadline, and its timeout
-    drops by one second per call as the fixed clock moves. Each call also gets a
-    start time.
-
-    The hook is not passed down to the old calls; the SDK calls it once itself.
-    Throughput is sent only on the create call. The hook's edits to the id, a nested
-    field and the headers do not reach the result.
-    """
-    from azure.cosmos._helpers import _request_database
-    from azure.cosmos._helpers._client_context import CosmosClientContext
-    client = create_database_client
-    is_async = isinstance(client, AsyncCosmosClient)
-    client._adapter = ASYNC_LEGACY_BACKEND if is_async else LEGACY_BACKEND
-    client._client_context = CosmosClientContext(client._adapter)
-    clock = [100.0]
-    monkeypatch.setattr(_request_database.time, "monotonic", lambda: clock[0])
-    replies = iter(_get_or_create_responses(statuses))
-    recorded = []
-    hook_calls = []
-
-    def fake_call(*args, options, **kwargs):
-        recorded.append((options, kwargs))
-        clock[0] += 1
-        reply = next(replies)
-        if reply.status_code == 404:
-            raise CosmosResourceNotFoundError(status_code=404, message="missing")
-        if reply.status_code == 409:
-            raise CosmosResourceExistsError(status_code=409, message="race")
-        return CosmosDict(json.loads(reply.body), response_headers=reply.headers)
-
-    mock = AsyncMock if is_async else MagicMock
-    client.client_connection.ReadDatabase = mock(side_effect=fake_call)
-    client.client_connection.CreateDatabase = mock(side_effect=fake_call)
-
-    def hook(headers, properties):
-        hook_calls.append(dict(headers))
-        properties["id"] = "wrong"
-        properties["nested"]["value"] = "wrong"
-        headers["x-ms-activity-id"] = "wrong"
-
-    proxy, properties = _call_create_database(
-        client, "db1", method_name="create_database_if_not_exists", timeout=5,
-        offer_throughput=400, return_properties=True, response_hook=hook,
-    )
-    assert proxy.id == "db1"
-    assert properties["nested"]["value"] == "original"
-    assert properties.get_response_headers()["x-ms-activity-id"] == f"step-{len(statuses) - 1}"
-    assert len(hook_calls) == 1
-    for index, (options, kwargs) in enumerate(recorded):
-        assert options["_item_operation_deadline"] == 105.0
-        assert options["timeout"] == kwargs["timeout"] == 5.0 - index
-        assert kwargs[Constants.OperationStartTime] > 0
-        assert "response_hook" not in kwargs
-        assert ("offerThroughput" in options) == (index == 1)
-
-
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
-@pytest.mark.parametrize("use_old_request_path", [False, True])
 @pytest.mark.parametrize("options,error", [
     ({"offer_throughput": ThroughputProperties(offer_throughput="4000")}, TypeError),
     ({"offer_throughput": ThroughputProperties(offer_throughput=True)}, TypeError),
@@ -2514,22 +1991,18 @@ def test_if_not_exists_old_request_path_gets_time_left_and_copies_for_hook_rust(
     ({"request_options": {"autoUpgradePolicy": {"maxThroughput": 4000}}}, TypeError),
     ({"feed_options": {"autoUpgradePolicy": 4000}}, TypeError),
 ])
-def test_creation_values_fail_before_any_request_rust(create_database_client, method_name, use_old_request_path, options, error):
+def test_creation_values_fail_before_any_request_rust(create_database_client, method_name, options, error):
     """Throughput values of the wrong type, or outside the signed 64-bit integer
     range, raise an error before any request is sent. This holds for both create
-    methods and on both request paths.
+    methods.
     """
     client = create_database_client
     fake_adapter = client._adapter
     fake_adapter.responses = _get_or_create_responses([200])
-    if use_old_request_path:
-        client._adapter = ASYNC_LEGACY_BACKEND if isinstance(client, AsyncCosmosClient) else LEGACY_BACKEND
     hook = MagicMock()
     with pytest.raises(error):
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert fake_adapter.prepared_requests == []
-    client.client_connection.ReadDatabase.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -2558,7 +2031,6 @@ def test_manual_throughput_accepts_any_64_bit_value_rust(
     ("create_database_if_not_exists", [404, 201]),
     ("create_database_if_not_exists", [404, 409, 200]),
 ])
-@pytest.mark.parametrize("use_old_request_path", [False, True])
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("typed,raw,explicit,expected", [
     ({}, {}, {}, ("Low", "7")),
@@ -2575,7 +2047,7 @@ def test_manual_throughput_accepts_any_64_bit_value_rust(
      {"priority": None, "throughput_bucket": 0}, ("Low", "2")),
 ])
 def test_database_defaults_and_overrides_are_stable_across_every_step_rust(
-    create_database_client, method_name, statuses, use_old_request_path, reverse, typed, raw, explicit, expected,
+    create_database_client, method_name, statuses, reverse, typed, raw, explicit, expected,
 ):
     """Priority and throughput bucket can come from client defaults, typed options,
     raw headers or explicit arguments. Each case checks the expected result on every
@@ -2583,43 +2055,12 @@ def test_database_defaults_and_overrides_are_stable_across_every_step_rust(
     ``""`` or ``0`` count as not set.
 
     Throughput is sent only on the create request, and no ``Prefer`` header is sent.
-    This covers both request paths.
     """
     from copy import deepcopy
     from azure.cosmos._helpers._client_context import CosmosClientContext, ClientOperationDefaults
-    from azure.cosmos import documents
     client = create_database_client
-    is_async = isinstance(client, AsyncCosmosClient)
     fake_adapter = client._adapter
     fake_adapter.responses = _get_or_create_responses(statuses)
-    default_headers = {"x-ms-cosmos-priority-level": "Low", "x-ms-cosmos-throughput-bucket": 7}
-    recorded_headers = []
-    if use_old_request_path:
-        client._adapter = ASYNC_LEGACY_BACKEND if is_async else LEGACY_BACKEND
-        replies = iter(_get_or_create_responses(statuses))
-        header_context = SimpleNamespace(
-            UseMultipleWriteLocations=False, master_key=None, client_id=None,
-        )
-
-        def fake_call(*args, options, **kwargs):
-            initial = base.resolve_initial_headers(default_headers, options) or default_headers
-            creates = "database" in kwargs
-            headers = base.GetHeaders(
-                header_context, initial, "post" if creates else "get",
-                "/dbs/" if creates else "/dbs/db1/", "" if creates else "dbs/db1", "dbs",
-                documents._OperationType.Create if creates else documents._OperationType.Read, options,
-            )
-            recorded_headers.append({key.lower(): str(value) for key, value in headers.items()})
-            reply = next(replies)
-            if reply.status_code == 404:
-                raise CosmosResourceNotFoundError(status_code=404, message="missing")
-            if reply.status_code == 409:
-                raise CosmosResourceExistsError(status_code=409, message="race")
-            return CosmosDict(json.loads(reply.body), response_headers=reply.headers)
-
-        mock = AsyncMock if is_async else MagicMock
-        client.client_connection.ReadDatabase = mock(side_effect=fake_call)
-        client.client_connection.CreateDatabase = mock(side_effect=fake_call)
     client._client_context = CosmosClientContext(
         client._adapter, ClientOperationDefaults(priority="Low", throughput_bucket=7, no_response_on_write=True),
     )
@@ -2631,8 +2072,7 @@ def test_database_defaults_and_overrides_are_stable_across_every_step_rust(
     )
     assert result.id == "db1"
     assert options == original
-    if not use_old_request_path:
-        recorded_headers = [wire_headers(request) for request in fake_adapter.prepared_requests]
+    recorded_headers = [wire_headers(request) for request in fake_adapter.prepared_requests]
     assert len(recorded_headers) == len(statuses)
     for index, headers in enumerate(recorded_headers):
         assert (headers["x-ms-cosmos-priority-level"], headers["x-ms-cosmos-throughput-bucket"]) == expected
@@ -2734,17 +2174,14 @@ def _deleted_response() -> BackendResponse:
 def delete_database_client(request):
     """Build a client for the delete tests, once sync and once async.
 
-    The old delete call fails if it is used, so a request that goes the wrong way
-    fails the test. The client starts with an old activity id already recorded, so a
-    test can check that the hook gets this call's headers. The reply is a successful
-    delete: headers but no body.
+    The client starts with an earlier activity id already
+    recorded, so a test can check that the hook gets this call's headers. The reply
+    is a successful delete: headers but no body.
     """
     is_async = request.param
     client_type = AsyncCosmosClient if is_async else CosmosClient
     client = object.__new__(client_type)
-    delete_mock = AsyncMock if is_async else MagicMock
-    client.client_connection = SimpleNamespace(
-        DeleteDatabase=delete_mock(side_effect=AssertionError("old delete called")),
+    client._response_state = SimpleNamespace(
         last_response_headers=CaseInsensitiveDict({"x-ms-activity-id": "stale"}),
     )
     response = BackendResponse(
@@ -2757,7 +2194,8 @@ def delete_database_client(request):
         diagnostics="activity=delete-one requests=1",
     )
     client._adapter = _AsyncFakeBackend(response) if is_async else _FakeBackend(response)
-    client._adapter.execute = delete_mock(wraps=client._adapter.execute)
+    execute_mock = AsyncMock if is_async else MagicMock
+    client._adapter.execute = execute_mock(wraps=client._adapter.execute)
     client._client_context = CosmosClientContext(client._adapter)
     return client
 
@@ -2793,29 +2231,6 @@ def test_delete_database_preserves_client_defaults_and_overrides_rust(
     assert (headers["x-ms-cosmos-priority-level"], headers["x-ms-cosmos-throughput-bucket"]) == expected
 
 
-def _use_old_request_path_for_delete(client):
-    """Switch the client to the old request path and make its delete succeed.
-
-    The fake delete records the reply headers on the client and calls the hook with
-    this call's headers, the same way the old path does.
-    """
-    is_async = isinstance(client, AsyncCosmosClient)
-    client._adapter = ASYNC_LEGACY_BACKEND if is_async else LEGACY_BACKEND
-
-    def delete(*_args, **kwargs):
-        headers = CaseInsensitiveDict({
-            "x-ms-request-charge": "4.24",
-            "x-ms-activity-id": "delete-one",
-        })
-        client.client_connection.last_response_headers = headers
-        hook = kwargs.get("response_hook")
-        if hook is not None:
-            hook(headers, None)
-
-    client.client_connection.DeleteDatabase.side_effect = delete
-
-
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
 @pytest.mark.parametrize("option,key", [
     ("session_token", "sessionToken"),
     ("populate_query_metrics", "populateQueryMetrics"),
@@ -2829,9 +2244,9 @@ def _use_old_request_path_for_delete(client):
 ])
 @pytest.mark.parametrize("value", [None, False, True, "unused"])
 def test_delete_database_rejects_obsolete_options_before_sending_rust(
-    delete_database_client, use_old_request_path, option, key, source, other_source, value
+    delete_database_client, option, key, source, other_source, value
 ):
-    """Removed options are refused on both request paths before anything is deleted.
+    """Removed options are refused before anything is deleted.
 
     ``session_token`` and ``populate_query_metrics`` raise ``TypeError``, whether
     given as a keyword or inside ``request_options`` or ``feed_options``, and even
@@ -2844,8 +2259,6 @@ def test_delete_database_rejects_obsolete_options_before_sending_rust(
     """
     client = delete_database_client
     adapter = client._adapter
-    if use_old_request_path:
-        _use_old_request_path_for_delete(client)
     hook = MagicMock()
     kwargs = {option: value} if source == "keyword" else {source: {key: value}}
     if other_source is not None:
@@ -2855,7 +2268,6 @@ def test_delete_database_rejects_obsolete_options_before_sending_rust(
         _call_delete_database(client, "db1", response_hook=hook, **kwargs)
     assert kwargs == original
     adapter.execute.assert_not_called()
-    client.client_connection.DeleteDatabase.assert_not_called()
     hook.assert_not_called()
 
 
@@ -2870,13 +2282,10 @@ def test_delete_database_rejects_positional_query_metrics_rust(delete_database_c
     with pytest.raises(TypeError):
         _call_delete_database(client, "db1", value)
     client._adapter.execute.assert_not_called()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
-def test_delete_database_hook_gets_its_own_copy_of_headers_rust(delete_database_client, use_old_request_path):
-    """On both request paths, the delete hook gets one argument: its own copy of the
-    headers.
+def test_delete_database_hook_gets_its_own_copy_of_headers_rust(delete_database_client):
+    """The delete hook gets one argument: its own copy of the headers.
 
     A successful delete has no body, so the hook gets only the headers and the call
     returns ``None``. Header names can be looked up in any letter case, and by the
@@ -2884,40 +2293,31 @@ def test_delete_database_hook_gets_its_own_copy_of_headers_rust(delete_database_
 
     The copy is separate from the client's record: changing the client's headers
     later does not change the copy, and clearing the copy does not clear the
-    client's record. On the current path the headers also include the diagnostics
-    header.
+    client's record. The headers also include the diagnostics header.
     """
     client = delete_database_client
     adapter = client._adapter
-    if use_old_request_path:
-        _use_old_request_path_for_delete(client)
     calls = []
 
     def hook(headers):
-        assert client.client_connection.last_response_headers["x-ms-activity-id"] == "delete-one"
+        assert client._client_context.response_state.last_response_headers["x-ms-activity-id"] == "delete-one"
         assert headers["X-MS-ACTIVITY-ID"] == "delete-one"
         assert headers["X-MS-REQUEST-CHARGE"] == "4.24"
         calls.append(headers)
 
     assert _call_delete_database(client, "db1", response_hook=hook) is None
     assert len(calls) == 1
-    assert calls[0] is not client.client_connection.last_response_headers
-    if use_old_request_path:
-        adapter.execute.assert_not_called()
-        client.client_connection.DeleteDatabase.assert_called_once()
-    else:
-        adapter.execute.assert_called_once()
-        client.client_connection.DeleteDatabase.assert_not_called()
-        assert calls[0]["x-ms-cosmos-sdk-diagnostics"] == "activity=delete-one requests=1"
-    client.client_connection.last_response_headers["x-ms-activity-id"] = "later-operation"
+    assert calls[0] is not client._client_context.response_state.last_response_headers
+    adapter.execute.assert_called_once()
+    assert calls[0]["x-ms-cosmos-sdk-diagnostics"] == "activity=delete-one requests=1"
+    client._client_context.response_state.last_response_headers["x-ms-activity-id"] = "later-operation"
     assert calls[0]["x-ms-activity-id"] == "delete-one"
     calls[0].clear()
-    assert client.client_connection.last_response_headers["x-ms-request-charge"] == "4.24"
+    assert client._client_context.response_state.last_response_headers["x-ms-request-charge"] == "4.24"
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
 def test_delete_database_hook_uses_request_headers_when_shared_state_changes_rust(
-    delete_database_client, use_old_request_path,
+    delete_database_client,
 ):
     """The hook gets the headers from this delete, even if another call replaces the
     client's last-reply headers before the hook runs.
@@ -2927,7 +2327,7 @@ def test_delete_database_hook_uses_request_headers_when_shared_state_changes_rus
     """
     client = delete_database_client
 
-    class InterleavedConnection(SimpleNamespace):
+    class InterleavedResponseState:
         @property
         def last_response_headers(self):
             return CaseInsensitiveDict({"x-ms-activity-id": "other-call", "x-ms-request-charge": "99"})
@@ -2937,14 +2337,13 @@ def test_delete_database_hook_uses_request_headers_when_shared_state_changes_rus
             self.published_headers = headers
 
     # Act as if another call replaced the client's last-reply headers first.
-    client.client_connection = InterleavedConnection(**vars(client.client_connection))
+    from dataclasses import replace
+    client._client_context = replace(client._client_context, response_state=InterleavedResponseState())
     adapter = client._adapter
-    if use_old_request_path:
-        _use_old_request_path_for_delete(client)
     calls = []
 
     def hook(headers):
-        assert client.client_connection.last_response_headers["x-ms-activity-id"] == "other-call"
+        assert client._client_context.response_state.last_response_headers["x-ms-activity-id"] == "other-call"
         assert headers["X-MS-ACTIVITY-ID"] == "delete-one"
         assert headers["X-MS-REQUEST-CHARGE"] == "4.24"
         calls.append(headers)
@@ -2952,39 +2351,27 @@ def test_delete_database_hook_uses_request_headers_when_shared_state_changes_rus
 
     assert _call_delete_database(client, "db1", response_hook=hook) is None
     assert len(calls) == 1
-    assert client.client_connection.published_headers["x-ms-activity-id"] == "delete-one"
-    if use_old_request_path:
-        adapter.execute.assert_not_called()
-        client.client_connection.DeleteDatabase.assert_called_once()
-    else:
-        adapter.execute.assert_called_once()
-        client.client_connection.DeleteDatabase.assert_not_called()
+    assert client._client_context.response_state.published_headers["x-ms-activity-id"] == "delete-one"
+    adapter.execute.assert_called_once()
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
 @pytest.mark.parametrize("hook", [False, 0, "", object()], ids=["false", "zero", "empty-string", "object"])
-def test_delete_database_rejects_noncallable_hook_before_sending_rust(delete_database_client, use_old_request_path, hook):
-    """A hook that cannot be called raises ``TypeError`` on both request paths before
-    anything is deleted, so the error does not appear after the database is already
+def test_delete_database_rejects_noncallable_hook_before_sending_rust(delete_database_client, hook):
+    """A hook that cannot be called raises ``TypeError`` before anything is deleted, so the error does not appear after the database is already
     gone.
     """
     client = delete_database_client
     adapter = client._adapter
-    if use_old_request_path:
-        _use_old_request_path_for_delete(client)
     with pytest.raises(TypeError, match="delete_database response_hook must be callable or None"):
         _call_delete_database(client, "db1", response_hook=hook)
     adapter.execute.assert_not_called()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
 @pytest.mark.parametrize("kind", [
     "function", "method", "partial", "callable", "partial-callable", "async-generator",
 ])
-def test_delete_database_rejects_async_hook_before_sending_rust(delete_database_client, use_old_request_path, kind):
-    """An async hook raises ``TypeError`` on both request paths before anything is
-    deleted.
+def test_delete_database_rejects_async_hook_before_sending_rust(delete_database_client, kind):
+    """An async hook raises ``TypeError`` before anything is deleted.
 
     This covers async functions, methods, partials, callable objects, and async
     generators. Otherwise the database would be deleted and the hook would never
@@ -3015,18 +2402,14 @@ def test_delete_database_rejects_async_hook_before_sending_rust(delete_database_
     }
     client = delete_database_client
     adapter = client._adapter
-    if use_old_request_path:
-        _use_old_request_path_for_delete(client)
     with pytest.raises(TypeError, match="delete_database response_hook must be synchronous"):
         _call_delete_database(client, "db1", response_hook=hooks[kind])
     adapter.execute.assert_not_called()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
-def test_delete_database_invokes_falsey_callable_hook_rust(delete_database_client, use_old_request_path):
-    """A hook object that tests as false is still a valid hook, so it runs exactly once
-    on both request paths. Deciding whether to call a hook by testing it as true or
+def test_delete_database_invokes_falsey_callable_hook_rust(delete_database_client):
+    """A hook object that tests as false is still a valid hook, so it runs exactly
+    once. Deciding whether to call a hook by testing it as true or
     false would skip a valid hook and lose the caller's record of the delete.
     """
     class Hook:
@@ -3040,38 +2423,28 @@ def test_delete_database_invokes_falsey_callable_hook_rust(delete_database_clien
             self.calls += 1
 
     hook = Hook()
-    if use_old_request_path:
-        _use_old_request_path_for_delete(delete_database_client)
     _call_delete_database(delete_database_client, "db1", response_hook=hook)
     assert hook.calls == 1
 
 
 @pytest.mark.parametrize("error_type", [ValueError, NotImplementedError, asyncio.CancelledError])
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
-def test_delete_database_hook_error_is_not_retried_rust(delete_database_client, error_type, use_old_request_path):
+def test_delete_database_hook_error_is_not_retried_rust(delete_database_client, error_type):
     """If the hook raises after a successful delete, the same error reaches the caller
     and the delete is not sent again.
 
-    On both request paths one request is sent and the other path is not used. The
+    One request is sent and the connection's delete is not used. The
     database is already gone, so a second delete would fail with "not found" for a
     delete that worked.
     """
     client = delete_database_client
     adapter = client._adapter
-    if use_old_request_path:
-        _use_old_request_path_for_delete(client)
     error = error_type("callback failed")
     hook = MagicMock(side_effect=error)
     with pytest.raises(error_type) as raised:
         _call_delete_database(client, "db1", response_hook=hook)
     assert raised.value is error
     hook.assert_called_once()
-    if use_old_request_path:
-        adapter.execute.assert_not_called()
-        client.client_connection.DeleteDatabase.assert_called_once()
-    else:
-        adapter.execute.assert_called_once()
-        client.client_connection.DeleteDatabase.assert_not_called()
+    adapter.execute.assert_called_once()
 
 
 @pytest.mark.parametrize("error_type", [ServiceRequestError, NotImplementedError, asyncio.CancelledError])
@@ -3092,7 +2465,6 @@ def test_delete_database_request_error_is_not_retried_rust(delete_database_clien
     assert raised.value is error
     hook.assert_not_called()
     client._adapter.execute.assert_called_once()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("status", [403, 404, 412, 429, 500])
@@ -3122,10 +2494,9 @@ def test_delete_database_service_error_skips_hook_and_is_not_retried_rust(delete
         )
     assert raised.value.status_code == status
     assert wire_headers(client._adapter.prepared)["if-match"] == "known-etag"
-    assert client.client_connection.last_response_headers["x-ms-activity-id"] == "failed-delete"
+    assert client._client_context.response_state.last_response_headers["x-ms-activity-id"] == "failed-delete"
     hook.assert_not_called()
     client._adapter.execute.assert_called_once()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -3158,7 +2529,6 @@ def test_delete_database_unsupported_options_are_rejected_rust(delete_database_c
             assert kwargs[name] == {"timeout": 10}
     hook.assert_not_called()
     client._adapter.execute.assert_not_called()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -3179,7 +2549,6 @@ def test_delete_database_rejects_invalid_timeout_before_sending_rust(delete_data
         _call_delete_database(client, "db1", timeout=timeout, response_hook=hook)
     hook.assert_not_called()
     client._adapter.execute.assert_not_called()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("timeout", [None, 1, 3.5, float(2**64 - 2048)])
@@ -3203,10 +2572,8 @@ def test_delete_database_preserves_supported_deadlines_and_options_rust(delete_d
     else:
         assert settings_options(prepared)["timeout_seconds"] == timeout
     client._adapter.execute.assert_called_once()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
 @pytest.mark.parametrize(
     "kwargs, expected",
     [
@@ -3222,9 +2589,9 @@ def test_delete_database_preserves_supported_deadlines_and_options_rust(delete_d
     ],
 )
 def test_delete_database_preserves_conditional_headers_on_both_request_paths_rust(
-    delete_database_client, use_old_request_path, kwargs, expected
+    delete_database_client, kwargs, expected
 ):
-    """Conditional delete arguments become the same headers on both request paths.
+    """Conditional delete arguments become the expected headers.
 
     An etag with ``IfNotModified`` becomes ``If-Match``, and with ``IfModified`` it
     becomes ``If-None-Match``. ``IfPresent`` and ``IfMissing`` become the ``*``
@@ -3232,34 +2599,22 @@ def test_delete_database_preserves_conditional_headers_on_both_request_paths_rus
     ``if_none_match`` arguments are sent as given, and no warning is raised.
 
     These conditions protect a caller from deleting a database that changed since
-    they last read it, so both request paths must behave the same.
+    they last read it.
     """
     client = delete_database_client
     adapter = client._adapter
-    if use_old_request_path:
-        _use_old_request_path_for_delete(client)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         assert _call_delete_database(client, "db1", **kwargs) is None
     assert caught == []
-    if use_old_request_path:
-        adapter.execute.assert_not_called()
-        client.client_connection.DeleteDatabase.assert_called_once()
-        call = client.client_connection.DeleteDatabase.call_args
-        from common.typed_requests import flatten_options_to_headers
-        headers = flatten_options_to_headers(call.kwargs["options"])
-        assert "etag" not in call.kwargs
-    else:
-        client.client_connection.DeleteDatabase.assert_not_called()
-        adapter.execute.assert_called_once()
-        headers = wire_headers(adapter.prepared)
+    adapter.execute.assert_called_once()
+    headers = wire_headers(adapter.prepared)
     assert {
         key.lower(): value for key, value in headers.items()
         if key.lower() in ("if-match", "if-none-match")
     } == {key.lower(): value for key, value in expected.items()}
 
 
-@pytest.mark.parametrize("use_old_request_path", [False, True], ids=["current", "old"])
 @pytest.mark.parametrize(
     "kwargs, error",
     [
@@ -3271,7 +2626,7 @@ def test_delete_database_preserves_conditional_headers_on_both_request_paths_rus
     ],
 )
 def test_delete_database_invalid_conditions_fail_before_sending_rust(
-    delete_database_client, use_old_request_path, kwargs, error
+    delete_database_client, kwargs, error
 ):
     """Incomplete or invalid conditional arguments stop the delete on both request
     paths.
@@ -3285,14 +2640,11 @@ def test_delete_database_invalid_conditions_fail_before_sending_rust(
     """
     client = delete_database_client
     adapter = client._adapter
-    if use_old_request_path:
-        _use_old_request_path_for_delete(client)
     hook = MagicMock()
     with pytest.raises(error):
         _call_delete_database(client, "db1", response_hook=hook, **kwargs)
     hook.assert_not_called()
     adapter.execute.assert_not_called()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize("name", ["delete_database", "delete_database_async"])
@@ -3352,7 +2704,6 @@ def test_delete_client_setup_counts_against_timeout_rust(real_adapter_client, mo
     monkeypatch.setattr(module, "_rust_module", SimpleNamespace(
         delete_database=fake_delete, delete_database_async=fake_delete,
     ))
-    client.client_connection.DeleteDatabase = MagicMock(side_effect=AssertionError("old delete called"))
 
     def setup(*, deadline=None):
         assert deadline == (None if is_async else 101.0)
@@ -3373,7 +2724,6 @@ def test_delete_client_setup_counts_against_timeout_rust(real_adapter_client, mo
         fake_delete.assert_called_once()
         assert fake_delete.call_args.kwargs["timeout_seconds"] == pytest.approx(0.25)
         hook.assert_called_once()
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
 def test_delete_database_is_registered_as_single_response_operation_rust():
@@ -3440,12 +2790,11 @@ def test_sync_helper_deletes_database_and_records_headers_rust():
     returns ``None``. A 204 reply with no body counts as success.
     """
     connection = SimpleNamespace(
-        DeleteDatabase=MagicMock(side_effect=AssertionError("old delete called")),
         last_response_headers={},
     )
     fake_adapter = _FakeBackend(_deleted_response())
 
-    result = DatabaseHelper(connection, fake_adapter).delete_database(
+    result = DatabaseHelper(CosmosClientContext(fake_adapter, response_state=connection)).delete_database(
         "dbs/db1",
         {"throughputBucket": 7},
         kwargs={"timeout": 3.5},
@@ -3456,7 +2805,6 @@ def test_sync_helper_deletes_database_and_records_headers_rust():
     assert fake_adapter.prepared.item_id == "db1"
     assert wire_headers(fake_adapter.prepared)["x-ms-cosmos-throughput-bucket"] == '7'
     assert connection.last_response_headers["x-ms-request-charge"] == "4.24"
-    connection.DeleteDatabase.assert_not_called()
 
 
 def test_sync_delete_database_raises_not_found_for_a_missing_database_rust():
@@ -3465,7 +2813,6 @@ def test_sync_delete_database_raises_not_found_for_a_missing_database_rust():
     success.
     """
     connection = SimpleNamespace(
-        DeleteDatabase=MagicMock(side_effect=AssertionError("old delete called")),
         last_response_headers={},
     )
     fake_adapter = _FakeBackend(
@@ -3477,21 +2824,20 @@ def test_sync_delete_database_raises_not_found_for_a_missing_database_rust():
     )
 
     with pytest.raises(CosmosResourceNotFoundError):
-        DatabaseHelper(connection, fake_adapter).delete_database("dbs/db1", {})
+        DatabaseHelper(CosmosClientContext(fake_adapter, response_state=connection)).delete_database("dbs/db1", {})
 
 
 def test_async_helper_deletes_database_and_records_headers_rust():
     """The async helper sends the delete, records the reply headers on the client, and
-    returns ``None`` without using the old request path.
+    returns ``None`` without using the connection's delete.
     """
     async def run():
         connection = SimpleNamespace(
-            DeleteDatabase=AsyncMock(side_effect=AssertionError("old delete called")),
             last_response_headers={},
         )
         fake_adapter = _AsyncFakeBackend(_deleted_response())
 
-        result = await AsyncDatabaseHelper(connection, fake_adapter).delete_database(
+        result = await AsyncDatabaseHelper(CosmosClientContext(fake_adapter, response_state=connection)).delete_database(
             "dbs/db1",
             {"throughputBucket": 7},
             kwargs={"timeout": 3.5},
@@ -3501,7 +2847,6 @@ def test_async_helper_deletes_database_and_records_headers_rust():
         assert fake_adapter.prepared.op == OP_DELETE_DATABASE
         assert fake_adapter.prepared.item_id == "db1"
         assert connection.last_response_headers["x-ms-request-charge"] == "4.24"
-        connection.DeleteDatabase.assert_not_awaited()
 
     asyncio.run(run())
 
@@ -3516,8 +2861,7 @@ def test_public_sync_delete_database_accepts_name_or_properties_rust(database_ar
     both delete the same database. The proxy form is tested next.
     """
     client = object.__new__(CosmosClient)
-    client.client_connection = SimpleNamespace(
-        DeleteDatabase=MagicMock(side_effect=AssertionError("old delete called")),
+    client._response_state = SimpleNamespace(
         last_response_headers={},
     )
     fake_adapter = _FakeBackend(_deleted_response())
@@ -3534,15 +2878,14 @@ def test_public_sync_delete_database_accepts_a_proxy_rust():
     names.
     """
     client = object.__new__(CosmosClient)
-    client.client_connection = SimpleNamespace(
-        DeleteDatabase=MagicMock(side_effect=AssertionError("old delete called")),
+    client._response_state = SimpleNamespace(
         last_response_headers={},
     )
     fake_adapter = _FakeBackend(_deleted_response())
     client._adapter = fake_adapter
     client._client_context = CosmosClientContext(fake_adapter)
 
-    client.delete_database(DatabaseProxy(client.client_connection, "db1"))
+    client.delete_database(DatabaseProxy(client._response_state, "db1"))
 
     assert fake_adapter.prepared.item_id == "db1"
 
@@ -3552,8 +2895,7 @@ def test_public_sync_delete_database_fires_response_hook_with_headers_only_rust(
     body.
     """
     client = object.__new__(CosmosClient)
-    client.client_connection = SimpleNamespace(
-        DeleteDatabase=MagicMock(side_effect=AssertionError("old delete called")),
+    client._response_state = SimpleNamespace(
         last_response_headers={},
     )
     client._adapter = _FakeBackend(_deleted_response())
@@ -3571,8 +2913,7 @@ def test_sync_delete_database_preserves_access_conditions_without_warnings_rust(
     sends no session token.
     """
     client = object.__new__(CosmosClient)
-    client.client_connection = SimpleNamespace(
-        DeleteDatabase=MagicMock(side_effect=AssertionError("old delete called")),
+    client._response_state = SimpleNamespace(
         last_response_headers={},
     )
     fake_adapter = _FakeBackend(_deleted_response())
@@ -3598,11 +2939,10 @@ def test_sync_delete_database_preserves_access_conditions_without_warnings_rust(
 
 def test_sync_delete_database_preserves_wildcard_condition_rust():
     """With ``IfPresent``, an extra etag is ignored and the request still carries ``if-
-    match: *``. No warning is raised and the old request path is not used.
+    match: *``. No warning is raised and the connection's delete is not used.
     """
     client = object.__new__(CosmosClient)
-    client.client_connection = SimpleNamespace(
-        DeleteDatabase=MagicMock(side_effect=AssertionError("old delete called")),
+    client._response_state = SimpleNamespace(
         last_response_headers={},
     )
     fake_adapter = _FakeBackend(_deleted_response())
@@ -3619,7 +2959,6 @@ def test_sync_delete_database_preserves_wildcard_condition_rust():
 
     assert warnings_seen == []
     assert wire_headers(fake_adapter.prepared)["if-match"] == "*"
-    client.client_connection.DeleteDatabase.assert_not_called()
 
 
 def test_async_delete_database_preserves_access_conditions_without_warnings_rust():
@@ -3628,8 +2967,7 @@ def test_async_delete_database_preserves_access_conditions_without_warnings_rust
     """
     async def run():
         client = object.__new__(AsyncCosmosClient)
-        client.client_connection = SimpleNamespace(
-            DeleteDatabase=AsyncMock(side_effect=AssertionError("old delete called")),
+        client._response_state = SimpleNamespace(
             last_response_headers={},
         )
         fake_adapter = _AsyncFakeBackend(_deleted_response())

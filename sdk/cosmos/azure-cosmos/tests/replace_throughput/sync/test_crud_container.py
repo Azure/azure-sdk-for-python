@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy replace-throughput checks, re-run on the Rust engine.
+"""Replace-throughput checks.
 
 Why this file exists: when a customer changes a container's throughput, the SDK
 reads the container's offer, changes the RU/s in it, and PUTs it back, then hands
@@ -11,20 +11,14 @@ offer, or handed back a different object type, a capacity change could silently 
 or report the wrong value -- at exactly the moment (a sale, a nightly load) the
 change was meant to protect.
 
-What it does: these tests were copied from ``tests/test_crud_container.py``
-and use ``_backend="rust"``. Mixed-setting rejection now expects ``ValueError``
-instead of the original ``KeyError``. They set throughput to a fixed 2500 RU/s (as an int and as a
-``ThroughputProperties``) and confirm ``get_throughput`` reads 2500 back, and they
-confirm that a ``ThroughputProperties`` mixing fixed and autoscale settings raises
-``ValueError`` before any write. Fixed
-absolute values (not read-then-add) keep the request deterministic.
-
-This file runs on Rust only and reuses assertions the team already trusts.
+Mixed-setting rejection now expects ``ValueError`` instead of the original ``KeyError``.
+They set throughput to a fixed 2500 RU/s (as an int and as a ``ThroughputProperties``) and
+confirm ``get_throughput`` reads 2500 back, and they confirm that a ``ThroughputProperties``
+mixing fixed and autoscale settings raises ``ValueError`` before any write. Fixed absolute
+values (not read-then-add) keep the request deterministic.
 
 Self-contained: builds its own database + container in ``setUp`` and deletes them in
-``tearDown``. The class name and method names match the source (apart from the method's
-``_rust`` suffix) so the two test IDs
-differ by path and method suffix. The container is created with dedicated throughput because
+``tearDown``. The container is created with dedicated throughput because
 ``replace_throughput`` only has an offer to change when the container owns one.
 
 Run with::
@@ -49,18 +43,10 @@ KEY = os.environ.get(
 
 @pytest.mark.cosmosLong
 class TestCRUDContainerOperations(unittest.TestCase):
-    """Runs the legacy throughput-change checks on the Rust engine (Rust-only).
-
-    Each method builds a fresh container at 400 RU/s, changes its throughput, and
-    reads it back to confirm the change took -- the same assertions the legacy SDK
-    already shipped, now run with a ``_backend="rust"`` client. If the Rust engine
-    wrote the wrong number, wrote to the wrong offer, or handed back a different
-    object, one of these checks fails. The core-python side of the contract is
-    guaranteed by the original tests in ``tests/test_crud_container.py``.
-    """
+    """Change throughput on a fresh container and read it back."""
 
     def setUp(self) -> None:
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self._db_id = "legacy_replace_tp_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = self.client.create_database(self._db_id)
@@ -85,7 +71,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
         This is the shorthand form most callers reach for. It has to end up at
         the same place as the object form below.
         """
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_replace_throughput_offer_with_int
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
@@ -104,7 +89,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
         object but reading the wrong field off it would leave the container at
         its original throughput while the call still appeared to succeed.
         """
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_replace_throughput_offer_with_object
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
@@ -125,7 +109,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
         have no way of knowing which. This guard behaves the same on both
         engines.
         """
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_negative_replace_throughput_with_all_configs_set
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500, auto_scale_max_throughput=4000, auto_scale_increment_percent=5)

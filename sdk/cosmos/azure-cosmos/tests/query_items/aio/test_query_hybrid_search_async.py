@@ -1,12 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original async hybrid/full-text methods with class-owned key-auth resources.
+"""Async hybrid/full-text methods with class-owned key-auth resources.
 
-Source: tests/test_query_hybrid_search_async.py. Original markers, methods and
-assertions are retained; a key-auth Core Python client provisions the original /text-only policies
-and 12,000 RU/s container and seeds the original data once per class/backend
-subprocess. As in the original, queries and awaited vector lookups run through
-the async data client (Rust; AAD in the cosmosAAD* lanes).
+Original markers, methods and assertions are retained; a key-auth client provisions the
+original /text-only policies and 12,000 RU/s container and seeds the original data once per
+class. queries and awaited vector lookups run through the async data client (Rust; AAD in
+the cosmosAAD* lanes).
 """
 
 import os
@@ -31,7 +30,7 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
         cls.sync_client = CosmosSyncClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="core-python"
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         )
         cls.addClassCleanup(cls.sync_client.close)
         cls.database_id = "legacy_hybrid_search_async_" + uuid.uuid4().hex
@@ -67,15 +66,13 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
                 self.addCleanup(os.environ.__setitem__, name, previous)
 
     async def asyncSetUp(self):
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self.test_container = self.client.get_database_client(self.database_id).get_container_client(
             self.TEST_CONTAINER_ID)
 
     async def test_wrong_hybrid_search_queries_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_wrong_hybrid_search_queries_async
         try:
             query = "SELECT c.index, RRF(VectorDistance(c.vector, [1,2,3]), FullTextScore(c.text, 'test') FROM c"
             results = self.test_container.query_items(query)
@@ -109,8 +106,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
                     "Specifying a sort order (ASC or DESC) in the ORDER BY RANK clause is not allowed." in e.message)
 
     async def test_hybrid_search_env_variables_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_env_variables_async
         os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "0"
         try:
             query = "SELECT TOP 1 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
@@ -125,7 +120,7 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
             os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1000"
 
     async def test_hybrid_search_default_limit_async_rust(self):
-        # Source: (new) Default/overridden hybrid limits and real results; legacy env test only sets max to zero.
+        # Default/overridden hybrid limits and real results; legacy env test only sets max to zero.
         item = await self.test_container.read_item("50", "1")
         item_vector = item["vector"]
         missing_limit = (
@@ -178,8 +173,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_hybrid_search_queries_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_queries_async
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
@@ -276,8 +269,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert result_indices <= expected_unfiltered_indices
 
     async def test_hybrid_search_query_pagination_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_query_pagination_async
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States')) " \
                 "OFFSET 0 LIMIT 13"
@@ -293,11 +284,9 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     @pytest.mark.skip(
         reason="driver-gap: Rust combines the cross-partition hybrid statistics and component responses into one "
-        "ranked page, so response_hook fires once instead of 6 times (known gap 30 item 7)."
+        "ranked page, so response_hook fires once instead of 6 times."
     )
     async def test_hybrid_search_cross_partition_query_response_hook_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_cross_partition_query_response_hook_async
         item = await self.test_container.read_item('50', '1')
         item_vector = item['vector']
         response_hook = test_config.ResponseHookCaller()
@@ -310,8 +299,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert response_hook.count == 6 # one global stat query per partition, two queries per partition for each component query
 
     async def test_hybrid_search_partitioned_query_response_hook_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_partitioned_query_response_hook_async
         item = await self.test_container.read_item('50', '1')
         item_vector = item['vector']
         response_hook = test_config.ResponseHookCaller()
@@ -326,8 +313,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
     async def test_hybrid_search_weighted_reciprocal_rank_fusion_async_rust(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
         # Test case 1
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_weighted_reciprocal_rank_fusion_async
         query = """
                     SELECT TOP 15 c.index AS Index, c.title AS Title, c.text AS Text
                     FROM c
@@ -402,8 +387,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert result_list_with_equal_weights == result_list_without_weights
 
     async def test_invalid_hybrid_search_queries_weighted_reciprocal_rank_fusion_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_invalid_hybrid_search_queries_weighted_reciprocal_rank_fusion_async
         try:
             query = "SELECT c.index, RRF(VectorDistance(c.vector, [1,2,3]), FullTextScore(c.text, 'test') FROM c"
             results = self.test_container.query_items(query)
@@ -414,8 +397,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_weighted_vs_non_weighted_reciprocal_rank_fusion_async_rust(self):
         # Non-weighted RRF query
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_weighted_vs_non_weighted_reciprocal_rank_fusion_async
         query_non_weighted = """
             SELECT TOP 10 c.index, c.title FROM c
             ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'))
@@ -444,8 +425,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert result_list_non_weighted != result_list_weighted_different, "Non-weighted and differently direction weighted RRF results should not match."
 
     async def test_weighted_reciprocal_rank_fusion_with_missing_or_extra_weights_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_weighted_reciprocal_rank_fusion_with_missing_or_extra_weights_async
         try:
             # Weighted RRF query with one weight missing
             query_missing_weight = """
@@ -471,8 +450,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
             assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
 
     async def test_weighted_reciprocal_rank_fusion_with_response_hook_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_weighted_reciprocal_rank_fusion_with_response_hook_async
         response_hook = test_config.ResponseHookCaller()
         query_weighted_rrf = """
             SELECT TOP 10 c.index, c.title FROM c
@@ -485,8 +462,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_search_query_with_params_equivalence_async_rust(self):
         # Literal hybrid query
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_query_with_params_equivalence_async
         literal_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
             "WHERE FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') "
@@ -515,8 +490,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_weighted_rrf_hybrid_search_with_params_and_response_hook_async_rust(self):
         # Literal weighted RRF hybrid query
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_weighted_rrf_hybrid_search_with_params_and_response_hook_async
         literal_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
             "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 0.5])"
@@ -549,8 +522,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_and_non_hybrid_param_queries_equivalence_async_rust(self):
         # Hybrid query with vector distance (literal vs param) and compare equality
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_and_non_hybrid_param_queries_equivalence_async
         item = await self.test_container.read_item('50', '1')
         item_vector = item['vector']
         literal_hybrid = (
@@ -600,8 +571,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_search_with_full_text_score_scope_global_async_rust(self):
         """Test that full_text_score_scope='Global' returns the same results as the default (no scope set)."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_with_full_text_score_scope_global_async
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
@@ -618,8 +587,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_search_with_full_text_score_scope_local_async_rust(self):
         """Test that full_text_score_scope='Local' returns valid results for a cross-partition query."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_with_full_text_score_scope_local_async
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
@@ -631,8 +598,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_search_with_full_text_score_scope_local_partition_key_async_rust(self):
         """Test that full_text_score_scope='Local' works with a specific partition key."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_with_full_text_score_scope_local_partition_key_async
         query = "SELECT TOP 10 c.index, c.title, c.pk FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
@@ -648,8 +613,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_search_with_invalid_full_text_score_scope_async_rust(self):
         """Test that an invalid full_text_score_scope value raises ValueError."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_with_invalid_full_text_score_scope_async
         query = "SELECT TOP 10 c.index FROM c WHERE FullTextContains(c.title, 'John') " \
                 "ORDER BY RANK FullTextScore(c.title, 'John')"
         with pytest.raises(ValueError, match="full_text_score_scope must be 'Local' or 'Global'"):
@@ -658,8 +621,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_search_rrf_with_full_text_score_scope_local_async_rust(self):
         """Test RRF hybrid search with Local scope returns valid results."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_rrf_with_full_text_score_scope_local_async
         query = "SELECT TOP 10 c.index, c.title, c.text FROM c WHERE " \
                 "FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') OR " \
                 "FullTextContains(c.text, 'United States') ORDER BY RANK RRF(FullTextScore(c.title, 'John')," \
@@ -673,8 +634,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_search_local_vs_global_scope_both_return_results_async_rust(self):
         """Verify both Local and Global scopes return valid, non-empty results for the same query."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_local_vs_global_scope_both_return_results_async
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
@@ -687,8 +646,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_weighted_rrf_with_full_text_score_scope_local_async_rust(self):
         """Test weighted RRF with Local scope returns valid results."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_weighted_rrf_with_full_text_score_scope_local_async
         query = """
             SELECT TOP 15 c.index AS Index, c.title AS Title, c.text AS Text
             FROM c
@@ -707,8 +664,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_hybrid_search_parameterized_with_full_text_score_scope_async_rust(self):
         """Test parameterized hybrid search with full_text_score_scope."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search_async.py::TestFullTextHybridSearchQueryAsync.test_hybrid_search_parameterized_with_full_text_score_scope_async
         param_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
             "WHERE FullTextContains(c.title, @term) OR FullTextContains(c.text, @term) "

@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy async database-throughput check, re-run on the Rust engine.
+"""Async database-throughput check.
 
 Why this file exists: the async client is a separate code path from the sync
 client all the way down -- separate proxy classes, separate helper module,
@@ -8,18 +8,11 @@ separate backend object. A throughput read that works on the sync path proves
 nothing about the async path. Customers running async apps read a database's
 shared RU/s the same way, and Rust must report the same number there.
 
-These copies retain the full original async database CRUD sequence and the
-manual-throughput checks, with owned fixtures and ``_backend="rust"``.
-The CRUD copy checks that get-or-create preserves existing 5000 RU/s despite
-a later 6000 RU/s creation argument. The manual copy reads 1000 RU/s and
-checks a replacement result of 2000 RU/s.
+Calling ``create_database_if_not_exists`` with 6000 RU/s must leave an existing
+5000 RU/s database unchanged. An explicit throughput change from 1000 to
+2000 RU/s must be visible on the next read.
 
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: it creates and deletes its own database. The class name and
-method name match the source (apart from the method's ``_rust`` suffix); the file name
-drops the ``_async`` suffix, which
-is the naming the audit reporter expects for an aio legacy copy.
+Self-contained: it creates and deletes its own database.
 
 Run with::
 
@@ -47,7 +40,7 @@ KEY = os.environ.get(
 class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self._created_db_ids = []
 
     async def asyncTearDown(self) -> None:
@@ -63,7 +56,6 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.cosmosLong
     async def test_database_crud_async_rust(self):
         """Keep the original create/query/read/delete and shared-throughput checks."""
-        # Source: tests/test_crud_database_async.py::TestCRUDDatabaseOperationsAsync.test_database_crud_async
         database_id = settings.unique_database_id()
         self._created_db_ids.append(database_id)
         created_db = await self.key_client.create_database(database_id)
@@ -109,7 +101,6 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
         The replacement result is checked here; a separate response-contract
         copy checks a subsequent read of the persisted value.
         """
-        # Source: tests/test_crud_database_async.py::TestCRUDDatabaseOperationsAsync.test_database_level_offer_throughput_async
         # Create a database with throughput
         offer_throughput = 1000
         database_id = str(uuid.uuid4())

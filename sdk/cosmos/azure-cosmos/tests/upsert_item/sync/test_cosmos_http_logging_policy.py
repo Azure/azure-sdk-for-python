@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original activity-id logging test, run on the Rust path.
+"""Activity-id logging test.
 
 Uses a test-owned database. The upserts run on a Rust-backed client; the
 per-request activity-id log records the legacy HTTP logging policy produced
@@ -16,10 +16,9 @@ import pytest
 from config import settings
 from azure.cosmos import CosmosClient, PartitionKey
 
-# Known gap 33: `CosmosClient(...)`: settings from first principles, bites 1-15. Logging is resolved only under the summary-logging contract; Rust emits one summary record per operation (activity id inside the message) with no request/response records and no `activity_id` record attribute.
-_GAP_33_ACTIVITY_ID_SKIP = (
+_ACTIVITY_ID_LOG_SKIP = (
     "accepted-vnext-change: Rust emits one diagnostics summary record per operation, not legacy "
-    "request/response HTTP log records with an activity_id attribute (known gap 33: summary-logging contract)."
+    "request/response HTTP log records with an activity_id attribute."
 )
 
 
@@ -55,7 +54,6 @@ class TestCosmosHttpLogger(unittest.TestCase):
     masterKey = settings.TestSettings.masterKey
 
     def test_activity_id_logging_policy_rust(self):
-        # Source: tests/test_cosmos_http_logging_policy.py::TestCosmosHttpLogger.test_activity_id_logging_policy
         # Create a mock handler and logger for the new client
         self.mock_handler_activity_id = MockHandler()
         self.logger_activity_id = create_logger("upsert_test_logger_activity_id_rust", self.mock_handler_activity_id)
@@ -65,10 +63,9 @@ class TestCosmosHttpLogger(unittest.TestCase):
         self.client_activity_id = CosmosClient(
             self.host,
             self.masterKey,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             logger=self.logger_activity_id,
             enable_diagnostics_logging=True,
-            _backend="rust",
         )
         self.addCleanup(self.client_activity_id.close)
 
@@ -93,7 +90,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
         # Having the Request Activity confirms we generated one from SDK
         # Having it match the response means it was passed successfully
         if not _has_request_response_records(self.mock_handler_activity_id):
-            pytest.skip(_GAP_33_ACTIVITY_ID_SKIP)
+            pytest.skip(_ACTIVITY_ID_LOG_SKIP)
         log_record_request = self.mock_handler_activity_id.records[0]
         log_record_response = self.mock_handler_activity_id.records[1]
         assert log_record_request.activity_id == log_record_response.activity_id

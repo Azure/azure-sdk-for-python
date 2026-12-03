@@ -31,7 +31,6 @@ from azure.core.settings import settings
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async
 
-from ._backend.constants import is_rust_backend
 from ._backend.errors import BindingProtocolError
 from ._backend.contracts import BackendResponse
 from ._diagnostic_logging import DiagnosticLogging
@@ -767,7 +766,7 @@ def _new_operation(
     ):
         return None
     backend = getattr(context, "adapter", None)
-    if backend is None or not is_rust_backend(backend):
+    if backend is None:
         return None
     binding_operation = operation if binding_operation is None else binding_operation
     state = None

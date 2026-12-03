@@ -2,9 +2,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Async ``test_container_delete_item_throughput_bucket_async`` against the Rust path.
 
-The original captured outgoing Python HTTP requests and checked their
-throughput-bucket header. Rust requests bypass that transport, so this copy
-checks the value the Python wrapper hands to the Rust delete binding.
+The original captured outgoing Python HTTP requests and checked their throughput-bucket
+header. Rust requests bypass that transport, so this test checks the value the Python
+wrapper hands to the Rust delete binding.
 
 Self-contained: builds its own database + container through a key client in
 ``asyncSetUp`` and deletes them on cleanup; the tested operations run on the
@@ -33,12 +33,12 @@ def assert_request_throughput_bucket(prepared):
 class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self._db_id = "delete_headers_async_" + uuid.uuid4().hex[:8]
@@ -59,7 +59,6 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
             pass
 
     async def test_container_delete_item_throughput_bucket_async_rust(self):
-        # Source: tests/test_headers_async.py::TestHeadersAsync.test_container_delete_item_throughput_bucket_async
         created_item = await self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
 
         binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
@@ -72,6 +71,6 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         requests = [operation.call_args.args[1]]
         assert requests[0].op == "delete_item"
         assert requests[0].item_id == created_item['id']
-        # Known gap 36: Request options are not sent over Gateway V2. The binding receives the bucket, but the pinned driver omits it on Gateway V2, so this checks the native boundary, not the wire header.
+        # Request options are not sent over Gateway V2. The binding receives the bucket, but the pinned driver omits it on Gateway V2, so this checks the native boundary, not the wire header.
         for request in requests:
             assert_request_throughput_bucket(request)

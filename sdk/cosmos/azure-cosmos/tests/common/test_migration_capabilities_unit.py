@@ -3,14 +3,13 @@
 """Tests that a request the SDK cannot run is refused with a clear error.
 
 A failure while checking, building, sending, or reading a request reaches the caller
-as the same error object. It is never retried on the old request path. A client that
-was set up to use the old request path still runs it, but only by that choice.
+as the same error object. It is never retried on the old request path.
 """
 
 import asyncio
 from common.async_test_helpers import run_async
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -45,8 +44,7 @@ def adapter(request):
 
     The adapter counts how many requests were sent and how many page sequences were
     closed. A test can make it fail before sending, while sending, or while reading
-    the reply. `old_call` stands in for the old request path and must not be called
-    unless a test chooses that path.
+    the reply.
     """
     state = SimpleNamespace(error=None, preflight_error=None, closed=0, executed=0)
 
@@ -84,7 +82,6 @@ def adapter(request):
 
     state.adapter = Async() if request.param else Sync()
     state.adapter.validate_page_request = MagicMock(side_effect=preflight)
-    state.old_call = (AsyncMock if request.param else MagicMock)(return_value="old-path-result")
     state.build = MagicMock()
     state.process = MagicMock(return_value="result")
 
@@ -101,7 +98,6 @@ def adapter(request):
             routing=OperationRouting(op, supported, capability=capability),
             build_request=state.build,
             process_response=state.process,
-            legacy_call=state.old_call,
         )
         return run_async(result) if request.param else result
 
@@ -150,6 +146,7 @@ def test_unsupported_request_is_refused_before_anything_is_built_rust(adapter, o
             "upsert_item",
             "replace_item",
             "delete_item",
+            "delete_all_items_by_partition_key",
             "execute_item_batch",
             "patch_item",
             "query_items",
@@ -159,7 +156,6 @@ def test_unsupported_request_is_refused_before_anything_is_built_rust(adapter, o
     with pytest.raises(error_type) as caught:
         adapter.run(first_step, supported=False, capability=op, paged=paged)
     assert "Rust" not in str(caught.value) and "legacy Python" not in str(caught.value)
-    adapter.old_call.assert_not_called()
     adapter.build.assert_not_called()
     assert adapter.executed == 0
 
@@ -173,7 +169,6 @@ def test_operation_without_a_policy_is_refused_rust(adapter, supported):
     with pytest.raises(NotImplementedError, match="does not support this operation: 'new_unregistered_op'"):
         adapter.run("new_unregistered_op", supported=supported)
     adapter.build.assert_not_called()
-    adapter.old_call.assert_not_called()
 
 
 def test_multi_step_policy_does_not_cover_unrelated_operations_rust(adapter):
@@ -221,7 +216,6 @@ def test_failures_are_not_retried_and_keep_the_original_error_rust(
     with pytest.raises(error_type) as failure:
         adapter.run("query_items" if paged else "get_throughput", paged=paged)
     assert failure.value is error
-    adapter.old_call.assert_not_called()
     assert adapter.closed == int(paged and phase != "build")
 
 
@@ -237,7 +231,6 @@ def test_page_check_failure_is_raised_without_sending_rust(adapter, op):
     with pytest.raises(PagePreflightError) as failure:
         adapter.run(op, paged=True)
     assert failure.value is error
-    adapter.old_call.assert_not_called()
     assert adapter.executed == 0
     adapter.process.assert_not_called()
 
@@ -251,7 +244,6 @@ def test_request_built_for_a_different_operation_is_refused_rust(adapter):
     with pytest.raises(BindingProtocolError, match="does not match"):
         adapter.run("get_throughput")
     assert adapter.executed == 0
-    adapter.old_call.assert_not_called()
 
 
 def test_page_check_failure_on_resumed_page_is_raised_without_sending_rust(adapter):
@@ -264,7 +256,6 @@ def test_page_check_failure_on_resumed_page_is_raised_without_sending_rust(adapt
     )
     with pytest.raises(PagePreflightError):
         adapter.run("query_items", paged=True)
-    adapter.old_call.assert_not_called()
     assert adapter.executed == 0
 
 
@@ -275,7 +266,6 @@ def test_unsupported_query_error_is_raised_unchanged_rust(adapter):
     adapter.preflight_error = UnsupportedQueryError("unsupported plan")
     with pytest.raises(UnsupportedQueryError):
         adapter.run("query_items", paged=True)
-    adapter.old_call.assert_not_called()
 
 
 def test_throughput_replacement_policy_applies_to_both_steps_rust(monkeypatch):
@@ -295,21 +285,6 @@ def test_throughput_replacement_policy_applies_to_both_steps_rust(monkeypatch):
         OperationRouting(op, True, capability=REPLACE_THROUGHPUT).require_rust_support()
 
 
-@pytest.mark.parametrize("paged", [False, True])
-def test_old_request_path_still_runs_old_call_when_chosen_rust(adapter, paged):
-    """When a client was set up to use the old request path, the old call runs and the
-    new request is not built. This is a deliberate choice of path, not a fallback.
-    """
-    from azure.cosmos._backend.legacy import LEGACY_BACKEND
-    from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
-
-    adapter.adapter = (
-        ASYNC_LEGACY_BACKEND if isinstance(adapter.adapter, AsyncCosmosBackend) else LEGACY_BACKEND
-    )
-    assert adapter.run(supported=False, paged=paged) == "old-path-result"
-    adapter.old_call.assert_called_once()
-    adapter.build.assert_not_called()
-    adapter.process.assert_not_called()
 
 
 def test_query_scope_is_checked_and_written_out_as_a_dictionary_rust():

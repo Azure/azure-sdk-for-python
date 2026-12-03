@@ -13,12 +13,10 @@ These tests check that:
   as a time to live of 0 or -1;
 * invalid arguments and unsupported settings are rejected before any request is
   sent;
-* a failure is never retried on another request path, because a second attempt could
-  overwrite the definition twice.
+* a failure is never retried, because a second attempt could overwrite the
+  definition twice.
 
-Most tests run with the sync and async clients on the current request path. The old-
-request-path variants run only when old-path tests are included. All responses are
-faked.
+Most tests run with both the sync and async clients. All responses are faked.
 """
 from common.typed_requests import partition_key_header_text
 from common.typed_requests import wire_headers, settings_options, settings_from_options
@@ -32,7 +30,7 @@ import inspect
 import json
 import warnings
 from collections import UserDict
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 from azure.core import MatchConditions
@@ -75,23 +73,14 @@ def test_installed_module_replace_rejects_invalid_timeout_rust(method, include_a
         function("unregistered-replacement-test", prepared, timeout_seconds=timeout, include_attempts=include_attempts)
 
 
-@pytest.fixture(params=[False, True], ids=["current", "old"])
-def replace_case(delete_case, request):
-    """Build a container replacement that runs on the current or the old request path.
+@pytest.fixture
+def replace_case(delete_case):
+    """Build a container replacement that goes to a fake Rust sender.
 
-    Both paths return the same properties and headers, so the response itself does
-    not depend on the path. The properties include a nested indexing policy, so a
-    test can show that a response hook's edits do not reach the caller's result at
-    any depth.
-
-    On the old request path, the fake replace checks the body it is given, so a
-    malformed replacement fails the same way it would for a real call. It also
-    checks that it is never given the customer's ``response_hook``, because the SDK
-    calls the hook itself. On the current request path, calling the old replace
-    fails the test.
+    The properties include a nested indexing policy, so a test can show that a
+    response hook's edits do not reach the caller's result at any depth.
     """
     case = delete_case
-    case.old_path = request.param
     case.properties = {
         "id": "c1", "_rid": "rid", "partitionKey": PK,
         "defaultTtl": 3600, "indexingPolicy": {"indexingMode": "consistent"},
@@ -101,24 +90,7 @@ def replace_case(delete_case, request):
         status_code=200, body=json.dumps(case.properties).encode(),
         headers=case.headers.copy(), diagnostics="replacement trace",
     )
-    if case.old_path:
-        from azure.cosmos._backend.legacy import LEGACY_BACKEND
-        from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
-        from azure.cosmos._base import _validate_resource
 
-        case.connection._backend = ASYNC_LEGACY_BACKEND if case.is_async else LEGACY_BACKEND
-
-        def old_replace(link, collection, options, **kwargs):
-            _validate_resource(collection)
-            assert "response_hook" not in kwargs
-            case.connection.last_response_headers = case.headers
-            return CosmosDict(copy.deepcopy(case.properties), response_headers=case.headers)
-
-        replacement = old_replace
-    else:
-        replacement = AssertionError("the current request path called the old ReplaceContainer")
-
-    case.connection.ReplaceContainer = (AsyncMock if case.is_async else MagicMock)(side_effect=replacement)
     return case
 
 
@@ -129,17 +101,14 @@ def _replace(case, *args, **kwargs):
 
 
 def _assert_no_request(case):
-    """Check that no replacement was sent on either request path and nothing was
-    cached.
+    """Check that no replacement was sent and nothing was cached.
 
     The read check is included because a rejected replace must not quietly read the
     container either. That would cost a request and could refresh the cache for a
     call that was refused.
     """
     case.sender.execute.assert_not_called()
-    case.connection.ReplaceContainer.assert_not_called()
-    case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
 
 
 @pytest.mark.parametrize("kind", ["name", "dict", "mapping", "proxy", "other_database_proxy"])
@@ -177,26 +146,18 @@ def test_target_forms_replace_container_in_own_database_rust(replace_case, kind,
     result = _replace(case, target, PK, default_ttl=3600, return_properties=return_properties)
     proxy = result[0] if return_properties else result
     assert proxy.id == "c1" and proxy.container_link == "dbs/db1/colls/c1"
-    assert proxy.client_connection is case.connection
+    assert proxy._response_state is case.connection
     assert proxy._client_context is case.database._client_context
     if return_properties:
         assert isinstance(result[1], CosmosDict)
         assert result[1]["defaultTtl"] == 3600
         assert result[1].get_response_headers()["etag"] == '"v2"'
-    case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_called_once()
-    if case.old_path:
-        case.sender.execute.assert_not_called()
-        call = case.connection.ReplaceContainer.call_args
-        assert call.args == ("dbs/db1/colls/c1",)
-        body = call.kwargs["collection"]
-    else:
-        case.connection.ReplaceContainer.assert_not_called()
-        prepared = case.sender.execute.call_args.args[0]
-        assert prepared.op == OP_REPLACE_CONTAINER
-        assert prepared.container_link == "dbs/db1/colls/c1"
-        assert partition_key_header_text(prepared) == "[]" and prepared.item_id is None
-        body = json.loads(prepared.body_bytes)
+    case.client_context.container_metadata.set_properties.assert_called_once()
+    prepared = case.sender.execute.call_args.args[0]
+    assert prepared.op == OP_REPLACE_CONTAINER
+    assert prepared.container_link == "dbs/db1/colls/c1"
+    assert partition_key_header_text(prepared) == "[]" and prepared.item_id is None
+    body = json.loads(prepared.body_bytes)
     assert body == {"id": "c1", "partitionKey": PK, "defaultTtl": 3600}
 
 
@@ -227,8 +188,7 @@ def test_all_replacement_fields_preserved_without_mutating_inputs_rust(replace_c
     }
     original = copy.deepcopy(options)
     _replace(replace_case, container="c1", partition_key=PK, **options)
-    body = (replace_case.connection.ReplaceContainer.call_args.kwargs["collection"] if replace_case.old_path
-            else json.loads(replace_case.sender.execute.call_args.args[0].body_bytes))
+    body = json.loads(replace_case.sender.execute.call_args.args[0].body_bytes)
     assert body == dict(
         id="c1", partitionKey=PK, indexingPolicy=options["indexing_policy"], defaultTtl=0,
         conflictResolutionPolicy=options["conflict_resolution_policy"], analyticalStorageTtl=-1,
@@ -285,8 +245,8 @@ def test_retired_keywords_rejected_by_presence_rust(replace_case, option, value)
     {"feed_options": {"timeout": 10}},
 ])
 def test_unsupported_options_send_no_request_rust(replace_case, kwargs):
-    """Settings that the current request path does not support stop the replacement
-    instead of moving it to the old request path.
+    """Settings that the Rust driver does not support stop the replacement before any
+    request is sent.
 
     Nine invalid timeouts are covered: too small, False, zero, negative, NaN,
     infinite, a string, and two values that are too large. Also covered are a
@@ -294,12 +254,9 @@ def test_unsupported_options_send_no_request_rust(replace_case, kwargs):
     version`` headers, and a ``timeout`` inside ``request_options``.
 
     An invalid timeout raises ``ValueError``. Each of the other settings raises
-    ``TypeError``. Nothing is sent, so a customer's container is never changed by a
-    request path they did not choose. The test is skipped on the old request path.
+    ``TypeError``. Nothing is sent, so the customer's container is not changed.
     """
     case = replace_case
-    if case.old_path:
-        pytest.skip("Rust-specific eligibility")
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
         else (TypeError, r"replace_container\(\)")
@@ -321,16 +278,13 @@ def test_supported_timeouts_and_application_headers_rust(replace_case, timeout):
     and no read is sent along the way.
 
     Customers use their own headers to link a request to their own logs, so a
-    dropped header loses that link. The request details are checked on the current
-    request path.
+    dropped header loses that link.
     """
     case = replace_case
     _replace(case, "c1", PK, timeout=timeout, initial_headers={"x-company-trace": "replace"})
-    if not case.old_path:
-        headers = case.sender.execute.call_args.args[0].headers
-        assert all(headers.get(key.lower()) == str(value) for key, value in ({"x-company-trace": "replace"}).items())
-        assert settings_options(case.sender.execute.call_args.args[0]).get("timeout_seconds") == timeout
-    case.connection.ReadContainer.assert_not_called()
+    headers = case.sender.execute.call_args.args[0].headers
+    assert all(headers.get(key.lower()) == str(value) for key, value in ({"x-company-trace": "replace"}).items())
+    assert settings_options(case.sender.execute.call_args.args[0]).get("timeout_seconds") == timeout
 
 
 @pytest.mark.parametrize("kwargs,expected", [
@@ -350,29 +304,21 @@ def test_conditions_forwarded_without_ignored_warnings_rust(replace_case, kwargs
 
     The condition protects the customer from overwriting a definition that changed
     since they last read it. Ignoring the unused etag is correct, so no warning is
-    raised for it. On the current request path, the condition is not also added as a
-    raw header.
+    raised for it. The condition is not also added as a raw header.
     """
     case = replace_case
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         _replace(case, "c1", PK, **kwargs)
     assert not caught
-    if case.old_path:
-        call = case.connection.ReplaceContainer.call_args
-        assert "etag" not in call.kwargs
-        assert call.kwargs["options"].get("accessCondition") == (
-            {"type": expected[0], "condition": expected[1]} if expected else None
-        )
-    else:
-        prepared = case.sender.execute.call_args.args[0]
-        assert prepared.settings.item.if_match == (
-            expected[1] if expected and expected[0] == "IfMatch" else None
-        )
-        assert prepared.settings.item.if_none_match == (
-            expected[1] if expected and expected[0] == "IfNoneMatch" else None
-        )
-        assert not any(name.lower() in ("if-match", "if-none-match") for name in prepared.headers)
+    prepared = case.sender.execute.call_args.args[0]
+    assert prepared.settings.item.if_match == (
+        expected[1] if expected and expected[0] == "IfMatch" else None
+    )
+    assert prepared.settings.item.if_none_match == (
+        expected[1] if expected and expected[0] == "IfNoneMatch" else None
+    )
+    assert not any(name.lower() in ("if-match", "if-none-match") for name in prepared.headers)
 
 
 @pytest.mark.parametrize("kwargs,error", [
@@ -426,7 +372,7 @@ def test_hooks_cannot_change_headers_body_or_cached_properties_rust(replace_case
     assert len(calls) == 1 and proxy.id == "c1"
     assert properties["indexingPolicy"]["indexingMode"] == "consistent"
     assert properties.get_response_headers()["etag"] == '"v2"'
-    assert case.connection.last_response_headers["etag"] == '"v2"'
+    assert case.client_context.response_state.last_response_headers["etag"] == '"v2"'
 
 
 @pytest.mark.parametrize("error", [ValueError("hook"), exceptions.CosmosResourceNotFoundError(status_code=404)])
@@ -446,8 +392,7 @@ def test_hook_errors_do_not_repeat_replacement_rust(replace_case, error):
         _replace(replace_case, "c1", PK, response_hook=hook)
     assert raised.value is error
     hook.assert_called_once()
-    assert replace_case.sender.execute.call_count == int(not replace_case.old_path)
-    assert replace_case.connection.ReplaceContainer.call_count == int(replace_case.old_path)
+    replace_case.sender.execute.assert_called_once()
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 412, 429, 500])
@@ -460,14 +405,11 @@ def test_service_errors_keep_status_and_do_not_call_hook_rust(replace_case, stat
     its activity id, which a customer quotes when asking support what happened. Not
     found (404) keeps its specific type so it can be caught on its own.
 
-    The hook does not run because nothing succeeded, and the old request path is not
-    tried. A precondition failure especially must not be retried: it might pass the
-    second time and overwrite exactly what the customer was protecting. The test is
-    skipped on the old request path.
+    The hook does not run because nothing succeeded, and the request is not tried
+    again. A precondition failure especially must not be retried: it might pass the
+    second time and overwrite exactly what the customer was protecting.
     """
     case = replace_case
-    if case.old_path:
-        pytest.skip("Rust response mapping")
     case.sender.response = BackendResponse(
         status_code=status, body=b'{"message":"replacement failed"}', headers={"x-ms-activity-id": "error"},
     )
@@ -479,7 +421,6 @@ def test_service_errors_keep_status_and_do_not_call_hook_rust(replace_case, stat
     if status == 404:
         assert isinstance(raised.value, exceptions.CosmosResourceNotFoundError)
     hook.assert_not_called()
-    case.connection.ReplaceContainer.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -487,7 +428,7 @@ def test_service_errors_keep_status_and_do_not_call_hook_rust(replace_case, stat
 )
 def test_sender_failures_and_cancellation_are_not_retried_rust(replace_case, error):
     """A failure from the request sender, including cancellation, reaches the caller
-    unchanged and is not retried on the old request path.
+    unchanged and is not retried.
 
     An ordinary error, a "not supported" error, and cancellation each reach the
     caller as the same exception object, after exactly one attempt. Cancellation
@@ -495,18 +436,14 @@ def test_sender_failures_and_cancellation_are_not_retried_rust(replace_case, err
     ignored.
 
     Retrying could replace the container twice, because a reported failure does not
-    prove the service never applied the change. The test is skipped on the old
-    request path.
+    prove the service never applied the change.
     """
     case = replace_case
-    if case.old_path:
-        pytest.skip("Rust binding failures")
     case.sender.execute.side_effect = error
     with pytest.raises(type(error)) as raised:
         _replace(case, "c1", PK)
     assert raised.value is error
     case.sender.execute.assert_called_once()
-    case.connection.ReplaceContainer.assert_not_called()
 
 
 def test_replace_operation_mapping_and_invalid_links_rust():

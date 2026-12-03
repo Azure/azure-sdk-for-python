@@ -1,6 +1,5 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Async queries on Rust evaluate a UDF that is already deployed on the container."""
 
 import os
@@ -29,7 +28,7 @@ async def test_query_items_evaluates_deployed_udf_in_projection_and_filter_async
         {"partition_key": "customer-42"} if scope == "partition"
         else {"enable_cross_partition_query": True}
     )
-    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client("orders")
 
         async def project():

@@ -445,12 +445,11 @@ mod tests {
         object.getattr(name).unwrap().extract().unwrap()
     }
 
-    // For sync and async credentials, each error case and each scope setting,
-    // checks that the SDK requests the same scopes and gets the same results as
-    // the Python auth policy.
     #[tokio::test]
-    async fn account_scope_choice_matches_python_auth_policy() {
+    async fn account_scope_fallback_respects_overrides_and_caches_success() {
         use azure_core::credentials::TokenCredential;
+        const ACCOUNT: &str = "https://alpha-bank-account.documents.azure.com/.default";
+        const GLOBAL: &str = super::COSMOS_DEFAULT_SCOPE;
         crate::test_support::prepare_python();
         for async_credential in [false, true] {
             for scenario in [
@@ -463,23 +462,24 @@ mod tests {
                 for override_scope in [
                     None,
                     Some("https://override.example/.default"),
-                    Some("https://alpha-bank-account.documents.azure.com/.default"),
-                    Some(super::COSMOS_DEFAULT_SCOPE),
+                    Some(ACCOUNT),
+                    Some(GLOBAL),
                 ] {
-                    let (object, expected_scopes, expected_outcomes) = Python::with_gil(|py| {
+                    let initial = override_scope.unwrap_or(ACCOUNT);
+                    let (expected_scopes, succeeds) = match (scenario, override_scope) {
+                        ("success", _) | ("fallback", Some(GLOBAL)) => (vec![initial], true),
+                        ("fallback", None) => (vec![ACCOUNT, GLOBAL], true),
+                        ("fallback_fails", None) => (vec![ACCOUNT, GLOBAL, GLOBAL], false),
+                        _ => (vec![initial, initial], false),
+                    };
+                    let object = Python::with_gil(|py| {
                         let module = PyModule::from_code_bound(
                             py,
                             r#"
-import asyncio
 from concurrent.futures import Future
 from azure.core.credentials import AccessToken
 from azure.core.exceptions import HttpResponseError
-from azure.core.pipeline import PipelineContext, PipelineRequest
-from azure.core.rest import HttpRequest
-from azure.cosmos._auth_policy import CosmosBearerTokenCredentialPolicy
-from azure.cosmos.aio._auth_policy_async import AsyncCosmosBearerTokenCredentialPolicy
 
-ACCOUNT = "https://alpha-bank-account.documents.azure.com/.default"
 GLOBAL = "https://cosmos.azure.com/.default"
 
 class Credential:
@@ -507,41 +507,11 @@ class Credential:
             result.set_exception(error)
         return result
 
-class AsyncCredential(Credential):
-    async def get_token(self, *scopes, **kwargs):
-        return super().get_token(*scopes, **kwargs)
-
-def python_policy_result(async_mode, scenario, override):
-    credential = (AsyncCredential if async_mode else Credential)(scenario)
-    policy = (AsyncCosmosBearerTokenCredentialPolicy if async_mode
-              else CosmosBearerTokenCredentialPolicy)(credential, ACCOUNT, override)
-    outcomes = []
-    async def invoke_async(request):
-        await policy.on_request(request)
-    for _ in range(2):
-        request = PipelineRequest(HttpRequest("GET", "https://example.test"),
-                                  PipelineContext(None))
-        try:
-            if async_mode:
-                asyncio.run(invoke_async(request))
-            else:
-                policy.on_request(request)
-            outcomes.append(True)
-        except (HttpResponseError, ValueError):
-            outcomes.append(False)
-    return credential.scopes, outcomes
 "#,
                             "scope_check.py",
                             "scope_check",
                         )
                         .unwrap();
-                        let expected: (Vec<String>, Vec<bool>) = module
-                            .getattr("python_policy_result")
-                            .unwrap()
-                            .call1((async_credential, scenario, override_scope))
-                            .unwrap()
-                            .extract()
-                            .unwrap();
                         let object = module
                             .getattr("Credential")
                             .unwrap()
@@ -550,12 +520,12 @@ def python_policy_result(async_mode, scenario, override):
                         if !async_credential {
                             remove_async_support(&object);
                         }
-                        (object.unbind(), expected.0, expected.1)
+                        object.unbind()
                     });
                     let credential = Python::with_gil(|py| {
                         PyTokenCredential::for_account(
                             object.clone_ref(py),
-                            "https://alpha-bank-account.documents.azure.com/.default".to_owned(),
+                            ACCOUNT.to_owned(),
                             override_scope.map(str::to_owned),
                         )
                     });
@@ -569,7 +539,7 @@ def python_policy_result(async_mode, scenario, override):
                         );
                     }
                     assert_eq!(
-                        outcomes, expected_outcomes,
+                        outcomes, [succeeds; 2],
                         "{async_credential} {scenario} {override_scope:?}"
                     );
                     Python::with_gil(|py| {

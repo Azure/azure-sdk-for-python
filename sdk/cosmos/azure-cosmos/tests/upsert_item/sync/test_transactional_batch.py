@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copies of the sync transactional-batch tests that seed items with upsert_item.
+"""Sync transactional-batch tests that seed items with upsert_item.
 
 Setup owns a unique database (key-authenticated Rust client for containers, Rust data
 client for item operations) and always deletes it. Test bodies are unchanged.
@@ -28,8 +28,6 @@ def get_subpartition_item(item_id):
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestTransactionalBatch(unittest.TestCase):
-    """Rust-path copies of tests/test_transactional_batch.py::TestTransactionalBatch."""
-
     client: CosmosClient = None
     key_client: CosmosClient = None
     test_database: DatabaseProxy = None
@@ -38,11 +36,11 @@ class TestTransactionalBatch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = unique_database_id("upsert-batch")
-        cls.key_client = create_setup_client(_backend="rust")
+        cls.key_client = create_setup_client()
         cls.addClassCleanup(cls.key_client.close)
         cls.key_database = cls.key_client.create_database(cls.TEST_DATABASE_ID)
         cls.addClassCleanup(cls.key_client.delete_database, cls.TEST_DATABASE_ID)
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls.addClassCleanup(cls.client.close)
         cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
 
@@ -56,7 +54,6 @@ class TestTransactionalBatch(unittest.TestCase):
         self.key_database.delete_container(container_id)
 
     def test_batch_subpartition_rust(self):
-        # Source: tests/test_transactional_batch.py::TestTransactionalBatch.test_batch_subpartition
         container = self._create_container_for_test(
             "batch_subpartition" + str(uuid.uuid4()),
             partition_key=PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"))

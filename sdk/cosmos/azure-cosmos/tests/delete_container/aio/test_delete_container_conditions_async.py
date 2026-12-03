@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Async ``delete_container`` with ``etag`` and ``match_condition``: a condition that isn't met raises 412 and keeps the container; a condition that is met deletes it."""
 
 import os
@@ -25,7 +24,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.cosmosEmulator]
 def owned_database():
     name = "rust_delete_container_cond_a_" + uuid.uuid4().hex
     with CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     ) as admin:
         try:
             yield admin.create_database(name)
@@ -38,11 +37,11 @@ def owned_database():
 
 async def _delete(database_id, name, **options):
     async with AsyncCosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     ) as client:
         database = client.get_database_client(database_id)
         with patch.object(
-            client.client_connection,
+            client._response_state,
             "DeleteContainer",
             create=True,
             side_effect=AssertionError("Rust delete_container fell back to the old request path"),
@@ -56,7 +55,7 @@ async def _delete(database_id, name, **options):
 async def test_delete_container_with_stale_etag_raises_precondition_failed_async_rust(
     owned_database,
 ):
-    # Source: (new) Rejected conditional deletion preserves the container.
+    # Rejected conditional deletion preserves the container.
     """A delete with an etag the container no longer has and ``IfNotModified`` fails with 412, and the container is kept."""
     name = "conditional_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
@@ -82,12 +81,10 @@ async def test_item_read_after_rejected_container_delete_preserves_session_async
     owned_database,
 ):
     """A rejected container deletion must not break later reads of an existing item."""
-    # Source: (new) Regression for Azure/azure-sdk-for-rust#5669.
     async with AsyncCosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        consistency_level="Session",
-        _backend="rust",
+        read_consistency_strategy="Session",
     ) as client:
         database = client.get_database_client(owned_database.id)
         container = await database.create_container(
@@ -97,7 +94,7 @@ async def test_item_read_after_rejected_container_delete_preserves_session_async
         assert await container.read_item(item["id"], partition_key=item["id"]) == item
 
         with patch.object(
-            client.client_connection,
+            client._response_state,
             "DeleteContainer",
             create=True,
             side_effect=AssertionError("Rust delete_container fell back to the old request path"),
@@ -124,7 +121,7 @@ async def test_item_read_after_rejected_container_delete_preserves_session_async
 async def test_delete_container_with_if_missing_deletes_container_async_rust(
     owned_database,
 ):
-    # Source: (new) IfMissing deletion succeeds and subsequent reads return 404.
+    # IfMissing deletion succeeds and subsequent reads return 404.
     """A delete with ``IfMissing`` succeeds and removes the container."""
     name = "conditional_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
@@ -144,9 +141,8 @@ async def test_delete_container_with_nonmatching_etag_if_modified_deletes_contai
     owned_database,
 ):
     """A delete with ``IfModified`` and an etag that doesn't match the container's deletes it, and a later read returns 404."""
-    # Source: tests/test_backwards_compatibility_async.py::TestBackwardsCompatibilityAsync.test_etag_match_condition_compatibility_async
     async with AsyncCosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     ) as client:
         database = client.get_database_client(owned_database.id)
         container = await database.create_container(

@@ -24,7 +24,7 @@ from common._rust_checks import run_on_rust_async
 class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.client = CosmosClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         )
         self.addAsyncCleanup(self.client.close)
 
@@ -36,7 +36,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         response body, with ``no_response`` or a ``Prefer: return=minimal`` header, is rejected
         with a ``TypeError`` before any request is sent.
         """
-        # Source: (new) Database creation headers preserve returned properties and reject response suppression.
+        # Database creation headers preserve returned properties and reject response suppression.
         headers = {
             "Accept": "application/x-test",
             "Cache-Control": "max-age=123",
@@ -87,14 +87,14 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         """If another client creates the database between this call's read and its create, the call
         returns that database and does not change its throughput.
         """
-        # Source: (new) Real creation conflict returns the winner without changing its throughput.
+        # Real creation conflict returns the winner without changing its throughput.
         await self._exercise_creation_race(delete_winner=False)
 
     async def test_create_database_if_not_exists_creation_race_missing_winner_async_rust(self):
         """If that database is deleted again before the follow-up read, the call raises the
         "not found" error from that read and does not try to create the database again.
         """
-        # Source: (new) A deleted race winner propagates the final read failure without another create.
+        # A deleted race winner propagates the final read failure without another create.
         await self._exercise_creation_race(delete_winner=True)
 
     async def _exercise_creation_race(self, *, delete_winner):
@@ -106,17 +106,9 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
             properties["id"] = "hook-only"
 
         async with CosmosClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         ) as other_client:
             with ExitStack() as stack:
-                # Fail the test if either client uses the old request path.
-                for connection in (self.client.client_connection, other_client.client_connection):
-                    assert "pipeline_client" not in vars(connection)
-                    for method in ("_setup", "GetDatabaseAccount", "ReadDatabase", "CreateDatabase"):
-                        stack.enter_context(patch.object(
-                            connection, method, side_effect=AssertionError("old request path used"),
-                        ))
-
                 async def after_response(operation, status, headers):
                     responses.append((operation, status, dict(headers)))
                     if operation == "read_database" and status == 404 and not winner:
@@ -162,8 +154,6 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
                         ("read_database", 404), ("create_database", 409),
                         ("read_database", 404 if delete_winner else 200),
                     ]
-                    for connection in (self.client.client_connection, other_client.client_connection):
-                        assert "pipeline_client" not in vars(connection)
                 finally:
                     try:
                         await other_client.delete_database(database_id)
@@ -176,7 +166,7 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         This holds whether or not the database exists. Reading it through
         ``get_database_client(database_id + "/")`` still works.
         """
-        # Source: (new) Reject trailing-slash IDs before Rust dispatch; preserve getter read compatibility.
+        # Reject trailing-slash IDs before Rust dispatch; preserve getter read compatibility.
         database_id = "responses_test" + str(uuid.uuid4())
 
         async def reject_invalid_id():
@@ -200,7 +190,6 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         must carry the id that was asked for, and the headers must hold the
         request unit charge.
         """
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_database_if_not_exists_headers_async
         database_id = "responses_test" + str(uuid.uuid4())
         first_response = await self.client.create_database_if_not_exists(id=database_id, return_properties=True)
         try:
@@ -224,7 +213,6 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         This call reads the database instead of creating it, so its headers come
         from a different response, and they must not be empty either.
         """
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_database_if_not_exists_headers_negative_async
         database_id = "responses_test" + str(uuid.uuid4())
         _, existing = await self.client.create_database(id=database_id, return_properties=True)
         try:

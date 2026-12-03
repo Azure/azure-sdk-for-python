@@ -67,7 +67,7 @@ class PointMeasurement:
 
     def _maintenance_client(self):
         return CosmosClient(
-            config.COSMOS_URI, config.COSMOS_CREDENTIAL, _backend="core-python",
+            config.COSMOS_URI, config.COSMOS_CREDENTIAL,
             preferred_locations=config.PREFERRED_LOCATIONS,
             excluded_locations=config.CLIENT_EXCLUDED_LOCATIONS,
         )

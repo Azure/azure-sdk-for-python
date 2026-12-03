@@ -1,19 +1,18 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original sync CRUD tests that upsert items, re-run on the Rust path.
+"""Sync CRUD tests that upsert items.
 
-Source: ``tests/test_crud.py::TestCRUDOperations``. ``test_document_upsert``
-is preserved with an owned Rust fixture and stored-data checks. The other
-methods keep the original steps and assertions; only setup changed. Every
-client uses ``_backend="rust"`` and each test owns a uniquely named database
-with the ``/pk`` containers the original class setup provided, deleted
-afterwards.
+``test_document_upsert`` is preserved with an owned Rust fixture and stored-data checks. The
+other methods keep the original steps and assertions; only setup changed. Every client uses
+Rust and each test owns a uniquely named database with the ``/pk`` containers the original
+class setup provided, deleted afterwards.
 
 The shared ``test_partitioned_collection_document_crud_and_query_rust``
 scenario is retained in ``tests/query_items/sync/test_crud.py``.
 """
 
 import pytest
+from common.partition_delete import assert_remaining_items
 import os
 from concurrent.futures import ThreadPoolExecutor
 from collections import UserDict
@@ -36,11 +35,11 @@ class TestCRUDOperations(unittest.TestCase):
     def setUp(self):
         self.host = os.environ["ACCOUNT_HOST"]
         self.masterKey = os.environ["ACCOUNT_KEY"]
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         self._db_id = "legacy_upsert_crud_" + uuid.uuid4().hex
         self.key_databaseForTest = self.key_client.create_database(self._db_id)
@@ -55,32 +54,29 @@ class TestCRUDOperations(unittest.TestCase):
             id=self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID, partition_key=PartitionKey(path="/pk"))
 
     def _create_container_for_test(self, container_id, partition_key, **kwargs):
-        # Source helper: tests/test_crud.py::TestCRUDOperations._create_container_for_test
         self.key_databaseForTest.create_container(id=container_id, partition_key=partition_key, **kwargs)
         return self.databaseForTest.get_container_client(container_id)
 
     def _delete_container_for_test(self, container_id_or_container):
-        # Source helper: tests/test_crud.py::TestCRUDOperations._delete_container_for_test
         cid = container_id_or_container if isinstance(container_id_or_container, str) else container_id_or_container.id
         self.key_databaseForTest.delete_container(cid)
 
     def test_concurrent_upsert_results_rust(self):
-        # Source: (new) Verify concurrent writes without depending on request logging.
+        # Verify concurrent writes without depending on request logging.
         container = self.databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
         orders = [{"id": str(uuid.uuid4()), "pk": "north"} for _ in range(10)]
         with ThreadPoolExecutor(max_workers=10) as pool:
             results = list(pool.map(container.upsert_item, orders))
         self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
 
-    @pytest.mark.skip(reason="driver-gap: Gap 33 - Python request logs cannot count container reads on the Rust path.")
+    @pytest.mark.skip(reason="driver-gap: Python request logs cannot count container reads on the Rust path.")
     def test_read_collection_only_once_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_read_collection_only_once
         with self.assertLogs("azure.cosmos", level="INFO") as logs:
             self.test_concurrent_upsert_results_rust()
         self.assertEqual(sum("'x-ms-thinclient-proxy-resource-type': 'colls'" in line for line in logs.output), 1)
 
     def test_request_level_timeout_overrides_client_read_timeout_rust(self):
-        # Source: (new) Gap 5 replaces the legacy read_timeout override with explicit rejection.
+        # `read_timeout` is rejected even when set to None.
         container = self.databaseForTest.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
         order = {"id": str(uuid.uuid4()), "pk": "north"}
         with self.assertRaisesRegex(TypeError, "read_timeout"):
@@ -89,14 +85,13 @@ class TestCRUDOperations(unittest.TestCase):
             container.read_item(order["id"], partition_key="north")
 
     def test_upsert_mapping_body_rust(self):
-        # Source: (new) Upsert a dictionary-like body and read the saved item.
+        # Upsert a dictionary-like body and read the saved item.
         container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         order = UserDict({"id": "order-42", "pk": "north", "status": "shipped"})
         container.upsert_item(order)
         self.assertEqual(container.read_item("order-42", partition_key="north")["status"], "shipped")
 
     def test_document_upsert_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_document_upsert
         created_db = self.databaseForTest
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         documents = list(created_collection.read_all_items())
@@ -167,7 +162,6 @@ class TestCRUDOperations(unittest.TestCase):
             'number of documents should remain same')
 
     def test_delete_all_items_by_partition_key_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_delete_all_items_by_partition_key
         # create container via setup client (control-plane)
         created_collection = self._create_container_for_test(
             container_id='test_delete_all_items_by_partition_key_' + str(uuid.uuid4()),
@@ -189,7 +183,6 @@ class TestCRUDOperations(unittest.TestCase):
 
         try:
             # delete all items for partition key 1
-            # Known gap 19: `delete_all_items_by_partition_key()`: driver support requested; issue filed. The Rust driver has no partition-key delete; the call still reaches the service, which rejects it here when the account feature is disabled.
             created_collection.delete_all_items_by_partition_key(partition_key1)
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
@@ -198,14 +191,10 @@ class TestCRUDOperations(unittest.TestCase):
             ).lower()
             if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
                 self._delete_container_for_test(created_collection)
-                pytest.skip("environment-gap: Gap 19 - partition-key deletion is disabled on this account.")
+                pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
             raise
 
-        # check that only items from partition key 1 have been deleted
-        items = list(created_collection.read_all_items())
-
-        # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        assert_remaining_items(created_collection.read_all_items, [pk2_item])
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
@@ -215,12 +204,11 @@ class TestCRUDOperations(unittest.TestCase):
         items = list(created_collection.read_all_items())
 
         # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        self.assertEqual([pk2_item], items)
 
         self._delete_container_for_test(created_collection)
 
     def test_priority_level_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_priority_level
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

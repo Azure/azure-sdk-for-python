@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-"""Unchanged legacy policy-replacement methods with isolated Rust setup."""
+"""Policy-replacement methods with isolated Rust setup."""
 
 import uuid
 import pytest
@@ -14,7 +14,7 @@ from replace_container._container_setup import AsyncReplacementCase
 @pytest.mark.cosmosAADLong
 class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
     def _create_key_client(self):
-        return CosmosClient(self.host, self.key, _backend="rust")
+        return CosmosClient(self.host, self.key)
 
     def _initialize_data(self):
         self.items = [
@@ -76,6 +76,10 @@ class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
             partition_key="test",
             expected_count=2)
 
+        queried_items = [q async for q in created_collection.query_items(query='Select * from c Where c.cp_str_len = 3',
+                                                                         partition_key="test")]
+        assert len(queried_items) == 0
+
     async def _assert_query_count_eventually(self, container_client, query, partition_key, expected_count):
         # Container replace can take a few seconds before computed-property queries become visible.
         last_count = -1
@@ -86,11 +90,6 @@ class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
                 return
             await asyncio.sleep(1)
         self.assertEqual(last_count, expected_count)
-
-        # Test 3 Negative: Test Str length that isn't there
-        queried_items = [q async for q in created_collection.query_items(query='Select * from c Where c.cp_str_len = 3',
-                                                                         partition_key="test")]
-        assert len(queried_items) == 0
 
     async def test_replace_with_same_computed_properties_async_rust(self):
         """Replacing a container with the identical computed properties leaves them working.
@@ -106,7 +105,6 @@ class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
         Query counts are retried rather than checked once, because the service
         applies computed properties in the background after the replace.
         """
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_replace_with_same_computed_properties_async
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -139,7 +137,6 @@ class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
         have to be sent on a container that has no existing set to merge with,
         and existing items must become queryable through them.
         """
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_replace_without_computed_properties_async
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -172,7 +169,6 @@ class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
         second half is the one that catches a replace which merges the two sets
         instead of substituting one for the other.
         """
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_replace_with_new_computed_properties_async
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -264,7 +260,6 @@ class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
         invalid rather than being silently accepted or mangled into something
         the customer did not ask for.
         """
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_replace_with_incorrect_computed_properties_async
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -305,7 +300,6 @@ class TestComputedPropertiesQueryAsync(AsyncReplacementCase):
         ``computedProperties`` key, which is why the check is a ``KeyError``
         rather than an empty list.
         """
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_replace_with_remove_computed_properties_async
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),

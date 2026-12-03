@@ -18,11 +18,9 @@ class TestGlobalSecondaryIndexLive(SyncCreationCase):
         return CosmosClient(
             os.environ["GSI_ACCOUNT_HOST"],
             os.environ["GSI_ACCOUNT_KEY"],
-            _backend="rust",
         )
 
     def test_create_gsi_container_if_not_exists_rust(self):
-        # Source: tests/test_global_secondary_index_live.py::TestGlobalSecondaryIndexLive.test_create_gsi_container_if_not_exists
         source_container = self.test_db.create_container(
             id="source-notexist-" + str(uuid.uuid4())[:8],
             partition_key=PartitionKey(path="/id"),

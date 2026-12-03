@@ -79,7 +79,7 @@ def test_read_result_hook_headers_and_exact_stats_timing_rust(modules, monkeypat
 def test_errors_cancellation_and_missing_headers_are_explicit_rust(modules, tmp_path):
     trace_module, utils, stats_module = modules
     stats = stats_module.Stats()
-    trace = stats.read_trace = trace_module.ReadTrace("core-python")
+    trace = stats.read_trace = trace_module.ReadTrace("rust")
 
     async def fail(**kwargs):
         raise ValueError("example failure")

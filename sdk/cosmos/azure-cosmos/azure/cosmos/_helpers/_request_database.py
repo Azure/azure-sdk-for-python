@@ -348,39 +348,6 @@ def build_read_database_prepared(
     )
 
 
-def is_read_database_supported(
-    request_options: Mapping[str, Any],
-    operation_kwargs: Mapping[str, Any],
-) -> bool:
-    """Return whether the SDK can send a ``DatabaseProxy.read()`` request with these options.
-
-    Returns False when the call includes something the SDK cannot apply and
-    would otherwise drop without telling the caller:
-
-    * a keyword outside ``_READ_DATABASE_SUPPORTED_KWARGS``, such as
-      ``connection_timeout``;
-    * an ``initial_headers`` entry for a header the SDK always sets itself,
-      such as ``User-Agent``;
-    * a timeout given only inside the options dictionary.
-
-    The existence read in ``create_database_if_not_exists`` uses the create
-    checks instead.
-
-    A ``timeout`` that is not None or a finite, non-boolean number of seconds
-    from 1 up to (not including) 2**64 raises ``ValueError`` instead, because
-    the value itself is wrong. For example, ``timeout=0.5`` raises ``ValueError``.
-
-    :param request_options: The internal options dict for this read.
-    :type request_options: Mapping[str, Any]
-    :param operation_kwargs: The kwargs left over after ``build_options``.
-    :type operation_kwargs: Mapping[str, Any]
-    :returns: ``True`` when the kwarg and header checks pass.
-    :rtype: bool
-    :raises ValueError: If ``timeout`` is not a supported number of seconds.
-    """
-    return resource_request_options_error(request_options, operation_kwargs) is None
-
-
 def database_read_or_delete_routing(
     operation: str,
     request_options: Mapping[str, Any],

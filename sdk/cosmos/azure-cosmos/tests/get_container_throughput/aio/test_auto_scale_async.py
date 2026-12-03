@@ -18,7 +18,7 @@ from azure.cosmos.aio import CosmosClient
 @pytest.mark.cosmosLong
 class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addAsyncCleanup(self.client.close)
         cleanup = AsyncExitStack()
         self.addAsyncCleanup(cleanup.aclose)
@@ -27,7 +27,6 @@ class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
         ))
 
     async def test_autoscale_create_container_async_rust(self):
-        # Source: tests/test_auto_scale_async.py::TestAutoScaleAsync.test_autoscale_create_container_async
         container = await self.database.create_container(
             id="container_with_auto_scale_settings", partition_key=PartitionKey(path="/id"),
             offer_throughput=ThroughputProperties(auto_scale_max_throughput=5000, auto_scale_increment_percent=0),

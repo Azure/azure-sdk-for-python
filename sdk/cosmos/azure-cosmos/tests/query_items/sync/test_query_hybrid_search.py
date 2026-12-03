@@ -1,12 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original hybrid/full-text methods with class-owned key-auth resources.
+"""Hybrid/full-text methods with class-owned key-auth resources.
 
-Source: tests/test_query_hybrid_search.py. Original markers, methods and
-assertions are retained; a key-auth Core Python client provisions the original /text-only policies
-and 12,000 RU/s container and seeds the original data. As in the original,
-queries and vector lookups run through the data client (Rust; AAD in the
-cosmosAAD* lanes). Each backend subprocess owns one fresh database for the class.
+Original markers, methods and assertions are retained; a key-auth client provisions the
+original /text-only policies and 12,000 RU/s container and seeds the original data. queries
+and vector lookups run through the data client (Rust; AAD in the cosmosAAD* lanes). Each
+class owns one fresh database.
 """
 
 import os
@@ -32,7 +31,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.key_client = cosmos_client.CosmosClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="core-python"
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         )
         cls.addClassCleanup(cls.key_client.close)
         cls.database_id = "legacy_hybrid_search_" + uuid.uuid4().hex
@@ -52,7 +51,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             item['id'] = str(index)
             item['pk'] = str((index % 2) + 1)
             key_container.create_item(item)
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls.addClassCleanup(cls.client.close)
         cls.test_container = cls.client.get_database_client(cls.database_id).get_container_client(
             cls.TEST_CONTAINER_ID)
@@ -72,7 +71,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                 self.addCleanup(os.environ.__setitem__, name, previous)
 
     def test_wrong_hybrid_search_queries_rust(self):
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_wrong_hybrid_search_queries
         try:
             query = "SELECT c.index, RRF(VectorDistance(c.vector, [1,2,3]), FullTextScore(c.text, 'test') FROM c"
             results = self.test_container.query_items(query, enable_cross_partition_query=True)
@@ -108,7 +106,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                     "Specifying a sort order (ASC or DESC) in the ORDER BY RANK clause is not allowed." in e.message)
 
     def test_hybrid_search_env_variables_rust(self):
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_env_variables
         os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "0"
         try:
             query = "SELECT TOP 1 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
@@ -123,7 +120,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1000"
 
     def test_hybrid_search_default_limit_rust(self):
-        # Source: (new) Default/overridden hybrid limits and real results; legacy env test only sets max to zero.
+        # Default/overridden hybrid limits and real results; legacy env test only sets max to zero.
         item_vector = self.test_container.read_item("50", "1")["vector"]
         missing_limit = (
             "Executing a hybrid search query without TOP or LIMIT can consume many"
@@ -181,7 +178,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             )
 
     def test_hybrid_search_queries_rust(self):
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_queries
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
@@ -278,7 +274,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert result_indices <= expected_unfiltered_indices
 
     def test_hybrid_search_query_pagination_rust(self):
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_query_pagination
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States')) " \
                 "OFFSET 0 LIMIT 13"
@@ -294,11 +289,9 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     @pytest.mark.skip(
         reason="driver-gap: Rust combines the cross-partition hybrid statistics and component responses into one "
-        "ranked page, so response_hook fires once instead of 6 times (known gap 30 item 7)."
+        "ranked page, so response_hook fires once instead of 6 times."
     )
     def test_hybrid_search_cross_partition_query_response_hook_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_cross_partition_query_response_hook
         item_vector = self.test_container.read_item('50', '1')['vector']
         response_hook = test_config.ResponseHookCaller()
         query = "SELECT c.index, c.title FROM c " \
@@ -310,8 +303,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert response_hook.count == 6 # one global stat query per partition, two queries per partition for each component query
 
     def test_hybrid_search_partitioned_query_response_hook_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_partitioned_query_response_hook
         item_vector = self.test_container.read_item('50', '1')['vector']
         response_hook = test_config.ResponseHookCaller()
         query = "SELECT c.index, c.title FROM c " \
@@ -325,8 +316,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
     def test_hybrid_search_weighted_reciprocal_rank_fusion_rust(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
         # Test case 1
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_weighted_reciprocal_rank_fusion
         query = """
                     SELECT TOP 15 c.index AS Index, c.title AS Title, c.text AS Text
                     FROM c
@@ -400,8 +389,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert result_list_with_equal_weights == result_list_without_weights
 
     def test_invalid_hybrid_search_queries_weighted_reciprocal_rank_fusion_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_invalid_hybrid_search_queries_weighted_reciprocal_rank_fusion
         try:
             query = "SELECT c.index, RRF(VectorDistance(c.vector, [1,2,3]), FullTextScore(c.text, 'test') FROM c"
             results = self.test_container.query_items(query, enable_cross_partition_query=True)
@@ -412,8 +399,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_weighted_vs_non_weighted_reciprocal_rank_fusion_rust(self):
         # Non-weighted RRF query
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_weighted_vs_non_weighted_reciprocal_rank_fusion
         query_non_weighted = """
             SELECT TOP 10 c.index, c.title FROM c
             ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'))
@@ -444,8 +429,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert result_list_non_weighted != result_list_weighted_different, "Non-weighted and differently weighted RRF results should not match."
 
     def test_weighted_reciprocal_rank_fusion_with_missing_or_extra_weights_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_weighted_reciprocal_rank_fusion_with_missing_or_extra_weights
         try:
             # Weighted RRF query with one weight missing
             query_missing_weight = """
@@ -470,8 +453,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
 
     def test_weighted_reciprocal_rank_fusion_with_response_hook_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_weighted_reciprocal_rank_fusion_with_response_hook
         response_hook = test_config.ResponseHookCaller()
         query_weighted_rrf = """
             SELECT TOP 10 c.index, c.title FROM c
@@ -485,8 +466,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_query_with_params_equivalence_rust(self):
         # Literal hybrid query
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_query_with_params_equivalence
         literal_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
             "WHERE FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') "
@@ -515,8 +494,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_weighted_rrf_hybrid_search_with_params_and_response_hook_rust(self):
         # Literal weighted RRF hybrid query
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_weighted_rrf_hybrid_search_with_params_and_response_hook
         literal_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
             "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 0.5])"
@@ -549,8 +526,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_and_non_hybrid_param_queries_equivalence_rust(self):
         # Hybrid query with vector distance (literal vs param) and compare equality
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_and_non_hybrid_param_queries_equivalence
         item = self.test_container.read_item('50', '1')
         item_vector = item['vector']
         literal_hybrid = "SELECT c.index, c.title FROM c " \
@@ -597,8 +572,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_with_full_text_score_scope_global_rust(self):
         """Test that full_text_score_scope='Global' returns the same results as the default (no scope set)."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_with_full_text_score_scope_global
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
@@ -616,8 +589,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_with_full_text_score_scope_local_rust(self):
         """Test that full_text_score_scope='Local' returns valid results for a cross-partition query."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_with_full_text_score_scope_local
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
@@ -630,8 +601,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_with_full_text_score_scope_local_partition_key_rust(self):
         """Test that full_text_score_scope='Local' works with a specific partition key."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_with_full_text_score_scope_local_partition_key
         query = "SELECT TOP 10 c.index, c.title, c.pk FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
@@ -647,8 +616,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_with_invalid_full_text_score_scope_rust(self):
         """Test that an invalid full_text_score_scope value raises ValueError."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_with_invalid_full_text_score_scope
         query = "SELECT TOP 10 c.index FROM c WHERE FullTextContains(c.title, 'John') " \
                 "ORDER BY RANK FullTextScore(c.title, 'John')"
         with pytest.raises(ValueError, match="full_text_score_scope must be 'Local' or 'Global'"):
@@ -657,8 +624,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_rrf_with_full_text_score_scope_local_rust(self):
         """Test RRF hybrid search with Local scope returns valid results."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_rrf_with_full_text_score_scope_local
         query = "SELECT TOP 10 c.index, c.title, c.text FROM c WHERE " \
                 "FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') OR " \
                 "FullTextContains(c.text, 'United States') ORDER BY RANK RRF(FullTextScore(c.title, 'John')," \
@@ -673,8 +638,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_local_vs_global_scope_both_return_results_rust(self):
         """Verify both Local and Global scopes return valid, non-empty results for the same query."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_local_vs_global_scope_both_return_results
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
@@ -688,8 +651,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_weighted_rrf_with_full_text_score_scope_local_rust(self):
         """Test weighted RRF with Local scope returns valid results."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_weighted_rrf_with_full_text_score_scope_local
         query = """
             SELECT TOP 15 c.index AS Index, c.title AS Title, c.text AS Text
             FROM c
@@ -709,8 +670,6 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
     def test_hybrid_search_parameterized_with_full_text_score_scope_rust(self):
         """Test parameterized hybrid search with full_text_score_scope."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_hybrid_search.py::TestFullTextHybridSearchQuery.test_hybrid_search_parameterized_with_full_text_score_scope
         param_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
             "WHERE FullTextContains(c.title, @term) OR FullTextContains(c.text, @term) "

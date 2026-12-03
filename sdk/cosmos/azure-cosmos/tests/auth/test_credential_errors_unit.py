@@ -14,14 +14,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from azure.core.exceptions import ClientAuthenticationError
-from azure.core.pipeline import PipelineContext, PipelineRequest
-from azure.core.rest import HttpRequest
 from azure.cosmos import CosmosClient
-from azure.cosmos._auth_policy import CosmosBearerTokenCredentialPolicy
 from azure.cosmos._backend import binding_adapter as sync_adapter
 from azure.cosmos._backend.contracts import BindingPartitionKey, PreparedPageRequest, PreparedRequest
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
-from azure.cosmos.aio._auth_policy_async import AsyncCosmosBearerTokenCredentialPolicy
 from azure.cosmos.aio._backend import binding_adapter as async_adapter
 from azure.cosmos.exceptions import CosmosClientTimeoutError
 
@@ -53,11 +49,7 @@ class CustomTimeoutError(TimeoutError):
     ValueError, TimeoutError, CustomTimeoutError, RuntimeError,
 ])
 def test_credential_error_reaches_caller_unchanged_rust(client_kind, error_type):
-    """When the credential raises while getting a token, the client raises that same
-    error object, with its message, args and cause unchanged. The old request path's
-    sign-in code is checked too, for comparison. Covers the sync client, and the
-    async client with a sync or an async credential.
-    """
+    """Both clients preserve the credential's exception, arguments and cause."""
     endpoint = "https://authentication-error.invalid"
     scope = f"{endpoint}/.default"
     error = error_type("AADSTS7000215: offline authentication failure")
@@ -76,36 +68,27 @@ def test_credential_error_reaches_caller_unchanged_rust(client_kind, error_type)
             return super().get_token(*scopes, **kwargs)
 
     credential = AsyncCredential() if client_kind == "async-credential" else Credential()
-    request = PipelineRequest(HttpRequest("GET", endpoint), PipelineContext(None))
 
     async def async_steps():
-        with pytest.raises(error_type) as old_path_error:
-            await AsyncCosmosBearerTokenCredentialPolicy(credential, scope).on_request(request)
-        assert old_path_error.value is error
-        client = AsyncCosmosClient(endpoint, credential, _backend="rust")
+        client = AsyncCosmosClient(endpoint, credential)
         try:
-            assert client._adapter.name == "rust"
             with pytest.raises(error_type) as current_path_error:
                 await client.get_database_client("db").read(timeout=2)
-            assert current_path_error.value is old_path_error.value
+            assert current_path_error.value is error
         finally:
             await client.close()
 
     if client_kind == "sync":
-        with pytest.raises(error_type) as old_path_error:
-            CosmosBearerTokenCredentialPolicy(credential, scope).on_request(request)
-        assert old_path_error.value is error
-        client = CosmosClient(endpoint, credential, _backend="rust")
+        client = CosmosClient(endpoint, credential)
         try:
-            assert client._adapter.name == "rust"
             with pytest.raises(error_type) as current_path_error:
                 client.get_database_client("db").read(timeout=2)
-            assert current_path_error.value is old_path_error.value
+            assert current_path_error.value is error
         finally:
             client.close()
     else:
         asyncio.run(async_steps())
-    assert calls == [(scope,), (scope,)]
+    assert calls == [(scope,)]
     assert str(error) == "AADSTS7000215: offline authentication failure"
     assert error.args == original_args
     assert error.__cause__ is original_cause

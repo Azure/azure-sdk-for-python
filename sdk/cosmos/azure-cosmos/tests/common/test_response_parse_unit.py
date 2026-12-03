@@ -140,7 +140,6 @@ def test_wire_string_headers_do_not_need_deepcopy_rust(monkeypatch):
         raise AssertionError("string-valued headers must not be deep-copied")
 
     monkeypatch.setattr(parser, "deepcopy", unexpected_deepcopy)
-    connection = SimpleNamespace(last_response_headers=None)
     state = ClientLastResponseHeaders()
     response = _make_response(headers={"ETag": "original", "x-ms-request-charge": "1.5"}, body=b"{}")
 
@@ -148,9 +147,8 @@ def test_wire_string_headers_do_not_need_deepcopy_rust(monkeypatch):
         headers["etag"] = "hook"
 
     result = process_backend_response(
-        response, client_connection=connection, response_state=state, response_hook=hook
+        response, response_state=state, response_hook=hook
     )
-    connection.last_response_headers["etag"] = "connection"
     assert state.last_response_headers["etag"] == "original"
     assert result.get_response_headers()["etag"] == "original"
     assert response.headers["etag"] == "original"
@@ -227,19 +225,6 @@ def test_header_snapshot_failure_does_not_publish_partial_headers_rust():
     assert response.headers["etag"] == "new"
 
 
-class _FakeClientConnection:
-    """Tiny stand-in for ``CosmosClientConnection``.
-
-    The parser writes to ``last_response_headers``; nothing else on
-    the real connection is touched. Using a bare class instead of a
-    ``MagicMock`` makes the assertions read more cleanly.
-    """
-
-    def __init__(self):
-        """Start with no headers recorded, so a test can tell whether any were written."""
-        self.last_response_headers = None
-
-
 # ---------------------------------------------------------------------------
 # Success: 2xx with a JSON body
 # ---------------------------------------------------------------------------
@@ -274,18 +259,18 @@ class TestSuccessWithBody(unittest.TestCase):
         self.assertEqual(result.get_response_headers()["etag"], "\"00000\"")
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.0")
 
-    def test_last_response_headers_updated_on_client_connection_rust(self):
+    def test_last_response_headers_updated_on_client_state_rust(self):
         """The response headers are saved on
-        ``client_connection.last_response_headers``.
+        ``response_state.last_response_headers``.
         """
-        cc = _FakeClientConnection()
+        cc = ClientLastResponseHeaders()
         process_backend_response(
             _make_response(
                 status_code=201,
                 body=b'{"id":"x"}',
                 headers={"x-ms-request-charge": "2.43"},
             ),
-            client_connection=cc,
+            response_state=cc,
         )
         self.assertEqual(cc.last_response_headers["x-ms-request-charge"], "2.43")
 
@@ -363,7 +348,7 @@ class TestSuccessWithBody(unittest.TestCase):
         """Response diagnostics appear in the result's headers, the client's saved
         headers and the hook's headers.
         """
-        cc = _FakeClientConnection()
+        cc = ClientLastResponseHeaders()
         captured = []
         diagnostics = (
             "activity=abc duration=8ms requests=2 charge=1RU status=200"
@@ -378,7 +363,7 @@ class TestSuccessWithBody(unittest.TestCase):
                 body=b'{"id":"x"}',
                 diagnostics=diagnostics,
             ),
-            client_connection=cc,
+            response_state=cc,
             response_hook=hook,
         )
         response_headers = result.get_response_headers()
@@ -537,11 +522,11 @@ class TestFailurePath(unittest.TestCase):
         """The headers are saved on the client before the error is raised, so
         ``except`` blocks can read them.
         """
-        cc = _FakeClientConnection()
+        cc = ClientLastResponseHeaders()
         with self.assertRaises(CosmosResourceExistsError):
             process_backend_response(
                 _make_response(status_code=409, headers={"x-ms-x": "1"}, body=b""),
-                client_connection=cc,
+                response_state=cc,
             )
         self.assertIsNotNone(cc.last_response_headers)
         self.assertEqual(cc.last_response_headers["x-ms-x"], "1")
@@ -550,7 +535,7 @@ class TestFailurePath(unittest.TestCase):
         """Headers such as the activity id and retry-after time are saved before the
         error is raised.
         """
-        cc = _FakeClientConnection()
+        cc = ClientLastResponseHeaders()
         with self.assertRaises(CosmosHttpResponseError):
             process_backend_response(
                 _make_response(
@@ -561,7 +546,7 @@ class TestFailurePath(unittest.TestCase):
                     },
                     body=b'{"message":"retry later"}',
                 ),
-                client_connection=cc,
+                response_state=cc,
             )
         self.assertEqual(cc.last_response_headers["x-ms-activity-id"], "act-429")
         self.assertEqual(cc.last_response_headers["x-ms-retry-after-ms"], "200")
@@ -570,7 +555,7 @@ class TestFailurePath(unittest.TestCase):
         """On failure, diagnostics appear in both the error's headers and the client's
         saved headers.
         """
-        cc = _FakeClientConnection()
+        cc = ClientLastResponseHeaders()
         try:
             process_backend_response(
                 _make_response(
@@ -578,7 +563,7 @@ class TestFailurePath(unittest.TestCase):
                     body=b'{"message":"dup"}',
                     diagnostics="activity=abc duration=8ms requests=1 charge=1RU status=409",
                 ),
-                client_connection=cc,
+                response_state=cc,
             )
         except CosmosResourceExistsError as exc:
             response = cast(Any, exc.response)
@@ -647,10 +632,10 @@ class TestHeaderNormalization(unittest.TestCase):
         change the incoming headers.
         """
         incoming = CaseInsensitiveDict({"x-ms-request-charge": "1.0"})
-        cc = _FakeClientConnection()
+        cc = ClientLastResponseHeaders()
         process_backend_response(
             BackendResponse(status_code=201, headers=incoming, body=b"{}"),
-            client_connection=cc,
+            response_state=cc,
         )
         self.assertIsNot(cc.last_response_headers, incoming)
         cc.last_response_headers["x-ms-request-charge"] = "99"

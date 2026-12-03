@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Async ``DatabaseProxy.read`` on Rust keeps the service's handling of conditional reads."""
 from __future__ import annotations
 
@@ -22,7 +21,7 @@ from common._rust_checks import run_on_rust_async
 @pytest.fixture(scope="module")
 def readable_database_id():
     database_id = "rust_read_db_async_" + uuid.uuid4().hex[:12]
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         try:
             client.create_database(database_id)
             yield database_id
@@ -37,7 +36,7 @@ def readable_database_id():
 @pytest.mark.asyncio
 async def test_read_database_with_stale_if_match_returns_database_async_rust(readable_database_id):
     """The service does not enforce If-Match on a database read, so a stale etag still returns the database."""
-    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(readable_database_id)
         properties = await run_on_rust_async(
             client, lambda: database.read(etag='"stale-version"', match_condition=MatchConditions.IfNotModified),

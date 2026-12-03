@@ -12,7 +12,7 @@ from .._base import _deserialize_throughput
 from .._cosmos_responses import CosmosDict
 from ..offer import ThroughputProperties
 from ._response_parse import with_response_header_snapshot
-from ._throughput_rust_routing import offer_response_headers
+from ._throughput_requests import offer_response_headers
 
 
 def validate_replacement_throughput(
@@ -54,8 +54,7 @@ def replace_routing(read_routing: OperationRouting) -> OperationRouting:
 
 
 def finish_replacement(
-    updated_offer: Mapping[str, Any],
-    client_connection: Any,
+    updated_offer: CosmosDict,
     response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]],
 ) -> ThroughputProperties:
     """Turn the replaced offer into ThroughputProperties and call the response hook.
@@ -63,13 +62,11 @@ def finish_replacement(
     The hook gets copies, so changing them does not change the result.
 
     :param Mapping[str, Any] updated_offer: The offer returned by the replace.
-    :param Any client_connection: Connection whose last response headers are used for results
-        that do not carry their own.
     :param callable or None response_hook: Callback that gets copies of the headers and offer.
     :return: The throughput settings.
     :rtype: ~azure.cosmos.ThroughputProperties
     """
-    headers = offer_response_headers(updated_offer, client_connection)
+    headers = offer_response_headers(updated_offer)
     result = _deserialize_throughput(
         [CosmosDict(deepcopy(dict(updated_offer)), response_headers=headers)]
     )

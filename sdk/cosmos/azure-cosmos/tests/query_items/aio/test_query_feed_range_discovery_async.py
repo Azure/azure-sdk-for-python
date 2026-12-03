@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async discovered/key-scoped queries with owned 400/30,000 RU/s containers.
+"""Async discovered/key-scoped queries with owned 400/30,000 RU/s containers.
 
 Both parity columns preserve the original data and container configurations.
 Owned key-auth fixtures replace shared provisioning, not the test body.
@@ -36,10 +36,10 @@ async def add_all_pk_values_to_set_async(items: List[Mapping[str, str]], pk_valu
 
 @pytest_asyncio.fixture
 async def setup_and_teardown_async(request, container_id):
-    # Same split as the original: key client provisions, data client (AAD in
+    # Key client provisions, data client (AAD in
     # the cosmosAAD* lanes) seeds and queries.
     async with create_setup_client_async() as client, \
-            create_data_client_async(_backend="rust") as data_client:
+            create_data_client_async() as data_client:
         database_id = "legacy_query_ranges_async_" + uuid.uuid4().hex
         database = await client.create_database(database_id)
         print(f"\nOwned async feed-range query database: {database_id}")
@@ -76,7 +76,6 @@ class TestQueryFeedRangeAsync:
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_feed_range_for_all_partitions_async_rust(self, container_id):
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_feed_range_for_all_partitions_async
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 
@@ -94,7 +93,6 @@ class TestQueryFeedRangeAsync:
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_feed_range_for_partition_key_async_rust(self, container_id):
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_feed_range_for_partition_key_async
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 

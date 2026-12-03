@@ -1,8 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Exercise the original and copied delete assertions with controlled outcomes."""
+"""Run the delete test's real assertions against controlled outcomes."""
 
-import ast
 import copy
 import importlib.util
 from pathlib import Path
@@ -14,34 +13,18 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ORIGINAL = ROOT / "tests" / "test_none_options.py"
 COPY = ROOT / "tests" / "delete_item" / "sync" / "test_none_options.py"
 
 
-def test_delete_method_preserves_original_assertions_rust():
-    def statements(path):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "TestNoneOptions")
-        name = "test_delete_item_none_options" + ("_rust" if path == COPY else "")
-        method = next(node for node in cls.body if getattr(node, "name", None) == name)
-        body = method.body
-        if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
-            body = body[1:]
-        return [ast.dump(node) for node in body]
-
-    assert statements(ORIGINAL) == statements(COPY)
-
-
-@pytest.mark.parametrize("path", [ORIGINAL, COPY], ids=["original", "rust_copy"])
 @pytest.mark.parametrize(
     "scenario",
     ["deleted", "still_present", "post_503", "post_403", "missing_before", "wrong_before"],
 )
-def test_delete_requires_existing_item_then_not_found_rust(path, scenario):
-    spec = importlib.util.spec_from_file_location("delete_outcome_test", path)
+def test_delete_requires_existing_item_then_not_found_rust(scenario):
+    spec = importlib.util.spec_from_file_location("delete_outcome_test", COPY)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    method_name = "test_delete_item_none_options" + ("_rust" if path == COPY else "")
+    method_name = "test_delete_item_none_options_rust"
     case = module.TestNoneOptions(method_name)
     container = MagicMock()
     case.container = container

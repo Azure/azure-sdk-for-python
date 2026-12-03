@@ -10,24 +10,18 @@ from dataclasses import replace
 from typing import Any, Mapping, Optional
 
 from azure.core.paging import ItemPaged
-from azure.core.utils import CaseInsensitiveDict
 
 from .. import _base, http_constants
-from .._backend.constants import is_rust_backend
 from .._backend.contracts import PreparedPageRequest
 from .._constants import _Constants, TimeoutScope
-from .._operation_deadline import (
-    legacy_deadline_kwargs,
-    legacy_deadline_options,
-    remaining_timeout,
-)
-from .._query_rust_routing import (
+from .._operation_deadline import remaining_timeout
+from .._metadata_feed_requests import (
     build_list_containers_page,
     build_query_containers_page,
-    can_use_rust_list_containers,
-    can_use_rust_query_containers,
+    is_list_containers_supported,
+    is_query_containers_supported,
 )
-from ._item_arguments import get_selected_backend
+from ._client_context import require_client_context
 from ._metadata_feed import MetadataFeedPageIterator, MetadataFeedTiming, RecordingOptions
 from ._request_settings import (
     compose_item_options,
@@ -77,16 +71,12 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
         validate_operation_timeout(timeout, self.operation)
         super().__init__(timeout, self.options.get(_Constants.TimeoutScope) == TimeoutScope.OPERATION, started)
         self.telemetry_owner = proxy
-        connection = proxy.client_connection
-        context = proxy._client_context
-        self.backend = context.adapter if context is not None else get_selected_backend(connection)
-        self.response_state = context.response_state if context is not None else connection._response_state
-        self.rust = is_rust_backend(self.backend)
-        self.connection = None if self.rust else connection
-        self.default_headers = dict(connection.default_headers)
+        context = require_client_context(proxy._client_context)
+        self.backend = context.adapter
+        self.response_state = context.response_state
+        self.default_headers = dict(context.default_headers)
         normalize_metadata_page_size(self.options, self.default_headers, operation=self.operation)
         self.path = _base.GetPathFromLink(proxy.database_link, http_constants.ResourceType.Collection)
-        self.resource_id = _base.GetResourceIdOrFullNameFromLink(proxy.database_link)
 
     @property
     def query_payload(self) -> Optional[dict[str, Any]]:
@@ -125,7 +115,7 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
         """
         query = self._page_query_payload()
         eligible = (
-            can_use_rust_list_containers(
+            is_list_containers_supported(
                 path=self.path,
                 options=self.options,
                 kwargs=self.kwargs,
@@ -133,7 +123,7 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
                 resource_type=http_constants.ResourceType.Collection,
             )
             if query is None
-            else can_use_rust_query_containers(
+            else is_query_containers_supported(
                 path=self.path,
                 query_payload=query,
                 options=self.options,
@@ -170,35 +160,11 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
             settings=replace(prepared.settings, timeout_seconds=remaining_timeout(deadline)),
         )
 
-    def legacy_page(
-        self,
-        token: Optional[str],
-        deadline: Optional[float],
-        response_headers: Optional[CaseInsensitiveDict] = None,
-    ) -> Any:
-        if self.connection is None:
-            raise RuntimeError("A legacy container feed requires its selected connection.")
-        options = legacy_deadline_options(self.options, deadline)
-        options["continuation"] = token
-        return self.connection._CosmosClientConnection__QueryFeed(  # pylint: disable=protected-access
-            self.path,
-            http_constants.ResourceType.Collection,
-            self.resource_id,
-            lambda body: body[self.response_key],
-            lambda _, body: body,
-            self._page_query_payload(),
-            options,
-            _feed_backend=self.backend,
-            response_headers=response_headers,
-            **legacy_deadline_kwargs(self.kwargs, deadline),
-        )
-
 
 class QueryContainersConfig(ListContainersConfig):
     """The settings of one query_containers call.
 
-    The query and the client's query compatibility mode are checked when the
-    listing is created. The query is checked again before each page.
+    The query is checked when the listing is created and again before each page.
 
     :param proxy: The DatabaseProxy that owns the listing.
     :param query: The query text, or a dict with "query" and optional "parameters".
@@ -215,10 +181,7 @@ class QueryContainersConfig(ListContainersConfig):
             ):
                 raise TypeError(f"{self.operation}() does not support the 'enable_cross_partition_query' option")
         self._query: Optional[dict[str, Any]] = None
-        modes = proxy.client_connection._QueryCompatibilityMode
         if query is not None or parameters is not None:
-            if proxy.client_connection._query_compatibility_mode not in (modes.Default, modes.Query):
-                raise SystemError("Unexpected query compatibility mode.")
             if query is not None and not isinstance(query, (str, dict)):
                 raise TypeError("query body must be a dict or string.")
             normalize_query_specification(query, parameters, operation=self.operation)

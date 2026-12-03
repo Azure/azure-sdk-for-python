@@ -19,7 +19,7 @@ from ..._backend.operations import (
     OP_REPLACE_CONTAINER,
 )
 from ..._cosmos_responses import CosmosDict
-from ..._operation_deadline import legacy_deadline_kwargs, legacy_deadline_options, remaining_timeout, run_with_deadline
+from ..._operation_deadline import remaining_timeout, run_with_deadline
 from ..._helpers._request_container import (
     build_create_container_prepared,
     build_delete_container_prepared,
@@ -85,22 +85,16 @@ class AsyncContainerHelper(ContainerHelperBase):
             lambda: self._backend.run_operation(
                 build_request=build_request,
                 routing=container_change_routing(OP_CREATE_CONTAINER, request_options, operation_kwargs),
-                legacy_call=lambda: self._client_connection.CreateContainer(
-                    database_link=database_link,
-                    collection=container_definition,
-                    options=legacy_deadline_options(request_options, deadline),
-                    **legacy_deadline_kwargs(operation_kwargs, deadline),
-                ),
                 process_response=lambda response: process_create_response(
                     response,
-                    client_connection=self._client_connection,
+                    response_state=self._response_state,
                 ),
                 deadline=deadline,
             ),
             deadline,
         )
         remaining_timeout(deadline)
-        # Another task can overwrite the connection's last_response_headers.
+        # Another task can overwrite the client's historical header view.
         # Read from this result so the hook gets matching headers and body.
         on_response = with_response_header_snapshot(response_hook, copy_body=True)
         if on_response is not None:
@@ -152,11 +146,6 @@ class AsyncContainerHelper(ContainerHelperBase):
             lambda: self._backend.run_operation(
                 build_request=build_request,
                 routing=routing,
-                legacy_call=lambda: self._client_connection.ReadContainer(
-                    container_link,
-                    options=legacy_deadline_options(request_options, deadline),
-                    **legacy_deadline_kwargs(operation_kwargs, deadline),
-                ),
                 process_response=process_response,
                 deadline=deadline,
             ),
@@ -202,14 +191,9 @@ class AsyncContainerHelper(ContainerHelperBase):
         await self._backend.run_operation(
             build_request=build_request,
             routing=container_change_routing(OP_DELETE_CONTAINER, request_options, operation_kwargs),
-            legacy_call=lambda: self._client_connection.DeleteContainer(
-                container_link,
-                options=request_options,
-                **operation_kwargs,
-            ),
             process_response=lambda response: process_delete_response(
                 response,
-                client_connection=self._client_connection,
+                response_state=self._response_state,
                 response_hook=on_response,
             ),
         )
@@ -254,12 +238,6 @@ class AsyncContainerHelper(ContainerHelperBase):
             build_request=build_request,
             routing=container_change_routing(OP_REPLACE_CONTAINER, request_options, operation_kwargs),
             deadline=deadline,
-            legacy_call=lambda: self._client_connection.ReplaceContainer(
-                container_link,
-                collection=container_definition,
-                options=request_options,
-                **operation_kwargs,
-            ),
             process_response=self._parse_response,
         )
         on_response = with_response_header_snapshot(response_hook, copy_body=True)

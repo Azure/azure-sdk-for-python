@@ -114,7 +114,7 @@ Run `python client_from_connection_string.py` or
 `python client_from_connection_string_async.py`.
 
 The connection string supplies the account and key. Pass optional client
-settings, such as `consistency_level="Session"`, as keyword arguments, not
+settings, such as `read_consistency_strategy="Session"`, as keyword arguments, not
 inside the connection string. A separate `credential` is not accepted.
 For Microsoft Entra authentication, use `CosmosClient(endpoint, credential=...)`
 instead.

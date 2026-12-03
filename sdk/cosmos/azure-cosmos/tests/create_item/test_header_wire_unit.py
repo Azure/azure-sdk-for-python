@@ -10,11 +10,10 @@ import asyncio
 import json
 import os
 import subprocess
-from unittest.mock import patch
 
 import pytest
 
-from common.local_cosmos_server import local_cosmos_server
+from common.local_cosmos_server import item_response, local_cosmos_server
 from common.sdk_subprocess import sdk_python_command
 
 
@@ -30,6 +29,8 @@ from common.sdk_subprocess import sdk_python_command
                      id="client-priority"),
         pytest.param({"priority": "Low"}, {"priority": "High"},
                      {"x-ms-cosmos-priority-level": "High"}, id="request-priority"),
+        pytest.param({"read_consistency_strategy": "Session"}, {"session_token": "0:-1#1"},
+                     {"x-ms-session-token": "0:-1#1"}, id="explicit-session-token"),
         pytest.param({}, {}, {}, id="unset"),
     ],
 )
@@ -47,29 +48,6 @@ def test_create_headers_reach_wire_rust(surface, client_options, request_options
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def _create_response(request):
-    """Reply as the service would: container details, partition key ranges and the created item.
-
-    Any other request gets a 500 error.
-    """
-    # cspell:ignore AQAAAAEAAAA
-    path = request.path.rstrip("/")
-    if request.method == "GET" and path == "/dbs/db/colls/coll":
-        return 200, {
-            "id": "coll", "_rid": "AQAAAAEAAAA=", "_self": "dbs/AQAAAA==/colls/AQAAAAEAAAA=/",
-            "_etag": '"container"', "_ts": 1,
-            "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
-        }
-    if request.method == "GET" and path.endswith("/pkranges"):
-        return 200, {
-            "_rid": "AQAAAAEAAAA=", "_count": 1,
-            "PartitionKeyRanges": [{"id": "0", "minInclusive": "", "maxExclusive": "FF"}],
-        }
-    if request.method == "POST" and path == "/dbs/db/colls/coll/docs":
-        return 201, dict(json.loads(request.body), _etag='"item"', _ts=1)
-    return 500, {"code": "UnexpectedRequest", "message": f"Unexpected {request.method} {request.path}"}
-
-
 def _check_create_headers(surface, client_options, request_options, expected):
     os.environ["AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED"] = "false"
     from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
@@ -78,23 +56,19 @@ def _check_create_headers(surface, client_options, request_options, expected):
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
     body = {"id": "header-check", "pk": "mypk"}
     # "ZmFrZQ==" is "fake" in base64. The local server doesn't check the key.
-    with local_cosmos_server(_create_response) as server:
-        options = {"_backend": "rust", "runtime": runtime, "timeout": 5, **client_options}
+    with local_cosmos_server(item_response) as server:
+        options = {"runtime": runtime, "timeout": 5, **client_options}
         if surface == "async":
             async def create():
                 async with AsyncCosmosClient(server.endpoint, "ZmFrZQ==", **options) as client:
-                    with patch.object(client.client_connection, "CreateItem",
-                                      side_effect=AssertionError("Rust create fell back to the old request path")):
-                        container = client.get_database_client("db").get_container_client("coll")
-                        return await container.create_item(body, **request_options)
+                    container = client.get_database_client("db").get_container_client("coll")
+                    return await container.create_item(body, **request_options)
 
             created = asyncio.run(create())
         else:
             with CosmosClient(server.endpoint, "ZmFrZQ==", **options) as client:
-                with patch.object(client.client_connection, "CreateItem",
-                                  side_effect=AssertionError("Rust create fell back to the old request path")):
-                    container = client.get_database_client("db").get_container_client("coll")
-                    created = container.create_item(body, **request_options)
+                container = client.get_database_client("db").get_container_client("coll")
+                created = container.create_item(body, **request_options)
         assert created["id"] == body["id"]
         writes = [request for request in server.requests if request.method == "POST"]
         assert len(writes) == 1
@@ -103,7 +77,7 @@ def _check_create_headers(surface, client_options, request_options, expected):
         assert json.loads(request.body) == body
         headers = {
             name: request.headers[name]
-            for name in ("x-ms-cosmos-priority-level", "x-ms-cosmos-throughput-bucket")
+            for name in ("x-ms-cosmos-priority-level", "x-ms-cosmos-throughput-bucket", "x-ms-session-token")
             if name in request.headers
         }
         assert headers == expected

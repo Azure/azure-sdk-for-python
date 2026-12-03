@@ -18,11 +18,9 @@ from list_databases._throttling_timeout import delayed_throttling_rule, snapshot
 class TestCRUDOperations(unittest.TestCase):
     @pytest.mark.timeout(90)
     def test_timeout_on_throttling_error_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_timeout_on_throttling_error
         rule = delayed_throttling_rule()
         with clients.create_data_client(
-            consistency_level="Session",
-            _backend="rust",
+            read_consistency_strategy="Session",
             _fault_injection_rules=[rule],
         ) as client:
             handle = client._adapter._ensure_driver_handle()

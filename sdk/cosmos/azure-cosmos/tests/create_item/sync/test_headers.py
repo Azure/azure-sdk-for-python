@@ -54,7 +54,7 @@ class TestHeaders(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        cls.key_client = CosmosClient(HOST, KEY)
         cls.addClassCleanup(cls.key_client.close)
         cls._db_id = "create_headers_" + uuid.uuid4().hex[:8]
         cls._container_id = "c_" + uuid.uuid4().hex[:8]
@@ -63,13 +63,12 @@ class TestHeaders(unittest.TestCase):
         key_database.create_container(
             id=cls._container_id, partition_key=PartitionKey(path="/pk"),
         )
-        cls.client = clients.create_data_client(_backend="rust")
+        cls.client = clients.create_data_client()
         cls.addClassCleanup(cls.client.close)
         cls.database = cls.client.get_database_client(cls._db_id)
         cls.container = cls.database.get_container_client(cls._container_id)
 
     def test_container_create_item_throughput_bucket_rust(self):
-        # Source: tests/test_headers.py::TestHeaders.test_container_create_item_throughput_bucket
         rust_module = importlib.import_module(type(self.client._adapter).__module__)._rust_module
         with patch.object(rust_module, "create_item", wraps=rust_module.create_item) as operation:
             created = self.container.create_item(
@@ -82,26 +81,22 @@ class TestHeaders(unittest.TestCase):
         self.assertEqual(created["id"], prepared.item_id)
 
     def test_client_level_throughput_bucket_rust(self):
-        # Source: tests/test_headers.py::TestHeaders.test_client_level_throughput_bucket
         with clients.create_data_client(throughput_bucket=client_throughput_bucket_number) as client:
             settings = _create_settings(client, self._db_id, self._container_id)
         self.assertEqual(settings.throughput_bucket, client_throughput_bucket_number)
 
     def test_request_precedence_throughput_bucket_rust(self):
-        # Source: tests/test_headers.py::TestHeaders.test_request_precedence_throughput_bucket
         with clients.create_data_client(throughput_bucket=client_throughput_bucket_number) as client:
             settings = _create_settings(client, self._db_id, self._container_id,
                                         throughput_bucket=request_throughput_bucket_number)
         self.assertEqual(settings.throughput_bucket, request_throughput_bucket_number)
 
     def test_client_level_priority_rust(self):
-        # Source: tests/test_headers.py::TestHeaders.test_client_level_priority
         with clients.create_data_client(priority=client_priority) as client:
             settings = _create_settings(client, self._db_id, self._container_id)
         self.assertEqual(settings.priority, client_priority)
 
     def test_request_precedence_priority_rust(self):
-        # Source: tests/test_headers.py::TestHeaders.test_request_precedence_priority
         with clients.create_data_client(priority=client_priority) as client:
             settings = _create_settings(client, self._db_id, self._container_id, priority=request_priority)
         self.assertEqual(settings.priority, request_priority)

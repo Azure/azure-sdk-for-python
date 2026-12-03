@@ -25,7 +25,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        cls.key_client = CosmosClient(HOST, KEY)
 
     @classmethod
     def tearDownClass(cls):
@@ -40,7 +40,6 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
 
         The replace must return the new value, not the value the database was created with.
         """
-        # Source: tests/test_crud_database.py::TestCRUDDatabaseOperations.test_database_level_offer_throughput
         offer_throughput = 1000
         database_id = str(uuid.uuid4())
         created_db = self.key_client.create_database(
@@ -61,14 +60,13 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
 @pytest.mark.cosmosLong
 class TestDatabaseIdValidation(unittest.TestCase):
     def setUp(self):
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addCleanup(self.key_client.close)
 
     def test_id_validation_rust(self):
         """Database ids that end with a space or contain ``/``, ``\\``, ``?`` or ``#`` are rejected
         with a ``ValueError``. An id that starts with a space is accepted.
         """
-        # Source: tests/test_crud_database.py::TestCRUDDatabaseOperations.test_id_validation
         try:
             self.key_client.create_database(id="id_with_space ")
             self.assertFalse(True)

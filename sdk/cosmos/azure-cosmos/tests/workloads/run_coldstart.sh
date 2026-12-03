@@ -3,9 +3,7 @@
 # Each fresh process gets its own workload ID. Repeated cold snapshots are
 # deduplicated by process identity; concurrency is one to preserve call order.
 #
-#   ./run_coldstart.sh 25                          # 25 processes/cell, core-python + rust
-#   COLD_BACKENDS=rust ./run_coldstart.sh 25        # rust
-#   COLD_BACKENDS="core-python rust" ./run_coldstart.sh 25
+#   ./run_coldstart.sh 25                          # 25 processes/cell, Rust
 # Results land in perfdb/perfresults-v2 tagged cold-<op>-<backend>-<stamp>;
 # read them back with coldstart_report.py.
 set -euo pipefail
@@ -23,7 +21,8 @@ perf_require_positive "${ITERATIONS}" "${PROC_SECONDS}"
 # timed delete, so its first timed call already runs on a warmed client and is not a
 # comparable first timed call. Other operations may still have lazy setup.
 OPERATIONS=(read create upsert replace patch)
-BACKENDS=(${COLD_BACKENDS:-core-python rust})
+[[ "${COLD_BACKENDS-rust}" == rust ]] || { echo "ERROR: COLD_BACKENDS must be rust." >&2; exit 2; }
+BACKENDS=(rust)
 
 _ns="$(date +%N 2>/dev/null || echo 000000000)"
 [[ "${_ns}" =~ ^[0-9]{9}$ ]] || _ns="000000000"
@@ -69,7 +68,7 @@ for op in "${OPERATIONS[@]}"; do
     for i in $(seq 1 "${ITERATIONS}"); do
       wid="cold-${op}-${bk}-r${i}-${STAMP}"
       log="${LOG_DIR}/${wid}-p$(printf '%03d' "${i}").log"
-      if COSMOS_BACKEND="${bk}" WORKLOAD_OPERATIONS="${op}" PERF_WORKLOAD_ID="${wid}" \
+      if WORKLOAD_OPERATIONS="${op}" PERF_WORKLOAD_ID="${wid}" \
         timeout --signal=INT --kill-after=30s --preserve-status "${PROC_SECONDS}s" \
           python3 workload.py >"${log}" 2>&1; then
         rc=0

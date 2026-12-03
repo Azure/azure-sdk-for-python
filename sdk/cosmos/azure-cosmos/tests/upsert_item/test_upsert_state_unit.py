@@ -1,8 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Run the real copied upsert assertions against controlled stored-state failures."""
+"""Run the upsert test's real assertions against controlled stored-state failures."""
 
-import ast
 import asyncio
 import copy
 import importlib.util
@@ -17,18 +16,6 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 
 ROOT = Path(__file__).resolve().parents[2]
 COPY = ROOT / "tests" / "upsert_item" / "sync" / "test_crud.py"
-
-
-def test_upsert_copy_preserves_complete_original_method_rust():
-    def method(path):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "TestCRUDOperations")
-        name = "test_document_upsert" + ("_rust" if path == COPY else "")
-        node = next(node for node in cls.body if getattr(node, "name", None) == name)
-        node.name = "test_document_upsert"
-        return node
-
-    assert ast.dump(method(COPY)) == ast.dump(method(ROOT / "tests" / "test_crud.py"))
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -160,7 +147,7 @@ def test_upsert_checks_both_stored_states_and_cleanup_rust(monkeypatch, failure)
 
     assert result.wasSuccessful() is (failure is None)
     setup_factory.assert_called_once_with()
-    data_factory.assert_called_once_with(_backend="rust")
+    data_factory.assert_called_once_with()
     setup_client.close.assert_called_once_with()
     if failure == "data_client":
         assert events == ["setup-close"]

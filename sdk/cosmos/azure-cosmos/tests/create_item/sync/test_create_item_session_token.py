@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live test: a session token passed to ``create_item`` reaches the compiled part of the SDK
 (azure.cosmos._rust) unchanged.
 """
@@ -25,7 +24,7 @@ pytestmark = pytest.mark.cosmosEmulator
 @pytest.fixture
 def container_ids():
     """Own a database with one ``/pk`` container and delete it afterwards."""
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.create_database("create_session_" + uuid.uuid4().hex)
         try:
             database.create_container("orders", partition_key=PartitionKey(path="/pk"))
@@ -44,7 +43,7 @@ def test_create_forwards_service_issued_session_token_unchanged_rust(container_i
     azure.cosmos._rust ``create_item`` carried the same token.
     """
     database_id, container_id = container_ids
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as seeder:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as seeder:
         container = seeder.get_database_client(database_id).get_container_client(container_id)
         seed_body = {"id": uuid.uuid4().hex, "pk": "a"}
         seed = container.create_item(body=seed_body)
@@ -66,7 +65,7 @@ def test_create_forwards_service_issued_session_token_unchanged_rust(container_i
         lambda operation: capture if operation == OP_CREATE_ITEM else select(operation),
     )
     body = {"id": uuid.uuid4().hex, "pk": "a"}
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client(container_id)
         created = run_on_rust(client, lambda: container.create_item(body=dict(body), session_token=token))
 

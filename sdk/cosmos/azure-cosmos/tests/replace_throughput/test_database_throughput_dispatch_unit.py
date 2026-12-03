@@ -5,8 +5,8 @@
 # -------------------------------------------------------------------------
 """Check shared database/container read behavior and database replacement routing.
 
-Supported reads use the Rust path; unsupported read inputs raise rather than
-selecting the legacy Python path. The tests also protect response hooks,
+Supported reads go through the Rust driver; unsupported read inputs raise an
+error before anything is sent. The tests also protect response hooks,
 typed missing-offer errors, database-specific headers, and the current sync and
 async option behavior. Customers need reliable throughput values and errors
 they can handle by type.
@@ -21,6 +21,9 @@ from typing import Any, Dict, List
 
 import pytest
 
+from azure.core.utils import CaseInsensitiveDict
+from azure.cosmos._cosmos_responses import CosmosDict, CosmosList
+from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos import exceptions
 from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos._backend.contracts import BackendResponse
@@ -73,7 +76,7 @@ def database_read(request):
         if is_container else {"_self": "dbs/db/", "_rid": "dbRid"}
     )
     if request.param in ("async", "container-async"):
-        database = _async_database(_AsyncReadBackend(recording), default_headers={})
+        database = _async_database(_AsyncReadBackend(recording))
 
         async def get_properties(*, deadline=None):
             metadata.append(True)
@@ -82,7 +85,7 @@ def database_read(request):
         def invoke(**kwargs):
             return asyncio.run(database.get_throughput(**kwargs))
     else:
-        database = _sync_database(recording, default_headers={})
+        database = _sync_database(recording)
 
         def get_properties(*, deadline=None):
             metadata.append(True)
@@ -94,7 +97,8 @@ def database_read(request):
     if is_container:
         proxy = AsyncContainerProxy if request.param == "container-async" else SyncContainerProxy
         container = proxy.__new__(proxy)
-        container.client_connection = database.client_connection
+        container._client_context = database._client_context
+        container._response_state = database._response_state
         container.container_link = "dbs/db/colls/coll"
         container.read = get_properties
         database = container
@@ -109,7 +113,7 @@ def test_database_read_retains_its_own_headers_rust(database_read):
     assert headers["etag"] == "offer-etag"
     assert float(headers["x-ms-request-charge"]) == 2.5
     headers.clear()
-    database.client_connection.last_response_headers = {"etag": "another-operation"}
+    database._client_context.response_state.last_response_headers = {"etag": "another-operation"}
     assert result.get_response_headers()["etag"] == "offer-etag"
     assert result.offer_throughput == 4000
     assert len(recording.requests) == 1
@@ -124,7 +128,7 @@ def test_database_read_hook_cannot_change_result_rust(database_read):
         headers.clear()
         offers[0]["content"]["offerThroughput"] = 999
         offers.clear()
-        database.client_connection.last_response_headers = {"etag": "another-operation"}
+        database._client_context.response_state.last_response_headers = {"etag": "another-operation"}
 
     result = invoke(response_hook=hook)
     assert calls == [4000]
@@ -218,60 +222,6 @@ def test_database_read_service_failure_keeps_headers_and_skips_hook_rust(databas
     assert options == original
 
 
-@pytest.mark.parametrize("fail", [False, True])
-@pytest.mark.parametrize("alias", ["request_options", "feed_options", "options"])
-def test_explicit_core_python_database_read_preserves_owned_data_rust(database_read, fail, alias):
-    invoke, database, recording, _ = database_read
-    from azure.cosmos._backend.legacy import LEGACY_BACKEND
-    from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
-
-    database.client_connection._backend = (
-        ASYNC_LEGACY_BACKEND if isinstance(database, (AsyncDatabaseProxy, AsyncContainerProxy)) else LEGACY_BACKEND
-    )
-    options = {"initialHeaders": {"x-customer": "kept"}}
-    original = deepcopy(options)
-    calls = []
-
-    def query(query_spec, options, **kwargs):
-        expected_link = "dbs/db/colls/coll/" if hasattr(database, "container_link") else "dbs/db/"
-        assert query_spec["parameters"][0]["value"] == expected_link
-        assert kwargs["timeout"] == pytest.approx(10, abs=0.1)
-        if alias != "options":
-            assert options["timeout"] == pytest.approx(10, abs=0.1)
-        assert "request_options" not in kwargs
-        assert "feed_options" not in kwargs
-        options["initialHeaders"]["x-customer"] = "changed"
-        if fail:
-            raise RuntimeError("legacy query failed")
-        database.client_connection.last_response_headers = {"etag": "legacy-offer"}
-        return [_offer(4000)]
-
-    async def query_async(query_spec, options, **kwargs):
-        for offer in query(query_spec, options, **kwargs):
-            yield offer
-
-    database.client_connection.QueryOffers = (
-        query_async if isinstance(database, (AsyncDatabaseProxy, AsyncContainerProxy)) else query
-    )
-
-    def hook(headers, offers):
-        calls.append(True)
-        headers.clear()
-        offers.clear()
-
-    if fail:
-        with pytest.raises(RuntimeError, match="legacy query failed"):
-            invoke(**{alias: options}, timeout=10, response_hook=hook)
-        assert not calls
-    else:
-        result = invoke(**{alias: options}, timeout=10, response_hook=hook)
-        assert result.offer_throughput == 4000
-        assert result.get_response_headers()["etag"] == "legacy-offer"
-        assert calls == [True]
-    assert options == original
-    assert not recording.requests
-
-
 @pytest.mark.parametrize("kwargs", [
     {"connection_timeout": 2},
     {"availability_strategy": {"type": "hedging"}},
@@ -283,12 +233,8 @@ def test_explicit_core_python_database_read_preserves_owned_data_rust(database_r
     {"request_options": {"initialHeaders": {"Accept": "custom"}}},
     {"timeout": 0.5},
 ])
-def test_database_read_rejects_unsupported_inputs_without_core_python_rust(database_read, kwargs):
-    from unittest.mock import Mock
-
-    invoke, database, recording, metadata = database_read
-    legacy = Mock(side_effect=AssertionError("legacy Python path must not run"))
-    database.client_connection.QueryOffers = legacy
+def test_database_read_rejects_unsupported_inputs_before_sending_rust(database_read, kwargs):
+    invoke, _, recording, metadata = database_read
     original = deepcopy(kwargs)
     hooks = []
     error, message = (
@@ -301,7 +247,6 @@ def test_database_read_rejects_unsupported_inputs_without_core_python_rust(datab
     assert not hooks
     assert not metadata
     assert not recording.requests
-    legacy.assert_not_called()
 
 
 @pytest.mark.parametrize("database_read", ["container-sync", "container-async"], indirect=True)
@@ -353,11 +298,6 @@ def throughput_replace(database_read):
             return asyncio.run(result)
         return result
 
-    def no_legacy(*args, **kwargs):
-        pytest.fail("Rust throughput must never call legacy")
-
-    proxy.client_connection.QueryOffers = no_legacy
-    proxy.client_connection.ReplaceOffer = no_legacy
     return invoke, proxy, recording, metadata
 
 
@@ -470,7 +410,7 @@ def test_replacement_owns_payload_options_and_response_rust(throughput_replace, 
             assert offer["content"]["offerThroughput"] == 500
             offer["content"]["offerThroughput"] = 999
             headers.clear()
-            proxy.client_connection.last_response_headers = {"etag": "another-request"}
+            proxy._client_context.response_state.last_response_headers = {"etag": "another-request"}
 
     hook = Hook()
     result = invoke(response_hook=hook, **{alias: options})
@@ -545,31 +485,6 @@ def test_public_throughput_surface_has_no_offer_aliases_rust(proxy):
             getattr(instance, name)
 
 
-@pytest.mark.parametrize("asynchronous", [False, True])
-@pytest.mark.parametrize("continuation", [None, "next-page"])
-def test_core_python_retry_keeps_empty_database_offer_pages_rust(asynchronous, continuation):
-    from unittest.mock import MagicMock
-    from azure.cosmos import _retry_utility
-    from azure.cosmos.aio import _retry_utility_async
-    from azure.cosmos.documents import ConnectionPolicy
-
-    client = SimpleNamespace(
-        connection_policy=ConnectionPolicy(), _container_properties_cache={},
-        last_response_headers={},
-    )
-    headers = {"x-ms-continuation": continuation} if continuation else {}
-    page = ({"Offers": []}, headers)
-
-    async def respond():
-        return page
-
-    if asynchronous:
-        result = asyncio.run(_retry_utility_async.ExecuteAsync(client, MagicMock(), respond))
-    else:
-        result = _retry_utility.Execute(client, MagicMock(), lambda: page)
-    assert result is page
-
-
 def _offer(throughput: int = 400) -> Dict[str, Any]:
     """Return a minimal canned offer document at the given throughput."""
     return {
@@ -591,39 +506,42 @@ class _Backend:
         self.eligibility: List[bool] = []
         self.offers = [_offer()] if offers is None else offers
 
-    def run_operation(self, *, routing: Any, legacy_call: Any, **_kwargs: Any) -> Any:
+    def run_operation(self, *, routing: Any, **_kwargs: Any) -> Any:
         """Validate support and return a canned offer result."""
         self.calls.append(routing.op)
         self.eligibility.append(routing.supported)
         routing.require_rust_support()
-        return self.offers if routing.op == "get_throughput" else _offer(500)
+        return (CosmosList(self.offers, response_headers=CaseInsensitiveDict()) if routing.op == "get_throughput"
+                else CosmosDict(_offer(500), response_headers=CaseInsensitiveDict()))
 
 
 class _AsyncBackend(_Backend):
     """Async variant of ``_Backend`` for exercising the ``await``-able code paths."""
 
-    async def run_operation(self, *, routing: Any, legacy_call: Any, **_kwargs: Any) -> Any:
+    async def run_operation(self, *, routing: Any, **_kwargs: Any) -> Any:
         """Validate support and return a canned offer result."""
         self.calls.append(routing.op)
         self.eligibility.append(routing.supported)
         routing.require_rust_support()
-        return self.offers if routing.op == "get_throughput" else _offer(500)
+        return (CosmosList(self.offers, response_headers=CaseInsensitiveDict()) if routing.op == "get_throughput"
+                else CosmosDict(_offer(500), response_headers=CaseInsensitiveDict()))
 
 
-def _sync_database(backend: Any, **connection: Any) -> SyncDatabaseProxy:
+def _sync_database(backend: Any) -> SyncDatabaseProxy:
     """Build a minimal ``SyncDatabaseProxy`` wired to the given backend stub."""
     database = SyncDatabaseProxy.__new__(SyncDatabaseProxy)
     database.database_link = "dbs/db"
     database._get_properties = lambda: {"_self": "dbs/db/", "_rid": "dbRid"}
-    database.client_connection = SimpleNamespace(
+    database._response_state = SimpleNamespace(
         _backend=backend,
+        default_headers={},
         last_response_headers={},
-        **connection,
     )
+    database._client_context = CosmosClientContext(backend)
     return database
 
 
-def _async_database(backend: Any, **connection: Any) -> AsyncDatabaseProxy:
+def _async_database(backend: Any) -> AsyncDatabaseProxy:
     """Build a minimal ``AsyncDatabaseProxy`` wired to the given backend stub."""
     database = AsyncDatabaseProxy.__new__(AsyncDatabaseProxy)
     database.database_link = "dbs/db"
@@ -633,11 +551,12 @@ def _async_database(backend: Any, **connection: Any) -> AsyncDatabaseProxy:
         return {"_self": "dbs/db/", "_rid": "dbRid"}
 
     database._get_properties = _properties
-    database.client_connection = SimpleNamespace(
+    database._response_state = SimpleNamespace(
         _backend=backend,
+        default_headers={},
         last_response_headers={},
-        **connection,
     )
+    database._client_context = CosmosClientContext(backend)
     return database
 
 
@@ -648,13 +567,13 @@ def test_database_read_sends_no_intended_collection_rid_rust(monkeypatch: pytest
     """A database throughput read does not send a container-only header."""
     seen: Dict[str, Any] = {}
 
-    def _gate(*, backend: Any, options: Dict[str, Any], kwargs: Dict[str, Any]) -> bool:
+    def _gate(*, options: Dict[str, Any], kwargs: Dict[str, Any]) -> bool:
         """Intercept the eligibility check and record the options dict."""
         seen["options"] = dict(options)
         return True
 
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_backend_for_get_throughput", _gate
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported", _gate
     )
     database = _sync_database(_Backend())
 
@@ -669,18 +588,18 @@ def test_container_read_still_sends_the_intended_collection_rid_rust(monkeypatch
 
     seen: Dict[str, Any] = {}
 
-    def _gate(*, backend: Any, options: Dict[str, Any], kwargs: Dict[str, Any]) -> bool:
+    def _gate(*, options: Dict[str, Any], kwargs: Dict[str, Any]) -> bool:
         """Intercept the eligibility check and record the options dict."""
         seen["options"] = options
         return True
 
     monkeypatch.setattr(
-        "azure.cosmos._helpers._container_throughput.can_use_rust_backend_for_get_throughput", _gate
+        "azure.cosmos._helpers._container_throughput.are_throughput_options_supported", _gate
     )
     container = ContainerProxy.__new__(ContainerProxy)
     container.container_link = "dbs/db/colls/coll"
     container._get_properties = lambda: {"_self": "dbs/db/colls/coll", "_rid": "collRid"}
-    container.client_connection = SimpleNamespace(_backend=_Backend(), last_response_headers={})
+    container._client_context = CosmosClientContext(_Backend())
 
     container.get_throughput()
 
@@ -693,33 +612,25 @@ def test_container_read_still_sends_the_intended_collection_rid_rust(monkeypatch
 def test_sync_get_throughput_routes_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """A supported sync read uses Rust and does not call the Python query path."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_backend_for_get_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
-    called = False
-
-    def _query_offers(*_args: Any, **_kwargs: Any) -> List[Dict[str, Any]]:
-        """Mark that the legacy query path was called; should never be reached."""
-        nonlocal called
-        called = True
-        return [_offer()]
 
     backend = _Backend()
-    database = _sync_database(backend, QueryOffers=_query_offers)
+    database = _sync_database(backend)
     hooks: List[Any] = []
 
     result = database.get_throughput(response_hook=lambda headers, body: hooks.append(body))
 
     assert result.offer_throughput == 400
     assert backend.calls == ["get_throughput"]
-    assert called is False
     assert len(hooks) == 1
 
 
 def test_sync_replace_throughput_routes_both_legs_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """A supported sync replacement uses Rust for its read and write."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_replace_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
     backend = _Backend()
@@ -735,7 +646,7 @@ def test_sync_replace_throughput_routes_both_legs_to_rust(monkeypatch: pytest.Mo
 def test_async_get_throughput_routes_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """A supported async read uses Rust and does not call the Python query path."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_backend_for_get_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
     backend = _AsyncBackend()
@@ -750,7 +661,7 @@ def test_async_get_throughput_routes_to_rust(monkeypatch: pytest.MonkeyPatch) ->
 def test_async_replace_throughput_routes_both_legs_to_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """A supported async replacement uses Rust for its read and write."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_replace_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
     backend = _AsyncBackend()
@@ -762,122 +673,13 @@ def test_async_replace_throughput_routes_both_legs_to_rust(monkeypatch: pytest.M
     assert backend.calls == ["get_throughput", "replace_throughput"]
 
 
-# --- explicitly selected comparison backend ------------------------------
-
-
-def test_sync_explicit_core_python_get_throughput_preserves_options_rust(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The separately selected legacy Python path remains available for comparison."""
-    monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_backend_for_get_throughput",
-        lambda **_kwargs: False,
-    )
-    seen: Dict[str, Any] = {}
-
-    def _query_offers(query_spec: Any, *_args: Any, **kwargs: Any) -> List[Dict[str, Any]]:
-        """Capture call kwargs and return the canned offer."""
-        seen["query"] = query_spec
-        seen["kwargs"] = dict(kwargs)
-        return [_offer()]
-
-    from azure.cosmos._backend.legacy import LEGACY_BACKEND
-
-    database = _sync_database(LEGACY_BACKEND, QueryOffers=_query_offers)
-
-    result = database.get_throughput()
-
-    assert result.offer_throughput == 400
-    # The database link selects its throughput offer.
-    assert seen["query"]["parameters"][0]["value"] == "dbs/db/"
-
-
-def test_sync_explicit_core_python_replacement_applies_options_to_both_legs_rust(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The isolated reference receives owned options on both legs."""
-    monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_replace_throughput",
-        lambda **_kwargs: False,
-    )
-    read_kwargs: Dict[str, Any] = {}
-    replace_kwargs: Dict[str, Any] = {}
-
-    def _query_offers(_query: Any, *_args: Any, **kwargs: Any) -> List[Dict[str, Any]]:
-        """Record kwargs forwarded to the read leg; return a canned offer."""
-        read_kwargs.update(kwargs)
-        return [_offer()]
-
-    def _replace_throughput(*, offer_link: str, offer: Dict[str, Any], **kwargs: Any) -> Dict[str, Any]:
-        """Record kwargs and offer details forwarded to the write leg."""
-        replace_kwargs.update(kwargs)
-        replace_kwargs["offer_link"] = offer_link
-        replace_kwargs["sent_throughput"] = offer["content"]["offerThroughput"]
-        return _offer(500)
-
-    from azure.cosmos._backend.legacy import LEGACY_BACKEND
-    database = _sync_database(LEGACY_BACKEND, QueryOffers=_query_offers, ReplaceOffer=_replace_throughput)
-
-    result = database.replace_throughput(500, initial_headers={"x-customer": "kept"})
-
-    assert result.offer_throughput == 500
-    assert read_kwargs["options"]["initialHeaders"]["x-customer"] == "kept"
-    assert replace_kwargs["options"]["initialHeaders"]["x-customer"] == "kept"
-    assert replace_kwargs["offer_link"] == "offers/AAAAAA==/"
-    # The sent offer contains the requested value.
-    assert replace_kwargs["sent_throughput"] == 500
-
-
-def test_async_explicit_core_python_replacement_applies_options_to_both_legs_rust(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Async replacement options continue to reach both operations."""
-    monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_replace_throughput",
-        lambda **_kwargs: False,
-    )
-    read_kwargs: Dict[str, Any] = {}
-    replace_kwargs: Dict[str, Any] = {}
-
-    class _Offers:
-        """Async iterable stub that records kwargs passed to the read leg."""
-
-        def __init__(self, _query: Any, *_args: Any, **kwargs: Any) -> None:
-            """Record kwargs forwarded to the read query."""
-            read_kwargs.update(kwargs)
-
-        def __aiter__(self) -> "_Offers":
-            """Return self as the async iterator."""
-            self._sent = False
-            return self
-
-        async def __anext__(self) -> Dict[str, Any]:
-            """Yield the single canned offer then stop."""
-            if self._sent:
-                raise StopAsyncIteration
-            self._sent = True
-            return _offer()
-
-    async def _replace_throughput(*, offer_link: str, offer: Dict[str, Any], **_kwargs: Any) -> Dict[str, Any]:
-        """Return a canned updated offer to simulate a successful write."""
-        replace_kwargs.update(_kwargs)
-        return _offer(500)
-
-    from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
-    database = _async_database(ASYNC_LEGACY_BACKEND, QueryOffers=_Offers, ReplaceOffer=_replace_throughput)
-
-    result = asyncio.run(database.replace_throughput(500, initial_headers={"x-customer": "kept"}))
-
-    assert result.offer_throughput == 500
-    assert read_kwargs["options"]["initialHeaders"]["x-customer"] == "kept"
-    assert replace_kwargs["options"]["initialHeaders"]["x-customer"] == "kept"
-
-
 # --- a database with no provisioned throughput ----------------------------
 
 
 def test_sync_get_throughput_raises_when_no_offer_exists_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """Missing database throughput raises a typed error instead of ``IndexError``."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_backend_for_get_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
     database = _sync_database(_Backend(offers=[]))
@@ -891,7 +693,7 @@ def test_sync_get_throughput_raises_when_no_offer_exists_rust(monkeypatch: pytes
 def test_sync_replace_throughput_raises_when_no_offer_exists_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """Missing offer stops the replacement before it attempts a write."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_replace_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
     backend = _Backend(offers=[])
@@ -909,7 +711,7 @@ def test_async_replace_throughput_uses_consistent_not_found_wording_rust(
 ) -> None:
     """Both replacement variants name the missing throughput resource."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_replace_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
     database = _async_database(_AsyncBackend(offers=[]))
@@ -923,42 +725,10 @@ def test_async_replace_throughput_uses_consistent_not_found_wording_rust(
 # --- async-specific regression cases --------------------------------------
 
 
-def test_async_explicit_core_python_get_throughput_preserves_options_rust(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The separately selected legacy Python path remains available for comparison."""
-    monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_backend_for_get_throughput",
-        lambda **_kwargs: False,
-    )
-    seen: Dict[str, Any] = {}
-
-    def _query_offers(query_spec: Any, *_args: Any, **kwargs: Any) -> Any:
-        """Capture call kwargs and return an async-iterable of the canned offer."""
-        # The async helper consumes the returned rows with ``async for``.
-        seen["query"] = query_spec
-        seen["kwargs"] = dict(kwargs)
-
-        async def _pages() -> Any:
-            """Yield the single canned offer as an async generator."""
-            for offer in [_offer()]:
-                yield offer
-
-        return _pages()
-
-    from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
-
-    database = _async_database(ASYNC_LEGACY_BACKEND, QueryOffers=_query_offers)
-
-    result = asyncio.run(database.get_throughput())
-
-    assert result.offer_throughput == 400
-    # The database link selects its throughput offer.
-    assert seen["query"]["parameters"][0]["value"] == "dbs/db/"
-
-
 def test_async_get_throughput_raises_when_no_offer_exists_rust(monkeypatch: pytest.MonkeyPatch) -> None:
     """An async read uses the stable typed error and message for no throughput."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_backend_for_get_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
     database = _async_database(_AsyncBackend(offers=[]))
@@ -974,7 +744,7 @@ def test_async_replace_throughput_raises_before_writing_an_offer_rust(
 ) -> None:
     """An async replacement does not write when no throughput offer exists."""
     monkeypatch.setattr(
-        "azure.cosmos._helpers._database_throughput.can_use_rust_replace_throughput",
+        "azure.cosmos._helpers._database_throughput.are_throughput_options_supported",
         lambda **_kwargs: True,
     )
     backend = _AsyncBackend(offers=[])

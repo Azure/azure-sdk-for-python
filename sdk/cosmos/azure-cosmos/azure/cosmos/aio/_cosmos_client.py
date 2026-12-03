@@ -31,19 +31,16 @@ for one account.
 
 import logging
 from copy import copy, deepcopy
-from typing import Any, Optional, Union, Mapping, Callable, overload, Literal
+from typing import TypedDict, Any, Optional, Union, Mapping, Callable, overload, Literal
 
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.credentials import TokenCredential
 from azure.core.credentials_async import AsyncTokenCredential
-from azure.core.pipeline.policies import RetryMode
 from azure.core.tracing.decorator import distributed_trace
 from azure.cosmos.offer import ThroughputProperties
 
 from .._backend.capabilities import reject_removed_options, reject_unsupported_arguments, prepare_operation_kwargs
 from .._backend.credentials import validate_credential
-from .._backend.constants import is_rust_backend
-from ._backend.binding_adapter import AsyncBindingAdapter
 from .._backend.transport_settings import validate_client_runtime_settings
 from ..runtime import CosmosRuntime
 from .._base import build_options as _build_options
@@ -62,22 +59,24 @@ from .._telemetry import log_exception_diagnostics, trace_operation_async
 from .._diagnostic_logging import DiagnosticLogging
 from ..documents import ConnectionPolicy
 from ._backend.cosmos_backend import AsyncCosmosBackend
-from .._helpers._client_context import CosmosClientContext, ClientOperationDefaults
+from .._helpers._client_context import _HasLastResponseHeaders, CosmosClientContext, ClientOperationDefaults, service_default_headers
 from .._utils import _validate_enable_compact_utf8_item_writes, get_user_agent_async
 from .._inference_client import InferenceClient, InferenceClientSettings
 from ._inference_service_async import _InferenceService
 from ._backend.factory import make_async_backend
-from .._backend.factory import resolve_backend_name
-from ._cosmos_client_connection_async import CosmosClientConnection, CredentialDict
 from ._database import DatabaseProxy, _get_database_link
 from ._helpers._database_operations import AsyncDatabaseHelper
 from ._helpers._list_databases import list_databases as _list_databases
 from ._helpers._list_databases import query_databases as _query_databases
-from ._retry_utility_async import _ConnectionRetryPolicy
 
 # pylint: disable=docstring-keyword-should-match-keyword-only
 
 __all__ = ("CosmosClient",)
+
+class CredentialDict(TypedDict, total=False):
+    masterKey: str
+    clientSecretCredential: AsyncTokenCredential
+
 
 CredentialType = Union[
     AsyncTokenCredential, CredentialDict, str, Mapping[str, Any]
@@ -105,12 +104,6 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     policy = copy_connection_policy(kwargs.pop('connection_policy', None))
 
     # Connection config
-    # `request_timeout` is supported as a legacy parameter later replaced by `connection_timeout`
-    if 'request_timeout' in kwargs:
-        policy.RequestTimeout = kwargs.pop('request_timeout') / 1000.0
-    else:
-        policy.RequestTimeout = kwargs.pop('connection_timeout', policy.RequestTimeout)
-
     policy.ConnectionMode = kwargs.pop('connection_mode', policy.ConnectionMode)
     if 'enable_endpoint_discovery' in kwargs:
         policy.EnableEndpointDiscovery = kwargs.pop('enable_endpoint_discovery')
@@ -127,34 +120,19 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     throttle_wait = resolve_retry_option(
         kwargs, 'throttle_retry_wait_threshold_seconds', 'retry_backoff_max', retry_options.MaxWaitTimeInSeconds
     )
-    total_retries = kwargs.pop('retry_total', None)
     kwargs.pop('retry_throttle_total', None)
     retry_options._max_retry_attempt_count = throttle_count
     retry_options._fixed_retry_interval_in_milliseconds = \
         kwargs.pop('retry_fixed_interval', retry_options._fixed_retry_interval_in_milliseconds)
-    max_backoff = kwargs.pop('retry_backoff_max', None)
     kwargs.pop('throttle_retry_wait_threshold_seconds', None)
     retry_options._max_wait_time_in_seconds = throttle_wait
     policy.RetryOptions = retry_options
-    connection_retry = policy.ConnectionRetryConfiguration
-    if not connection_retry:
-        connection_retry = _ConnectionRetryPolicy(
-            retry_total=total_retries,
-            retry_connect=kwargs.pop('retry_connect', None),
-            retry_read=kwargs.pop('retry_read', None),
-            retry_status=kwargs.pop('retry_status', None),
-            retry_backoff_max=max_backoff or retry_options._max_wait_time_in_seconds,
-            retry_mode=kwargs.pop('retry_mode', RetryMode.Fixed),
-            retry_on_status_codes=kwargs.pop('retry_on_status_codes', []),
-            retry_backoff_factor=kwargs.pop('retry_backoff_factor', 1),
-        )
-    policy.ConnectionRetryConfiguration = connection_retry
     policy.ResponsePayloadOnWriteDisabled = kwargs.pop('no_response_on_write', False)
     policy.RetryNonIdempotentWrites = kwargs.pop(Constants.Kwargs.RETRY_WRITE, False)
     return policy
 
 
-class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
+class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-api-version-keyword
     """The asynchronous Python client for one Azure Cosmos DB account.
 
     Use this client to obtain database objects and perform account-level
@@ -179,8 +157,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         or a Microsoft Entra token credential. Resource-token dictionaries and
         permission lists are not supported.
     :type credential: Union[str, dict[str, str], ~azure.core.credentials_async.AsyncTokenCredential]
-    :keyword str consistency_level: Consistency level to use for the session. Default value is None (account-level).
-        More on consistency levels and possible values: https://aka.ms/cosmos-consistency-levels
+    :keyword str read_consistency_strategy: Default strategy for reads: Default, Eventual, Session,
+        LatestCommitted, or GlobalStrong. None leaves the driver default unchanged.
     :keyword float timeout: Default time limit for each operation, in seconds, including retries.
         Use a finite number of at least 1 that stays below ``2**64`` when converted to ``float``.
         Individual calls can override it.
@@ -303,7 +281,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             url: str,
             credential: Union[str, dict[str, str], AsyncTokenCredential],
             *,
-            consistency_level: Optional[str] = None,
+            read_consistency_strategy: Optional[str] = None,
             availability_strategy: Union[bool, dict[str, Any]] = False,
             runtime: Optional[CosmosRuntime] = None,
             **kwargs: Any
@@ -321,30 +299,14 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         reject_removed_options(kwargs)
         self._url = url
         kwargs = resolve_connection_policy_kwargs(kwargs)
-        # Choose which backend this client will use. A ``_backend=`` argument
-        # wins; otherwise the COSMOS_BACKEND environment variable decides;
-        # otherwise the compiled part of the SDK (azure.cosmos._rust) is used.
-        backend_choice = resolve_backend_name(kwargs.pop("_backend", None))
-        if backend_choice != "core-python":
-            reject_unsupported_connection_options(kwargs, is_async=True)
-            validate_client_runtime_settings(dict(kwargs, runtime=runtime))
-            reject_unsupported_arguments(kwargs, strategy=availability_strategy)
+        if "_backend" in kwargs:
+            raise TypeError("CosmosClient() got an unexpected keyword argument '_backend'")
+        reject_unsupported_connection_options(kwargs, is_async=True)
+        validate_client_runtime_settings(dict(kwargs, runtime=runtime))
+        reject_unsupported_arguments(kwargs, strategy=availability_strategy)
         fault_injection_rules = kwargs.pop("_fault_injection_rules", None)
-        availability_strategy_max_concurrency: Optional[int] = kwargs.pop("availability_strategy_max_concurrency", None)
         kwargs.pop("proxy_allowed", None)
-        # These startup settings are read, not removed, so that they are still
-        # in kwargs when CosmosClientConnection is built further down. Both need
-        # them. See azure/cosmos/cosmos_client.py for the same handling.
-        #
-        # One difference from the sync client: here availability_strategy is a
-        # real parameter with a default of False, so it is passed straight
-        # through instead of being read out of kwargs. False or None means the
-        # feature stays off; True or a dict carries the threshold that turns it
-        # on. consistency_level comes from the named argument above, so that the
-        # level the caller asked for is sent with each request rather than
-        # every read quietly using whatever the account defaults to.
         chosen = make_async_backend(
-            backend_choice,
             url=url,
             credential=credential,
             runtime=runtime,
@@ -355,17 +317,17 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             throttling_max_retry_wait_time_seconds=kwargs.get("throttle_retry_wait_threshold_seconds"),
             availability_strategy=availability_strategy,
             user_agent_suffix=kwargs.get("user_agent_suffix"),
-            consistency_level=consistency_level,
+            read_consistency_strategy=read_consistency_strategy,
             utf8_decoding_mode=kwargs.pop("utf8_decoding_mode", None),
             fault_injection_rules=fault_injection_rules,
             headers=kwargs.get("headers"),
         )
-        client_config = chosen._client_config if isinstance(chosen, AsyncBindingAdapter) else None
+        client_config = chosen._client_config
         self._adapter: AsyncCosmosBackend = chosen
         self._client_context: CosmosClientContext[AsyncCosmosBackend] = CosmosClientContext(
             chosen,
             ClientOperationDefaults(
-                operation_timeout_seconds=kwargs.get("timeout") if chosen.name != "core-python" else None,
+                operation_timeout_seconds=kwargs.get("timeout"),
                 priority=kwargs.get("priority"),
                 throughput_bucket=kwargs.get("throughput_bucket"),
                 hedging_threshold_ms=(
@@ -376,22 +338,20 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
                     kwargs.get("enable_compact_utf8_item_writes", False)
                 ),
             ),
+            default_headers=service_default_headers(kwargs.get("priority"), kwargs.get("throughput_bucket")),
             diagnostic_logging=DiagnosticLogging(
                 logger=kwargs.get("logger"),
                 enable_diagnostics_logging=kwargs.get("enable_diagnostics_logging", False),
                 logging_enable=kwargs.get("logging_enable", False),
             ),
-            tracing_attributes=(
-                deepcopy(dict(kwargs.get("tracing_attributes", {}))) if chosen.name != "core-python" else {}
-            ),
+            tracing_attributes=deepcopy(dict(kwargs.get("tracing_attributes", {}))),
         )
         logging.getLogger(__name__).debug(
-            "Cosmos client constructed with default backend=%s",
+            "Cosmos client constructed with backend=%s",
             chosen.name,
         )
 
         auth = _build_auth(credential)
-        enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self._inference_client = InferenceClient(
             InferenceClientSettings(
@@ -403,21 +363,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             ),
             _InferenceService,
         )
-        self.client_connection = CosmosClientConnection(
-            _backend=chosen,
-            _response_state=self._client_context.response_state,
-            url_connection=url,
-            auth=auth,
-            consistency_level=consistency_level,
-            connection_policy=connection_policy,
-            availability_strategy=availability_strategy,
-            availability_strategy_max_concurrency=availability_strategy_max_concurrency,
-            enable_compact_utf8_item_writes=enable_compact_utf8_item_writes,
-            **kwargs
-        )
-        # Item and feed operations use _client_context directly. Code that still goes
-        # through CosmosClientConnection finds the adapter in its _backend field.
-        self.client_connection._backend = self._adapter  # pylint: disable=protected-access
+        self._response_state = self._client_context.response_state
 
     def __repr__(self) -> str:
         return "<CosmosClient [{}]>".format(self._url)[:1024]
@@ -438,14 +384,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :rtype: ~azure.cosmos.aio.CosmosClient
         """
         try:
-            if is_rust_backend(self._adapter):
-                await self._initialize_client()
-            else:
-                await self.client_connection.pipeline_client.__aenter__()
-                await self.client_connection._setup()
+            await self._initialize_client()
         except BaseException as exc:
-            if is_rust_backend(self._adapter):
-                log_exception_diagnostics(self._client_context.diagnostic_logging, exc, "initialize")
+            log_exception_diagnostics(self._client_context.diagnostic_logging, exc, "initialize")
             try:
                 await self.close()
             except Exception:  # pylint: disable=broad-exception-caught
@@ -455,22 +396,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return self
 
     async def __aexit__(self, *args) -> None:
-        try:
-            try:
-                await self.client_connection._global_endpoint_manager.close() # pylint: disable=protected-access
-            finally:
-                await self.client_connection._close_pipeline(*args) # pylint: disable=protected-access
-        finally:
-            try:
-                try:
-                    await self._adapter.close()
-                except Exception:  # pylint: disable=broad-except
-                    logging.getLogger(__name__).warning("Failed closing async client backend", exc_info=True)
-            finally:
-                try:
-                    self.client_connection._routing_map_provider.release()  # pylint: disable=protected-access
-                except Exception:  # pylint: disable=broad-except
-                    logging.getLogger(__name__).warning("Failed releasing async client routing state", exc_info=True)
+        await self.close()
 
     async def close(self) -> None:
         """Release local resources owned by this client, as on leaving an ``async with`` block.
@@ -479,17 +405,19 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         or close the credential supplied to the client. Other clients can still
         use the same runtime. A second call waits for cleanup already in progress.
 
-        Errors closing HTTP resources or stopping the account-refresh task can
-        still be raised. Other cleanup errors are logged.
+        Cleanup errors are logged.
         """
-        await self.__aexit__()
+        try:
+            await self._adapter.close()
+        except Exception:  # pylint: disable=broad-except
+            logging.getLogger(__name__).warning("Failed closing async client backend", exc_info=True)
 
     @classmethod
     def from_connection_string(
         cls,
         conn_str: str,
         *,
-        consistency_level: Optional[str] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> "CosmosClient":
         """Create a CosmosClient instance using key-based authentication.
@@ -500,9 +428,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Other client settings are forwarded to the CosmosClient constructor.
 
         :param str conn_str: The connection string containing the account endpoint and key.
-        :keyword str consistency_level:
-            Default consistency level for requests made by this client. None uses the account default.
-            More on consistency levels and possible values: https://aka.ms/cosmos-consistency-levels
+        :keyword str read_consistency_strategy: Default strategy for reads: Default, Eventual, Session,
+            LatestCommitted, or GlobalStrong. None leaves the driver default unchanged.
         :returns: a CosmosClient instance
         :rtype: ~azure.cosmos.aio.CosmosClient
         :raises ValueError: The connection string is malformed or a required setting is missing or empty.
@@ -517,7 +444,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return cls(
             url=settings['AccountEndpoint'],
             credential=settings['AccountKey'],
-            consistency_level=consistency_level,
+            read_consistency_strategy=read_consistency_strategy,
             **kwargs
         )
 
@@ -679,10 +606,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         )
 
         database = {"id": id}
-        result = await AsyncDatabaseHelper(
-            self.client_connection, self._adapter,
-            response_state=self._client_context.response_state,
-        ).create_database(
+        result = await AsyncDatabaseHelper(self._client_context).create_database(
             database,
             request_options,
             response_hook=response_hook,
@@ -690,9 +614,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             deadline=deadline,
         )
         if not return_properties:
-            return DatabaseProxy(self.client_connection, id=result["id"], properties=result,
+            return DatabaseProxy(self._response_state, id=result["id"], properties=result,
                                  _client_context=self._client_context, _inference_client=self._inference_client)
-        return DatabaseProxy(self.client_connection, id=result["id"], properties=result,
+        return DatabaseProxy(self._response_state, id=result["id"], properties=result,
                              _client_context=self._client_context, _inference_client=self._inference_client), result
 
     @overload
@@ -857,18 +781,14 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             defaults=self._client_context.defaults,
         )
         database = {"id": id}
-        result = await AsyncDatabaseHelper(
-            self.client_connection,
-            self._adapter,
-            response_state=self._client_context.response_state,
-        ).create_database_if_not_exists(
+        result = await AsyncDatabaseHelper(self._client_context).create_database_if_not_exists(
             database,
             request_options,
             response_hook=response_hook,
             kwargs=kwargs,
             deadline=deadline,
         )
-        database_proxy = DatabaseProxy(self.client_connection, id=result["id"], properties=result,
+        database_proxy = DatabaseProxy(self._response_state, id=result["id"], properties=result,
                                        _client_context=self._client_context, _inference_client=self._inference_client)
         if return_properties:
             return database_proxy, result
@@ -896,7 +816,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             id_value = database.id
         else:
             id_value = str(database['id'])
-        return DatabaseProxy(self.client_connection, id_value, _client_context=self._client_context,
+        return DatabaseProxy(self._response_state, id_value, _client_context=self._client_context,
                              _inference_client=self._inference_client)
 
     @distributed_trace
@@ -907,10 +827,12 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
         """List the databases in a Cosmos DB SQL database account.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Maximum number of databases requested per page, not a total result limit.
             Use a positive integer below ``2**63``, ``-1`` to let the service choose, or ``None`` to leave unset.
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
@@ -942,7 +864,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         A non-callable hook raises ``TypeError``. Hook iteration-stop exceptions
         become ``RuntimeError`` rather than ending the listing silently.
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
         if throughput_bucket is not None:
@@ -962,6 +887,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> AsyncItemPaged[Any]:
         """Query the databases in a Cosmos DB SQL database account.
@@ -970,6 +896,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Constructing the iterator sends no request. Use ``async for`` to fetch results;
         do not await ``query_databases()`` itself.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param query: A nonempty SQL string or a dictionary with ``query`` and optional
             ``parameters``. This argument is required. Explicit ``None`` enumerates all
             databases for compatibility; prefer ``list_databases()`` for that purpose.
@@ -1017,7 +944,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Synchronous setup and callbacks cannot be forcibly interrupted; cancellation
         cleanup can delay return beyond the timeout.
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
         if throughput_bucket is not None:
@@ -1077,10 +1007,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         # A wildcard match condition does not need an etag, so one may be left
         # over in kwargs after the options are built. Drop it.
         kwargs.pop("etag", None)
-        if self._client_context.adapter.name != "core-python":
-            self._client_context.defaults.apply_to_options(request_options)
+        self._client_context.defaults.apply_to_options(request_options)
         database_link = _get_database_link(database)
-        await AsyncDatabaseHelper(self.client_connection, self._adapter).delete_database(
+        await AsyncDatabaseHelper(self._client_context).delete_database(
             database_link,
             request_options,
             response_hook=response_hook,

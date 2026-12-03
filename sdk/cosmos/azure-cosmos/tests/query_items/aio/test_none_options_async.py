@@ -1,13 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Async ``test_container_query_items_none_options_partition_async`` test against
-the ``_backend="rust"`` path.
+the Rust path.
 
 Self-contained: builds its own database + container in ``asyncSetUp``
-and deletes them in ``asyncTearDown``. The class name and method name
-match the source (apart from the method's ``_rust`` suffix) at
-``tests/test_none_options_async.py`` so test IDs
-differ by path and method suffix.
+and deletes them in ``asyncTearDown``.
 
 Run with::
 
@@ -17,6 +14,7 @@ import unittest
 import uuid
 
 import pytest
+from common.partition_delete import assert_remaining_items_async, partition_delete_enabled
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
@@ -26,12 +24,12 @@ from config.clients import create_data_client_async, create_setup_client_async
 class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) backs self.container.
         self.key_client = create_setup_client_async()
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "legacy_query_none_options_async_" + uuid.uuid4().hex[:8]
@@ -57,7 +55,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         otherwise be easy to misread as a real value -- a None partition key
         must mean "not scoped", not "the null partition".
         """
-        # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_container_query_items_none_options_partition_async
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}
         await self.container.create_item(item)
         pager = self.container.query_items(
@@ -81,8 +78,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         assert len(items) >= 1
 
     async def test_delete_all_items_by_partition_key_none_options_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_delete_all_items_by_partition_key_none_options_async
         pk_value = "delete-pk"
         for _ in range(2):
             item = {"id": str(uuid.uuid4()), "pk": pk_value, "value": 1}
@@ -97,14 +92,13 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
                 retry_write=None,
                 throughput_bucket=None,
             )
-        # Known gap 19: `delete_all_items_by_partition_key()`: driver support requested; issue filed. No Rust driver path; the call reaches the service, which rejects it when the account feature is disabled.
-        pytest.skip("environment-gap: the test account has the partition key delete feature disabled, so the service rejects delete_all_items_by_partition_key with 400; Rust has no driver path for it either (known gap 19). The items were created.")
-        await self.container.delete_all_items_by_partition_key(pk_value, session_token=None, throughput_bucket=None)
-        # Just ensure query still works with None options
-        pager = self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
+        with partition_delete_enabled():
+            await self.container.delete_all_items_by_partition_key(pk_value, session_token=None, throughput_bucket=None)
+        await assert_remaining_items_async(
+            lambda: self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
                                            partition_key=None, continuation_token_limit=None, enable_scan_in_query=None,
                                            initial_headers=None, max_integrated_cache_staleness_in_ms=None, max_item_count=None,
                                            populate_index_metrics=None, populate_query_advice=None, populate_query_metrics=None, priority=None,
-                                           response_hook=None, session_token=None, throughput_bucket=None)
-        _items = [doc async for doc in pager]
-        assert _items == _items
+                                           response_hook=None, session_token=None, throughput_bucket=None),
+            [],
+        )

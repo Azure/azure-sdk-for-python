@@ -1,16 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copies of the sync cross-partition query tests.
+"""Sync cross-partition query tests.
 
-Source: ``tests/test_query_cross_partition.py``. The class name, lane markers,
-query inputs and assertions match the original, except that simple non-VALUE
-aggregates now succeed in V5; method names add ``_rust``.
-Instead of the shared ``test_config`` database, the class owns a unique
-database (key-auth Rust client for control plane, Rust data client for data
-plane) and deletes it in ``tearDownClass``. Each test still creates and
-deletes its own 5-partition ``/pk`` container, as the original does.
-Rust-backed clients reject ``multiple_write_locations`` (Rust owns multi-write
-routing), so the original's circuit-breaker toggle is omitted.
+Simple non-VALUE aggregates succeed. Instead of the shared ``test_config`` database, the
+class owns a unique database (key-auth Rust client for control plane, Rust data client for
+data plane) and deletes it in ``tearDownClass``. Each test still creates and deletes its own
+5-partition ``/pk`` container. Rust-backed clients reject ``multiple_write_locations``
+(Rust owns multi-write routing), so the original's circuit-breaker toggle is omitted.
 
 Run with::
 
@@ -34,8 +30,6 @@ from config.settings import TestSettings, unique_database_id
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosAADQuery
 class TestCrossPartitionQuery(unittest.TestCase):
-    """Rust-path copy of tests/test_query_cross_partition.py::TestCrossPartitionQuery."""
-
     created_db: DatabaseProxy = None
     key_db: DatabaseProxy = None
     client: CosmosClient = None
@@ -47,9 +41,9 @@ class TestCrossPartitionQuery(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = unique_database_id("query-xp")
-        cls.key_client = CosmosClient(cls.host, cls.masterKey, _backend="rust")
+        cls.key_client = CosmosClient(cls.host, cls.masterKey)
         cls.key_db = cls.key_client.create_database(cls.TEST_DATABASE_ID)
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls.created_db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
 
     @classmethod
@@ -78,8 +72,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
             pass
 
     def test_first_and_last_slashes_trimmed_for_query_string_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_first_and_last_slashes_trimmed_for_query_string
         doc_id = 'myId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         self.created_container.create_item(body=document_definition)
@@ -93,7 +85,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertEqual(iter_list[0]['id'], doc_id)
 
     def test_populate_query_metrics_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_populate_query_metrics
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         self.created_container.create_item(body=document_definition)
@@ -110,18 +101,17 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
         if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                        "query metrics header is missing (known gap 36)"
+                        "query metrics header is missing"
                         ". The query ran.")
         metrics_header_name = 'x-ms-documentdb-query-metrics'
-        self.assertTrue(metrics_header_name in self.created_container.client_connection.last_response_headers)
-        metrics_header = self.created_container.client_connection.last_response_headers[metrics_header_name]
+        self.assertTrue(metrics_header_name in self.created_container.last_response_headers)
+        metrics_header = self.created_container.last_response_headers[metrics_header_name]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         self.assertTrue(len(metrics) > 1)
         self.assertTrue(all(['=' in x for x in metrics]))
 
     def test_populate_index_metrics_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_populate_index_metrics
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         self.created_container.create_item(body=document_definition)
@@ -138,11 +128,11 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
         if http_constants.HttpHeaders.IndexUtilization not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_index_metrics over Gateway V2, so the "
-                        "index utilization header is missing (known gap 36)"
+                        "index utilization header is missing"
                         ". The query ran.")
         INDEX_HEADER_NAME = http_constants.HttpHeaders.IndexUtilization
-        self.assertTrue(INDEX_HEADER_NAME in self.created_container.client_connection.last_response_headers)
-        index_metrics = self.created_container.client_connection.last_response_headers[INDEX_HEADER_NAME]
+        self.assertTrue(INDEX_HEADER_NAME in self.created_container.last_response_headers)
+        index_metrics = self.created_container.last_response_headers[INDEX_HEADER_NAME]
         self.assertIsNotNone(index_metrics)
         self.assertIn('UtilizedSingleIndexes', index_metrics)
         self.assertIn('PotentialSingleIndexes', index_metrics)
@@ -159,17 +149,14 @@ class TestCrossPartitionQuery(unittest.TestCase):
             for idx in candidate_indexes
         ))
 
-    # Known gap 36: query advice is dropped by the driver's response headers on both transports.
+    # query advice is dropped by the driver's response headers on both transports.
     @pytest.mark.skip(
         reason=(
             "driver-gap: the x-ms-cosmos-query-advice response header never reaches Python, with "
-            "Gateway V2 on or off (known gap 36)"
-            ". "
-            "The original skip cites the emulator; the legacy test passes on a live account."
+            "Gateway V2 on or off."
         )
     )
     def test_populate_query_advice_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_populate_query_advice
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {
             'pk': 'pk', 'id': doc_id, 'name': 'test document',
@@ -186,7 +173,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1000", query_advice)
 
@@ -196,7 +183,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1002", query_advice)
 
@@ -206,7 +193,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1003", query_advice)
 
@@ -216,7 +203,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1004", query_advice)
 
@@ -226,7 +213,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1007", query_advice)
 
@@ -236,7 +223,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1008", query_advice)
 
@@ -246,12 +233,11 @@ class TestCrossPartitionQuery(unittest.TestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = self.created_container.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = self.created_container.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1009", query_advice)
 
     def test_non_value_aggregate_queries_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_unsupported_queries
         self.assertEqual(list(self.created_container.query_items(
             query='SELECT COUNT(1) FROM c', enable_cross_partition_query=True)), [{'$1': 0}])
         queries = ['SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
@@ -264,18 +250,15 @@ class TestCrossPartitionQuery(unittest.TestCase):
                 self.assertEqual(e.status_code, 400)
 
     def test_query_with_non_overlapping_pk_ranges_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_query_with_non_overlapping_pk_ranges
         query_iterable = self.created_container.query_items("select * from c where c.pk='1' or c.pk='2'",
                                                             enable_cross_partition_query=True)
         self.assertListEqual(list(query_iterable), [])
 
-    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
+    @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
     def test_distinct_on_different_types_and_field_orders_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_distinct_on_different_types_and_field_orders
         check_mixed_distinct(self, self.created_container, enable_cross_partition_query=True)
 
     def test_paging_with_continuation_token_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_paging_with_continuation_token
         document_definition = {'pk': 'pk', 'id': '1'}
         self.created_container.create_item(body=document_definition)
         document_definition = {'pk': 'pk', 'id': '2'}
@@ -298,8 +281,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertEqual(second_page['id'], second_page_fetched_with_continuation_token['id'])
 
     def test_cross_partition_query_with_continuation_token_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_cross_partition_query_with_continuation_token
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         self.created_container.create_item(body=document_definition)
         document_definition = {'pk': 'pk2', 'id': str(uuid.uuid4())}
@@ -323,10 +304,9 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 - empty MAX returns [] instead of legacy [None]."
+        reason="driver-gap: empty MAX returns [] instead of [None]."
     )
     def test_value_max_query_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_value_max_query
         query = "Select value max(c.version) FROM c where c.isComplete = true and c.lookupVersion = @lookupVersion"
         query_results = self.created_container.query_items(query, parameters=[
             {"name": "@lookupVersion", "value": "console_csat"}  # cspell:disable-line
@@ -335,7 +315,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertListEqual(list(query_results), [None])
 
     def test_continuation_token_size_limit_query_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_continuation_token_size_limit_query
         for i in range(1, 1000):
             self.created_container.create_item(body=dict(pk='123', id=str(i), some_value=str(i % 3)))
         query = "Select * from c where c.some_value='2'"
@@ -353,7 +332,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
 
     def test_cross_partition_query_response_hook_rust(self):
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_cross_partition_query_response_hook
         created_collection_ref = self.key_db.create_container_if_not_exists(
             id="query_response_hook_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -379,8 +357,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.key_db.delete_container(created_collection.id)
 
     def test_cross_partition_query_pagination_with_max_item_count_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_cross_partition_query_pagination_with_max_item_count
         """Test cross-partition pagination showing per-page limits and total results."""
         created_collection_ref = self.key_db.create_container(
             "cross_partition_pagination_test_" + str(uuid.uuid4()),
@@ -437,11 +413,9 @@ class TestCrossPartitionQuery(unittest.TestCase):
     # TODO: migrate to AAD once service-side RBAC activation window (403/5302) fix ships.
     @pytest.mark.skipif(
         TestSettings.data_auth_mode == 'aad',
-        reason="environment-gap: Query ENV-4 - post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
+        reason="environment-gap: role assignments may not be active immediately after creation (403/5302)",
     )
     def test_cross_partition_query_pagination_counting_results_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_cross_partition_query_pagination_counting_results
         """Test counting total results while paginating across partitions."""
         created_collection_ref = self.key_db.create_container(
             "cross_partition_count_test_" + str(uuid.uuid4()),
@@ -504,8 +478,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
 
     def test_offset_limit_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_offset_limit
         values = []
         for i in range(10):
             document_definition = {'pk': i, 'id': 'myId' + str(uuid.uuid4()), 'value': i // 3}
@@ -543,7 +515,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
                                            results=[])
 
     def _validate_distinct_offset_limit(self, created_collection, query, results):
-        # Source helper: tests/test_query.py::TestQuery._validate_distinct_offset_limit
         query_iterable = created_collection.query_items(
             query=query,
             enable_cross_partition_query=True
@@ -551,7 +522,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertListEqual(list(map(lambda doc: doc["value"], list(query_iterable))), results)
 
     def _validate_offset_limit(self, created_collection, query, results):
-        # Source helper: tests/test_query.py::TestQuery._validate_offset_limit
         query_iterable = created_collection.query_items(
             query=query,
             enable_cross_partition_query=True

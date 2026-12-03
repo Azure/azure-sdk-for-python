@@ -59,8 +59,6 @@ def test_every_point_operation_has_only_headers_and_explicit_options_rust(async_
         "partitionKey": "p",
         "initialHeaders": {"x-customer": "value"},
     }
-    if op == "patch_item":
-        options["disableAutomaticIdGeneration"] = True
     before = deepcopy(options)
     response_options = {} if op == "read_item" else {"no_response": False}
     invoke((AsyncItemHelper if async_mode else ItemHelper)(sender), op,
@@ -266,7 +264,7 @@ def test_installed_module_rejects_old_request_shape_rust(monkeypatch):
     """
     module = pytest.importorskip("azure.cosmos._rust")
     from types import SimpleNamespace
-    old = SimpleNamespace(op="read_item", container_link="dbs/d/colls/c", protocol_version=3, partition_key=key_from_header_text('["p"]'), headers={}, item_id="item")
+    old = SimpleNamespace(op="read_item", container_link="dbs/d/colls/c", protocol_version=PreparedRequest.protocol_version, partition_key=key_from_header_text('["p"]'), headers={}, item_id="item")
     with pytest.raises(TypeError, match="does not match this version of the SDK|Incompatible request protocol") as caught:
         module.read_item("unused-handle", old)
     assert "azure.cosmos._rust" in str(caught.value)

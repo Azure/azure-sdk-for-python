@@ -1,13 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # cspell:ignore rerank reranker reranking
-"""Original sync semantic reranker tests, re-run with the new test configuration.
+"""Sync semantic reranker tests.
 
-Source: ``tests/test_semantic_reranker.py::TestSemanticReranker``. Each method
-keeps the original steps and assertions; only setup changed.
-``semantic_rerank`` itself is a Python wrapper around the external inference
-service and has no Rust implementation. The ``_backend="rust"`` pin only
-selects the client used to own the test database and container.
+``semantic_rerank`` itself is a Python wrapper around the external inference service and has
+no Rust implementation. The Cosmos client owns the test database and container.
 """
 import json
 import unittest
@@ -29,13 +26,13 @@ class TestSemanticReranker(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = unique_database_id("semantic_rerank")
-        cls.key_client = clients.create_setup_client(_backend="rust")
+        cls.key_client = clients.create_setup_client()
         cls.key_db = cls.key_client.create_database_if_not_exists(id=cls.TEST_DATABASE_ID)
         cls.key_db.create_container_if_not_exists(
             id=cls.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path='/' + cls.TEST_CONTAINER_PARTITION_KEY, kind='Hash')
         )
-        cls.client = clients.create_data_client(_backend="rust")
+        cls.client = clients.create_data_client()
         cls.created_db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
         cls.test_container = cls.created_db.get_container_client(cls.TEST_CONTAINER_ID)
 
@@ -50,7 +47,6 @@ class TestSemanticReranker(unittest.TestCase):
             cls.key_client.close()
 
     def test_semantic_reranker_rust(self):
-        # Source: tests/test_semantic_reranker.py::TestSemanticReranker.test_semantic_reranker
         documents = self._get_documents(document_type="string")
         results = self.test_container.semantic_rerank(
             context="What is the capital of France?",
@@ -67,7 +63,6 @@ class TestSemanticReranker(unittest.TestCase):
         assert results["Scores"][0]["document"] == "Paris is the capital of France."
 
     def test_semantic_reranker_json_documents_rust(self):
-        # Source: tests/test_semantic_reranker.py::TestSemanticReranker.test_semantic_reranker_json_documents
         documents = self._get_documents(document_type="json")
         results = self.test_container.semantic_rerank(
             context="What is the capital of France?",
@@ -87,7 +82,6 @@ class TestSemanticReranker(unittest.TestCase):
         assert returned_document["text"] == "Paris is the capital of France."
 
     def test_semantic_reranker_nested_json_documents_rust(self):
-        # Source: tests/test_semantic_reranker.py::TestSemanticReranker.test_semantic_reranker_nested_json_documents
         documents = self._get_documents(document_type="nested_json")
         results = self.test_container.semantic_rerank(
             context="What is the capital of France?",

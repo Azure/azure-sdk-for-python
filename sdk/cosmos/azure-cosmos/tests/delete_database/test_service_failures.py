@@ -20,7 +20,7 @@ from config.settings import TestSettings, unique_database_id
 pytestmark = [pytest.mark.cosmosSdkFaultInjection, pytest.mark.asyncio, pytest.mark.cosmosEmulator]
 
 
-# Source: (new) Persist the verified native deletion 401 and repeated-429 failure scenarios.
+# Persist the verified native deletion 401 and repeated-429 failure scenarios.
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("status", [401, 429], ids=["unauthorized", "repeated-throttling"])
 async def test_failed_delete_database_keeps_database_and_later_delete_succeeds_rust(
@@ -48,7 +48,7 @@ async def test_failed_delete_database_keeps_database_and_later_delete_succeeds_r
 
     async with AsyncExitStack() as stack:
         client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-            TestSettings.host, TestSettings.masterKey, _backend="rust", _fault_injection_rules=[rule],
+            TestSettings.host, TestSettings.masterKey, _fault_injection_rules=[rule],
         )
         database_id = unique_database_id("delete-failure")
         if asynchronous:

@@ -1,11 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Async conditional ``replace_container`` on Rust honors etags with cold and warm container metadata."""
 
 import os
 import uuid
-from contextlib import ExitStack
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -23,7 +21,7 @@ PK = PartitionKey(path="/pk")
 @pytest.fixture(scope="module")
 def owned_database():
     name = "rust_replace_container_cond_a_" + uuid.uuid4().hex
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as admin:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as admin:
         try:
             yield admin.create_database(name)
         finally:
@@ -34,13 +32,7 @@ def owned_database():
 
 
 async def _replace(client, database, target, **kwargs):
-    with ExitStack() as guards:
-        for method in ("ReplaceContainer", "ReadContainer"):
-            guards.enter_context(patch.object(
-                client.client_connection, method,
-                side_effect=AssertionError("Rust replacement entered legacy " + method),
-            ))
-        return await run_on_rust_async(client, lambda: database.replace_container(target, PK, **kwargs))
+    return await run_on_rust_async(client, lambda: database.replace_container(target, PK, **kwargs))
 
 
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
@@ -52,7 +44,7 @@ async def test_replace_container_honors_if_not_modified_async_rust(owned_databas
     name = "conditional_" + uuid.uuid4().hex
     original = owned_database.create_container(name, PK, default_ttl=60)
     hook = MagicMock()
-    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(owned_database.id)
         if warm:
             item = await database.get_container_client(name).create_item({"id": "warm", "pk": "p"})

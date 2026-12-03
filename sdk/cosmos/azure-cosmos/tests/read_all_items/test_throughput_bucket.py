@@ -20,8 +20,6 @@ from read_items.test_fault_recovery import (
 async def test_read_all_throughput_bucket_on_every_fetch_rust(
     legacy_fault_database, monkeypatch, asynchronous
 ):
-    # Source: tests/test_headers.py::TestHeaders.test_container_read_all_items_throughput_bucket
-    # Source: tests/test_headers_async.py::TestHeadersAsync.test_container_read_all_items_throughput_bucket_async
     owned = legacy_fault_database.create_container(
         "read-all-bucket-" + uuid.uuid4().hex, partition_key=PartitionKey(path="/pk")
     )
@@ -34,7 +32,6 @@ async def test_read_all_throughput_bucket_on_every_fetch_rust(
             owned.create_item({"id": item_id, "pk": "mypk"})
         # The original reads through the data client (AAD in AAD lanes).
         client = (create_data_client_async if asynchronous else create_data_client)(
-            _backend="rust",
             throughput_bucket=2,
         )
         if asynchronous:

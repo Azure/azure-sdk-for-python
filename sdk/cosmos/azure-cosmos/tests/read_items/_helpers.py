@@ -58,6 +58,6 @@ def make_proxy(asynchronous=False, pages=None, *, paths=("/pk",), kind="Hash", d
     proxy = object.__new__(AsyncContainerProxy if asynchronous else ContainerProxy)
     proxy.container_link = LINK
     proxy.id = "testcontainer"
-    proxy.client_connection = ForbiddenConnection()
+    proxy._response_state = ForbiddenConnection()
     proxy._client_context = CosmosClientContext(backend, defaults=defaults or ClientOperationDefaults())
     return proxy, backend

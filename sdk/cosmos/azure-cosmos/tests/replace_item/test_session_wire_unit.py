@@ -1,0 +1,125 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Check which session token the SDK sends on each request when none is given."""
+
+from contextlib import AsyncExitStack
+import json
+import os
+import subprocess
+
+import pytest
+
+from common.local_cosmos_server import item_response, local_cosmos_server
+from common.sdk_subprocess import sdk_python_command
+
+
+TOKEN = "x-ms-session-token"
+COLL = "/dbs/db/colls/coll"
+DOCS = COLL + "/docs"
+ITEM = {"id": "order", "pk": "customer"}
+
+
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.parametrize("topology", ["single-write", "multi-write"])
+def test_automatic_session_token_on_wire(surface, topology):
+    """Check the session token sent on each request when the caller gives none, and that a
+    token given by the caller is used instead.
+    """
+    result = subprocess.run(
+        sdk_python_command(
+            "import asyncio; from replace_item.test_session_wire_unit import _exercise; "
+            "asyncio.run(_exercise(*sys.argv[1:]))",
+            surface, topology,
+        ),
+        env={**os.environ, "AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED": "false"},
+        capture_output=True, text=True, timeout=40, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+async def _exercise(surface, topology):
+    from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime, PartitionKey
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    lsn = 0
+
+    def respond(request):
+        nonlocal lsn
+        path = request.path.rstrip("/")
+        if path in (DOCS, DOCS + "/order", DOCS + "/second"):
+            if request.method != "GET":
+                lsn += 1
+            headers = {TOKEN: f"0:-1#{lsn}", "x-ms-documentdb-partitionkeyrangeid": "0"}
+            if "x-ms-cosmos-is-batch-request" in request.headers:
+                return 200, [{"statusCode": 200, "resourceBody": ITEM}], headers
+            if request.method == "DELETE":
+                return 204, None, headers
+            body = json.loads(request.body) if request.body else dict(ITEM, id=path.rsplit("/", 1)[-1])
+            return (201 if request.method == "POST" else 200), body, headers
+        if path.endswith("/pkranges"):
+            headers = {"etag": '"ranges"'}
+            if request.headers.get("if-none-match") == headers["etag"]:
+                return 304, None, headers
+            return (*item_response(request), headers)
+        if (request.method, path) in (("POST", "/dbs/db/colls"), ("GET", "/dbs/db/colls/other")):
+            return 201 if request.method == "POST" else 200, {
+                "id": "other", "_rid": "AQAAAAIAAAA=", "partitionKey": {"paths": ["/pk"], "kind": "Hash"},
+            }
+        if request.method == "DELETE" and path == "/dbs/db/colls/other":
+            return 204, None
+        return item_response(request)
+
+    multi = topology == "multi-write"
+
+    def account():
+        locations = [{"name": region, "databaseAccountEndpoint": server.endpoint}
+                     for region, server in (("East US", primary), ("West US", secondary))]
+        return {"writableLocations": locations if multi else locations[:1],
+                "readableLocations": locations, "enableMultipleWriteLocations": multi}
+
+    with local_cosmos_server(respond, account_locations=account) as primary, \
+            local_cosmos_server(respond, account_locations=account) as secondary:
+        options = dict(timeout=5, read_consistency_strategy="Session", preferred_locations=["East US"])
+        async with AsyncExitStack() as stack:
+            async def open_client():
+                # Each runtime keeps its own session tokens.
+                runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
+                if surface == "async":
+                    return await stack.enter_async_context(
+                        AsyncClient(primary.endpoint, "ZmFrZQ==", runtime=runtime, **options))
+                return stack.enter_context(CosmosClient(primary.endpoint, "ZmFrZQ==", runtime=runtime, **options))
+
+            client = await open_client()
+            db = client.get_database_client("db")
+            container = db.get_container_client("coll")
+
+            async def check(method, path, expected, operation, *args, **kwargs):
+                cursors = [len(server.requests) for server in (primary, secondary)]
+                result = operation(*args, **kwargs)
+                if surface == "async":
+                    result = await result
+                tokens = [r.headers.get(TOKEN) for server, cursor in zip((primary, secondary), cursors)
+                          for r in server.requests[cursor:] if (r.method, r.path.rstrip("/")) == (method, path)]
+                assert tokens == [expected], (operation.__name__, expected, tokens)
+                return result
+
+            await check("POST", DOCS, None, container.upsert_item, ITEM)
+            await check("POST", "/dbs/db/colls", None, db.create_container, "other", PartitionKey("/pk"))
+            await check("GET", COLL, None, container.read)
+            await check("DELETE", "/dbs/db/colls/other", None, db.delete_container, "other")
+            await check("POST", DOCS, "0:-1#1" if multi else None, container.upsert_item, ITEM)
+            await check("PUT", DOCS + "/order", "0:-1#2" if multi else None, container.replace_item, "order", ITEM)
+            await check("POST", DOCS, "0:-1#3" if multi else None, container.create_item, dict(ITEM, id="second"))
+            for _ in range(2):
+                await check("GET", DOCS + "/order", "0:-1#4", container.read_item, "order", "customer")
+            await check("POST", DOCS, "0:-1#4", container.execute_item_batch, [("replace", ("order", ITEM))], "customer")
+            await check("DELETE", DOCS + "/order", "0:-1#5" if multi else None, container.delete_item, "order", "customer")
+
+            # A token issued to another client must override this client's cached progress.
+            other = await open_client()
+            other_container = other.get_database_client("db").get_container_client("coll")
+            updated = await check("PUT", DOCS + "/second", None, other_container.replace_item,
+                                  "second", dict(ITEM, id="second", status="approved"))
+            manual = updated.get_response_headers()[TOKEN]
+            assert manual == "0:-1#7"
+            await check("GET", DOCS + "/second", manual, container.read_item, "second", "customer", session_token=manual)

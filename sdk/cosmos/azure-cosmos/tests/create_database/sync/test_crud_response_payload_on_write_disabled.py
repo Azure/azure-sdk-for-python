@@ -17,7 +17,7 @@ from config.settings import unique_database_id
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     def setUp(self):
-        self.key_client = clients.create_setup_client(_backend="rust", no_response_on_write=True)
+        self.key_client = clients.create_setup_client(no_response_on_write=True)
         self.addCleanup(self.key_client.close)
 
     def test_id_validation_rust(self):
@@ -25,7 +25,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         with a ``ValueError``. An id that starts with a space is accepted.
         ``no_response_on_write`` only affects item writes, so these checks must behave the same.
         """
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_id_validation
         try:
             self.key_client.create_database(id="id_with_space ")
             self.assertFalse(True)

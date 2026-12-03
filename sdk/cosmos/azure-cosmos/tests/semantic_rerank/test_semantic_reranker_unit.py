@@ -1,10 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # cspell:ignore rerank reranker reranking
-"""Original semantic reranker inference-service unit tests, kept with the new tests.
+"""Semantic reranker inference-service unit tests.
 
-Source: ``tests/test_semantic_reranker_unit.py``. These tests now supply
-client-owned inference settings rather than mocked connections;
+These tests now supply client-owned inference settings rather than mocked connections;
 ``semantic_rerank`` has no Rust implementation, so no backend is selected.
 """
 import asyncio
@@ -58,7 +57,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         )
 
     def test_sync_inference_timeout_raises_408_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_timeout_raises_408
         """Test that sync inference service converts ServiceRequestError to 408."""
         settings = self._create_settings()
         service = _SyncInferenceService(settings)
@@ -76,7 +74,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             self.assertIn("Inference Service Request Timeout", str(ctx.exception))
 
     def test_async_inference_timeout_raises_408_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_timeout_raises_408
         """Test that async inference service converts ServiceRequestError to 408."""
         async def run_test():
             settings = self._create_settings()
@@ -97,7 +94,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         asyncio.run(run_test())
 
     def test_sync_inference_timeout_value_from_connection_policy_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_timeout_value_from_connection_policy
         """Test that sync inference service reads timeout from client settings."""
         settings = self._create_settings(inference_request_timeout=10)
         service = _SyncInferenceService(settings)
@@ -105,7 +101,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertEqual(service._inference_request_timeout, 10)
 
     def test_async_inference_timeout_value_from_connection_policy_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_timeout_value_from_connection_policy
         """Test that async inference service reads timeout from client settings."""
         settings = self._create_settings(inference_request_timeout=15)
         service = _AsyncInferenceService(settings)
@@ -113,7 +108,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertEqual(service._inference_request_timeout, 15)
 
     def test_sync_inference_passes_timeout_to_pipeline_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_passes_timeout_to_pipeline
         """Test that sync inference service passes timeout kwargs to pipeline.run()."""
         settings = self._create_settings(inference_request_timeout=7)
         service = _SyncInferenceService(settings)
@@ -137,7 +131,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             self.assertEqual(call_kwargs["read_timeout"], 7)
 
     def test_async_inference_passes_timeout_to_pipeline_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_passes_timeout_to_pipeline
         """Test that async inference service passes timeout kwargs to pipeline.run()."""
         async def run_test():
             settings = self._create_settings(inference_request_timeout=12)
@@ -164,7 +157,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         asyncio.run(run_test())
 
     def test_sync_inference_uses_shared_response_decoder_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_uses_shared_response_decoder
         """Checks the sync inference service decodes response bytes
         through the shared decode helper, not an inline decode call."""
         settings = self._create_settings()
@@ -190,7 +182,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             mock_decode.assert_called_once_with(raw_response_data, 200, "inference_request")
 
     def test_async_inference_uses_shared_response_decoder_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_uses_shared_response_decoder
         """Async version of the wiring check above."""
         async def run_test():
             settings = self._create_settings()
@@ -218,7 +209,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         asyncio.run(run_test())
 
     def test_sync_inference_2xx_with_invalid_utf8_raises_decode_error_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_2xx_with_invalid_utf8_raises_decode_error
         """A 200 inference response with invalid bytes should come
         out as DecodeError, keeping the real status and original cause."""
         settings = self._create_settings()
@@ -244,7 +234,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIsInstance(ctx.exception.__cause__, UnicodeDecodeError)
 
     def test_async_inference_2xx_with_invalid_utf8_raises_decode_error_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_2xx_with_invalid_utf8_raises_decode_error
         """Async version of the 2xx invalid-bytes check above."""
         async def run_test():
             settings = self._create_settings()
@@ -277,7 +266,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
     # would not be caught.
 
     def test_sync_inference_replace_env_var_lets_2xx_with_invalid_utf8_succeed_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_replace_env_var_lets_2xx_with_invalid_utf8_succeed
         """With REPLACE set, a 200 response containing invalid UTF-8
         in a string value should parse successfully and not raise."""
         settings = self._create_settings()
@@ -317,7 +305,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         _ = json.dumps(result)
 
     def test_async_inference_replace_env_var_lets_2xx_with_invalid_utf8_succeed_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_replace_env_var_lets_2xx_with_invalid_utf8_succeed
         """Async version of the REPLACE check above."""
         async def run_test():
             settings = self._create_settings()
@@ -354,7 +341,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         asyncio.run(run_test())
 
     def test_sync_inference_ignore_env_var_lets_2xx_with_invalid_utf8_succeed_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_ignore_env_var_lets_2xx_with_invalid_utf8_succeed
         """With IGNORE set, the bad byte is dropped and the response
         still parses cleanly."""
         settings = self._create_settings()
@@ -390,7 +376,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIn("caf", result["Scores"][0]["label"])
 
     def test_async_inference_ignore_env_var_lets_2xx_with_invalid_utf8_succeed_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_ignore_env_var_lets_2xx_with_invalid_utf8_succeed
         """Async equivalent of the sync IGNORE test above: with IGNORE set, the
         bad byte is dropped from the async inference response and parsing succeeds."""
         async def run_test():
@@ -424,7 +409,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         asyncio.run(run_test())
 
     def test_sync_inference_response_timeout_raises_408_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_response_timeout_raises_408
         """Test that sync inference service converts ServiceResponseError to 408."""
         settings = self._create_settings()
         service = _SyncInferenceService(settings)
@@ -442,7 +426,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
             self.assertIn("Inference Service Request Timeout", str(ctx.exception))
 
     def test_async_inference_response_timeout_raises_408_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_response_timeout_raises_408
         """Test that async inference service converts ServiceResponseError to 408."""
         async def run_test():
             settings = self._create_settings()
@@ -463,20 +446,17 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         asyncio.run(run_test())
 
     def test_connection_policy_default_inference_timeout_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_connection_policy_default_inference_timeout
         """Test that ConnectionPolicy defaults InferenceRequestTimeout to 5 seconds."""
         policy = ConnectionPolicy()
         self.assertEqual(policy.InferenceRequestTimeout, 5)
 
     def test_connection_policy_custom_inference_timeout_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_connection_policy_custom_inference_timeout
         """Test that ConnectionPolicy InferenceRequestTimeout can be set."""
         policy = ConnectionPolicy()
         policy.InferenceRequestTimeout = 30
         self.assertEqual(policy.InferenceRequestTimeout, 30)
 
     def test_sync_lazy_init_raises_error_without_env_var_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_lazy_init_raises_error_without_env_var
         """Test that _InferenceService raises ValueError when env var is missing.
         With lazy init, this error is deferred from client construction to first use."""
         os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
@@ -486,7 +466,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIn(_INFERENCE_ENDPOINT_ENV_VAR, str(ctx.exception))
 
     def test_async_lazy_init_raises_error_without_env_var_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_lazy_init_raises_error_without_env_var
         """Test that async _InferenceService raises ValueError when env var is missing.
         With lazy init, this error is deferred from client construction to first use."""
         os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
@@ -496,14 +475,12 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIn(_INFERENCE_ENDPOINT_ENV_VAR, str(ctx.exception))
 
     def test_sync_inference_service_created_with_env_var_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_inference_service_created_with_env_var
         """Test that sync _InferenceService can be created when env var is set."""
         settings = self._create_settings()
         service = _SyncInferenceService(settings)
         self.assertIsNotNone(service)
 
     def test_async_inference_service_created_with_env_var_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_inference_service_created_with_env_var
         """Test that async _InferenceService can be created when env var is set."""
         settings = self._create_settings()
         service = _AsyncInferenceService(settings)
@@ -512,7 +489,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
     # ── InferenceClient.get_service() direct call tests ──
 
     def test_sync_get_inference_service_returns_service_with_aad_and_env_var_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_get_inference_service_returns_service_with_aad_and_env_var
         """Test that InferenceClient.get_service() returns an _InferenceService when AAD
         credentials are present and the env var is set."""
         settings = self._create_settings()
@@ -522,7 +498,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIsNotNone(result)
 
     def test_async_get_inference_service_returns_service_with_aad_and_env_var_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_get_inference_service_returns_service_with_aad_and_env_var
         """Test that async InferenceClient.get_service() returns an _InferenceService when AAD
         credentials are present and the env var is set."""
         settings = self._create_settings()
@@ -532,7 +507,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIsNotNone(result)
 
     def test_sync_get_inference_service_raises_error_without_env_var_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_get_inference_service_raises_error_without_env_var
         """Test that InferenceClient.get_service() wraps ValueError into CosmosHttpResponseError
         when the env var is missing."""
         os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
@@ -545,7 +519,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIn("Failed to initialize inference service", str(ctx.exception))
 
     def test_async_get_inference_service_raises_error_without_env_var_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_get_inference_service_raises_error_without_env_var
         """Test that async InferenceClient.get_service() wraps ValueError into CosmosHttpResponseError
         when the env var is missing."""
         os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
@@ -558,7 +531,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIn("Failed to initialize inference service", str(ctx.exception))
 
     def test_sync_get_inference_service_returns_none_without_aad_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_get_inference_service_returns_none_without_aad
         """Test that InferenceClient.get_service() returns None when no AAD credentials
         are present (master key auth)."""
         settings = replace(self._create_settings(), aad_credentials=None)
@@ -568,7 +540,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_async_get_inference_service_returns_none_without_aad_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_get_inference_service_returns_none_without_aad
         """Test that async InferenceClient.get_service() returns None when no AAD credentials
         are present (master key auth)."""
         settings = replace(self._create_settings(), aad_credentials=None)
@@ -578,7 +549,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_sync_get_inference_service_caches_instance_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_sync_get_inference_service_caches_instance
         """Test that InferenceClient.get_service() returns the same cached instance on
         repeated calls."""
         settings = self._create_settings()
@@ -590,7 +560,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         self.assertIs(first, second)
 
     def test_async_get_inference_service_caches_instance_rust(self):
-        # Source: tests/test_semantic_reranker_unit.py::TestInferenceServiceTimeout.test_async_get_inference_service_caches_instance
         """Test that async InferenceClient.get_service() returns the same cached instance on
         repeated calls."""
         settings = self._create_settings()

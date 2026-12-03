@@ -1,12 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied multi ORDER BY / composite index query test against the ``_backend="rust"`` path.
+"""Multi ORDER BY / composite index query test against the Rust path.
 
-Self-contained: ``setUp`` creates an owned database that is deleted on cleanup.
-The original's shared test database becomes an owned one; the original's
-key/data client split is kept (key client provisions, data client queries) and
-the original's 25,100 RU/s container is still created inside the test. Class and method names match ``tests/test_multi_orderby.py``;
-no original test module is imported.
+Self-contained: ``setUp`` creates an owned database that is deleted on cleanup. The
+original's shared test database becomes an owned one; the original's key/data client split
+is kept (key client provisions, data client queries) and the original's 25,100 RU/s
+container is still created inside the test.
 
 Run with::
 
@@ -50,11 +49,11 @@ class TestMultiOrderBy(unittest.TestCase):
     database: DatabaseProxy = None
 
     def setUp(self):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         self.database_id = "legacy_query_multi_orderby_" + uuid.uuid4().hex[:8]
         self.key_database = self.key_client.create_database(self.database_id)
@@ -112,7 +111,6 @@ class TestMultiOrderBy(unittest.TestCase):
             container.create_item(body=item)
 
     def test_multi_orderby_queries_rust(self):
-        # Source: tests/test_multi_orderby.py::TestMultiOrderBy.test_multi_orderby_queries
         indexingPolicy = {
             "indexingMode": "consistent",
             "automatic": True,

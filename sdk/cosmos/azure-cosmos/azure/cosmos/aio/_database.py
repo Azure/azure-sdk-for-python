@@ -39,7 +39,6 @@ from azure.core.tracing.decorator import distributed_trace
 
 from .._backend.capabilities import prepare_operation_kwargs
 from .._telemetry import BindingAlternatives, delegate_operation, trace_operation_async
-from ._cosmos_client_connection_async import CosmosClientConnection
 from .._base import build_options as _build_options, _set_throughput_options, _build_properties_cache
 from ._container import ContainerProxy
 from ..offer import ThroughputProperties
@@ -48,7 +47,6 @@ from ..documents import IndexingMode
 from ..partition_key import PartitionKey
 from .._cosmos_responses import CosmosDict
 from .._operation_deadline import remaining_timeout
-from .._helpers._item_arguments import get_selected_backend
 from .._helpers._container_operations import container_creation_retry_delay
 from ._helpers._list_containers import list_containers as _list_containers, query_containers as _query_containers
 from ._helpers._container_operations import AsyncContainerHelper
@@ -71,6 +69,8 @@ from .._helpers._database_throughput import (
     replace_database_throughput_async,
 )
 from .._global_secondary_index import GlobalSecondaryIndexDefinition, _normalize_gsi_container_properties
+
+from .._helpers._client_context import _HasLastResponseHeaders, ClientLastResponseHeaders, require_client_context
 
 if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
@@ -95,7 +95,7 @@ def _get_database_link(database_or_id: Union[str, 'DatabaseProxy', Mapping[str, 
     return "dbs/{}".format(database_id)
 
 
-class DatabaseProxy(object):
+class DatabaseProxy(_HasLastResponseHeaders):
     """An interface to interact with a specific database.
 
     This class should not be instantiated directly. Instead use the
@@ -120,7 +120,7 @@ class DatabaseProxy(object):
 
     def __init__(
         self,
-        client_connection: CosmosClientConnection,
+        response_state: ClientLastResponseHeaders,
         id: str,
         properties: Optional[dict[str, Any]] = None,
         *,
@@ -128,11 +128,10 @@ class DatabaseProxy(object):
         _inference_client: "Optional[InferenceClient[AsyncTokenCredential, _InferenceService]]" = None,
     ) -> None:
         """
-        :param client_connection: Connection owned by the client creating this proxy.
-        :type client_connection: ~azure.cosmos.aio._cosmos_client_connection_async.CosmosClientConnection
+        :param response_state: Response headers shared with the client that created this proxy.
         :param str id: ID (name) of the database.
         """
-        self.client_connection = client_connection
+        self._response_state = response_state
         self._client_context = _client_context
         self._inference_client = _inference_client
         self.id = id
@@ -157,9 +156,7 @@ class DatabaseProxy(object):
             if deadline is None:
                 self._properties = await self.read()
             else:
-                self._properties = await AsyncDatabaseHelper(
-                    self.client_connection, get_selected_backend(self.client_connection),
-                ).read_database(self.id, {}, deadline=deadline)
+                self._properties = await AsyncDatabaseHelper(require_client_context(self._client_context)).read_database(self.id, {}, deadline=deadline)
         return self._properties
 
     @trace_operation_async(binding_operation="read_database")
@@ -167,10 +164,12 @@ class DatabaseProxy(object):
         self,
         *,
         initial_headers: Optional[dict[str, str]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosDict:
         """Fetch the database properties and refresh this proxy's stored properties.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword response_hook: Called after success with a separate response-header
             snapshot and the database properties (``None`` for a 304 response).
@@ -190,7 +189,10 @@ class DatabaseProxy(object):
         :returns: A dict representing the database properties
         :rtype: ~azure.cosmos.CosmosDict
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         validate_obsolete_resource_options(kwargs, "DatabaseProxy.read")
 
         # build_options mutates its options dictionary; keep caller inputs reusable.
@@ -205,10 +207,7 @@ class DatabaseProxy(object):
         # over in kwargs after the options are built. Drop it.
         kwargs.pop("etag", None)
 
-        self._properties = await AsyncDatabaseHelper(
-            self.client_connection,
-            get_selected_backend(self.client_connection),
-        ).read_database(
+        self._properties = await AsyncDatabaseHelper(require_client_context(self._client_context)).read_database(
             self.id,
             request_options,
             response_hook=response_hook,
@@ -484,8 +483,8 @@ class DatabaseProxy(object):
         if response_hook is not None and not callable(response_hook):
             raise TypeError("create_container response_hook must be callable or None.")
         validate_response_hook_is_synchronous(response_hook, "create_container")
-        if get_selected_backend(self.client_connection).name == "rust":
-            deadline = container_write_deadline(started, kwargs.get("timeout"), deadline)
+        context = require_client_context(self._client_context)
+        deadline = container_write_deadline(started, kwargs.get("timeout"), deadline)
         remaining_timeout(deadline)
         indexing_policy = kwargs.pop('indexing_policy', None)
         offer_throughput = kwargs.pop('offer_throughput', None)
@@ -526,16 +525,12 @@ class DatabaseProxy(object):
         _set_throughput_options(offer=offer_throughput, request_options=request_options)
         prepared = None
         if global_secondary_index is not None:
-            if get_selected_backend(self.client_connection).name == "rust":
-                prepared = preflight_create_container(self.database_link, definition, request_options, kwargs)
+            prepared = preflight_create_container(self.database_link, definition, request_options, kwargs)
             gsi_dict = await self._resolve_gsi_definition(global_secondary_index, deadline=deadline)
             definition["globalSecondaryIndexDefinition"] = gsi_dict
             definition["materializedViewDefinition"] = gsi_dict
 
-        data = await AsyncContainerHelper(
-            self.client_connection,
-            get_selected_backend(self.client_connection),
-        ).create_container(
+        data = await AsyncContainerHelper(context).create_container(
             self.database_link,
             definition,
             request_options,
@@ -546,7 +541,7 @@ class DatabaseProxy(object):
         )
         _normalize_gsi_container_properties(data)
         container = ContainerProxy(
-            self.client_connection,
+            self._response_state,
             self.database_link,
             data["id"] if data else id,
             properties=data,
@@ -871,8 +866,8 @@ class DatabaseProxy(object):
             args, kwargs, method_name="create_container_if_not_exists"
         )
         validate_obsolete_resource_options(kwargs, "create_container_if_not_exists")
-        if get_selected_backend(self.client_connection).name == "rust":
-            validate_container_retry_write_kwargs(kwargs, "create_container_if_not_exists")
+        context = require_client_context(self._client_context)
+        validate_container_retry_write_kwargs(kwargs, "create_container_if_not_exists")
         create_options = {
             option: kwargs.pop(option, None)
             for option in (
@@ -897,9 +892,7 @@ class DatabaseProxy(object):
         container_proxy = self.get_container_client(id)
 
         async def read_container() -> CosmosDict:
-            return await AsyncContainerHelper(
-                self.client_connection, get_selected_backend(self.client_connection)
-            ).read_container(
+            return await AsyncContainerHelper(context).read_container(
                 container_proxy.container_link,
                 read_options,
                 kwargs=read_kwargs,
@@ -950,7 +943,7 @@ class DatabaseProxy(object):
         on_response = with_response_header_snapshot(response_hook, copy_body=True)
         if on_response is not None:
             on_response(properties.get_response_headers(), properties)
-        self.client_connection._set_container_properties_cache(
+        context.container_metadata.set_properties(
             container_proxy.container_link, _build_properties_cache(properties, container_proxy.container_link)
         )
         if not return_properties:
@@ -990,7 +983,7 @@ class DatabaseProxy(object):
         else:
             id_value = str(container['id'])
         return ContainerProxy(
-            self.client_connection, self.database_link, id_value,
+            self._response_state, self.database_link, id_value,
             _client_context=self._client_context, _inference_client=self._inference_client,
         )
 
@@ -1034,10 +1027,12 @@ class DatabaseProxy(object):
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
         """List the containers in the database.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch by default, not for reading
             the whole iterator. Must be a finite number of seconds from 1 up to, but not including, 2**64;
@@ -1083,7 +1078,10 @@ class DatabaseProxy(object):
                 :caption: List all containers in the database:
                 :name: list_containers
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         for option in ("session_token", "populate_query_metrics", "availability_strategy"):
             if option in kwargs:
                 raise TypeError(f"list_containers() does not support the '{option}' keyword argument")
@@ -1103,6 +1101,7 @@ class DatabaseProxy(object):
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[Any]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> AsyncItemPaged[Any]:
         """Query container properties in the current database, not the items inside them.
@@ -1110,6 +1109,7 @@ class DatabaseProxy(object):
         ``SELECT * FROM c`` returns container property dictionaries.
         ``SELECT VALUE c.id FROM c`` returns ID strings such as ``"orders"``.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param query: SQL text or a dictionary containing query text and optional parameters.
             Explicit ``None`` without parameters retains unfiltered listing behavior.
         :type query: Union[str, dict[str, Any], None]
@@ -1155,7 +1155,10 @@ class DatabaseProxy(object):
         processed page's continuation token. Hook iteration-stop exceptions become
         ``RuntimeError``; other hook failures propagate without replaying the request.
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         for option in ("session_token", "populate_query_metrics", "availability_strategy",
                        "enable_cross_partition_query"):
             if option in kwargs:
@@ -1374,8 +1377,8 @@ class DatabaseProxy(object):
             args, kwargs, method_name="replace_container", target_parameter="container",
         )
         validate_obsolete_resource_options(kwargs, "replace_container")
-        if get_selected_backend(self.client_connection).name == "rust":
-            deadline = container_write_deadline(started, kwargs.get("timeout"), deadline)
+        context = require_client_context(self._client_context)
+        deadline = container_write_deadline(started, kwargs.get("timeout"), deadline)
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
         conflict_resolution_policy = kwargs.pop('conflict_resolution_policy', None)
@@ -1416,20 +1419,18 @@ class DatabaseProxy(object):
             parameters["globalSecondaryIndexDefinition"] = gsi_dict
             parameters["materializedViewDefinition"] = gsi_dict
 
-        container_properties = await AsyncContainerHelper(
-            self.client_connection, get_selected_backend(self.client_connection),
-        ).replace_container(
+        container_properties = await AsyncContainerHelper(context).replace_container(
             container_link, parameters, request_options, response_hook=response_hook, kwargs=kwargs, deadline=deadline,
         )
         _normalize_gsi_container_properties(container_properties)
 
         if not return_properties:
             return ContainerProxy(
-                self.client_connection, self.database_link, container_properties["id"],
+                self._response_state, self.database_link, container_properties["id"],
                 properties=container_properties, _client_context=self._client_context,
                 _inference_client=self._inference_client)
         return ContainerProxy(
-            self.client_connection,
+            self._response_state,
             self.database_link,
             container_properties["id"],
             properties=container_properties, _client_context=self._client_context,
@@ -1478,8 +1479,8 @@ class DatabaseProxy(object):
         """
         prepare_operation_kwargs(self, kwargs, headers=initial_headers)
         validate_obsolete_resource_options(kwargs, "delete_container")
-        if get_selected_backend(self.client_connection).name == "rust":
-            validate_container_retry_write_kwargs(kwargs, "delete_container")
+        context = require_client_context(self._client_context)
+        validate_container_retry_write_kwargs(kwargs, "delete_container")
         if initial_headers is not None:
             kwargs['initial_headers'] = initial_headers
         response_hook = kwargs.pop("response_hook", None)
@@ -1489,9 +1490,7 @@ class DatabaseProxy(object):
         request_options = _build_options(kwargs, copy_options=True)
         kwargs.pop("etag", None)
         collection_link = self._get_container_link(container)
-        await AsyncContainerHelper(
-            self.client_connection, get_selected_backend(self.client_connection)
-        ).delete_container(
+        await AsyncContainerHelper(context).delete_container(
             collection_link, request_options, response_hook=response_hook, kwargs=kwargs,
         )
 
@@ -1502,12 +1501,14 @@ class DatabaseProxy(object):
             self,
             *,
             response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any) -> ThroughputProperties:
         """Read the manual or autoscale throughput shared by this database.
 
         One timeout covers reading the database properties, if they are not already
         cached, and reading all of the database's throughput records (offers).
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword response_hook: Called once after success with copied response
             headers and a list of offer dictionaries. Mutations do not change the result.
         :paramtype response_hook: Callable[[Mapping[str, Any], list[dict[str, Any]]], None]
@@ -1523,7 +1524,10 @@ class DatabaseProxy(object):
             itself is overridden, or an unsupported keyword is passed.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(
+            self, kwargs,
+            read_consistency_strategy=read_consistency_strategy,
+        )
 
         async def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):
@@ -1532,7 +1536,7 @@ class DatabaseProxy(object):
                 return await self._get_properties(deadline=deadline)
 
         return await get_database_throughput_async(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             database_link=self.database_link,
             get_properties=get_properties,
             not_found_message="Could not find ThroughputProperties for database " + self.database_link,
@@ -1576,7 +1580,7 @@ class DatabaseProxy(object):
                 return await self._get_properties(deadline=deadline)
 
         return await replace_database_throughput_async(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             database_link=self.database_link,
             get_properties=get_properties,
             throughput=throughput,

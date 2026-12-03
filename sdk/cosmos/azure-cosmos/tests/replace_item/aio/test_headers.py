@@ -1,14 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Async ``test_container_replace_item_throughput_bucket_async`` on the
-``_backend="rust"`` path.
+Rust path.
 
-Copied from ``tests/test_headers_async.py``; the class and method names
-match the source (apart from the method's ``_rust`` suffix) so the parity reporter can
-pair the core-python and
-Rust runs. The file name drops the ``_async`` suffix so it pairs with
-the sync copy. Builds its own database + container through a key client;
-the tested operations run on the data client (AAD in the cosmosAAD* lanes).
+Builds its own database + container through a key client; the tested operations run on the
+data client (AAD in the cosmosAAD* lanes).
 
 Run: ``pytest --noconftest tests/replace_item/aio/test_headers.py -v``
 """
@@ -33,12 +29,12 @@ request_throughput_bucket_number = 3
 class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self._db_id = "legacy_ri_headers_" + uuid.uuid4().hex[:8]
@@ -60,7 +56,6 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_container_replace_item_throughput_bucket_async_rust(self):
         """Verify the operation prepares the requested throughput bucket."""
-        # Source: tests/test_headers_async.py::TestHeadersAsync.test_container_replace_item_throughput_bucket_async
         created_document = await self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
         binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
         with patch.object(binding, "replace_item_async", wraps=binding.replace_item_async) as operation:

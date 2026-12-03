@@ -39,7 +39,7 @@ def test_point_read_throttle_retry_limit_rust(owned_target, retry_settings, retr
     rule = throttle_rule(rule_id, observer.id, inject, wait_budget=wait_budget)
     with CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
-        _backend="rust", consistency_level="Session",
+        read_consistency_strategy="Session",
         _fault_injection_rules=[rule],
         **retry_settings,  # Pass omitted, zero, and None settings unchanged to the public API.
     ) as client:
@@ -92,8 +92,8 @@ def test_database_read_throttle_retry_rust(
 
 
 @pytest.mark.skip(
-    reason="driver-gap: gap 29 - complete throttle retry totals are not exposed in Python "
-    "response metadata (Azure/azure-sdk-for-rust#5521, item 11)"
+    reason="driver-gap: complete throttle retry totals are not exposed in Python "
+    "response metadata."
 )
 @pytest.mark.timeout(90)
 @pytest.mark.parametrize(
@@ -112,7 +112,6 @@ def _run_database_read_throttle(owned_target, retry_limit, hit_limit, inject):
     with CosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        _backend="rust",
         retry_throttle_total=retry_limit,
         _fault_injection_rules=[
             database_read_throttle_rule(rule_id, inject, hit_limit)
@@ -166,7 +165,7 @@ def _run_database_read_throttle(owned_target, retry_limit, hit_limit, inject):
             "error" if error is not None else "response": dict(
                 error.headers if error is not None else returned.get_response_headers()
             ),
-            "last_response": dict(client.client_connection.last_response_headers),
+            "last_response": dict(client.last_response_headers),
         }
         if hooks:
             channels["response_hook"] = hooks[0][0]

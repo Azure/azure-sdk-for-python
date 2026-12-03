@@ -40,7 +40,6 @@ from azure.core.settings import settings
 from azure.cosmos import _telemetry as telemetry
 from azure.cosmos._backend import binding_adapter as sync_adapter_module
 from azure.cosmos._backend.errors import BindingProtocolError, UnsupportedQueryError
-from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos.aio._backend import binding_adapter as async_adapter_module
 from azure.cosmos.exceptions import (
     CosmosClientTimeoutError,
@@ -68,7 +67,7 @@ def listing_telemetry_setup(
     code, raise an error, return a malformed body, start with an empty page, or
     pause an async request.
     """
-    client, connection, _, asynchronous = listing_client
+    client, _, _, asynchronous = listing_client
     module = async_adapter_module if asynchronous else sync_adapter_module
     adapter_type = async_adapter_module.AsyncBindingAdapter if asynchronous else sync_adapter_module.BindingAdapter
     adapter = adapter_type("https://example.documents.azure.com", master_key="unused")
@@ -79,11 +78,11 @@ def listing_telemetry_setup(
     )
     monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", FakeTransportError)
     monkeypatch.setattr(module, "_UNSUPPORTED_QUERY_ERROR", FakeUnsupportedQueryError)
-    client._adapter = connection._backend = adapter
+    client._adapter = adapter
     seen = []
-    client._client_context = CosmosClientContext(
-        adapter,
-        response_state=connection._response_state,
+    client._client_context = replace(
+        client._client_context,
+        adapter=adapter,
         telemetry_handlers=(telemetry.CompletionHandler(seen.append),),
     )
     setup = SimpleNamespace(

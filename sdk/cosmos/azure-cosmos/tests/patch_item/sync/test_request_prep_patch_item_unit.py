@@ -25,10 +25,7 @@ from azure.core import MatchConditions
 from azure.cosmos._backend.operations import OP_PATCH_ITEM
 from azure.cosmos._backend.contracts import PreparedRequest
 from azure.cosmos._constants import _Constants as Constants
-from azure.cosmos._helpers._item_arguments import (
-    build_patch_item_request_options,
-    merge_patch_item_explicit_kwargs,
-)
+from azure.cosmos._helpers._item_arguments import merge_patch_item_explicit_kwargs
 from common.request_preparation import (
     prepare_patch_item_request,
 )
@@ -243,29 +240,8 @@ def test_patch_preparation_preserves_caller_kwargs_rust():
 
 
 # ---------------------------------------------------------------------------
-# Options build + explicit-keyword merge (inputs to the legacy fall-through)
+# Explicit keyword arguments
 # ---------------------------------------------------------------------------
-
-
-def test_request_options_disable_id_generation_and_omit_query_metrics_rust():
-    """``build_patch_item_request_options`` sets
-    ``disableAutomaticIdGeneration`` (matching the legacy ``patch_item``) and
-    -- unlike create / upsert -- never writes a ``populateQueryMetrics``
-    option (patch never exposed it)."""
-    options = build_patch_item_request_options({})
-    assert options["disableAutomaticIdGeneration"] is True
-    assert "populateQueryMetrics" not in options
-
-
-def test_request_options_fold_etag_pair_into_access_condition_rust():
-    """A valid ``etag`` + ``match_condition`` pair becomes the internal
-    ``accessCondition`` shape -- the signal the helper reads to route a
-    version-guarded patch to the legacy path (the driver can't honour it)."""
-    options = build_patch_item_request_options({
-        "etag": "abc",
-        "match_condition": MatchConditions.IfNotModified,
-    })
-    assert options["accessCondition"] == {"type": "IfMatch", "condition": "abc"}
 
 
 def test_etag_without_match_condition_raises_up_front_rust():
@@ -274,7 +250,10 @@ def test_etag_without_match_condition_raises_up_front_rust():
     same gate delete / read / upsert enforce, firing on the caller's own
     frame."""
     with pytest.raises(ValueError, match=r"'etag' specified without 'match_condition'"):
-        build_patch_item_request_options({"etag": "abc"})
+        prepare_patch_item_request(
+            container_link="dbs/d/colls/c", partition_key_value="p", container_rid=None,
+            item_id="x", patch_operations=[_SET_OP], etag="abc",
+        )
 
 
 def test_merge_explicit_kwargs_omits_none_and_keeps_no_response_rust():

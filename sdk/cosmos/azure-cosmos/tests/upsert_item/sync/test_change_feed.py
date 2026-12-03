@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copy of the sync change-feed start-time test, which seeds items with upsert_item.
+"""Sync change-feed start-time test, which seeds items with upsert_item.
 
 The class fixture owns a unique database and provides the original key-auth (control-plane)
 and data-plane database proxies, both Rust-backed. The test body is unchanged.
@@ -27,8 +27,8 @@ def setup():
     # Closed decision: Rust owns endpoint discovery and multi-write routing
     #. Rust-backed clients reject the
     # original's multiple_write_locations argument (even False), so it is omitted.
-    key_client = create_setup_client(_backend="rust")
-    data_client = create_data_client(_backend="rust")
+    key_client = create_setup_client()
+    data_client = create_data_client()
     try:
         key_db = key_client.create_database(database_id)
         try:
@@ -55,10 +55,7 @@ def round_time():
 @pytest.mark.unittest
 @pytest.mark.usefixtures("setup")
 class TestChangeFeed:
-    """Rust-path copy of tests/test_change_feed.py::TestChangeFeed."""
-
     def test_query_change_feed_with_start_time_rust(self, setup):
-        # Source: tests/test_change_feed.py::TestChangeFeed.test_query_change_feed_with_start_time
         # start_time must select only changes at or after that instant; a future time
         # returns nothing; a non-UTC time is normalized to UTC. Without it, timezone or
         # start-position bugs would slip through.

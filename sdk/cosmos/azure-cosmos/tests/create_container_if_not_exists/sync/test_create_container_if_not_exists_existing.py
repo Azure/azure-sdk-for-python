@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """``create_container_if_not_exists`` returns an existing container unchanged.
 
 Applications often call this every time they start, so when the container already
@@ -26,7 +25,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosLong]
 
 
 def _create_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 @pytest.fixture(scope="module")

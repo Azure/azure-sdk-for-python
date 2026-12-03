@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied async paging, OFFSET LIMIT, DISTINCT, COUNT, MAX, and query/index-metrics tests against Rust.
+"""Async paging, OFFSET LIMIT, DISTINCT, COUNT, MAX, and query/index-metrics tests against
+Rust.
 
-Self-contained: builds its own database + container in ``asyncSetUp``
-and registers cleanup immediately. Class and method names match
-``tests/test_query_async.py``. OFFSET LIMIT helpers are copied from
-``tests/test_config.py`` rather than importing the legacy configuration.
-Query advice retains the original unconditional emulator-related skip.
+Self-contained: builds its own database + container in ``asyncSetUp`` and registers cleanup
+immediately. Query advice retains the original unconditional emulator-related skip.
 
 Later copies (slashes, unsupported queries, partition-key continuation,
 pagination, ``parameters=None``, timeouts and AVG) create containers in this
@@ -44,12 +42,12 @@ class _QueryTestCase(unittest.IsolatedAsyncioTestCase):
     config = _QueryConfig
 
     async def asyncSetUp(self):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self._db_id = "legacy_query_paging_async_" + uuid.uuid4().hex[:8]
@@ -70,18 +68,15 @@ class _QueryTestCase(unittest.IsolatedAsyncioTestCase):
     # The original's sync key-auth setup client is replaced by awaited calls on
     # an async key-auth Rust client.
     async def _create_container_for_test(self, container_id, partition_key, **kwargs):
-        # Source helper: tests/test_query_async.py::TestQueryAsync._create_container_for_test
         await self.key_db.create_container(id=container_id, partition_key=partition_key, **kwargs)
         return self.database.get_container_client(container_id)
 
     async def _create_container_if_not_exists_for_test(self, container_id, partition_key, **kwargs):
-        # Source helper: tests/test_query_async.py::TestQueryAsync._create_container_if_not_exists_for_test
         await self.key_db.create_container_if_not_exists(
             id=container_id, partition_key=partition_key, **kwargs)
         return self.database.get_container_client(container_id)
 
     async def _delete_container_for_test(self, container_id):
-        # Source helper: tests/test_query_async.py::TestQueryAsync._delete_container_for_test
         await self.key_db.delete_container(container_id)
 
     async def _create_multi_partition_container(self):
@@ -96,7 +91,6 @@ class _QueryTestCase(unittest.IsolatedAsyncioTestCase):
 class TestQueryAsync(_QueryTestCase):
     @pytest.mark.asyncio
     async def test_populate_query_metrics_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_populate_query_metrics_async
         container_id = self._container_id
         created_collection = self.container
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -116,11 +110,11 @@ class TestQueryAsync(_QueryTestCase):
 
         if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing (known gap 36)"
+                        "metrics header is missing"
                         ". The query ran.")
         metrics_header_name = 'x-ms-documentdb-query-metrics'
-        assert metrics_header_name in created_collection.client_connection.last_response_headers
-        metrics_header = created_collection.client_connection.last_response_headers[metrics_header_name]
+        assert metrics_header_name in created_collection.last_response_headers
+        metrics_header = created_collection.last_response_headers[metrics_header_name]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         assert len(metrics) > 1
@@ -129,7 +123,6 @@ class TestQueryAsync(_QueryTestCase):
         await self._delete_container_for_test(container_id)
 
     async def test_populate_index_metrics_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_populate_index_metrics_async
         container_id = self._container_id
         created_collection = self.container
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -149,11 +142,11 @@ class TestQueryAsync(_QueryTestCase):
 
         if http_constants.HttpHeaders.IndexUtilization not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_index_metrics over Gateway V2, so the "
-                        "index-utilization header is missing (known gap 36)"
+                        "index-utilization header is missing"
                         ". The query ran.")
         index_header_name = http_constants.HttpHeaders.IndexUtilization
-        assert index_header_name in created_collection.client_connection.last_response_headers
-        index_metrics = created_collection.client_connection.last_response_headers[index_header_name]
+        assert index_header_name in created_collection.last_response_headers
+        index_metrics = created_collection.last_response_headers[index_header_name]
         assert index_metrics != {}
         assert 'UtilizedSingleIndexes' in index_metrics
         assert 'PotentialSingleIndexes' in index_metrics
@@ -172,17 +165,14 @@ class TestQueryAsync(_QueryTestCase):
 
         await self._delete_container_for_test(container_id)
 
-    # Known gap 36: query advice is dropped by the driver's response headers on both transports.
+    # query advice is dropped by the driver's response headers on both transports.
     @pytest.mark.skip(
         reason=(
             "driver-gap: the x-ms-cosmos-query-advice response header never reaches Python, with "
-            "Gateway V2 on or off (known gap 36)"
-            ". "
-            "The original skip cites the emulator; the legacy test passes on a live account."
+            "Gateway V2 on or off."
         )
     )
     async def test_populate_query_advice_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_populate_query_advice_async
         container_id = self._container_id
         created_collection = self.container
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -202,7 +192,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1000" in query_advice
 
@@ -212,7 +202,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1002" in query_advice
 
@@ -222,7 +212,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1003" in query_advice
 
@@ -232,7 +222,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1004" in query_advice
 
@@ -242,7 +232,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1007" in query_advice
 
@@ -252,7 +242,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1008" in query_advice
 
@@ -262,14 +252,13 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1009" in query_advice
 
         await self._delete_container_for_test(container_id)
 
     async def test_value_max_query_results_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_value_max_query_results_async
         container = self.container
         await container.create_item(
             {"id": str(uuid.uuid4()), "isComplete": True, "version": 3, "lookupVersion": "console_version"})
@@ -284,7 +273,6 @@ class TestQueryAsync(_QueryTestCase):
         assert item_list[0] == 3
 
     async def test_offset_limit_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_offset_limit_async
         container_id = self._container_id
         created_collection = self.container
         values = []
@@ -327,7 +315,6 @@ class TestQueryAsync(_QueryTestCase):
         await self._delete_container_for_test(container_id)
 
     async def test_unordered_distinct_requires_total_limit_async_rust(self):
-        # Source: (new) Accepted V5 change, Gap 30 item 2.
         for i, status in enumerate(("active", "pending", "active", "shipped")):
             await self.container.create_item({"id": str(i), "pk": str(i), "status": status})
         options = {"enable_cross_partition_query": True, "max_item_count": 1}
@@ -339,9 +326,8 @@ class TestQueryAsync(_QueryTestCase):
         assert len(values) == len(set(values)) == 2
         assert set(values) <= {"active", "pending", "shipped"}
 
-    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
+    @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
     async def test_distinct_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_distinct_async
         distinct_field = 'distinct_field'
         pk_field = "pk"
         different_field = "different_field"
@@ -401,7 +387,6 @@ class TestQueryAsync(_QueryTestCase):
         await self._delete_container_for_test(container_id)
 
     async def test_partition_scoped_count_is_index_only_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_partition_scoped_count_is_index_only_async
         created_collection = self.container
         partition_key = "PowerCut-" + str(uuid.uuid4())
         other_partition_key = "Other-" + str(uuid.uuid4())
@@ -435,7 +420,7 @@ class TestQueryAsync(_QueryTestCase):
 
             if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
                 pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                            "metrics header is missing (known gap 36)"
+                            "metrics header is missing"
                             ". The COUNT query ran.")
             response_headers = query_iterable.get_response_headers()
             metrics_header = response_headers[http_constants.HttpHeaders.QueryMetrics]
@@ -464,7 +449,6 @@ class TestQueryAsync(_QueryTestCase):
         already have and not a gap. Run against a real account so the token is
         a genuine one from the service rather than a fake.
         """
-        # Source: tests/test_query_async.py::TestQueryAsync.test_paging_with_continuation_token_async
         created_collection = self.container
 
         document_definition = {'pk': 'pk', 'id': '1'}
@@ -490,7 +474,6 @@ class TestQueryAsync(_QueryTestCase):
 
     async def test_continuation_token_size_limit_query_async_rust(self):
         """Preserve the original async one-kilobyte token assertions on owned data."""
-        # Source: tests/test_query_async.py::TestQueryAsync.test_continuation_token_size_limit_query_async
         container = self.container
         for i in range(1, 1000):
             await container.create_item(body=dict(pk='123', id=str(uuid.uuid4()), some_value=str(i % 3)))
@@ -506,8 +489,7 @@ class TestQueryAsync(_QueryTestCase):
         assert len(token.encode('utf-8')) <= 1024
 
     async def test_cross_partition_query_with_continuation_token_async_rust(self):
-        """Original async cross-partition replay, without an explicit enable flag."""
-        # Source: tests/test_query_async.py::TestQueryAsync.test_cross_partition_query_with_continuation_token_async
+        """Async cross-partition replay, without an explicit enable flag."""
         created_collection = self.container
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         await created_collection.create_item(body=document_definition)
@@ -533,8 +515,6 @@ class TestQueryAsync(_QueryTestCase):
     # container with 11000 RU so it still spans more than one physical partition.
 
     async def test_first_and_last_slashes_trimmed_for_query_string_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_async.py::TestQueryAsync.test_first_and_last_slashes_trimmed_for_query_string_async
         container_id = str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         doc_id = 'myId' + str(uuid.uuid4())
@@ -553,7 +533,6 @@ class TestQueryAsync(_QueryTestCase):
         await self._delete_container_for_test(container_id)
 
     async def test_max_item_count_honored_in_order_by_query_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_max_item_count_honored_in_order_by_query_async
         container = self.container
         for i in range(5):
             await container.create_item({"id": str(i), "pk": "ordered", "n": i})
@@ -565,7 +544,6 @@ class TestQueryAsync(_QueryTestCase):
 
 
     async def test_non_value_aggregate_queries_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_unsupported_queries_async
         created_collection = await self._create_multi_partition_container()
         # V5 supports simple non-VALUE aggregates; composite expressions remain unsupported.
         assert [item async for item in created_collection.query_items(
@@ -580,14 +558,12 @@ class TestQueryAsync(_QueryTestCase):
                 assert e.status_code == 400
 
     async def test_query_with_non_overlapping_pk_ranges_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_query_with_non_overlapping_pk_ranges_async
         created_collection = await self._create_multi_partition_container()
         query_iterable = created_collection.query_items("select * from c where c.pk='1' or c.pk='2'")
         assert [item async for item in query_iterable] == []
 
     async def test_full_pk_continuation_emits_service_token_by_default_async_rust(self):
         """Full partition-key queries return legacy continuation tokens by default."""
-        # Source: tests/test_query_async.py::TestQueryAsync.test_full_pk_continuation_emits_legacy_by_default_async
         created_collection = await self._create_multi_partition_container()
         await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -605,7 +581,6 @@ class TestQueryAsync(_QueryTestCase):
         assert decode_composite_checkpoint(token) is None
 
     async def test_full_pk_service_token_replay_resumes_same_page_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_full_pk_legacy_replay_resumes_same_page_async
         created_collection = await self._create_multi_partition_container()
         await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         await created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -628,7 +603,6 @@ class TestQueryAsync(_QueryTestCase):
         assert second_page['id'] == replay_second_page['id']
 
     async def test_cross_partition_query_with_none_partition_key_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_cross_partition_query_with_none_partition_key_async
         created_collection = await self._create_multi_partition_container()
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         await created_collection.create_item(body=document_definition)
@@ -642,19 +616,7 @@ class TestQueryAsync(_QueryTestCase):
 
         assert len([item async for item in query_iterable]) >= 2
 
-    @pytest.mark.skip(reason="internals-only: Gap 11 - the original injects errors into the removed Python retry policy.")
-    async def test_cosmos_query_retryable_error_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_cosmos_query_retryable_error_async
-        """Retry-policy injection is not a public query operation."""
-
-    @pytest.mark.skip(reason="internals-only: Gap 11 - the original injects errors into the removed Python retry policy.")
-    async def test_query_request_params_none_retry_policy_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_query_request_params_none_retry_policy_async
-        """Retry-policy injection is not a public query operation."""
-
-
     async def test_partitioned_query_response_hook_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_partitioned_query_response_hook_async
         container_id = "query_response_hook_test" + str(uuid.uuid4())
         created_collection = await self._create_container_if_not_exists_for_test(
             container_id, PartitionKey(path="/pk"))
@@ -678,7 +640,6 @@ class TestQueryAsync(_QueryTestCase):
 
     async def test_query_pagination_with_max_item_count_async_rust(self):
         """Test pagination showing per-page limits and total results counting."""
-        # Source: tests/test_query_async.py::TestQueryAsync.test_query_pagination_with_max_item_count_async
         container_id = "pagination_test_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
 
@@ -721,7 +682,6 @@ class TestQueryAsync(_QueryTestCase):
 
     async def test_query_pagination_without_max_item_count_async_rust(self):
         """Test pagination behavior without specifying max_item_count."""
-        # Source: tests/test_query_async.py::TestQueryAsync.test_query_pagination_without_max_item_count_async
         container_id = "pagination_no_max_test_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
 
@@ -749,7 +709,6 @@ class TestQueryAsync(_QueryTestCase):
 
     async def test_query_items_with_parameters_none_async_rust(self):
         """Test that query_items handles parameters=None correctly (issue #43662)."""
-        # Source: tests/test_query_async.py::TestQueryAsync.test_query_items_with_parameters_none_async
         container_id = "test_params_none_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
 
@@ -799,7 +758,6 @@ class TestQueryAsync(_QueryTestCase):
 
     async def test_query_items_parameters_none_with_options_async_rust(self):
         """Test parameters=None works with various query options."""
-        # Source: tests/test_query_async.py::TestQueryAsync.test_query_items_parameters_none_with_options_async
         container_id = "test_params_none_opts_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(container_id, PartitionKey(path="/pk"))
 
@@ -841,17 +799,16 @@ class TestQueryAsync(_QueryTestCase):
 
         if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing (known gap 36)"
+                        "metrics header is missing"
                         ". Paging and the query ran.")
         # Verify query metrics were populated
         metrics_header_name = 'x-ms-documentdb-query-metrics'
-        assert metrics_header_name in created_collection.client_connection.last_response_headers
+        assert metrics_header_name in created_collection.last_response_headers
 
         await self._delete_container_for_test(container_id)
 
 
     async def test_outer_timeout_propagates_through_by_page_paging_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_outer_timeout_propagates_through_by_page_paging_async
         container = self.container
         for i in range(3):
             await container.create_item({"id": str(i), "pk": "timed"})
@@ -860,17 +817,14 @@ class TestQueryAsync(_QueryTestCase):
         assert sorted(rows) == ["0", "1", "2"]
 
     async def test_connection_timeout_propagates_through_by_page_paging_async_rust(self):
-        # Source: tests/test_query_async.py::TestQueryAsync.test_connection_timeout_propagates_through_by_page_paging_async
         container = self.container
         with pytest.raises(TypeError, match="connection_timeout"):
             container.query_items("SELECT * FROM c", connection_timeout=27)
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 - multi-partition feed-range AVG succeeds instead of legacy ValueError."
+        reason="driver-gap: multi-partition feed-range AVG succeeds instead of raising ValueError."
     )
     async def test_avg_aggregate_by_page_raises_value_error_cross_partition_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_async.py::TestQueryAsync.test_avg_aggregate_by_page_raises_value_error_cross_partition_async
         container_id = "by_page_avg_cross_async_" + str(uuid.uuid4())
         container = await self._create_container_for_test(
             container_id, PartitionKey(path="/pk"), offer_throughput=11000,
@@ -918,12 +872,10 @@ class TestQueryAsync(_QueryTestCase):
 
     @pytest.mark.skipif(
         TestSettings.data_auth_mode == 'aad',
-        reason="environment-gap: Query ENV-4 - post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
+        reason="environment-gap: role assignments may not be active immediately after creation (403/5302)",
     )
-    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
+    @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
     async def test_distinct_on_different_types_and_field_orders_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_async.py::TestQueryAsync.test_distinct_on_different_types_and_field_orders_async
         container_id = "test-distinct-container-" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(
             container_id,
@@ -999,7 +951,7 @@ class TestQueryRegressionsAsync(_QueryTestCase):
         self,
     ):
         """Forward the service limit without imposing a size cap on the SDK token."""
-        # Source: (new) Broad-scope token-limit replay; not the legacy single-key token-size assertion.
+        # Broad-scope token-limit replay; not the legacy single-key token-size assertion.
         container = await self._create_multi_partition_container()
         ranges = [feed_range async for feed_range in container.read_feed_ranges()]
         self.assertGreater(len(ranges), 1)
@@ -1039,7 +991,7 @@ class TestQueryRegressionsAsync(_QueryTestCase):
 
     async def test_cross_partition_disabled_without_partition_key_matches_core_python_async_rust(self):
         """Without partition_key, False runs only a query that the filter pins to one key."""
-        # Source: (new) Explicit False without partition_key: inferred-key/feed-range success and fan-out rejection.
+        # Explicit False without partition_key: inferred-key/feed-range success and fan-out rejection.
         container = await self._create_multi_partition_container()
         ranges = [feed_range async for feed_range in container.read_feed_ranges()]
         self.assertGreater(len(ranges), 1)
@@ -1068,7 +1020,6 @@ class TestQueryRegressionsAsync(_QueryTestCase):
 
 
 class ResponseHookCaller:
-    # Source helper: tests/_test_helpers.py::ResponseHookCaller
     def __init__(self):
         self.count = 0
 

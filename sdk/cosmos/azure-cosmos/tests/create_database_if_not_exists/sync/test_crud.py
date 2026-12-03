@@ -23,12 +23,10 @@ from azure.cosmos import CosmosClient, _rust, exceptions
 class TestCRUDOperations(unittest.TestCase):
     @pytest.mark.timeout(60)
     def test_timeout_on_read_operation_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_timeout_on_read_operation
         self._exercise_timeout(timeout=2, throttled=False)
 
     @pytest.mark.timeout(90)
     def test_throttled_operation_timeout_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_inner_exceptions_on_timeout
         # Unlike the original test, this does not check that the timeout error holds
         # the 429 error inside it. When the time limit runs out, the request can be
         # stopped before the 429 details are recorded. The test still checks that the
@@ -50,8 +48,7 @@ class TestCRUDOperations(unittest.TestCase):
         with CosmosClient(
             TestSettings.host,
             TestSettings.masterKey,
-            consistency_level="Session",
-            _backend="rust",
+            read_consistency_strategy="Session",
             _fault_injection_rules=[rule],
         ) as client:
             handle = client._adapter._ensure_driver_handle()

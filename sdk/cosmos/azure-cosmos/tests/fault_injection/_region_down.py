@@ -94,10 +94,9 @@ def assert_fault_evidence(configured, counts, attempts, inject):
             ), f"The outage in {region} was not exercised"
 
 
-async def exercise(request, regional_target, monkeypatch, case, inject, *, asynchronous, _backend):
+async def exercise(request, regional_target, monkeypatch, case, inject, *, asynchronous):
     from fault_injection._regional_routing import isolate
 
-    assert _backend == "rust"
     if isolate(request, regional_target):
         return
     database_id, observer = regional_target
@@ -109,8 +108,7 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
     client = client_type(
         write_endpoint,
         os.environ["ACCOUNT_KEY"],
-        _backend=_backend,
-        consistency_level="Session",
+        read_consistency_strategy="Session",
         preferred_locations=[WRITE_REGION, READ_REGION] if multi_write else [READ_REGION, WRITE_REGION],
         timeout=TIMEOUT,
         _fault_injection_rules=configured,

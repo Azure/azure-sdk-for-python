@@ -5,7 +5,7 @@
 Most tests make a create fail with an injected fault, read the item back to check
 that nothing was stored, then turn the fault off and check that the same create
 works. One test injects no fault: it checks that the ``indexing_directive`` setting
-has the same effect on query results as on the old request path.
+reaches the driver for each write and that every item reads back.
 
 A ``ResponseTimeout`` fault fails the request before it is sent. It shows nothing
 about a write the service stored but whose reply was lost.
@@ -63,8 +63,7 @@ async def fault_client(asynchronous):
             client = client_type(
                 os.environ["ACCOUNT_HOST"],
                 os.environ["ACCOUNT_KEY"],
-                _backend="rust",
-                consistency_level="Session",
+                read_consistency_strategy="Session",
                 timeout=20,
                 retry_throttle_total=0,
                 _fault_injection_rules=rules,
@@ -121,7 +120,7 @@ async def test_unsent_transport_failure_and_recovery_rust(
     client = await fault_client([fault])
     container = target(client, variant_database, observer)
     await invoke(container.read)
-    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "failure", "value": "original"}
     # The error does not say whether the request was sent, so the test reads the
     # item back to check that nothing was stored.
@@ -143,7 +142,7 @@ async def test_operation_deadline_before_service_and_recovery_rust(
     client = await fault_client([fault])
     container = target(client, variant_database, observer)
     await invoke(container.read)
-    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "timeout"}
     with pytest.raises(exceptions.CosmosClientTimeoutError):
         await invoke(container.create_item, body, timeout=1)
@@ -162,7 +161,7 @@ async def test_cancel_pending_create_and_recovery_rust(
     client = await fault_client([fault])
     container = target(client, variant_database, observer)
     await container.read()
-    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "cancel"}
     pending = asyncio.create_task(container.create_item(body))
     try:
@@ -194,7 +193,7 @@ async def test_failed_container_lookup_blocks_create_and_recovers_rust(
     create_fault = rule(observer.id, status_code=400, sub_status=32003)
     client = await fault_client([lookup_fault, create_fault])
     container = target(client, variant_database, observer)
-    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, asynchronous=asynchronous)
     body = {"id": uuid.uuid4().hex, "pk": "lookup-failure"}
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
         await invoke(container.create_item, body)
@@ -215,65 +214,30 @@ async def test_failed_container_lookup_blocks_create_and_recovers_rust(
     await assert_recovery(client, container, observer, body, create_fault, rust_create)
 
 
-async def test_create_indexing_directive_matches_legacy_rust(
+async def test_create_indexing_directives_read_back_rust(
     asynchronous, fault_client, variant_database, observer, monkeypatch
 ):
-    async def create_items(container, marker):
-        diagnostics = {}
-        for mode, options in (
-            ("default", {}),
-            ("include", {"indexing_directive": "Include"}),
-            ("exclude", {"indexing_directive": "Exclude"}),
-        ):
-            body = {"id": mode, "pk": marker, "marker": marker}
-            created = await invoke(container.create_item, body, **options)
-            # Save the create's transport evidence before the observer performs a read.
-            diagnostics[mode] = created.get_response_headers().get(
-                "x-ms-cosmos-sdk-diagnostics", "<missing create diagnostics; transport unconfirmed>"
-            )
-            assert_fields(created, body)
-            assert_fields(await invoke(observer.read_item, mode, partition_key=marker), body)
-        return diagnostics
-
     client = await fault_client([])
     container = target(client, variant_database, observer)
-    rust_create = observe_rust_create(monkeypatch, client, "rust", asynchronous=asynchronous)
+    rust_create = observe_rust_create(monkeypatch, client, asynchronous=asynchronous)
     marker = uuid.uuid4().hex
-    create_diagnostics = await create_items(container, marker)
-    assert rust_create.call_count == 3
+    for mode, options in (
+        ("default", {}), ("include", {"indexing_directive": "Include"}), ("exclude", {"indexing_directive": "Exclude"}),
+    ):
+        body = {"id": mode, "pk": marker, "marker": marker}
+        assert_fields(await invoke(container.create_item, body, **options), body)
+        assert_fields(await invoke(observer.read_item, mode, partition_key=marker), body)
     assert [call.args[1].settings.item.indexing_directive for call in rust_create.call_args_list] == [
-        None,
-        "Include",
-        "Exclude",
+        None, "Include", "Exclude",
     ]
 
-    def indexed_ids(marker):
+    def indexed_ids():
         return {
-            row["id"]
-            for row in observer.query_items(
+            row["id"] for row in observer.query_items(
                 "SELECT c.id FROM c WHERE c.marker = @marker ORDER BY c.id",
-                parameters=[{"name": "@marker", "value": marker}],
-                partition_key=marker,
+                parameters=[{"name": "@marker", "value": marker}], partition_key=marker,
             )
         }
 
-    # data_plane/gateway_v2 identifies Gateway 2.0; metadata/gateway does not.
-    transport_evidence = "Create diagnostics (use data_plane entries, not metadata):\n" + "\n".join(
-        f"{mode}: {create_diagnostics[mode]}" for mode in ("exclude", "include", "default")
-    )
-    print(transport_evidence)
-    # The local emulator can return Exclude items for legacy writes too.
-    # Compare separate partitions in the same container rather than assuming exclusion.
-    legacy_marker = uuid.uuid4().hex
-    with CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="core-python", timeout=20
-    ) as legacy_client:
-        await create_items(target(legacy_client, variant_database, observer), legacy_marker)
-    expected = await asyncio.to_thread(indexed_ids, legacy_marker)
-    actual = await asyncio.to_thread(indexed_ids, marker)
-    print(f"Indexing-directive query results: legacy={sorted(expected)}, rust={sorted(actual)}")
-    assert {"default", "include"} <= expected, f"Legacy control items are missing from the query: {expected}"
-    assert actual == expected, (
-        f"Rust indexing-directive query results differ from legacy: legacy={sorted(expected)}, rust={sorted(actual)}\n"
-        f"{transport_evidence}"
-    )
+    # The local emulator may also return the Exclude item; it must return both indexed writes.
+    assert {"default", "include"} <= await asyncio.to_thread(indexed_ids)

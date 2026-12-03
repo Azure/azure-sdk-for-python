@@ -92,7 +92,7 @@ class _InferenceService:
 
         retry_configuration = self._settings.retry_configuration
         retry_policy = None
-        if isinstance(retry_configuration, HTTPPolicy):
+        if retry_configuration is None or isinstance(retry_configuration, HTTPPolicy):
             retry_policy = ConnectionRetryPolicy(
                 retry_total=getattr(retry_configuration, 'retry_total',
                                     self.TOTAL_RETRIES),

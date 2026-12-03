@@ -59,11 +59,10 @@ use crate::wire::{
     run_get_throughput_operation, run_get_throughput_operation_async,
     run_is_feed_range_subset_operation, run_is_feed_range_subset_operation_async,
     run_list_databases_operation, run_list_databases_operation_async,
-    run_query_databases_operation, run_query_databases_operation_async, run_query_operation,
-    run_query_operation_async, run_read_database_operation, run_read_database_operation_async,
-    run_read_feed_ranges_operation, run_read_feed_ranges_operation_async,
-    run_replace_throughput_operation, run_replace_throughput_operation_async,
-    settings::extract_settings, RequestHeadersAndOptions,
+    run_query_databases_operation, run_query_databases_operation_async,
+    run_read_database_operation, run_read_database_operation_async, run_read_feed_ranges_operation,
+    run_read_feed_ranges_operation_async, run_replace_throughput_operation,
+    run_replace_throughput_operation_async, settings::extract_settings, RequestHeadersAndOptions,
 };
 
 const REPLACE_ITEM_ID_REQUIRED: &str = "replace_item requires an item id or a _self link";
@@ -234,7 +233,6 @@ mod databases;
 mod feed_range;
 mod items;
 mod offers;
-mod query;
 
 pub(crate) use containers::{
     create_container, create_container_async, delete_container, delete_container_async,
@@ -258,4 +256,3 @@ pub(crate) use items::{
 pub(crate) use offers::{
     get_throughput, get_throughput_async, replace_throughput, replace_throughput_async,
 };
-pub(crate) use query::{query_items, query_items_async};

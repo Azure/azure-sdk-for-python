@@ -7,54 +7,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, List, Optional, Union
+from typing import Any, List, Union
 
-from ._paths import parse_paths
-from .._backend.contracts import ContainerMetadata
 from ..partition_key import (
     _Empty,
-    _PartitionKeyKind,
     _Undefined,
     _return_undefined_or_empty_partition_key,
 )
-
-
-def extract_partition_key_value(
-    metadata: ContainerMetadata,
-    document: Mapping[str, Any],
-) -> Any:
-    """Return the partition-key value of ``document``.
-
-    For a multi-level (MultiHash) key, the result is a list with one value per
-    path, and a level the item does not have becomes ``None``. For a one-level
-    key, the result is the value itself, or a missing-value marker
-    (``_Undefined``, or ``_Empty`` for a system key) when the item does not have
-    it. A container with no partition-key kind gives ``_Empty``.
-
-    :param metadata: Container identity and partition-key facts.
-    :type metadata: ContainerMetadata
-    :param document: The Cosmos document to read the value out of.
-    :type document: Mapping[str, Any]
-    :returns: The partition-key value, a list of values, or a missing-value marker.
-    :rtype: Any
-    """
-    if metadata.partition_key_kind is None:
-        return _Empty()
-    is_system_key = metadata.system_key is True
-    if metadata.partition_key_kind == _PartitionKeyKind.MULTI_HASH:
-        ret: List[Optional[Union[str, float, bool]]] = []
-        for partition_key_level in metadata.partition_key_paths:
-            # Parse one path into a token per property, then walk to its leaf.
-            partition_key_parts = parse_paths([partition_key_level])
-            val = retrieve_partition_key(partition_key_parts, document, is_system_key)
-            if isinstance(val, (_Undefined, _Empty)):
-                ret.append(None)
-            else:
-                ret.append(val)
-        return ret
-
-    partition_key_parts = parse_paths(list(metadata.partition_key_paths))
-    return retrieve_partition_key(partition_key_parts, document, is_system_key)
 
 
 def retrieve_partition_key(

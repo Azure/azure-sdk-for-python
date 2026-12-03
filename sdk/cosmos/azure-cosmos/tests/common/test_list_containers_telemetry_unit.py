@@ -32,17 +32,13 @@ from telemetry.test_rust_telemetry_unit import (  # pylint: disable=unused-impor
     contribution_response,
     recording_setup,
 )
-from common.container_feed_stubs import (
-    _new_sync_connection,
-    _new_async_connection,
-)
 from common.test_list_databases_telemetry_unit import FakeUnsupportedQueryError
 from azure.core.exceptions import ServiceResponseError
 from azure.core.settings import settings
 from azure.cosmos import _telemetry as telemetry
 from azure.cosmos._backend import binding_adapter as sync_adapter_module
 from azure.cosmos._backend.errors import BindingProtocolError, UnsupportedQueryError
-from azure.cosmos._helpers._client_context import CosmosClientContext
+from azure.cosmos._helpers._client_context import ClientLastResponseHeaders, CosmosClientContext
 from azure.cosmos.database import DatabaseProxy
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.aio._backend import binding_adapter as async_adapter_module
@@ -92,15 +88,10 @@ def container_listing_setup(request, recording, monkeypatch, container_operation
     The fake returns two pages, `orders` then `archive`, and records every request,
     whether request diagnostics were asked for, and the timeout sent. Tests can
     change its status code, raise an error, return a malformed body, or pause an
-    async request. The old request path fails the test if it is used.
+    async request. Calling the connection's own HTTP GET fails the test.
     """
     asynchronous = request.param == "async"
-    connection = _new_async_connection() if asynchronous else _new_sync_connection()
-    monkeypatch.setattr(
-        connection,
-        "_CosmosClientConnection__Get",
-        (AsyncMock if asynchronous else Mock)(side_effect=AssertionError("The old request path must not be used")),
-    )
+    connection = ClientLastResponseHeaders()
     module = async_adapter_module if asynchronous else sync_adapter_module
     adapter_type = async_adapter_module.AsyncBindingAdapter if asynchronous else sync_adapter_module.BindingAdapter
     adapter = adapter_type("https://example.documents.azure.com", master_key="unused")
@@ -111,14 +102,13 @@ def container_listing_setup(request, recording, monkeypatch, container_operation
     )
     monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", FakeTransportError)
     monkeypatch.setattr(module, "_UNSUPPORTED_QUERY_ERROR", FakeUnsupportedQueryError)
-    connection._backend = adapter
     seen = []
     database = (AsyncDatabaseProxy if asynchronous else DatabaseProxy)(
         connection,
         "sales",
         _client_context=CosmosClientContext(
             adapter,
-            response_state=connection._response_state,
+            response_state=connection,
             telemetry_handlers=(telemetry.CompletionHandler(seen.append),),
         ),
     )
@@ -300,7 +290,6 @@ def test_container_listing_records_each_page_and_calls_hook_once_per_page(listin
         for span in fetch:
             assert span.attributes["azure.cosmosdb.operation.request_count"] == 5
             assert len([s for s in attempt_spans(recording) if s.parent.span_id == span.context.span_id]) == 2
-    setup.connection._CosmosClientConnection__Get.assert_not_called()
 
 
 @pytest.mark.parametrize("terminal", [False, True])

@@ -15,13 +15,18 @@ the same classes.
 """
 from __future__ import annotations
 
+import asyncio  # pylint: disable=do-not-import-asyncio
+from _thread import LockType
 from dataclasses import dataclass, field
+from threading import Lock
 from typing import TYPE_CHECKING, Any, Generic, Mapping, Optional, TypeVar
+from weakref import WeakValueDictionary
 
 from azure.core.utils import CaseInsensitiveDict
 
 from .._availability_strategy_config import CrossRegionHedgingStrategy
 from .._diagnostic_logging import DiagnosticLogging
+from ..http_constants import HttpHeaders
 
 if TYPE_CHECKING:
     from .._backend.cosmos_backend import CosmosBackend
@@ -111,6 +116,65 @@ class ClientLastResponseHeaders:
     last_response_headers: CaseInsensitiveDict = field(default_factory=CaseInsensitiveDict)
 
 
+class _HasLastResponseHeaders:
+    _response_state: ClientLastResponseHeaders
+
+    @property
+    def last_response_headers(self) -> CaseInsensitiveDict:
+        """Headers from the latest response, shared by the client and its proxies.
+
+        Another call can replace these headers. For headers from a specific
+        operation, use its result or its response hook when supported.
+
+        :rtype: ~azure.core.utils.CaseInsensitiveDict
+        """
+        return self._response_state.last_response_headers
+
+
+def service_default_headers(
+    priority: Optional[str], throughput_bucket: Optional[int],
+) -> dict[str, Any]:
+    """Build the client defaults used by offer and feed request builders."""
+    headers: dict[str, Any] = {HttpHeaders.IsContinuationExpected: False}
+    if priority:
+        headers[HttpHeaders.PriorityLevel] = priority
+    if throughput_bucket:
+        headers[HttpHeaders.ThroughputBucket] = throughput_bucket
+    return headers
+
+
+class ClientContainerMetadata:
+    """Container properties indexed by name and RID, shared only within one client."""
+
+    def __init__(self) -> None:
+        self.properties: dict[str, dict[str, Any]] = {}
+        # A failed lookup must not permanently retain a lock for a missing container.
+        self._locks: WeakValueDictionary[str, LockType] = WeakValueDictionary()
+        self._async_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        self._guard = Lock()
+
+    def lock_for(self, link: str) -> LockType:
+        with self._guard:
+            lock = self._locks.get(link)
+            if lock is None:
+                lock = self._locks[link] = Lock()
+            return lock
+
+    def async_lock_for(self, link: str) -> asyncio.Lock:
+        lock = self._async_locks.get(link)
+        if lock is None:
+            lock = self._async_locks[link] = asyncio.Lock()
+        return lock
+
+    def set_properties(self, link: str, properties: dict[str, Any]) -> None:
+        # Keep older RID entries: an in-flight request may still refer to the
+        # previous incarnation while the name points at the recreated container.
+        if properties:
+            self.properties.update({link: properties, properties["_rid"]: properties})
+        else:
+            self.properties[link] = {}
+
+
 @dataclass(frozen=True)
 class CosmosClientContext(Generic[_BackendT]):
     """One client's shared state, passed to its database and container objects.
@@ -121,7 +185,8 @@ class CosmosClientContext(Generic[_BackendT]):
     keeps a reference to it. Sync and async clients work the same way.
 
     defaults fills in settings a call didn't set. response_state holds the
-    latest response headers.
+    latest response headers. container_metadata shares properties and coordinates
+    cold reads across proxies that address the same container.
     """
 
     adapter: _BackendT
@@ -132,3 +197,12 @@ class CosmosClientContext(Generic[_BackendT]):
     telemetry_handlers: tuple[CompletionHandler, ...] = ()
     diagnostic_logging: DiagnosticLogging = field(default_factory=DiagnosticLogging)
     tracing_attributes: Mapping[str, Any] = field(default_factory=dict)
+    container_metadata: ClientContainerMetadata = field(default_factory=ClientContainerMetadata)
+    default_headers: Mapping[str, Any] = field(default_factory=dict)
+
+
+def require_client_context(context: Optional[CosmosClientContext[_BackendT]]) -> CosmosClientContext[_BackendT]:
+    """Require a proxy created by a CosmosClient, not an unconfigured stand-alone proxy."""
+    if context is None:
+        raise RuntimeError("This operation needs a client obtained from a CosmosClient.")
+    return context

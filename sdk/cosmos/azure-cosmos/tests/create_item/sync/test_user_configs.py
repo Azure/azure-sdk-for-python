@@ -7,15 +7,16 @@ import uuid
 
 import pytest
 
+from config.account_discovery import read_account
+
 from common._rust_checks import run_on_rust
 from config import clients
-from config.settings import unique_database_id
+from config.settings import TestSettings, unique_database_id
 
 from azure.cosmos import exceptions, http_constants, PartitionKey
 
 
 def get_test_item():
-    # Source: tests/test_user_configs.py::get_test_item
     item = {
         "id": "Async_" + str(uuid.uuid4()),
         "test_object": True,
@@ -29,23 +30,22 @@ def get_test_item():
 class TestUserConfigs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.key_client = clients.create_setup_client(_backend="rust")
+        cls.key_client = clients.create_setup_client()
         cls.addClassCleanup(cls.key_client.close)
-        cls.data_client = clients.create_data_client(_backend="rust")
+        cls.data_client = clients.create_data_client()
         cls.addClassCleanup(cls.data_client.close)
 
     def test_default_account_consistency_rust(self):
         """Check that the account's default consistency (Session) is used.
 
         Each create returns a new session token, and a read returns the latest one. A client
-        that asks for ``Eventual`` still reads the item. A client that asks for ``Strong``,
+        that asks for ``Eventual`` still reads the item. A client that asks for ``GlobalStrong``,
         which is stronger than the account's level, gets a 400 error.
         """
-        # Source: tests/test_user_configs.py::TestUserConfigs.test_default_account_consistency
         database_id = unique_database_id("user-config")
         container_id = "PythonSDKTestContainer-" + str(uuid.uuid4())
-        database_account = self.key_client.client_connection.GetDatabaseAccount()
-        account_consistency_level = database_account.ConsistencyPolicy["defaultConsistencyLevel"]
+        database_account = read_account(TestSettings.host, TestSettings.masterKey)
+        account_consistency_level = database_account["userConsistencyPolicy"]["defaultConsistencyLevel"]
         self.assertEqual(account_consistency_level, "Session")
 
         database = self.key_client.create_database(database_id)
@@ -66,10 +66,10 @@ class TestUserConfigs(unittest.TestCase):
         read_session_token = read_response.get_response_headers()[http_constants.CookieHeaders.SessionToken]
         self.assertEqual(session_token2, read_session_token)
 
-        with clients.create_setup_client(_backend="rust", consistency_level="Eventual") as eventual_client:
-            database_account = eventual_client.client_connection.GetDatabaseAccount()
+        with clients.create_setup_client(read_consistency_strategy="Eventual") as eventual_client:
+            database_account = read_account(TestSettings.host, TestSettings.masterKey)
             self.assertEqual(
-                database_account.ConsistencyPolicy["defaultConsistencyLevel"], account_consistency_level,
+                database_account["userConsistencyPolicy"]["defaultConsistencyLevel"], account_consistency_level,
             )
             eventual_container = eventual_client.get_database_client(database_id).get_container_client(container_id)
             actual = run_on_rust(
@@ -77,7 +77,7 @@ class TestUserConfigs(unittest.TestCase):
             )
             self.assertEqual(actual["id"], item2["id"])
 
-        with clients.create_setup_client(_backend="rust", consistency_level="Strong") as strong_client:
+        with clients.create_setup_client(read_consistency_strategy="GlobalStrong") as strong_client:
             strong_container = strong_client.get_database_client(database_id).get_container_client(container_id)
             with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
                 run_on_rust(

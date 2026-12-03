@@ -1,14 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-backend copy of the legacy computed-properties query test.
+"""Computed-properties query test.
 
-Source: tests/test_computed_properties.py. The original method, its query
-helpers, markers, queries and assertions are unchanged; only the setup differs.
-Instead of the shared ``test_config`` database the class owns a fresh database
-created through a key-auth setup client; as in the original, containers are
-created/replaced/deleted through that key client while item writes and every
-``query_items`` call go through the data client pinned to ``_backend="rust"``.
-The owned database is deleted in class cleanup.
+The original method, its query helpers, markers, queries and assertions are unchanged; only
+the setup differs. Instead of the shared ``test_config`` database the class owns a fresh
+database created through a key-auth setup client; containers are created/replaced/deleted
+through that key client while item writes and every ``query_items`` call go through the data
+client. The owned database is deleted in class cleanup.
 """
 
 import time
@@ -35,11 +33,11 @@ class TestComputedPropertiesQuery(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        # Same split as the original: key client provisions, data client (AAD in
+        # Key client provisions, data client (AAD in
         # the cosmosAAD* lanes) runs the tested item and query operations.
         cls.key_client = create_setup_client()
         cls.addClassCleanup(cls.key_client.close)
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls.addClassCleanup(cls.client.close)
         cls.database_id = "query_items_computed_properties_" + uuid.uuid4().hex
         cls.key_db = cls.key_client.create_database(cls.database_id)
@@ -69,8 +67,6 @@ class TestComputedPropertiesQuery(unittest.TestCase):
             pass
 
     def computedPropertiesTestCases(self, created_collection):
-        # pylint: disable-next=line-too-long
-        # Source helper: tests/test_computed_properties.py::TestComputedPropertiesQuery.computedPropertiesTestCases
         # Check that computed properties were properly sent
         self.assertListEqual(self.computed_properties, created_collection.read()["computedProperties"])
 
@@ -111,9 +107,11 @@ class TestComputedPropertiesQuery(unittest.TestCase):
             partition_key="test",
             expected_count=2)
 
+        queried_items = list(
+            created_collection.query_items(query='Select * from c Where c.cp_str_len = 3', partition_key="test"))
+        self.assertEqual(len(queried_items), 0)
+
     def _assert_query_count_eventually(self, container_client, query, partition_key, expected_count):
-        # pylint: disable-next=line-too-long
-        # Source helper: tests/test_computed_properties.py::TestComputedPropertiesQuery._assert_query_count_eventually
         # Container replace can take a few seconds before computed-property queries become visible.
         last_count = -1
         for _ in range(8):
@@ -124,13 +122,7 @@ class TestComputedPropertiesQuery(unittest.TestCase):
             time.sleep(1)
         self.assertEqual(last_count, expected_count)
 
-        # Test 3 Negative: Test Str length that isn't there
-        queried_items = list(
-            created_collection.query_items(query='Select * from c Where c.cp_str_len = 3', partition_key="test"))
-        self.assertEqual(len(queried_items), 0)
-
     def test_computed_properties_query_rust(self):
-        # Source: tests/test_computed_properties.py::TestComputedPropertiesQuery.test_computed_properties_query
 
         created_collection_ref = self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -147,8 +139,6 @@ class TestComputedPropertiesQuery(unittest.TestCase):
 
 
     def test_replace_with_same_computed_properties_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_computed_properties.py::TestComputedPropertiesQuery.test_replace_with_same_computed_properties
         created_collection_ref = self.key_db.create_container(
             id="computed_properties_query_test_" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -171,8 +161,6 @@ class TestComputedPropertiesQuery(unittest.TestCase):
         self.key_db.delete_container(replaced_collection.id)
 
     def test_replace_without_computed_properties_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_computed_properties.py::TestComputedPropertiesQuery.test_replace_without_computed_properties
         created_collection_ref = self.key_db.create_container(
             id="computed_properties_query_test_" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"))
@@ -193,8 +181,6 @@ class TestComputedPropertiesQuery(unittest.TestCase):
         self.key_db.delete_container(replaced_collection.id)
 
     def test_replace_with_new_computed_properties_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_computed_properties.py::TestComputedPropertiesQuery.test_replace_with_new_computed_properties
         created_collection_ref = self.key_db.create_container(
             id="computed_properties_query_test_" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),

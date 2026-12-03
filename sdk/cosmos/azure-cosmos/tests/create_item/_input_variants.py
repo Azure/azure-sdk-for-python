@@ -44,7 +44,7 @@ ENCODING_CASES = [
 
 @pytest.fixture(scope="module", name="variant_database")
 def _variant_database_fixture():
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust", timeout=30) as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], timeout=30) as client:
         with owned_database(client, "create_variants_" + uuid.uuid4().hex) as database:
             yield database
 
@@ -87,28 +87,19 @@ def _make_variant_container_fixture(variant_database, request):
                 raise
 
 
-def observe_rust_create(monkeypatch, client, backend, *, asynchronous=False):
-    """Wrap the azure.cosmos._rust create function so a test can count its calls and read its arguments.
-
-    Returns ``None`` when the client doesn't use azure.cosmos._rust.
-    """
-    assert backend_name(client) == backend
-    if backend != "rust":
-        return None
+def observe_rust_create(monkeypatch, client, *, asynchronous=False):
+    """Wrap the Rust create function so tests can count calls and inspect their arguments."""
+    assert backend_name(client) == "rust"
     from azure.cosmos import _rust
 
     name = "create_item_async" if asynchronous else "create_item"
     rust_create = Mock(wraps=getattr(_rust, name))
     monkeypatch.setattr(_rust, name, rust_create)
-    monkeypatch.setattr(
-        client.client_connection, "CreateItem", Mock(side_effect=AssertionError("Rust create fell back to the old request path"))
-    )
     return rust_create
 
 
 def assert_created(created, body, suppressed, rust_create):
-    if rust_create is not None:
-        rust_create.assert_called_once()
+    rust_create.assert_called_once()
     if suppressed:
         assert created == {}
     else:

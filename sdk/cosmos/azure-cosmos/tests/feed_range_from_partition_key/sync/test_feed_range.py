@@ -1,11 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Sync ``test_partition_key_to_feed_range`` test against the ``_backend="rust"`` path.
+"""Sync ``test_partition_key_to_feed_range`` test against the Rust path.
 
 Self-contained: builds its own database + container in ``setUp`` and deletes them in
-``tearDown``. The class name and method name match the source (apart from the method's
-``_rust`` suffix) at ``tests/test_feed_range.py``
-so test IDs differ by path and method suffix.
+``tearDown``.
 
 The parity suite only proves the two backends agree with each other; if both drifted the
 same way they would still pass while the value is wrong. This test pins the feed range for
@@ -39,7 +37,7 @@ KEY = os.environ.get(
 class TestFeedRange(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self._db_id = "legacy_feed_range_pk_sync_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = self.client.create_database(self._db_id)
@@ -60,7 +58,6 @@ class TestFeedRange(unittest.TestCase):
         Check the literal lower bound, successor upper bound, and inclusivity flags.
         This does not prove collision-free hashing or unique physical ownership.
         """
-        # Source: tests/test_feed_range.py::TestFeedRange.test_partition_key_to_feed_range
         feed_range = self.container.feed_range_from_partition_key("1")
         feed_range_epk = FeedRangeInternalEpk.from_json(feed_range)
         expected_range = Range(

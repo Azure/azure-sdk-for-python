@@ -79,14 +79,8 @@ fn prepare_python_from_many_threads_does_not_deadlock() {
     let modules = [
         ("azure.core.credentials", "AccessToken"),
         ("azure.cosmos._base", "create_scope_from_url"),
-        (
-            "azure.cosmos._auth_policy",
-            "CosmosBearerTokenCredentialPolicy",
-        ),
-        (
-            "azure.cosmos.aio._auth_policy_async",
-            "AsyncCosmosBearerTokenCredentialPolicy",
-        ),
+        ("azure.core.exceptions", "HttpResponseError"),
+        ("concurrent.futures", "Future"),
     ];
     thread::scope(|scope| {
         for index in 0..8 {

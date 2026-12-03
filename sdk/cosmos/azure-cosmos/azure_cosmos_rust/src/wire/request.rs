@@ -58,7 +58,7 @@ pub(crate) struct RequestHeadersAndOptions {
     /// Disabled: hedging is off for this call. Hedging: on, with the given
     /// threshold.
     pub(crate) availability_strategy: Option<AvailabilityStrategy>,
-    /// Read consistency for read calls, from a valid consistency level.
+    /// Read strategy override. `None` inherits the client setting.
     pub(crate) read_consistency_strategy: Option<ReadConsistencyStrategy>,
     /// How patch sends its conditions. Set only by the patch code.
     pub(crate) patch_strategy: Option<PatchStrategy>,
@@ -90,29 +90,6 @@ impl RequestHeadersAndOptions {
             utf8_decoding_mode: None,
             custom_headers: HashMap::new(),
         }
-    }
-}
-
-impl RequestHeadersAndOptions {
-    /// Read the x-ms-consistency-level header as a read consistency.
-    /// Returns `None` when the header is not set.
-    pub(crate) fn parse_read_consistency(&self) -> PyResult<Option<ReadConsistencyStrategy>> {
-        let Some(value) = self
-            .custom_headers
-            .get(&HeaderName::from_static("x-ms-consistency-level"))
-        else {
-            return Ok(None);
-        };
-        crate::runtime::read_consistency_from_str(value.as_str())
-            .map(Some)
-            .ok_or_else(|| {
-                PyValueError::new_err(format!(
-                    "Invalid per-call consistency {:?}; \
-                     supported levels are Eventual, ConsistentPrefix, Session, \
-                     BoundedStaleness, and Strong.",
-                    value.as_str(),
-                ))
-            })
     }
 }
 
@@ -1030,7 +1007,7 @@ mod tests {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             let attributes = PyDict::new_bound(py);
-            attributes.set_item("protocol_version", 3).unwrap();
+            attributes.set_item("protocol_version", 4).unwrap();
             attributes
                 .set_item("settings", crate::wire::settings::test_settings(py))
                 .unwrap();

@@ -5,9 +5,6 @@
 Covers key paths with quotes, nested and hierarchical keys, each JSON value type as a
 key, incomplete hierarchical keys (which the service rejects), suppressed responses and
 Unicode line separators.
-
-Each test also has a ``backend="core-python"`` case for the old request path. A normal
-run leaves those cases out; add ``--include-legacy-tests`` to run them.
 """
 
 from copy import deepcopy
@@ -44,16 +41,15 @@ def _case_params(*names, client_suppressed=(False, True)):
 
 
 def _create_partition_key_case(
-    variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
     target = make_variant_container(case["definition"])
     with clients.create_data_client(
-        _backend="rust" if backend == "rust" else "core-python",
         no_response_on_write=client_suppressed,
         timeout=30,
     ) as client:
         container = client.get_database_client(variant_database.id).get_container_client(target.id)
-        rust_create = observe_rust_create(monkeypatch, client, backend)
+        rust_create = observe_rust_create(monkeypatch, client)
         body = deepcopy(case["body"])
         created = container.create_item(body, **options)
         assert body == case["body"]
@@ -62,12 +58,12 @@ def _create_partition_key_case(
 
 
 def _reject_incomplete_partition_key(
-    variant_database, make_variant_container, monkeypatch, backend, definition, body, no_response
+    variant_database, make_variant_container, monkeypatch, definition, body, no_response
 ):
     target = make_variant_container(definition)
-    with clients.create_data_client(_backend="rust" if backend == "rust" else "core-python", timeout=30) as client:
+    with clients.create_data_client(timeout=30) as client:
         container = client.get_database_client(variant_database.id).get_container_client(target.id)
-        rust_create = observe_rust_create(monkeypatch, client, backend)
+        rust_create = observe_rust_create(monkeypatch, client)
         original = deepcopy(body)
         with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
             container.create_item(body, no_response=no_response)
@@ -92,11 +88,11 @@ def _hierarchical_scenarios(case_name, incomplete_id):
     return created + rejected
 
 
-def _round_trip_unicode(variant_database, make_variant_container, monkeypatch, backend, body):
+def _round_trip_unicode(variant_database, make_variant_container, monkeypatch, body):
     target = make_variant_container(PartitionKey(path="/pk"))
-    with clients.create_data_client(_backend=backend, timeout=30) as client:
+    with clients.create_data_client(timeout=30) as client:
         container = client.get_database_client(variant_database.id).get_container_client(target.id)
-        rust_create = observe_rust_create(monkeypatch, client, backend)
+        rust_create = observe_rust_create(monkeypatch, client)
         original = deepcopy(body)
         created = container.create_item(body)
         assert body == original
@@ -110,144 +106,122 @@ def _round_trip_unicode(variant_database, make_variant_container, monkeypatch, b
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hash-double-quoted", "hash-single-quoted", client_suppressed=(False,)))
 def test_partitioned_collection_partition_key_extraction_special_chars_rust(
-    variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_partitioned_collection_partition_key_extraction_special_chars
     _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
     )
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hash-double-quoted", "hash-single-quoted", client_suppressed=(True,)))
 def test_partitioned_collection_partition_key_extraction_special_chars_response_payload_on_write_disabled_rust(
-    variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_partitioned_collection_partition_key_extraction_special_chars
     _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
     )
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hash-nested", "hash-object-leaf", "hash-missing-descendant",
                                       client_suppressed=(False,)))
 def test_partitioned_collection_partition_key_extraction_rust(
-    variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_partitioned_collection_partition_key_extraction
     _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
     )
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hash-nested", "hash-object-leaf", "hash-missing-descendant",
                                       client_suppressed=(True,)))
 def test_partitioned_collection_partition_key_extraction_response_payload_on_write_disabled_rust(
-    variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_partitioned_collection_partition_key_extraction
     _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
     )
 
 
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADCircuitBreaker
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params(*SCALAR_CASES, client_suppressed=(False,)))
 def test_partitioned_collection_partition_key_value_types_rust(
-    variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    # Source: tests/test_crud.py::TestCRUDOperations.test_partitioned_collection_partition_key_value_types
     _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
     )
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params(*SCALAR_CASES, client_suppressed=(True,)))
 def test_partitioned_collection_partition_key_value_types_response_payload_on_write_disabled_rust(
-    variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_partitioned_collection_partition_key_value_types
     _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
     )
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("case,client_suppressed,options,suppressed",
                          _case_params("hierarchical-double-quoted", "hierarchical-single-quoted"))
 def test_partitioned_collection_partition_key_extraction_special_chars_subpartition_rust(
-    variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_partition_key_extraction_special_chars_subpartition
     _create_partition_key_case(
-        variant_database, make_variant_container, monkeypatch, backend, case, client_suppressed, options, suppressed
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
     )
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("scenario", _hierarchical_scenarios("hierarchical-nested", "missing-nested-components"))
 def test_partitioned_collection_partition_key_extraction_subpartition_rust(
-    variant_database, make_variant_container, monkeypatch, backend, scenario
+    variant_database, make_variant_container, monkeypatch, scenario
 ):
-    # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_partition_key_extraction_subpartition
-    scenario(variant_database, make_variant_container, monkeypatch, backend)
+    scenario(variant_database, make_variant_container, monkeypatch)
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("scenario", _hierarchical_scenarios("hierarchical-mixed-types", "missing-second-component"))
 def test_partitioned_collection_document_crud_and_query_subpartition_rust(
-    variant_database, make_variant_container, monkeypatch, backend, scenario
+    variant_database, make_variant_container, monkeypatch, scenario
 ):
-    # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_document_crud_and_query_subpartition
-    scenario(variant_database, make_variant_container, monkeypatch, backend)
+    scenario(variant_database, make_variant_container, monkeypatch)
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("body", [param for param in ENCODING_CASES if param.id == "unicode-separators"])
 def test_create_document_with_line_separator_para_seperator_next_line_unicodes_rust(
-    variant_database, make_variant_container, monkeypatch, backend, body
+    variant_database, make_variant_container, monkeypatch, body
 ):
-    # Source: tests/test_encoding.py::TestEncoding.test_create_document_with_line_separator_para_seperator_next_line_unicodes
-    _round_trip_unicode(variant_database, make_variant_container, monkeypatch, backend, body)
+    _round_trip_unicode(variant_database, make_variant_container, monkeypatch, body)
 
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
 @pytest.mark.parametrize("body", [param for param in ENCODING_CASES if param.id == "unicode-partition-key"])
-def test_unicode_characters_in_partition_key_rust(variant_database, make_variant_container, monkeypatch, backend, body):
-    # Source: tests/test_encoding.py::TestEncoding.test_unicode_characters_in_partition_key
-    _round_trip_unicode(variant_database, make_variant_container, monkeypatch, backend, body)
+def test_unicode_characters_in_partition_key_rust(variant_database, make_variant_container, monkeypatch, body):
+    _round_trip_unicode(variant_database, make_variant_container, monkeypatch, body)

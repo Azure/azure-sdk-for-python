@@ -44,6 +44,7 @@ class TestCommonOptionsTableContent(unittest.TestCase):
     """
 
     EXPECTED_ENTRIES = {
+        "read_consistency_strategy": "read_consistency_strategy",
         "utf8_decoding_mode": "utf8DecodingMode",
         "initial_headers": "initialHeaders",
         "access_condition": "accessCondition",

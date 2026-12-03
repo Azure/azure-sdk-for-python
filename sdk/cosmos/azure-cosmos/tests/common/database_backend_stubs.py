@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock
 from common.async_test_helpers import run_async
 
 from azure.core.utils import CaseInsensitiveDict
+from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.cosmos_backend import CosmosBackend
 from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
@@ -107,7 +108,7 @@ def make_database_read_case(is_async):
     )
     proxy_type = AsyncDatabaseProxy if is_async else DatabaseProxy
     return SimpleNamespace(
-        proxy=proxy_type(connection, "db1", properties={"id": "db1", "_etag": "old"}),
+        proxy=proxy_type(connection, "db1", properties={"id": "db1", "_etag": "old"}, _client_context=CosmosClientContext(sender)),
         connection=connection,
         sender=sender,
     )

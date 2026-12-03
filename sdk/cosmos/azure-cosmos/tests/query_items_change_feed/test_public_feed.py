@@ -2,7 +2,9 @@
 # Licensed under the MIT License.
 """Public change-feed scenarios on the configured Rust data client."""
 
+import base64
 import inspect
+import json
 from collections import Counter
 from dataclasses import replace
 
@@ -25,10 +27,10 @@ async def result(value):
 
 @pytest_asyncio.fixture
 async def containers(asynchronous):
-    with create_setup_client(_backend="rust") as setup:
+    with create_setup_client() as setup:
         db = setup.create_database(unique_database_id("change-feed-public"))
         try:
-            data = (create_data_client_async if asynchronous else create_data_client)(_backend="rust")
+            data = (create_data_client_async if asynchronous else create_data_client)()
             try:
                 if asynchronous:
                     await data.__aenter__()
@@ -59,7 +61,7 @@ async def poll(container, **kwargs):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_feed_range_sample_resumes_after_empty_page_rust(containers, asynchronous, monkeypatch, capsys):
-    # Source: (new) The shipped feed-range sample resumes with the page bookmark, not the service ETag.
+    # The shipped feed-range sample resumes with the page bookmark, not the service ETag.
     sample = load_change_feed_sample(asynchronous, monkeypatch, "feed_range_management")
     _, create = containers
     container = create(PartitionKey(path="/city"))
@@ -75,8 +77,6 @@ async def test_feed_range_sample_resumes_after_empty_page_rust(containers, async
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_query_items_change_feed_none_options_rust(containers, asynchronous):
-    # Source: tests/test_none_options.py::TestNoneOptions.test_query_items_change_feed_none_options
-    # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_query_items_change_feed_none_options_async
     _, create = containers
     container = create()
     for key in (None, "other"):
@@ -91,8 +91,6 @@ async def test_query_items_change_feed_none_options_rust(containers, asynchronou
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_partition_key_version_1_properties_rust(containers, asynchronous):
-    # Source: tests/test_changefeed_partition_key_variation.py::TestChangeFeedPKVariation.test_partition_key_version_1_properties
-    # Source: tests/test_changefeed_partition_key_variation_async.py::TestChangeFeedPKVariationAsync.test_partition_key_version_1_properties_async
     _, create = containers
     container = create(PartitionKey(path="/pk", version=1))
     properties = await result(container.read())
@@ -112,8 +110,6 @@ async def test_partition_key_version_1_properties_rust(containers, asynchronous)
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_container_recreate_change_feed_rust(containers, asynchronous):
-    # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_change_feed
-    # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_recreate_change_feed
     db, create = containers
     reader = create()
     await result(reader.create_item({"id": "old", "pk": "a"}))
@@ -132,8 +128,6 @@ async def test_container_recreate_change_feed_rust(containers, asynchronous):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [pytest.param(False, marks=pytest.mark.unittest), True], ids=["sync", "async"])
 async def test_query_change_feed_all_versions_and_deletes_rust(containers, asynchronous):
-    # Source: tests/test_change_feed_all_versions.py::TestChangeAllVersionsFeed.test_query_change_feed_all_versions_and_deletes
-    # Source: tests/test_change_feed_all_versions_async.py::TestAllVersionsChangeFeedAsync.test_query_change_feed_all_versions_and_deletes_async
     _, create = containers
     container = create(**({"change_feed_policy": {"retentionDuration": 10}} if TestSettings.is_emulator else {}))
     mode = "AllVersionsAndDeletes"
@@ -172,8 +166,6 @@ async def test_query_change_feed_all_versions_and_deletes_rust(containers, async
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [pytest.param(False, marks=pytest.mark.unittest), True], ids=["sync", "async"])
 async def test_query_change_feed_all_versions_and_deletes_errors_rust(containers, asynchronous):
-    # Source: tests/test_change_feed_all_versions.py::TestChangeAllVersionsFeed.test_query_change_feed_all_versions_and_deletes_errors
-    # Source: tests/test_change_feed_all_versions_async.py::TestAllVersionsChangeFeedAsync.test_query_change_feed_all_versions_and_deletes_errors_async
     _, create = containers
     container = create()
     for options in ({"mode": "invalid"}, {"start_time": 1.2}, {"start_time": "invalid"},
@@ -188,16 +180,35 @@ async def test_query_change_feed_all_versions_and_deletes_errors_rust(containers
     with pytest.raises(TypeError):
         container.query_items_change_feed("0", False, "token", 10)
 
+    # The original checkpoint omitted mode. Rust rejects legacy checkpoints
+    # rather than parsing them to report which field is missing.
+    bounds = {"isMaxInclusive": False, "isMinInclusive": True, "min": "", "max": "FF"}
+    split = "1FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+    saved = {
+        "containerRid": "",
+        "startFrom": {"Type": "Now"},
+        "continuation": {
+            "Range": bounds,
+            "continuation": [
+                {"range": dict(bounds, max=split), "token": '"1"'},
+                {"range": dict(bounds, min=split), "token": '"1"'},
+            ],
+            "rid": "ksMfAMrReEg=",
+            "v": "v2",
+        },
+    }
+    token = base64.b64encode(json.dumps(saved).encode()).decode()
+    with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
+        container.query_items_change_feed(continuation=token)
+
 
 @pytest.mark.cosmosQuery
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosAADCircuitBreaker
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [pytest.param(False, marks=pytest.mark.unittest), True], ids=["sync", "async"])
-@pytest.mark.skip(reason="driver-gap: gap 21, a whole-container poll cannot cover multiple physical partitions.")
+@pytest.mark.skip(reason="driver-gap: a whole-container poll cannot cover multiple physical partitions.")
 async def test_query_change_feed_with_multi_partition_rust(containers, asynchronous):
-    # Source: tests/test_change_feed.py::TestChangeFeed.test_query_change_feed_with_multi_partition
-    # Source: tests/test_change_feed_async.py::TestChangeFeedAsync.test_query_change_feed_with_multi_partition_async
     _, create = containers
     container = create(offer_throughput=11000)
     for i in range(4):
@@ -212,8 +223,6 @@ async def test_query_change_feed_with_multi_partition_rust(containers, asynchron
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_query_change_feed_with_pk_rust(containers, asynchronous):
-    # Source: tests/test_query_cross_partition.py::TestCrossPartitionQuery.test_query_change_feed_with_pk
-    # Source: tests/test_query_cross_partition_async.py::TestQueryCrossPartitionAsync.test_query_change_feed_with_pk_async
     _, create = containers
     container = create(offer_throughput=TestSettings.THROUGHPUT_FOR_2_PARTITIONS)
     rows, start = await poll(container, partition_key="pk", start_time="Beginning")
@@ -237,8 +246,6 @@ async def test_query_change_feed_with_pk_rust(containers, asynchronous):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_pkrange_in_change_feed_rust(containers, asynchronous):
-    # Source: tests/test_shared_cache_integration.py::TestSharedCacheIntegration.test_pkrange_in_change_feed
-    # Source: tests/test_shared_cache_integration_async.py::TestSharedCacheIntegrationAsync.test_pkrange_in_change_feed_async
     _, create = containers
     container = create()
     for key in ("first", "other"):
@@ -254,8 +261,6 @@ async def test_pkrange_in_change_feed_rust(containers, asynchronous):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_change_feed_read_timeout_replacement_rust(containers, asynchronous):
-    # Source: tests/test_read_timeout_propagation.py::TestReadTimeoutPropagation.test_per_call_read_timeout_propagates_to_change_feed
-    # Source: tests/test_read_timeout_propagation_async.py::TestReadTimeoutPropagationAsync.test_per_call_read_timeout_propagates_to_change_feed_async
     _, create = containers
     container = create()
     with pytest.raises(TypeError, match="read_timeout"):
@@ -272,11 +277,9 @@ async def test_change_feed_read_timeout_replacement_rust(containers, asynchronou
 @pytest.mark.parametrize("test_data", read_item_test_data())
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_query_items_change_feed_excluded_locations_rust(regional_container, test_data, asynchronous):
-    # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_query_items_change_feed
-    # Source: tests/test_excluded_locations_async.py::TestExcludedLocationsAsync.test_query_items_change_feed_async
     preferred, client_excluded, per_call, expected = test_data
     client = (create_data_client_async if asynchronous else create_data_client)(
-        _backend="rust", preferred_locations=preferred, excluded_locations=client_excluded
+        preferred_locations=preferred, excluded_locations=client_excluded
     )
     try:
         if asynchronous:
@@ -287,7 +290,7 @@ async def test_query_items_change_feed_excluded_locations_rust(regional_containe
         container._client_context = replace(container._client_context, telemetry_handlers=(
             _telemetry.CompletionHandler(completions.append, collect_attempts=True),
         ))
-        # A complete key keeps the region check independent of multi-partition polling (gap 21).
+        # A complete key keeps the region check independent of multi-partition polling.
         options = {} if per_call is None else {"excluded_locations": per_call}
         rows, _ = await poll(container, partition_key=["value1", "value2"], start_time="Beginning", **options)
         assert [r["id"] for r in rows] == ["doc1"]

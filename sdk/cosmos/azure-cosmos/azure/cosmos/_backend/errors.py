@@ -12,7 +12,7 @@ UNSUPPORTED_AGGREGATE_QUERY_MESSAGE = (
 
 
 class PagePreflightError(RuntimeError):
-    """The native extension is absent or the requested paging mode is unsupported."""
+    """The Rust extension is missing or the requested paging mode is not supported."""
 
 
 class UnsupportedQueryError(RuntimeError):

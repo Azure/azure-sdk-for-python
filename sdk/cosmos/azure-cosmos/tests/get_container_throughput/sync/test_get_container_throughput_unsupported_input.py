@@ -1,6 +1,5 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Container ``get_throughput`` on Rust rejects unsupported input before any service call."""
 
 import os
@@ -19,17 +18,16 @@ pytestmark = [pytest.mark.cosmosEmulator]
 def test_get_container_throughput_unsupported_input_raises_type_error_rust(monkeypatch, options):
     """Unsupported options raise TypeError before the read.
 
-    Nothing reaches the Rust binding, container metadata, or a legacy QueryOffers fallback.
+    Nothing reaches the Rust binding or container metadata.
     """
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client("not-requested").get_container_client("not-requested")
 
         def forbidden(*args, **kwargs):
-            pytest.fail("unsupported input reached metadata or legacy query")
+            pytest.fail("unsupported input reached container metadata")
 
         monkeypatch.setattr(container, "_get_properties", forbidden)
         monkeypatch.setattr(container, "read", forbidden)
-        monkeypatch.setattr(client.client_connection, "QueryOffers", forbidden)
 
         before = _binding_operation_count()
         with pytest.raises(TypeError, match="container throughput read does not support"):

@@ -50,7 +50,6 @@ import azure.cosmos.aio._cosmos_client as async_cosmos_client_module
 import azure.cosmos.cosmos_client as sync_cosmos_client_module
 import azure.cosmos.aio._backend.binding_adapter as async_adapter_module
 import azure.cosmos._backend.binding_adapter as sync_adapter_module
-from azure.cosmos._backend.constants import BACKEND_ENV_VAR, BACKEND_NAME_RUST
 
 SYNC_URL = "https://close-sync.documents.azure.com"
 ASYNC_URL = "https://close-async.documents.azure.com"
@@ -496,43 +495,18 @@ def test_cancelling_one_waiting_request_does_not_stop_handle_opening_rust(monkey
 def _make_sync_client(monkeypatch):
     """Build a sync client that sends no requests.
 
-    The client's internal connection object (``client_connection``) is a
-    MagicMock, so no network connection is made. The adapter is real, but its
-    handle is never opened, because no request is sent.
+    The adapter opens its handle only when needed.
     """
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    monkeypatch.setattr(
-        sync_cosmos_client_module, "CosmosClientConnection", MagicMock()
+    return sync_cosmos_client_module.CosmosClient(
+        SYNC_URL, "key"
     )
-    client = sync_cosmos_client_module.CosmosClient(
-        SYNC_URL, "key", _backend=BACKEND_NAME_RUST
-    )
-    # Give the connection an HTTP pipeline, as if a request had already been sent,
-    # so close has a pipeline to close.
-    client.client_connection.pipeline_client = MagicMock()
-    return client
 
 
 def _make_async_client(monkeypatch):
-    """Build an async client that sends no requests.
-
-    The async client awaits several connection methods when it opens and closes,
-    so those are replaced with AsyncMock, because a plain MagicMock cannot be
-    awaited. The adapter's ``initialize`` is replaced too, so no handle is opened.
-    """
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    monkeypatch.setattr(
-        async_cosmos_client_module, "CosmosClientConnection", MagicMock()
-    )
+    """Build an async client without opening a network connection during initialization."""
     client = async_cosmos_client_module.CosmosClient(
-        ASYNC_URL, "key", _backend=BACKEND_NAME_RUST
+        ASYNC_URL, "key"
     )
-    connection = client.client_connection
-    connection._setup = AsyncMock()
-    connection._global_endpoint_manager.close = AsyncMock()
-    connection.pipeline_client.__aenter__ = AsyncMock()
-    connection.pipeline_client.__aexit__ = AsyncMock()
-    connection._close_pipeline = connection.pipeline_client.__aexit__
     monkeypatch.setattr(client._adapter, "initialize", AsyncMock())
     return client
 
@@ -560,7 +534,7 @@ def _record_async_adapter_closes(monkeypatch, client):
 
 
 def test_sync_close_closes_the_adapter_rust(monkeypatch):
-    """``close()`` closes the adapter, not only the HTTP connection."""
+    """``close()`` closes the adapter."""
     client = _make_sync_client(monkeypatch)
     calls = _record_adapter_closes(monkeypatch, client)
 
@@ -581,8 +555,7 @@ def test_sync_with_block_exit_closes_the_adapter_rust(monkeypatch):
 
 
 def test_sync_close_twice_does_not_raise_rust(monkeypatch):
-    """Closing twice does not raise, closes the HTTP connection each time, and
-    each close calls the adapter's close.
+    """Closing twice does not raise and calls the adapter's close each time.
 
     The adapter itself makes the second call do nothing; that is tested
     separately.
@@ -594,45 +567,6 @@ def test_sync_close_twice_does_not_raise_rust(monkeypatch):
     client.close()
 
     assert calls == ["close", "close"]
-    assert client.client_connection.pipeline_client.__exit__.call_count == 2
-
-
-def test_sync_adapter_close_error_still_releases_routing_cache_rust(monkeypatch):
-    """The SDK keeps a cache of how each container's data is split into partitions
-    (the routing cache). Clients for the same account share it, and each client
-    gives up its share on close.
-
-    If the adapter's close raises, close logs the error and still gives up the
-    client's share.
-    """
-    client = _make_sync_client(monkeypatch)
-
-    def _raise():
-        raise RuntimeError("driver refused to close")
-
-    monkeypatch.setattr(client._adapter, "close", _raise)
-
-    client.close()
-
-    assert client.client_connection._routing_map_provider.release.called
-
-
-def test_sync_http_close_error_still_closes_the_adapter_rust(monkeypatch):
-    """Close shuts down the HTTP connection first, then the adapter.
-
-    If closing the HTTP connection raises, the adapter is still closed and the
-    HTTP error reaches the caller.
-    """
-    client = _make_sync_client(monkeypatch)
-    calls = _record_adapter_closes(monkeypatch, client)
-    client.client_connection.pipeline_client.__exit__.side_effect = RuntimeError(
-        "transport already gone"
-    )
-
-    with pytest.raises(RuntimeError):
-        client.close()
-
-    assert calls == ["close"]
 
 
 @pytest.mark.asyncio
@@ -662,8 +596,7 @@ async def test_async_with_block_exit_closes_the_adapter_rust(monkeypatch):
 async def test_async_close_awaits_the_adapter_close_rust(monkeypatch):
     """The client awaits the adapter's async close, instead of only calling it.
 
-    The fake close records that it ran and then raises. The client logs the
-    error and still releases its routing cache share.
+    The fake close records that it ran and then raises, without failing client close.
     """
     client = _make_async_client(monkeypatch)
     awaited = []
@@ -677,13 +610,11 @@ async def test_async_close_awaits_the_adapter_close_rust(monkeypatch):
     await client.close()
 
     assert awaited == ["awaited"]
-    assert client.client_connection._routing_map_provider.release.called
 
 
 @pytest.mark.asyncio
 async def test_async_close_twice_does_not_raise_rust(monkeypatch):
-    """Closing an async client twice does not raise, closes the HTTP connection
-    each time, and each close calls the adapter's close."""
+    """Closing an async client twice does not raise and calls the adapter's close each time."""
     client = _make_async_client(monkeypatch)
     calls = _record_async_adapter_closes(monkeypatch, client)
 
@@ -691,19 +622,17 @@ async def test_async_close_twice_does_not_raise_rust(monkeypatch):
     await client.close()
 
     assert calls == ["close", "close"]
-    assert client.client_connection.pipeline_client.__aexit__.await_count == 2
 
 
 def test_sync_close_uses_the_clients_own_adapter_rust(monkeypatch):
     """Close finds the adapter on the client itself, not through
-    ``client_connection``.
+    ``_response_state``.
 
-    The test deletes ``client_connection``'s reference to the adapter
-    (``_backend``), and close still closes the adapter once.
+    Removing the header state does not prevent close from closing the adapter once.
     """
     client = _make_sync_client(monkeypatch)
     calls = _record_adapter_closes(monkeypatch, client)
-    del client.client_connection._backend
+    del client._response_state
 
     assert client.close() is None
 
@@ -715,7 +644,7 @@ async def test_async_close_uses_the_clients_own_adapter_rust(monkeypatch):
     """The async version of ``test_sync_close_uses_the_clients_own_adapter_rust``."""
     client = _make_async_client(monkeypatch)
     calls = _record_async_adapter_closes(monkeypatch, client)
-    del client.client_connection._backend
+    del client._response_state
 
     assert await client.close() is None
 
@@ -819,7 +748,6 @@ def test_second_async_close_waits_for_cleanup_in_progress_rust(monkeypatch, canc
                 first.cancel()
                 with pytest.raises(asyncio.CancelledError):
                     await first
-                client.client_connection._routing_map_provider.release.assert_called_once_with()
             second = asyncio.create_task(client.close())
             with pytest.raises(asyncio.TimeoutError):
                 await asyncio.wait_for(asyncio.shield(second), 0.05)
@@ -936,65 +864,6 @@ def test_async_close_cleanup_error_reaches_every_caller_rust(monkeypatch, caplog
     assert str(cleanup_error) not in caplog.text
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("phase", ["account-refresh", "http", "adapter"])
-@pytest.mark.parametrize("context_manager", [False, True])
-async def test_cancelled_async_close_releases_only_its_routing_cache_share_rust(
-    monkeypatch, phase, context_manager
-):
-    """Async close has four steps: stop the task that refreshes account details,
-    close the HTTP connection, close the adapter, and give up the client's
-    routing cache share.
-
-    If one step is cancelled, the other steps still run, and the client gives up
-    only its own share; another client for the same account keeps its share.
-    Closing again does not give up the share a second time. This is checked for
-    ``close()`` and for leaving an ``async with`` block.
-    """
-    from types import SimpleNamespace
-    from azure.cosmos._routing.aio import routing_map_provider
-
-    client = _make_async_client(monkeypatch)
-    connection = SimpleNamespace(url_connection=ASYNC_URL)
-    # Two routing cache shares for the same account: one for this client, one for
-    # another client.
-    this_clients_share = routing_map_provider.PartitionKeyRangeCache(connection)
-    other_clients_share = routing_map_provider.PartitionKeyRangeCache(connection)
-    client.client_connection._routing_map_provider = this_clients_share
-    endpoint = this_clients_share._endpoint
-    steps = {
-        "account-refresh": client.client_connection._global_endpoint_manager.close,
-        "http": client.client_connection.pipeline_client.__aexit__,
-        "adapter": AsyncMock(),
-    }
-    monkeypatch.setattr(client._adapter, "close", steps["adapter"])
-    steps[phase].side_effect = asyncio.CancelledError()
-    try:
-        assert routing_map_provider._shared_cache_refcounts[endpoint] == 2
-        with pytest.raises(asyncio.CancelledError):
-            if context_manager:
-                async with client:
-                    pass
-            else:
-                await client.close()
-
-        assert this_clients_share._released
-        assert not other_clients_share._released
-        assert routing_map_provider._shared_cache_refcounts[endpoint] == 1
-        for stage in steps.values():
-            stage.assert_awaited_once()
-
-        steps[phase].side_effect = None
-        await client.close()
-        assert routing_map_provider._shared_cache_refcounts[endpoint] == 1
-        other_clients_share.release()
-        assert endpoint not in routing_map_provider._shared_cache_refcounts
-        assert endpoint not in routing_map_provider._shared_routing_map_cache
-    finally:
-        this_clients_share.release()
-        other_clients_share.release()
-
-
 def test_async_close_on_two_event_loops_shares_one_cleanup_rust(monkeypatch):
     """Two close calls on two event loops, each on its own thread, wait for the
     same cleanup.
@@ -1101,29 +970,6 @@ async def test_async_close_logs_release_errors_without_raising_rust(
     token_helper._close_cosmos_async_bridge.assert_called_once()
 
 
-@pytest.mark.asyncio
-async def test_async_http_close_error_reaches_caller_after_adapter_close_rust(
-    monkeypatch,
-):
-    """If closing the HTTP connection raises, close raises that same error to the
-    caller. The adapter is still closed, once, before the error reaches the
-    caller.
-
-    This is different from the test above: errors releasing the handle or token
-    helper are only logged, but an HTTP close error is raised.
-    """
-    client = _make_async_client(monkeypatch)
-    adapter_closes = _record_async_adapter_closes(monkeypatch, client)
-    http_close_error = RuntimeError("HTTP close failed")
-    client.client_connection.pipeline_client.__aexit__.side_effect = http_close_error
-
-    with pytest.raises(RuntimeError) as raised:
-        await client.close()
-
-    assert raised.value is http_close_error
-    assert adapter_closes == ["close"]
-
-
 @pytest.mark.parametrize(
     "client_type, asynchronous",
     [
@@ -1145,8 +991,7 @@ def test_close_signature_rust(client_type, asynchronous):
 def test_close_rejects_request_options_before_cleanup_rust(monkeypatch, asynchronous, option):
     """close does not accept request options such as ``timeout``.
 
-    Passing one raises TypeError before any cleanup starts: the adapter is not
-    marked as closing, and the routing cache share is kept.
+    Passing one raises TypeError before the adapter starts closing.
     """
     make_client = _make_async_client if asynchronous else _make_sync_client
     client = make_client(monkeypatch)
@@ -1154,7 +999,6 @@ def test_close_rejects_request_options_before_cleanup_rust(monkeypatch, asynchro
         with pytest.raises(TypeError, match=option):
             client.close(**{option: None})
         assert not client._adapter._closing
-        client.client_connection._routing_map_provider.release.assert_not_called()
     finally:
         if asynchronous:
             asyncio.run(client.close())
@@ -1166,17 +1010,12 @@ def test_close_rejects_request_options_before_cleanup_rust(monkeypatch, asynchro
 async def test_async_close_does_not_start_until_awaited_rust(monkeypatch):
     """Calling async ``close()`` without awaiting it does nothing yet.
 
-    The adapter is not marked as closing, the account refresh task and HTTP
-    connection stay open, and the routing cache share is kept. Awaiting it does
-    the close.
+    The adapter is not marked as closing until the call is awaited.
     """
     client = _make_async_client(monkeypatch)
     close_call = client.close()
     try:
         assert not client._adapter._closing
-        client.client_connection._global_endpoint_manager.close.assert_not_awaited()
-        client.client_connection.pipeline_client.__aexit__.assert_not_awaited()
-        client.client_connection._routing_map_provider.release.assert_not_called()
     finally:
         assert await close_call is None
     assert client._adapter._closing
@@ -1406,57 +1245,36 @@ async def test_close_cleans_up_on_calling_thread_if_background_work_fails_rust(
     assert "Background client cleanup did not complete" in caplog.text
 
 
-@pytest.mark.parametrize("http_close_fails", [False, True])
-def test_sync_with_block_error_precedence_rust(
-    monkeypatch, http_close_fails
-):
-    """When leaving a ``with`` block fails in more than one way, this checks which
-    error the caller sees.
-
-    Closing the adapter fails in both runs, and that error is only logged. If
-    closing the HTTP connection also fails, its error replaces the error raised
-    inside the block. Otherwise the error raised inside the block reaches the
-    caller.
-    """
+def test_sync_with_block_error_precedence_rust(monkeypatch, caplog):
+    """An adapter close failure is logged and the block error reaches the caller unchanged."""
     client = _make_sync_client(monkeypatch)
     application_error = ValueError("application failed")
-    http_close_error = RuntimeError("HTTP close failed")
     monkeypatch.setattr(
         client._adapter,
         "close",
         MagicMock(side_effect=RuntimeError("adapter close failed")),
     )
-    if http_close_fails:
-        client.client_connection.pipeline_client.__exit__.side_effect = http_close_error
-    expected = http_close_error if http_close_fails else application_error
-
-    with pytest.raises(type(expected)) as raised:
+    with pytest.raises(ValueError) as raised:
         with client:
             raise application_error
 
-    assert raised.value is expected
+    assert raised.value is application_error
+    assert "Failed closing client backend" in caplog.text
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("http_close_fails", [False, True])
-async def test_async_with_block_error_precedence_rust(
-    monkeypatch, http_close_fails
-):
+async def test_async_with_block_error_precedence_rust(monkeypatch, caplog):
     """The same check for an ``async with`` block."""
     client = _make_async_client(monkeypatch)
     application_error = ValueError("application failed")
-    http_close_error = RuntimeError("HTTP close failed")
     monkeypatch.setattr(
         client._adapter,
         "close",
         AsyncMock(side_effect=RuntimeError("adapter close failed")),
     )
-    if http_close_fails:
-        client.client_connection.pipeline_client.__aexit__.side_effect = http_close_error
-    expected = http_close_error if http_close_fails else application_error
-
-    with pytest.raises(type(expected)) as raised:
+    with pytest.raises(ValueError) as raised:
         async with client:
             raise application_error
 
-    assert raised.value is expected
+    assert raised.value is application_error
+    assert "Failed closing async client backend" in caplog.text

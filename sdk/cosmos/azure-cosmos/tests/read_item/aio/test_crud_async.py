@@ -2,10 +2,8 @@
 # Licensed under the MIT License.
 """Copy the item-read portion of the original async dictionary/object CRUD test.
 
-Source: tests/test_crud_async.py::TestCRUDOperationsAsync::
-test_get_resource_with_dictionary_and_object_async. Unrelated resource and
-script assertions are not included. Item setup, the delay, reads and assertions
-are retained; the original source is unchanged.
+Unrelated resource and script assertions are not included. Item setup, the delay, reads and
+assertions are retained.
 """
 
 from asyncio import sleep
@@ -25,10 +23,10 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         # Key client owns the database and container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
-        self.key_client = create_setup_client_async(_backend="rust")
+        self.key_client = create_setup_client_async()
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         key_database = await self.key_client.create_database("read_dictionary_" + uuid.uuid4().hex)
@@ -38,7 +36,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         self.container = self.client.get_database_client(key_database.id).get_container_client("orders")
 
     async def test_get_resource_with_dictionary_and_object_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_get_resource_with_dictionary_and_object_async
         created_container = self.container
         created_item = await created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'})
         await sleep(5)

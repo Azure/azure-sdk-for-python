@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from . import operations as ops
+from .read_consistency import validate_read_consistency_strategy
+
+_NOT_A_READ = object()
 
 GET_OR_CREATE_DATABASE = "create_database_if_not_exists"
 GET_OR_CREATE_CONTAINER = "create_container_if_not_exists"
@@ -26,6 +29,9 @@ def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
     for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options")):
         if not isinstance(options, Mapping):
             continue
+        for name in ("consistency_level", "consistencyLevel"):
+            if name in options:
+                raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
         if "retry_throttle_backoff_max" in options:
             raise TypeError(
                 "retry_throttle_backoff_max has been renamed; "
@@ -55,7 +61,7 @@ def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
 
 def prepare_operation_kwargs(
     proxy: Any, kwargs: dict[str, Any], *, strategy: Any = None, headers: Any = None,
-    inherit_timeout: bool = True,
+    inherit_timeout: bool = True, read_consistency_strategy: Any = _NOT_A_READ,
 ) -> None:
     """Validate operation options and apply the client timeout when inheritance is enabled.
 
@@ -67,21 +73,19 @@ def prepare_operation_kwargs(
     :paramtype strategy: typing.Any
     :keyword headers: Initial headers to check.
     :paramtype headers: typing.Any
+    :keyword read_consistency_strategy: Optional override on a supported read; omitted on other operations.
+    :paramtype read_consistency_strategy: str or None
     :keyword inherit_timeout: Whether to add the client's default timeout when the call did not set one.
     :paramtype inherit_timeout: bool
     """
     reject_removed_options(kwargs)
+    if read_consistency_strategy is _NOT_A_READ:
+        for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options")):
+            if isinstance(options, Mapping) and "read_consistency_strategy" in options:
+                raise TypeError("read_consistency_strategy is supported only on read operations.")
+    elif read_consistency_strategy is not None:
+        kwargs["read_consistency_strategy"] = read_consistency_strategy
     context = getattr(proxy, "_client_context", None)
-    backend = context.adapter if context is not None else getattr(
-        proxy.client_connection, "__dict__", {}
-    ).get("_backend")
-    if backend is not None and backend.name == "core-python":
-        for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options")):
-            if isinstance(options, Mapping) and (
-                "utf8_decoding_mode" in options or "utf8DecodingMode" in options
-            ):
-                raise ValueError("utf8_decoding_mode is supported only by the Rust backend.")
-        return
     reject_unsupported_arguments(kwargs, strategy=strategy, headers=headers)
     if inherit_timeout and context is not None:
         context.defaults.apply_timeout(kwargs)
@@ -96,11 +100,11 @@ def reject_unsupported_arguments(
     :type kwargs: typing.Mapping[str, typing.Any]
     :keyword strategy: Availability strategy to check for unsupported threshold steps.
     :paramtype strategy: typing.Any
-    :keyword headers: Initial header overrides to check for unsupported trigger headers.
+    :keyword headers: Initial overrides to check for unsupported trigger and consistency headers.
     :paramtype headers: typing.Any
     """
     from .._availability_strategy_config import THRESHOLD_STEPS_ERROR, reject_threshold_steps
-    from .request_settings import reject_trigger_header, reject_trigger_option
+    from .request_settings import reject_unsupported_header, reject_trigger_option
 
     reject_threshold_steps(strategy)
     for options in (
@@ -124,14 +128,16 @@ def reject_unsupported_arguments(
                 raise TypeError(THRESHOLD_STEPS_ERROR)
             reject_trigger_option(name)
             if isinstance(name, str):
-                reject_trigger_header(name)
+                reject_unsupported_header(name)
             if name in ("availability_strategy", "availabilityStrategy"):
                 reject_threshold_steps(value)
+            if name == "read_consistency_strategy":
+                validate_read_consistency_strategy(value)
             if name in ("initial_headers", "initialHeaders", "headers") and isinstance(value, Mapping):
                 for header in value:
                     if not isinstance(header, str):
                         raise TypeError("Request header names must be strings.")
-                    reject_trigger_header(header)
+                    reject_unsupported_header(header)
 
 
 @dataclass(frozen=True)
@@ -241,6 +247,10 @@ CAPABILITIES: dict[str, OpCapability] = {
         frozenset({ops.OP_DELETE_ITEM}),
         unsupported_error_type=TypeError,
     ),
+    ops.OP_DELETE_PARTITION: OpCapability(
+        frozenset({ops.OP_DELETE_PARTITION}),
+        unsupported_error_type=TypeError,
+    ),
     ops.OP_PATCH_ITEM: OpCapability(
         frozenset({ops.OP_PATCH_ITEM}),
         unsupported_error_type=TypeError,
@@ -323,7 +333,6 @@ class OperationRouting:
 
     ``capability`` can name a multi-step call whose rules differ from those of
     one step. For example, get-or-create must support both reading and creating.
-    The private legacy test branch skips Rust checks and prepared request building.
     """
 
     op: str

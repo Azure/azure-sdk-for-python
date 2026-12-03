@@ -1,13 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Sync ``test_container_replace_item_throughput_bucket`` on the
-``_backend="rust"`` path.
+Rust path.
 
-Copied from ``tests/test_headers.py``; the class and method names match
-the source (apart from the method's ``_rust`` suffix) so the parity reporter can pair
-the core-python and Rust
-runs. Builds its own database + container through a key client; the tested
-operations run on the data client (AAD in the cosmosAAD* lanes).
+Builds its own database + container through a key client; the tested operations run on the
+data client (AAD in the cosmosAAD* lanes).
 
 Run: ``pytest --noconftest tests/replace_item/sync/test_headers.py -v``
 """
@@ -33,10 +30,10 @@ class TestHeaders(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         cls.key_client = create_setup_client()
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls._db_id = "legacy_ri_headers_" + uuid.uuid4().hex[:8]
         cls._container_id = "c_" + uuid.uuid4().hex[:8]
         cls.database = cls.key_client.create_database(cls._db_id)
@@ -58,7 +55,6 @@ class TestHeaders(unittest.TestCase):
 
     def test_container_replace_item_throughput_bucket_rust(self):
         """Verify the operation prepares the requested throughput bucket."""
-        # Source: tests/test_headers.py::TestHeaders.test_container_replace_item_throughput_bucket
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
         binding = importlib.import_module(type(self.client._adapter).__module__)._rust_module
         with patch.object(binding, "replace_item", wraps=binding.replace_item) as operation:

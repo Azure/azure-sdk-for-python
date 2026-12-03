@@ -13,10 +13,9 @@ from get_container_client._fixtures import SyncContainerCase
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperations(SyncContainerCase):
     def setUp(self):
-        self.prepare_container(clients.create_data_client(_backend="rust"))
+        self.prepare_container(clients.create_data_client())
 
     def test_get_resource_with_dictionary_and_object_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_get_resource_with_dictionary_and_object
         created_db = self.databaseForTest
 
         created_container = self.databaseForTest.get_container_client(self.container_id)

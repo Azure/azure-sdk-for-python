@@ -21,7 +21,6 @@ import time
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterator, Optional, TypeVar, overload
 
-from ._constants import _Constants, TimeoutScope
 from ._telemetry import bind_operation_task
 from .exceptions import CosmosClientTimeoutError
 
@@ -51,51 +50,6 @@ def remaining_timeout(deadline: Optional[float]) -> Optional[float]:
     if remaining <= 0:
         raise CosmosClientTimeoutError()
     return remaining
-
-
-def legacy_deadline_options(options: Any, deadline: Optional[float]) -> dict[str, Any]:
-    """Copy legacy options and give them only the remaining operation time.
-
-    Keep the original deadline in _item_operation_deadline. Legacy timeout
-    handling also needs a time.time() start value and the remaining duration;
-    those use a different clock from the deadline.
-
-    :param options: Legacy request options to copy, or a falsy value for an empty mapping.
-    :type options: Any
-    :param deadline: Absolute monotonic deadline, or None for no deadline.
-    :type deadline: float or None
-    :return: Copied options with the remaining budget and legacy operation timing fields.
-    :rtype: dict[str, Any]
-    """
-    result = dict(options or {})
-    remaining = remaining_timeout(deadline)
-    if remaining is not None:
-        result["timeout"] = remaining
-        result[_Constants.OperationStartTime] = time.time()
-        result[_Constants.TimeoutScope] = TimeoutScope.OPERATION
-        result["_item_operation_deadline"] = deadline
-    return result
-
-
-def legacy_deadline_kwargs(kwargs: Any, deadline: Optional[float]) -> dict[str, Any]:
-    """Copy keyword arguments and set the timeout used by legacy item retries.
-
-    Use remaining seconds rather than restarting the original timeout.
-    With no deadline, return a copy without changing its timeout settings.
-
-    :param kwargs: Legacy keyword arguments to copy, or a falsy value for an empty mapping.
-    :type kwargs: Any
-    :param deadline: Absolute monotonic deadline, or None for no deadline.
-    :type deadline: float or None
-    :return: Copied arguments with remaining timeout and operation start time when limited.
-    :rtype: dict[str, Any]
-    """
-    result = dict(kwargs or {})
-    remaining = remaining_timeout(deadline)
-    if remaining is not None:
-        result["timeout"] = remaining
-        result[_Constants.OperationStartTime] = time.time()
-    return result
 
 
 async def run_with_deadline(operation: Callable[[], Awaitable[_T]], deadline: Optional[float]) -> _T:

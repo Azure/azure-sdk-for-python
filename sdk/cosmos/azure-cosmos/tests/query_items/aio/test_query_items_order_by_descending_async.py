@@ -1,6 +1,5 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Async partition-scoped ``ORDER BY ... DESC`` queries on Rust return rows in descending order."""
 
 import os
@@ -19,7 +18,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 def database_id():
     """Orders for two customers in a throwaway database."""
     name = "rust_query_desc_a_" + uuid.uuid4().hex
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         try:
             database = client.create_database(name)
             orders = database.create_container(id="orders", partition_key=PartitionKey(path="/customerId"))
@@ -39,7 +38,7 @@ def database_id():
 
 async def test_query_order_by_descending_offset_limit_returns_second_largest_async_rust(database_id):
     """ORDER BY amount DESC with OFFSET 1 LIMIT 1 returns exactly the second-largest row, order-1."""
-    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client("orders")
 
         async def consume():

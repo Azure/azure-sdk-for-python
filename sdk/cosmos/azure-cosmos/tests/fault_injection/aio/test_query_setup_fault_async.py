@@ -54,8 +54,7 @@ async def test_query_setup_error_retries_same_iterator_async_rust(
     async with CosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        _backend="rust",
-        consistency_level="Session",
+        read_consistency_strategy="Session",
         retry_throttle_total=0,
         _fault_injection_rules=setup_rules(metadata_id, guard_id, observer.id, inject),
     ) as client:

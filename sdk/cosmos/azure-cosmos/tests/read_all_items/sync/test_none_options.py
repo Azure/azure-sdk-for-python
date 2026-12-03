@@ -1,12 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Sync ``test_container_read_all_items_none_options`` test against the
-``_backend="rust"`` path.
+Rust path.
 
 Self-contained: builds its own database + container in ``setUp`` and
-deletes them in ``tearDown``. The class name and method name match the
-source (apart from the method's ``_rust`` suffix) at ``tests/test_none_options.py`` so
-test IDs differ by path and method suffix.
+deletes them in ``tearDown``.
 
 Run with::
 
@@ -27,8 +25,8 @@ class TestNoneOptions(unittest.TestCase):
     def setUp(self) -> None:
         # Key client owns the database and container; the data client does
         # item work, as in the original.
-        self.key_client = create_setup_client(_backend="rust", timeout=30)
-        self.client = create_data_client(_backend="rust", timeout=30)
+        self.key_client = create_setup_client(timeout=30)
+        self.client = create_data_client(timeout=30)
         self._db_id = "rust_read_all_none_opts_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         key_database = self.key_client.create_database(self._db_id)
@@ -67,7 +65,6 @@ class TestNoneOptions(unittest.TestCase):
         This runs against a real account on the Rust driver, so it also proves
         the whole-container read still works on the fast path.
         """
-        # Source: tests/test_none_options.py::TestNoneOptions.test_container_read_all_items_none_options
         self._create_sample_item()
         pager = self.container.read_all_items(
             max_item_count=None,

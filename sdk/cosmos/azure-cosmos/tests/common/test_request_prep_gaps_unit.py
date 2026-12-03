@@ -10,16 +10,14 @@
   write, even when the call itself does not pass ``no_response``. A value passed on
   the call always wins over the client setting.
 
-* **Per-request consistency level.** A ``consistencyLevel`` passed in
-  ``request_options`` must be sent as the ``x-ms-consistency-level`` header, not as
-  a header named ``consistencyLevel``.
+* **Per-request consistency.** Only reads accept a typed strategy; neither reads
+  nor writes accept a legacy consistency option or a raw consistency header.
 """
 from __future__ import annotations
 import pytest
 
-from common.typed_requests import wire_headers, settings_options, settings_from_options
+from common.typed_requests import settings_options
 
-from azure.cosmos.http_constants import HttpHeaders
 from azure.cosmos._helpers._request_settings import apply_no_response_on_write_default
 from common.typed_requests import flatten_options_to_headers
 from common.request_preparation import (
@@ -34,41 +32,23 @@ _NO_RESPONSE_KEY = "responsePayloadOnWriteDisabled"
 
 
 # ---------------------------------------------------------------------------
-# consistencyLevel -> x-ms-consistency-level
+# Consistency is a typed read-only setting.
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("level", ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"])
-def test_consistency_level_becomes_wire_header_rust(level):
-    """A ``consistencyLevel`` option is sent as the ``x-ms-consistency-level`` header,
-    and no header named ``consistencyLevel`` is sent.
-    """
-    headers = flatten_options_to_headers({"consistencyLevel": level})
-    assert headers[HttpHeaders.ConsistencyLevel] == level
-    assert "consistencyLevel" not in headers
+@pytest.mark.parametrize("option", ["consistencyLevel", "consistency_level"])
+@pytest.mark.parametrize("value", ["Session", "", None])
+def test_obsolete_consistency_option_is_rejected_by_presence_rust(option, value):
+    with pytest.raises(TypeError, match=option):
+        flatten_options_to_headers({option: value})
 
 
-def test_consistency_level_falsy_emits_no_header_rust():
-    """An empty or None consistency level sends no header."""
-    assert HttpHeaders.ConsistencyLevel not in flatten_options_to_headers({"consistencyLevel": ""})
-    assert HttpHeaders.ConsistencyLevel not in flatten_options_to_headers({"consistencyLevel": None})
-
-
-@pytest.mark.parametrize("level", ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"])
-def test_consistency_level_reaches_wire_through_request_options_on_create_rust(level):
-    """A consistency level passed in ``request_options`` on an item create is sent as
-    the ``x-ms-consistency-level`` header.
-    """
-    prepared = prepare_create_item_request(
-        container_link="dbs/d/colls/orders",
-        body={"id": "order-1", "pk": "a"},
-        partition_key_value="a",
-        container_rid="RID==",
-        kwargs={"request_options": {"consistencyLevel": level}},
-    )
-    _ = prepared.item_id
-    assert wire_headers(prepared)[HttpHeaders.ConsistencyLevel] == level
-    assert "consistencyLevel" not in wire_headers(prepared)
+@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
+@pytest.mark.parametrize("strategy", ["Session", None])
+def test_create_item_rejects_read_strategy_rust(source, strategy):
+    options = {"read_consistency_strategy": strategy}
+    with pytest.raises(TypeError, match="read_consistency_strategy"):
+        _create_options(default=False, kwargs=options if source == "keyword" else {source: options})
 
 
 # ---------------------------------------------------------------------------
@@ -85,8 +65,8 @@ def test_internal_option_keys_are_not_emitted_as_headers_rust():
     reads itself; it is not meant to be sent to the service.
 
     ``enableCrossPartitionQuery`` is a real option, not an internal key, so it is
-    still sent as ``x-ms-documentdb-query-enablecrosspartition``. The session token,
-    priority level, and consistency level are also still sent.
+    still sent as ``x-ms-documentdb-query-enablecrosspartition``. The session token
+    and priority level are also still sent.
     """
     options = {
         "operationStartTime": 1784323061.0,
@@ -97,7 +77,6 @@ def test_internal_option_keys_are_not_emitted_as_headers_rust():
         "enableCrossPartitionQuery": True,
         "sessionToken": "0:-1#5",
         "priorityLevel": "High",
-        "consistencyLevel": "Session",
     }
     headers = flatten_options_to_headers(options)
     for internal_key in (
@@ -110,7 +89,6 @@ def test_internal_option_keys_are_not_emitted_as_headers_rust():
     assert headers["x-ms-documentdb-query-enablecrosspartition"] == "True"
     assert headers["x-ms-session-token"] == "0:-1#5"
     assert headers["x-ms-cosmos-priority-level"] == "High"
-    assert headers[HttpHeaders.ConsistencyLevel] == "Session"
 
 
 def test_container_rid_is_truthy_gated_rust():

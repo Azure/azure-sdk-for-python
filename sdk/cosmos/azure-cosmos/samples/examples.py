@@ -254,23 +254,6 @@ container_props = database.get_container_client(container_name).read()
 print("New container TTL: {}".format(json.dumps(container_props['defaultTtl'])))
 # [END reset_container_properties]
 
-# [START delete_all_items_by_partition_key]
-container_name = "products"
-container = database.get_container_client(container_name)
-for i in range(1, 10):
-    container.upsert_item(
-        dict(id="item{}".format(i), productName="Gadget", productModel="Model {}".format(i))
-    )
-items = container.read_all_items()
-for item_dict in items:
-    print(json.dumps(item_dict, indent=True))
-container.delete_all_items_by_partition_key("Gadget")
-print("All items in partition {} deleted.".format("Gadget"))
-items = container.read_all_items()
-for item_dict in items:
-    print(json.dumps(item_dict, indent=True))
-# [END delete_all_items_by_partition_key]
-
 # Subpartitioning Samples Similar samples that show how to use subpartitioning
 # [START create_container]
 location_container_name = "locations"

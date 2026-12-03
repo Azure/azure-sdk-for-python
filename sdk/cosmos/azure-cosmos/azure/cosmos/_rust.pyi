@@ -97,6 +97,16 @@ def execute_item_batch_async(
     timeout_seconds: float | None = None, include_attempts: bool = False,
 ) -> Awaitable[tuple[Any, ...]]: ...
 
+def delete_all_items_by_partition_key(
+    driver_handle: _DriverHandle, prepared: PreparedRequest, *,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> tuple[Any, ...]: ...
+
+def delete_all_items_by_partition_key_async(
+    driver_handle: _DriverHandle, prepared: PreparedRequest, *,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> Awaitable[tuple[Any, ...]]: ...
+
 def _create_runtime(options: ConnectionPoolOptions | None = None) -> _CosmosRuntime: ...
 def _create_runtime_async(options: ConnectionPoolOptions | None = None) -> Awaitable[_CosmosRuntime]: ...
 
@@ -137,13 +147,6 @@ def fetch_page_with_cursor(
 def fetch_page_with_cursor_async(
     driver_handle: _DriverHandle, prepared: PreparedRequest, cursor: _ItemFeedCursor, *,
     timeout_seconds: float | None = None, include_attempts: bool = False,
-) -> Awaitable[tuple[Any, ...]]: ...
-
-def query_items(
-    driver_handle: _DriverHandle, prepared: PreparedRequest, *, timeout_seconds: float | None = None,
-) -> tuple[Any, ...]: ...
-def query_items_async(
-    driver_handle: _DriverHandle, prepared: PreparedRequest, *, timeout_seconds: float | None = None,
 ) -> Awaitable[tuple[Any, ...]]: ...
 
 def get_container_metadata(

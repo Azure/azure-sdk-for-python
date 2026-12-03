@@ -27,10 +27,9 @@ the hex string made by hashing an item's partition key value.
 import base64
 import json
 from abc import ABC, abstractmethod
-from typing import Union, Any, Optional
+from typing import Any, Optional
 
 from azure.cosmos._routing.routing_range import Range
-from azure.cosmos.partition_key import _Undefined, _Empty
 
 
 class FeedRangeInternal(ABC):
@@ -50,48 +49,6 @@ class FeedRangeInternal(ABC):
         base64_bytes = base64.b64encode(json_bytes)
         # Convert the Base64 bytes to a string
         return base64_bytes.decode('utf-8')
-
-class FeedRangeInternalPartitionKey(FeedRangeInternal):
-    type_property_name = "PK"
-
-    def __init__(
-            self,
-            pk_value: Union[str, int, float, bool, list[Union[str, int, float, bool]], _Empty, _Undefined],
-            feed_range: Range) -> None:  # pylint: disable=line-too-long
-
-        if feed_range is None:
-            raise ValueError("Feed range cannot be None")
-
-        self._pk_value = pk_value
-        self._feed_range = feed_range
-
-    def get_normalized_range(self) -> Range:
-        return self._feed_range.to_normalized_range()
-
-    def to_dict(self) -> dict[str, Any]:
-        if isinstance(self._pk_value, _Undefined):
-            return { self.type_property_name: [{}] }
-        if isinstance(self._pk_value, _Empty):
-            return { self.type_property_name: [] }
-        if isinstance(self._pk_value, list):
-            return { self.type_property_name: list(self._pk_value) }
-
-        return { self.type_property_name: self._pk_value }
-
-    @classmethod
-    def from_json(cls, data: dict[str, Any], feed_range: Range) -> 'FeedRangeInternalPartitionKey':
-        if cls.type_property_name in data:
-            pk_value = data.get(cls.type_property_name)
-            if pk_value == []:
-                return cls(_Empty(), feed_range)
-            if pk_value == [{}]:
-                return cls(_Undefined(), feed_range)
-            if isinstance(pk_value, list):
-                return cls(list(pk_value), feed_range)
-            return cls(data[cls.type_property_name], feed_range)
-
-        raise ValueError(f"Can not parse FeedRangeInternalPartitionKey from the json,"
-                         f" there is no property {cls.type_property_name}")
 
 
 class FeedRangeInternalEpk(FeedRangeInternal):

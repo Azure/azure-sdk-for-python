@@ -1,11 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Async legacy replace exclusion matrix, run through the real Rust replace call.
-
-Uses the shared test database and prefix-key container, like the original.
-The original verified each request's region from Python request logs, which
-Rust requests never reach, so region parity and successful replacements are reported separately.
-"""
+"""Check replacement results and serving regions with client and request exclusions."""
 
 import time
 
@@ -13,7 +8,8 @@ import pytest
 import pytest_asyncio
 
 from config import clients, settings
-from common.request_regions import assert_request_regions
+from azure.cosmos import _rust
+from common.attempt_regions import assert_serving_regions, record_attempts, expected_write_region
 
 CONFIG = settings.TestSettings()
 DATABASE_ID = CONFIG.TEST_DATABASE_ID
@@ -25,7 +21,6 @@ PARTITION_KEY_ITEMS = dict(zip(PARTITION_KEY, PARTITION_KEY_VALUES))
 TEST_ITEM = {'id': ITEM_ID}
 TEST_ITEM.update(PARTITION_KEY_ITEMS)
 
-# Same values the original imported from tests/test_excluded_locations.py.
 L0 = "Default"
 L1 = settings.TestSettings.WRITE_LOCATION
 L2 = settings.TestSettings.READ_LOCATION
@@ -35,7 +30,7 @@ L2 = settings.TestSettings.READ_LOCATION
 def _require_configured_regions():
     # Account inspection is excluded from the client API; use configured test regions.
     if not L1 or not L2:
-        pytest.skip("test setup for Gap 33: excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
+        pytest.skip("test setup for excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
                     "regions.")
 L3 = "East US 2"
 
@@ -98,7 +93,7 @@ async def init_container_async(client):
 
 @pytest_asyncio.fixture(scope="class", loop_scope="class", autouse=True)
 async def setup_and_teardown_async():
-    async with clients.create_data_client_async(_backend="rust") as test_client:
+    async with clients.create_data_client_async() as test_client:
         container = test_client.get_database_client(DATABASE_ID).get_container_client(CONTAINER_ID)
         await container.upsert_item(body=TEST_ITEM)
     # Waiting some time for the new items to be replicated to other regions
@@ -112,37 +107,24 @@ async def setup_and_teardown_async():
 @pytest.mark.asyncio(loop_scope="class")
 @pytest.mark.usefixtures("setup_and_teardown_async")
 class TestExcludedLocationsAsync:
-    @pytest.mark.skip(reason="driver-gap: Gap 33 - per-attempt request URLs are not available in Python logs.")
-    @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
-    async def test_replace_item_rust(self, test_data, caplog):
-        # Source: tests/test_excluded_locations_async.py::TestExcludedLocationsAsync.test_replace_item
-        caplog.set_level("INFO", logger="azure")
-        for multi_write in (True, False):
-            caplog.clear()
-            _, client = await self._replace_item(test_data, multiple_write_locations=multi_write)
-            expected = list(test_data[-1])
-            if not multi_write:
-                expected[-1] = L1
-            assert_request_regions(caplog.messages, client, expected)
-
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     async def test_replace_item_result_with_excluded_locations_rust(self, test_data):
-        # Source: (new) Verify the replacement result independently of per-attempt routing.
-        result, _ = await self._replace_item(test_data)
+        result = await self._replace_item(test_data)
         assert result["id"] == ITEM_ID
 
-    async def _replace_item(self, test_data, **client_options):
+    async def _replace_item(self, test_data):
         # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, _ = test_data
+        preferred_locations, client_excluded_locations, request_excluded_locations, expected = test_data
 
         # Client setup
         async with clients.create_data_client_async(
-                _backend="rust",
                 preferred_locations=preferred_locations,
-                excluded_locations=client_excluded_locations, **client_options) as client:
+                excluded_locations=client_excluded_locations) as client:
             db, container = await init_container_async(client)
 
-            # API call: replace_item
-            if request_excluded_locations is None:
-                return await container.replace_item(ITEM_ID, body=TEST_ITEM), client
-            return await container.replace_item(ITEM_ID, body=TEST_ITEM, excluded_locations=request_excluded_locations), client
+            attempts = record_attempts(container)
+            options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
+            result = await container.replace_item(ITEM_ID, body=TEST_ITEM, **options)
+            region = expected_write_region(_rust._debug_cached_account_regions(await client._adapter._ensure_driver_handle()), expected[-1])
+            assert_serving_regions(attempts, [region])
+            return result

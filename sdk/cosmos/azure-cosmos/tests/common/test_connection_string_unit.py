@@ -53,8 +53,8 @@ def client_type(request):
 
 
 @pytest.mark.parametrize("suffix", ["", ";", ";;"])
-@pytest.mark.parametrize("consistency_level", ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"])
-def test_factory_passes_address_key_and_options_to_constructor_rust(client_type, suffix, consistency_level):
+@pytest.mark.parametrize("strategy", ["Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
+def test_factory_passes_address_key_and_options_to_constructor_rust(client_type, suffix, strategy):
     """The factory passes the address, the key and every other option to the constructor.
 
     Trailing semicolons are allowed. An ``=`` inside the key is kept, because each
@@ -64,9 +64,8 @@ def test_factory_passes_address_key_and_options_to_constructor_rust(client_type,
     with patch.object(client_type, "__init__", return_value=None) as constructor:
         client = client_type.from_connection_string(
             CONNECTION_STRING + suffix,
-            consistency_level=consistency_level,
+            read_consistency_strategy=strategy,
             preferred_locations=["West US"],
-            _backend="rust",
         )
 
     assert isinstance(client, client_type)
@@ -74,22 +73,31 @@ def test_factory_passes_address_key_and_options_to_constructor_rust(client_type,
     constructor.assert_called_once_with(
         url=ENDPOINT,
         credential="test-key==",
-        consistency_level=consistency_level,
+        read_consistency_strategy=strategy,
         preferred_locations=["West US"],
-        _backend="rust",
     )
 
 
-def test_factory_passes_no_consistency_level_when_none_given_rust(client_type):
-    """When the call does not give ``consistency_level``, the factory passes ``None``.
-
-    The constructor receives ``consistency_level=None``.
-    """
+def test_factory_passes_no_strategy_when_none_given_rust(client_type):
+    """Without an explicit strategy, the driver selects its default."""
     with patch.object(client_type, "__init__", return_value=None) as constructor:
         client_type.from_connection_string(CONNECTION_STRING)
     constructor.assert_called_once_with(
-        url=ENDPOINT, credential="test-key==", consistency_level=None
+        url=ENDPOINT, credential="test-key==", read_consistency_strategy=None
     )
+
+
+@pytest.mark.parametrize("legacy", [None, "Session"])
+def test_legacy_consistency_level_is_rejected_rust(client_type, legacy):
+    with pytest.raises(TypeError, match="consistency_level.*use read_consistency_strategy"):
+        client_type(ENDPOINT, "test-key==", consistency_level=legacy)
+    with pytest.raises(TypeError, match="consistency_level.*use read_consistency_strategy"):
+        client_type.from_connection_string(CONNECTION_STRING, consistency_level=legacy)
+
+
+def test_positional_consistency_is_not_reinterpreted_as_strategy_rust(client_type):
+    with pytest.raises(TypeError, match="positional"):
+        client_type(ENDPOINT, "test-key==", "Session")
 
 
 @pytest.mark.parametrize(
@@ -185,7 +193,7 @@ def test_repeated_setting_uses_last_value_and_unknown_settings_are_ignored_rust(
     with patch.object(client_type, "__init__", return_value=None) as constructor:
         client_type.from_connection_string(connection_string)
     constructor.assert_called_once_with(
-        url=ENDPOINT, credential="test-key==", consistency_level=None
+        url=ENDPOINT, credential="test-key==", read_consistency_strategy=None
     )
 
 
@@ -273,12 +281,12 @@ def test_credential_passed_by_position_is_refused_rust(client_type):
 def test_factory_signature_has_no_credential_rust(client_type):
     """The factory's signature has no ``credential`` parameter.
 
-    ``consistency_level`` can only be given by name. The other keywords are typed
+    ``read_consistency_strategy`` can only be given by name. The other keywords are typed
     as ``Any``, because the factory passes them to the constructor unchanged.
     """
     parameters = inspect.signature(client_type.from_connection_string).parameters
     assert "credential" not in parameters
-    assert parameters["consistency_level"].kind == inspect.Parameter.KEYWORD_ONLY
+    assert parameters["read_consistency_strategy"].kind == inspect.Parameter.KEYWORD_ONLY
     assert parameters["kwargs"].annotation is Any
 
 
@@ -292,7 +300,7 @@ def test_subclass_factory_returns_subclass_rust(client_type):
         client = CustomClient.from_connection_string(CONNECTION_STRING)
     assert isinstance(client, CustomClient)
     constructor.assert_called_once_with(
-        url=ENDPOINT, credential="test-key==", consistency_level=None
+        url=ENDPOINT, credential="test-key==", read_consistency_strategy=None
     )
 
 
@@ -303,7 +311,7 @@ def test_connection_string_samples_run_and_close_client_rust(
     """Each connection string sample (sync and async) runs and closes its client.
 
     The factory_mock is replaced with a mock client, so no account is needed. The test
-    checks that the sample passes ``consistency_level="Session"``, reads
+    checks that the sample passes ``read_consistency_strategy="Session"``, reads
     ``order-42`` from the ``orders`` container in the ``sales`` database, closes
     the client with its ``with`` block, and prints the order id.
     """
@@ -323,7 +331,7 @@ def test_connection_string_samples_run_and_close_client_rust(
     with patch.object(client_class, "from_connection_string", return_value=client) as factory_mock:
         runpy.run_path(str(sample), run_name="__main__")
 
-    factory_mock.assert_called_once_with(CONNECTION_STRING, consistency_level="Session")
+    factory_mock.assert_called_once_with(CONNECTION_STRING, read_consistency_strategy="Session")
     client.get_database_client.assert_called_once_with("sales")
     client.get_database_client.return_value.get_container_client.assert_called_once_with("orders")
     if asynchronous:

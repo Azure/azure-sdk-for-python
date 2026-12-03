@@ -18,7 +18,7 @@ from azure.cosmos.aio import CosmosClient
 @pytest.mark.cosmosEmulator
 class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addAsyncCleanup(self.key_client.close)
         cleanup = AsyncExitStack()
         self.addAsyncCleanup(cleanup.aclose)
@@ -30,6 +30,5 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_get_throughput_none_options_async_rust(self):
-        # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_get_throughput_none_options_async
         tp = await self.key_container.get_throughput(response_hook=None)
         assert tp.offer_throughput > 0

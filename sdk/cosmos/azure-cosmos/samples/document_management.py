@@ -375,46 +375,6 @@ def delete_item(container, doc_id):
     print('Deleted item\'s Id is {0}'.format(doc_id))
 
 
-def delete_all_items_by_partition_key(db, partitionkey):
-    print('\n1.13 Deleting all Items by Partition Key\n')
-
-    # A container with a partition key that is different from id is needed
-    container = db.create_container_if_not_exists(id="Partition Key Delete Container",
-                                                  partition_key=PartitionKey(path='/company'))
-    sales_order_company_A1 = get_sales_order("SalesOrderCompanyA1")
-    sales_order_company_A1["company"] = partitionkey
-    container.upsert_item(sales_order_company_A1)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_A1["id"], partitionkey))
-
-    sales_order_company_A2 = get_sales_order("SalesOrderCompanyA2")
-    sales_order_company_A2["company"] = partitionkey
-    container.upsert_item(sales_order_company_A2)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_A2["id"], partitionkey))
-
-    sales_order_company_B1 = get_sales_order("SalesOrderCompanyB1")
-    sales_order_company_B1["company"] = "companyB"
-    container.upsert_item(sales_order_company_B1)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_B1["id"], "companyB"))
-
-    item_list = list(container.read_all_items(max_item_count=10))
-
-    print('Found {0} items'.format(item_list.__len__()))
-
-    for doc in item_list:
-        print('Item Id: {0}; Partition Key: {1}'.format(doc.get('id'), doc.get("company")))
-
-    print("\nDelete all items for Partition Key: {}\n".format(partitionkey))
-
-    container.delete_all_items_by_partition_key(partitionkey)
-    item_list = list(container.read_all_items())
-
-    print('Found {0} items'.format(item_list.__len__()))
-
-    for doc in item_list:
-        print('Item Id: {0}; Partition Key: {1}'.format(doc.get('id'), doc.get("company")))
 
 
 def create_mh_items(container):
@@ -510,47 +470,6 @@ def delete_mh_item(container, doc_id, pk):
     print('Deleted item\'s Account Number is {0} Purchase Order Number is {1}'.format(pk[0], pk[1]))
 
 
-def delete_all_items_by_partition_key_mh(db, partitionkey):
-    print('\n2.8 Deleting all Items by Partition Key Multi Hash\n')
-
-    # A container with a partition key that is different from id is needed
-    container = db.create_container_if_not_exists(id="Partition Key Delete Container Multi Hash",
-                                                  partition_key=PartitionKey(path=['/id', '/company'],
-                                                                             kind='MultiHash'))
-    sales_order_company_A1 = get_sales_order(partitionkey[0])
-    sales_order_company_A1["company"] = partitionkey[1]
-    container.upsert_item(sales_order_company_A1)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_A1["id"], partitionkey))
-
-    sales_order_company_A2 = get_sales_order(partitionkey[0])
-    sales_order_company_A2["company"] = partitionkey[1]
-    container.upsert_item(sales_order_company_A2)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_A2["id"], partitionkey))
-
-    sales_order_company_B1 = get_sales_order("SalesOrderCompanyB1")
-    sales_order_company_B1["company"] = "companyB"
-    container.upsert_item(sales_order_company_B1)
-
-    print("\nUpserted Item is {} with Partition Key: {}".format(sales_order_company_B1["id"], "companyB"))
-
-    item_list = list(container.read_all_items(max_item_count=10))
-
-    print('Found {0} items'.format(item_list.__len__()))
-
-    for doc in item_list:
-        print('Item Id: {0}; Partition Key: {1}'.format(doc.get('id'), doc.get("company")))
-
-    print("\nDelete all items for Partition Key: {}\n".format(partitionkey))
-
-    container.delete_all_items_by_partition_key(partitionkey)
-    item_list = list(container.read_all_items())
-
-    print('Found {0} items'.format(item_list.__len__()))
-
-    for doc in item_list:
-        print('Item Id: {0}; Partition Key: {1}'.format(doc.get('id'), doc.get("company")))
 
 
 def query_items_with_continuation_token_size_limit(container, doc_id):
@@ -644,7 +563,6 @@ def run_sample():
             patch_item(container, 'SalesOrder1')
             execute_item_batch(db)
             delete_item(container, 'SalesOrder1')
-            delete_all_items_by_partition_key(db, "CompanyA")
             query_items_with_continuation_token_size_limit(container, 'SalesOrder1')
 
             # setup MultiHash samples
@@ -659,7 +577,6 @@ def run_sample():
             upsert_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
             patch_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
             delete_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])
-            delete_all_items_by_partition_key_mh(db, ["SalesOrderCompany", "CompanyA"])
         finally:
             try:
                 client.delete_database(db)

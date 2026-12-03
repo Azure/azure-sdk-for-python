@@ -13,10 +13,9 @@ from get_database_client._fixtures import SyncDatabaseCase
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperations(SyncDatabaseCase):
     def setUp(self):
-        self.prepare_database(clients.create_data_client(_backend="rust"))
+        self.prepare_database(clients.create_data_client())
 
     def test_get_resource_with_dictionary_and_object_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_get_resource_with_dictionary_and_object
         created_db = self.databaseForTest
 
         # read database with id

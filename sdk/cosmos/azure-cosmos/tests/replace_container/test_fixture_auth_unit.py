@@ -43,6 +43,6 @@ def test_replacement_fixture_keeps_aad_on_rust_rust(monkeypatch, asynchronous):
         finally:
             case.doCleanups()
     constructor.assert_called_once_with(
-        "https://replacement-fixture.invalid", credential, _backend="rust",
+        "https://replacement-fixture.invalid", credential,
     )
     key.create_database.assert_called_once()

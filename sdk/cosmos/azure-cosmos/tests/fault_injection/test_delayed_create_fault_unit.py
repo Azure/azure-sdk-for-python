@@ -73,17 +73,14 @@ def test_control_rejects_applied_fault_and_accepts_service_fields_rust():
     assert_control({**item, "_etag": "a"}, {**item, "_etag": "b"}, item, 0)
 
 
-@pytest.mark.parametrize("backend,binding_delta", [
-    ("rust", 0), ("rust", 2), ("core-python", 1),
-])
-def test_route_rejects_wrong_binding_count_rust(backend, binding_delta):
+@pytest.mark.parametrize("binding_delta", [0, 2])
+def test_route_rejects_wrong_binding_count_rust(binding_delta):
     with pytest.raises(AssertionError):
-        assert_route(7, 7 + binding_delta, backend)
+        assert_route(7, 7 + binding_delta, "rust")
 
 
-@pytest.mark.parametrize("backend,binding_delta", [("rust", 1), ("core-python", 0)])
-def test_route_accepts_expected_binding_count_rust(backend, binding_delta):
-    assert_route(7, 7 + binding_delta, backend)
+def test_route_accepts_expected_binding_count_rust():
+    assert_route(7, 8, "rust")
 
 
 @pytest.mark.asyncio

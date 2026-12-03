@@ -38,12 +38,11 @@ class TestExcludedLocationsAsync:
     @requires_account_regions
     @pytest.mark.parametrize("test_data", DELETE_ITEM_TEST_DATA)
     async def test_delete_item_async_rust(self, test_data, monkeypatch):
-        # Source: tests/test_excluded_locations_async.py::TestExcludedLocationsAsync.test_delete_item_async
         await self._delete(test_data, monkeypatch, check_region=True)
 
     @pytest.mark.parametrize("test_data", DELETE_ITEM_TEST_DATA)
     async def test_delete_item_result_with_excluded_locations_async_rust(self, test_data, monkeypatch):
-        # Source: (new) Check the delete result independently of the serving region.
+        # Check the delete result independently of the serving region.
         await self._delete(test_data, monkeypatch, check_region=False)
 
     async def _delete(self, test_data, monkeypatch, *, check_region):
@@ -55,7 +54,6 @@ class TestExcludedLocationsAsync:
         # and the account's write topology decides the expected region.
         capture = DeleteRoutingCapture(monkeypatch, asynchronous=True)
         async with clients.create_data_client_async(
-            _backend="rust",
             preferred_locations=preferred_locations,
             excluded_locations=client_excluded_locations,
         ) as client:

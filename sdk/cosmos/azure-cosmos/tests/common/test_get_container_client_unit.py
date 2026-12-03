@@ -28,7 +28,7 @@ from azure.cosmos._helpers._client_context import CosmosClientContext
     params=[(DatabaseProxy, ContainerProxy), (AsyncDatabaseProxy, AsyncContainerProxy)],
     ids=["sync", "aio"],
 )
-def database_and_proxy_type(request, adapter_name):
+def database_and_proxy_type(request):
     """Build a sync or async database client with a mock connection and a mock adapter.
     After each test, check that neither recorded any calls and that no response
     headers were stored, which shows the call stayed local.
@@ -36,21 +36,13 @@ def database_and_proxy_type(request, adapter_name):
     database_type, proxy_type = request.param
     connection = MagicMock()
     adapter = MagicMock()
-    adapter.name = adapter_name
+    adapter.name = "rust"
     context = CosmosClientContext(adapter)
     database = database_type(connection, "sales", _client_context=context)
     yield database, proxy_type
     assert connection.mock_calls == []
     assert adapter.mock_calls == []
     assert not context.response_state.last_response_headers
-
-
-@pytest.fixture(params=["core-python", "rust"], ids=["old", "current"])
-def adapter_name(request):
-    """Run each test with the adapter names of both request paths, so the result does
-    not depend on the request path.
-    """
-    return request.param
 
 
 @pytest.mark.parametrize("mapping_type", [dict, UserDict])
@@ -74,7 +66,7 @@ def test_properties_id_is_converted_to_string_rust(database_and_proxy_type, mapp
     assert container.id == str(container_id)
     assert isinstance(container.id, str)
     assert container.container_link == f"dbs/sales/colls/{container_id}"
-    assert container.client_connection is database.client_connection
+    assert container._response_state is database._response_state
     assert container._client_context is database._client_context
     assert properties == original
 
@@ -113,10 +105,10 @@ def test_existing_proxy_creates_new_proxy_under_current_database_rust(database_a
     assert container is not original
     assert container.id == original.id
     assert container.container_link == "dbs/sales/colls/orders"
-    assert container.client_connection is database.client_connection
+    assert container._response_state is database._response_state
     assert container._client_context is database._client_context
     assert original.container_link == "dbs/other/colls/orders"
-    assert original.client_connection is original_connection
+    assert original._response_state is original_connection
     assert original._client_context is original_context
     assert original_connection.mock_calls == []
     assert original_context.adapter.mock_calls == []

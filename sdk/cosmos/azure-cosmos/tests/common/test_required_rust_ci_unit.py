@@ -241,13 +241,10 @@ def test_telemetry_discovery_requires_shared_and_operation_modules_rust(tmp_path
 
 
 def test_offline_and_telemetry_partition_maintained_unit_inventory_rust():
-    """In the real package, the offline and telemetry suites split the kept unit test
-    files between them, with no overlap and nothing left out.
+    """In the real package, the offline and telemetry suites split the unit test files
+    between them, with no overlap and nothing left out.
     """
-    tests = PACKAGE / "tests"
-    maintained = {
-        path for path in tests.rglob("test_*_unit.py") if not runner.test_collection.exclude_module(path, tests_root=tests)
-    }
+    maintained = set((PACKAGE / "tests").rglob("test_*_unit.py"))
     offline = set(runner.discover_tests(PACKAGE, "offline"))
     telemetry = set(runner.discover_tests(PACKAGE, "telemetry"))
     assert offline.isdisjoint(telemetry)
@@ -406,6 +403,7 @@ def test_telemetry_without_eager_task_factory_runs_supported_cases_rust(pytester
     pytester.makepyfile(
         "import asyncio\n"
         "import sys\n"
+        f"sys.path.insert(0, {str(PACKAGE)!r})\n"
         f"sys.path.insert(0, {str(PACKAGE / 'tests')!r})\n"
         "if hasattr(asyncio, 'eager_task_factory'):\n"
         "    del asyncio.eager_task_factory\n"
@@ -429,122 +427,18 @@ def test_collection_only_is_explicit_not_execution_rust(pytester):
     assert report["passed"] == 0
 
 
-def test_discovery_covers_unmarked_parity_copies_and_offline_rust(tmp_path):
-    """The parity suite picks files with "parity" in the name, and sync or async copies
-    with a line that starts with a "# Source:" comment. It leaves out copies in
-    other folders, files that only mention that comment in text, and the auth
-    folder. The offline suite picks the unit test files that the default test run
-    keeps.
-    """
-    paths = [
-        "tests/common/test_governance_unit.py",
-        "tests/binding/test_binding_contract_parity.py",
-        "tests/read_item/aio/test_crud.py",
-        "tests/read_item/aio/test_read_item_unit.py",
-        "tests/auth/test_aad_parity.py",
-        "tests/test_crud.py",
-        "tests/read_item/sync/core_python/test_crud.py",
-        "tests/read_item/sync/test_neighbor.py",
-    ]
-    for name in paths:
-        file = tmp_path / name
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text("def test_case(): pass", encoding="utf-8")
-    (tmp_path / paths[2]).write_text(
-        "def test_case():\n    # Source: tests/test_crud.py::test_case\n    pass\n",
-        encoding="utf-8",
-    )
-    (tmp_path / paths[6]).write_text(
-        "def test_case():\n    # Source: tests/test_crud.py::test_case\n    pass\n",
-        encoding="utf-8",
-    )
-    (tmp_path / paths[7]).write_text('"""Mentions # Source: without a provenance comment."""\n', encoding="utf-8")
-    sync_copy = tmp_path / "tests" / "read_item" / "sync" / "test_crud.py"
-    sync_copy.write_text(
-        "def test_case():\n    # Source: tests/test_crud.py::test_case\n    pass\n",
-        encoding="utf-8",
-    )
-    original_unit = tmp_path / "tests" / "test_partition_split_retry_unit.py"
-    original_unit.write_text("def test_case(): pass\n", encoding="utf-8")
-    parity = runner.discover_tests(tmp_path, "parity")
-    offline = runner.discover_tests(tmp_path, "offline")
-    assert {path.relative_to(tmp_path).as_posix() for path in parity} == {
-        paths[1],
-        paths[2],
-        sync_copy.relative_to(tmp_path).as_posix(),
-    }
-    assert {path.relative_to(tmp_path).as_posix() for path in offline} == {paths[0], paths[3]}
-
-
-def test_discovery_includes_modules_marked_by_header_rust(tmp_path):
-    """The parity suite also picks sync and async files that contain the behavior test
-    header line. Files outside sync or async folders, and files that only mention
-    the header in text, are left out.
-    """
-    marker = runner.RUST_BEHAVIOR_TEST_MARKER
-    files = {
-        "tests/list_containers/sync/test_list_containers_paging.py": f"{marker}\ndef test_case(): pass\n",
-        "tests/list_containers/aio/test_list_containers_paging_async.py": f"{marker}\ndef test_case(): pass\n",
-        "tests/list_containers/test_list_containers_root.py": f"{marker}\ndef test_case(): pass\n",
-        "tests/list_containers/sync/test_mentions_marker.py": f'"""Mentions {marker} in prose."""\n',
-    }
-    for name, text in files.items():
-        file = tmp_path / name
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text, encoding="utf-8")
-    service = runner.discover_tests(tmp_path, "parity")
-    assert {path.relative_to(tmp_path).as_posix() for path in service} == set(list(files)[:2])
-
-
-def test_required_inventory_matches_default_exclusions_rust():
-    """The suites never pick a file that the default test run leaves out. For a file
-    that mixes kept and old-path tests, only the kept tests are required.
-    """
-    for suite in ("offline", "parity", "telemetry"):
-        files = runner.discover_tests(PACKAGE, suite)
-        assert all(not runner.test_collection.exclude_module(path) for path in files)
-    mixed = PACKAGE / "tests" / "binding" / "test_binding_contract_parity.py"
-    assert runner.declared_tests(mixed) == {
-        "test_invalid_time_limit_is_rejected_with_real_client_handle_rust",
-        "test_listing_databases_accepts_time_limits_rust",
-    }
-
-
-def test_offline_inventory_excludes_old_path_tests_rust():
-    """The offline suite leaves out test files for the old request path and keeps the
-    matching files for the current request path.
-    """
-    files = runner.discover_tests(PACKAGE, "offline")
-    old_module = PACKAGE / "tests" / "common" / "test_core_python_backend_unit.py"
-    assert old_module not in files
-    reads = PACKAGE / "tests" / "read_database"
-    assert reads / "test_read_database_backend_unit.py" in files
-    assert reads / "test_read_database_legacy_unit.py" not in files
-    containers = PACKAGE / "tests" / "common"
-    assert containers / "test_container_backend_unit.py" in files
-    assert containers / "test_container_legacy_unit.py" not in files
-
-
-def test_required_guard_allows_only_old_path_parameter_exclusions_rust(tmp_path):
-    """Deselecting an old-path parameter case is allowed. Deselecting a current-path
-    case fails the run.
-    """
-    path = PACKAGE / "tests" / "create_item" / "sync" / "test_input_variants.py"
+def test_required_guard_rejects_deselected_parameter_cases_rust(tmp_path):
+    path = PACKAGE / "tests" / "common" / "test_read_container_backend_unit.py"
     guard = runner.RequiredCoverage([path], tmp_path)
-    old_case = SimpleNamespace(path=path, callspec=SimpleNamespace(params={"backend": "core-python"}))
-    current_case = SimpleNamespace(path=path, callspec=SimpleNamespace(params={"backend": "rust"}))
-    guard.pytest_deselected([old_case])
-    assert guard.errors == []
+    current_case = SimpleNamespace(path=path, callspec=SimpleNamespace(params={"read_case": False}))
     guard.pytest_deselected([current_case])
     assert guard.errors == ["1 required tests were deselected."]
 
 
 def test_empty_discovery_fails_rust(tmp_path):
-    """Finding no test files raises an error for both the offline and parity suites."""
+    """Finding no offline test files raises an error."""
     with pytest.raises(RuntimeError, match="No offline"):
         runner.discover_tests(tmp_path, "offline")
-    with pytest.raises(RuntimeError, match="sync parity"):
-        runner.discover_tests(tmp_path, "parity")
 
 
 @pytest.mark.parametrize("passed,filtered,exitcode", [(2, 0, 0), (0, 0, 0), (2, 1, 0), (2, 0, 1)])
@@ -686,7 +580,7 @@ def test_cancellation_lane_rejects_extension_without_probe_rust(tmp_path, monkey
         ["run_rust_ci.py", "cancellation", "--require-installed-wheel", "--results", str(tmp_path / "results")],
     )
     monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
-    monkeypatch.setenv("COSMOS_BACKEND", "rust")
+    monkeypatch.delenv("COSMOS_BACKEND", raising=False)
     monkeypatch.setenv("ACCOUNT_HOST", "https://localhost:8081/")
     monkeypatch.setenv("ACCOUNT_KEY", "unit-test-key")
     pytest_main = Mock(return_value=0)
@@ -783,7 +677,7 @@ def test_toxiproxy_lane_checks_server_then_starts_child_process_rust(tmp_path, m
         ["run_rust_ci.py", "toxiproxy", "--require-installed-wheel", "--results", str(results)],
     )
     monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
-    monkeypatch.setenv("COSMOS_BACKEND", "rust")
+    monkeypatch.delenv("COSMOS_BACKEND", raising=False)
     monkeypatch.setenv("ACCOUNT_HOST", "https://localhost:8081/")
     monkeypatch.setenv("ACCOUNT_KEY", "unit-test-key")
     monkeypatch.setenv("TOXIPROXY_SERVER", str(tmp_path / "toxiproxy.exe"))
@@ -970,7 +864,6 @@ def test_supplemental_checks_reuse_existing_standard_test_jobs_rust():
     assert all(step.get("task") != "DownloadPipelineArtifact@2" for step in parsed["steps"])
     assert "use-python-version.yml" not in template
     assert "cosmos-emulator.yml" not in template
-    assert "run_rust_ci.py parity" not in template
     assert "continueOnError" not in template
     assert "--collect-only" not in template
 
@@ -1025,7 +918,7 @@ def test_supplemental_checks_require_built_wheel_and_save_results_rust():
     assert "maturin build" not in script
     assert "run_rust_ci.py cancellation" in script and "--require-installed-wheel" in script
     assert f"$results = '{results}/cancellation'" in script
-    assert cancellation["env"]["COSMOS_BACKEND"] == "rust"
+    assert "COSMOS_BACKEND" not in cancellation["env"]
     assert cancellation["env"]["ACCOUNT_HOST"] == "https://localhost:8081/"
     assert publish_cancellation["inputs"]["testResultsFiles"] == f"{results}/cancellation/pytest.xml"
     assert publish_cancellation["inputs"]["failTaskOnFailedTests"] is True
@@ -1091,10 +984,10 @@ def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage_
     assert live["AdditionalTestArgs"] == '--wheel_dir="$(CosmosProbeWheelDirectory)"'
 
 
-@pytest.mark.parametrize("suite", ["offline", "parity", "toxiproxy"])
+@pytest.mark.parametrize("suite", ["offline", "toxiproxy"])
 @pytest.mark.parametrize("missing", runner.DEBUG_PROBE_EXPORTS)
 def test_probe_lanes_reject_missing_debug_exports_before_running_tests_rust(tmp_path, monkeypatch, suite, missing):
-    """The offline, parity and network suites stop before running pytest if the
+    """The offline and network suites stop before running pytest if the
     installed module lacks any test-probe function.
     """
     extension_module = SimpleNamespace(

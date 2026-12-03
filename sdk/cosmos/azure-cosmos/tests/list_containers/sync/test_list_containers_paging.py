@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live ``list_containers`` paging behavior on the Rust backend."""
 from __future__ import annotations
 
@@ -23,7 +22,7 @@ EXPECTED_IDS = ["c0", "c1", "c2"]
 
 
 def _rust_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 def _ids(containers):

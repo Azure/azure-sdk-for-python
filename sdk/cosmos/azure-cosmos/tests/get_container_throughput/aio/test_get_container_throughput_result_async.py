@@ -1,6 +1,5 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Async container ``get_throughput`` on Rust returns the exact offer and keeps caller state private."""
 
 from copy import deepcopy
@@ -19,7 +18,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 
 @pytest.fixture(scope="module")
 def database_id():
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         with owned_database(client, "rust_get_container_throughput_a_" + uuid.uuid4().hex) as db:
             db.create_container("manual", partition_key=PartitionKey(path="/pk"), offer_throughput=400)
             db.create_container(
@@ -46,7 +45,7 @@ async def test_get_container_throughput_returns_offer_fields_and_isolates_hook_a
         offers[0]["content"]["offerThroughput"] = 999
         offers.clear()
 
-    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client(kind)
         if warm:
             await container.read()

@@ -74,7 +74,7 @@ def test_shared_async_credential_uses_one_wrapper_on_app_loop_rust():
                 stack.push_async_callback(credential.close)
             clients = [
                 await stack.enter_async_context(
-                    CosmosClient(host, credential, _backend="rust")
+                    CosmosClient(host, credential)
                 )
                 for _ in range(_SHARED_CLIENT_COUNT)
             ]
@@ -87,7 +87,7 @@ def test_shared_async_credential_uses_one_wrapper_on_app_loop_rust():
             )
 
             setup_client = await stack.enter_async_context(
-                CosmosClient(host, os.environ["ACCOUNT_KEY"], _backend="rust")
+                CosmosClient(host, os.environ["ACCOUNT_KEY"])
             )
             db = await setup_client.create_database_if_not_exists("parity_db")
             container_name = "auth_aio_share_" + uuid.uuid4().hex[:8]
@@ -138,8 +138,8 @@ def test_separate_async_credentials_get_separate_wrappers_rust():
             for credential in (cred_a, cred_b):
                 if hasattr(credential, "close"):
                     stack.push_async_callback(credential.close)
-            client_a = await stack.enter_async_context(CosmosClient(host, cred_a, _backend="rust"))
-            client_b = await stack.enter_async_context(CosmosClient(host, cred_b, _backend="rust"))
+            client_a = await stack.enter_async_context(CosmosClient(host, cred_a))
+            client_b = await stack.enter_async_context(CosmosClient(host, cred_b))
 
             wrapper_a = client_a._adapter._token_credential  # noqa: SLF001
             wrapper_b = client_b._adapter._token_credential  # noqa: SLF001
@@ -147,7 +147,7 @@ def test_separate_async_credentials_get_separate_wrappers_rust():
 
             assert wrapper_a._loop is wrapper_b._loop is asyncio.get_running_loop()
             setup_client = await stack.enter_async_context(
-                CosmosClient(host, os.environ["ACCOUNT_KEY"], _backend="rust")
+                CosmosClient(host, os.environ["ACCOUNT_KEY"])
             )
             db = await setup_client.create_database_if_not_exists("parity_db")
             container_name = "auth_aio_distinct_" + uuid.uuid4().hex[:8]

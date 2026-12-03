@@ -5,7 +5,6 @@
 
 Environment variables:
   WORKLOAD_OPERATIONS  comma-separated operations (default: read,create,upsert,replace,delete,patch)
-  WORKLOAD_USE_PROXY   route through Envoy proxy (default: false)
   WORKLOAD_USE_SYNC    use the sync client instead of async (default: false)
   WORKLOAD_READ_MEASUREMENT_SECONDS  opt-in serial async read duration after 3
                                     warm-up reads; report only after load (default: 0)
@@ -31,9 +30,7 @@ import threading
 import time
 
 from azure.cosmos.aio import CosmosClient as AsyncClient
-from azure.cosmos import CosmosClient as SyncClient, documents
-from azure.cosmos._backend.factory import resolve_backend_name
-from azure.core.pipeline.transport import AioHttpTransport
+from azure.cosmos import CosmosClient as SyncClient
 
 import perf_backend_counters as backend_counters
 from workload_configs import (
@@ -47,7 +44,6 @@ from workload_configs import (
     ENABLE_DIAGNOSTICS_LOGGING,
     PREFERRED_LOCATIONS,
     REQUEST_EXCLUDED_LOCATIONS,
-    USE_MULTIPLE_WRITABLE_LOCATIONS,
     WORKLOAD_ARRIVAL_RATE,
     WORKLOAD_GC_FREEZE,
     WORKLOAD_LOOP_LAG_MONITOR,
@@ -62,12 +58,10 @@ from workload_configs import (
     WORKLOAD_MAINTENANCE_CONCURRENCY,
     WORKLOAD_QUERY_MANIFEST,
     WORKLOAD_QUERY_SCENARIO,
-    WORKLOAD_USE_PROXY,
     WORKLOAD_USE_SYNC,
 )
 from workload_utils import (
     _loop_lag_monitor,
-    create_custom_session,
     create_item,
     create_item_concurrently,
     create_logger,
@@ -153,9 +147,9 @@ def _start_reporter(query_scenario=None):
 
 
 def _wrap_backend_for_counting(client, is_async, client_logger):
-    """Check the backend's name against configuration and record its class.
+    """Verify the Rust adapter and record its class.
 
-    Wrap non-core execute calls to increment a process-wide Python counter
+    Wrap execute calls to increment a process-wide Python counter
     after each normal return. The wrapper does not inspect the response;
     a normal return is not itself proof of native or successful service work.
     Exceptions do not increment this counter.
@@ -165,21 +159,9 @@ def _wrap_backend_for_counting(client, is_async, client_logger):
     runtime_name = type(backend).__name__
     backend_counters.set_runtime_backend(runtime_name)
 
-    labeled = resolve_backend_name(None)
-    actual = backend.name
-    if labeled != actual:
-        raise RuntimeError(
-            "backend mismatch: COSMOS_BACKEND="
-            f"{labeled!r} but the client actually built {actual!r} "
-            f"({runtime_name}). Refusing to run -- the results would be "
-            "mislabeled. Check the _rust extension is built/importable on this "
-            "host and COSMOS_BACKEND is set correctly."
-        )
-    client_logger.info(
-        "backend check: label=%s runtime_backend=%s", labeled, runtime_name
-    )
-    if actual == "core-python":
-        return
+    if backend.name != "rust":
+        raise RuntimeError(f"Expected a Rust adapter, got {runtime_name} ({backend.name!r})")
+    client_logger.info("backend check: label=rust runtime_backend=%s", runtime_name)
 
     if is_async and _measurement_seconds() and _measurement_operation() == "query":
         orig_execute_pages = backend.execute_pages
@@ -313,7 +295,6 @@ async def run_workload_async(client_id, client_logger, stats=None, reporter=None
                              stop_event=None):
     """Async workload loop — default mode."""
     ops = WORKLOAD_OPERATIONS
-    use_proxy = WORKLOAD_USE_PROXY
     query_scenario = None
     if _measurement_seconds() and _measurement_operation() == "query":
         from workload_queries import load_scenario
@@ -331,27 +312,16 @@ async def run_workload_async(client_id, client_logger, stats=None, reporter=None
         stop_event = asyncio.Event()
         _install_async_stop(stop_event)
 
-    session = None
-    transport = None
     measurement_finished = False
     try:
-        if use_proxy:
-            session = create_custom_session()
-            transport = AioHttpTransport(session=session, session_owner=False)
-
-        client_kwargs = dict(
+        client = AsyncClient(
+            COSMOS_URI, COSMOS_CREDENTIAL,
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
             enable_diagnostics_logging=ENABLE_DIAGNOSTICS_LOGGING,
             logger=client_logger,
             user_agent_suffix=get_user_agent_suffix(client_id),
         )
-        if use_proxy and transport:
-            client_kwargs["transport"] = transport
-        if USE_MULTIPLE_WRITABLE_LOCATIONS:
-            client_kwargs["multiple_write_locations"] = True
-
-        client = AsyncClient(COSMOS_URI, COSMOS_CREDENTIAL, **client_kwargs)
         if WORKLOAD_MANAGE_CLIENT_LIFECYCLE:
             await client.__aenter__()
 
@@ -459,19 +429,12 @@ async def run_workload_async(client_id, client_logger, stats=None, reporter=None
                 await client.__aexit__(None, None, None)
         measurement_finished = True
     finally:
-        try:
-            if reporter and owns_reporter and (not _measurement_seconds() or measurement_finished):
-                reporter.stop()
-        finally:
-            if session:
-                await session.close()
+        if reporter and owns_reporter and (not _measurement_seconds() or measurement_finished):
+            reporter.stop()
 
 
 def run_workload_sync(client_id, client_logger):
     """Sync workload loop — used when WORKLOAD_USE_SYNC=true."""
-    if WORKLOAD_USE_PROXY:
-        raise RuntimeError("Proxy mode is not supported with sync client. "
-                           "Set WORKLOAD_USE_SYNC=false or WORKLOAD_USE_PROXY=false.")
     ops = WORKLOAD_OPERATIONS
 
     # Blended traffic is an async, concurrent concept; sync mode is fully serial
@@ -502,13 +465,9 @@ def run_workload_sync(client_id, client_logger):
     stats, reporter = _start_reporter()
 
     try:
-        connection_policy = documents.ConnectionPolicy()
-        connection_policy.UseMultipleWriteLocations = USE_MULTIPLE_WRITABLE_LOCATIONS
-
         with SyncClient(
             COSMOS_URI,
             COSMOS_CREDENTIAL,
-            connection_policy=connection_policy,
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
             enable_diagnostics_logging=ENABLE_DIAGNOSTICS_LOGGING,

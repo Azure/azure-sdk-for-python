@@ -1,12 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original query-after-container-recreation check, on the Rust path.
+"""Query-after-container-recreation check, on the Rust path.
 
-The original saved a copy of the legacy Python container-properties cache
-before recreating the container and restored it before the queries. Rust keeps
-container metadata inside the driver, so this copy gets the same stale state
-from separate Rust clients that each loaded the old container's metadata
-before the container was recreated; one is used per restore.
+The original saved a copy of the legacy Python container-properties cache before recreating
+the container and restored it before the queries. Rust keeps container metadata inside the
+driver, so this test gets the same stale state from separate Rust clients that each loaded
+the old container's metadata before the container was recreated; one is used per restore.
 Each test owns a uniquely named database.
 """
 
@@ -27,7 +26,7 @@ from azure.cosmos import CosmosClient, PartitionKey, exceptions
 @pytest.mark.cosmosAADLong
 class TestContainerPropertiesCache(unittest.TestCase):
     def setUp(self):
-        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addCleanup(self.key_client.close)
         cleanup = ExitStack()
         self.addCleanup(cleanup.close)
@@ -57,9 +56,8 @@ class TestContainerPropertiesCache(unittest.TestCase):
             stale.append(container)
         return stale
 
-    @pytest.mark.skip(reason='driver-gap: after container recreation the stale client keeps the old extracted partition key, so this write fails with 400 (known gap 22).')
+    @pytest.mark.skip(reason='driver-gap: after container recreation the stale client keeps the old extracted partition key, so this write fails with 400.')
     def test_container_recreate_query_rust(self):
-        # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_query
         client = self.client
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -79,8 +77,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.fail("{}".format(e.http_error_message))
 
         # Recreate container
-        # Replaces copy.deepcopy(client.client_connection.__container_properties_cache): one Rust
-        # client per later restore, each holding the old container's metadata.
+        # Keep the old container metadata on a separate client.
         old_cache = self._stale_containers(container_name, "val", 2)
         self._delete_container_for_test(created_container)
         try:
@@ -88,7 +85,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
                 path="/" + container2_pk))
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
-        # Known gap 22: `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The data client loaded the old /PK definition when it created item1/item2, so its create below extracts the key with the old path and fails with 400/1001 instead of refreshing; the queries after it cannot run.
+        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The data client loaded the old /PK definition when it created item1/item2, so its create below extracts the key with the old path and fails with 400/1001 instead of refreshing; the queries after it cannot run.
         try:
             created_container.create_item(body={'id': 'item1', container2_pk: 'val'})
             created_container.create_item(body={'id': 'item2', container2_pk: 'DifferentValue'})

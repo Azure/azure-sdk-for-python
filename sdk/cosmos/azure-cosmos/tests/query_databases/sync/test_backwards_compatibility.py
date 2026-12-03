@@ -1,10 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Selected legacy session-token compatibility test pinned to the Rust backend.
-
-Original: tests/test_backwards_compatibility.py
-Copy:     tests/query_databases/sync/test_backwards_compatibility.py
-"""
+"""Session-token compatibility for database queries."""
 
 import unittest
 import uuid
@@ -19,10 +15,7 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 @pytest.mark.cosmosEmulator
 @pytest.mark.skip(
     reason=(
-        "accepted-vnext-change: API review section 5 "
-        "(docs/api-review.md#5---querying-databases) excludes acceptance of ignored "
-        "session_token values; this is not a driver gap. TypeError coverage: "
-        "tests/common/test_query_databases_paging_unit.py::test_rejected_options_have_no_nested_bypass_rust"
+        "accepted-vnext-change: query_databases rejects a non-None session_token."
     )
 )
 class TestBackwardsCompatibility(unittest.TestCase):
@@ -30,7 +23,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.client = CosmosClient(cls.configs.host, cls.configs.masterKey, _backend="rust")
+        cls.client = CosmosClient(cls.configs.host, cls.configs.masterKey)
         cls.databaseForTest = cls.client.get_database_client(cls.configs.TEST_DATABASE_ID)
         cls.data_client = clients.create_data_client()
         cls.data_database = cls.data_client.get_database_client(cls.configs.TEST_DATABASE_ID)
@@ -41,14 +34,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
         cls.data_client.close()
 
     def test_session_token_compatibility_rust(self):
-        """Retain the excluded legacy acceptance check for migration traceability.
-
-        This sweep passes non-None session tokens to database and container
-        operations. API review section 5 excludes that ignored-input behavior
-        for query_databases; its rejection coverage is named in the skip reason.
-        This exclusion does not approve every other option-rejection proposal.
-        """
-        # Source: tests/test_backwards_compatibility.py::TestBackwardsCompatibility.test_session_token_compatibility
+        """This test expects database queries to ignore a session token instead of rejecting it."""
         # Verifying that behavior is unaffected across the board for using `session_token` on irrelevant methods
         # Database
         database = self.client.create_database(

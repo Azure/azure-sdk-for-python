@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original discovered/key-scoped range queries with owned 400/30,000 RU/s containers.
+"""Discovered/key-scoped range queries with owned 400/30,000 RU/s containers.
 
 Both parity columns preserve the original data and container configurations.
 Owned key-auth fixtures replace shared provisioning, not the test body.
@@ -33,9 +33,9 @@ def add_all_pk_values_to_set(items: List[Mapping[str, str]], pk_value_set: Set[s
 
 @pytest.fixture
 def setup(container_id):
-    # Same split as the original: key client provisions, data client (AAD in
+    # Key client provisions, data client (AAD in
     # the cosmosAAD* lanes) seeds and queries.
-    with create_setup_client() as client, create_data_client(_backend="rust") as data_client:
+    with create_setup_client() as client, create_data_client() as data_client:
         database_id = "legacy_query_ranges_" + uuid.uuid4().hex
         database = client.create_database(database_id)
         print(f"\nOwned feed-range query database: {database_id}")
@@ -67,7 +67,6 @@ def get_container(setup, container_id: str):
 class TestQueryFeedRange:
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_feed_range_for_all_partitions_rust(self, setup, container_id):
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_feed_range_for_all_partitions
         container = get_container(setup, container_id)
         query = 'SELECT * from c'
 
@@ -84,7 +83,6 @@ class TestQueryFeedRange:
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_feed_range_for_partition_key_rust(self, setup, container_id):
-        # Source: tests/test_query_feed_range.py::TestQueryFeedRange.test_query_with_feed_range_for_partition_key
         container = get_container(setup, container_id)
         query = 'SELECT * from c'
 

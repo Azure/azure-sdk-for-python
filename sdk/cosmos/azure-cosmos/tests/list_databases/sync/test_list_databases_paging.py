@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live ``list_databases`` results and paging on the Rust backend.
 
 The account is shared, so assertions only concern the databases this module
@@ -24,7 +23,7 @@ pytestmark = [pytest.mark.cosmosEmulator]
 
 
 def _rust_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 @pytest.fixture(scope="module")
@@ -74,7 +73,7 @@ def test_listed_databases_include_created_ones_with_system_properties_rust(clien
             assert len(page_headers) == page_count
             assert (
                 page_headers[-1]["x-ms-activity-id"]
-                == client.client_connection.last_response_headers["x-ms-activity-id"]
+                == client.last_response_headers["x-ms-activity-id"]
             )
         assert page_count >= 2
         return rows

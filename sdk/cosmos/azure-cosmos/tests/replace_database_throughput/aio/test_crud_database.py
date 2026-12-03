@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy async database-throughput change, re-run on the Rust engine.
+"""Async database-throughput change.
 
 Why this file exists: the async client reaches the service through its own
 proxy classes, its own helper module and its own backend object. A throughput
@@ -9,12 +9,8 @@ change is also a read-modify-write -- query the offer, edit the number, send
 the document back -- and the async path decides on its own which of those two
 steps a caller's timeout applies to, so it has to be exercised directly.
 
-What it does: the real legacy test copied from
-``tests/test_crud_database_async.py``, changed in one place -- the client is
-built with ``_backend="rust"``. It creates a database at 1000 RU/s, reads it
-back, changes it to 2000 and checks the returned object reports 2000.
-
-This file runs on Rust only and reuses assertions the team already trusts.
+It creates a database at 1000 RU/s, reads it back, changes it to 2000 and checks the
+returned object reports 2000.
 
 Self-contained: it creates and deletes its own database.
 
@@ -44,7 +40,7 @@ KEY = os.environ.get(
 class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addAsyncCleanup(self.key_client.close)
         self._databases = AsyncExitStack()
         self.addAsyncCleanup(self._databases.aclose)
@@ -60,7 +56,6 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
         with, which is the easiest way for a change that never took effect to
         look successful.
         """
-        # Source: tests/test_crud_database_async.py::TestCRUDDatabaseOperationsAsync.test_database_level_offer_throughput_async
         # Create a database with throughput
         offer_throughput = 1000
         database_id = str(uuid.uuid4())

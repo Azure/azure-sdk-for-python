@@ -40,12 +40,10 @@ from azure.cosmos.aio import _container as async_container_module
 #: through ``CosmosBackend.run_operation`` like every other operation, so there
 #: is no second executor for a proxy to reach for.
 _FORBIDDEN_SUBSTRINGS = (
-    'getattr(self.client_connection, "_backend"',
-    "getattr(self.client_connection, '_backend'",
-    "can_use_rust_backend_for_get_throughput",
-    "can_use_rust_replace_throughput",
-    "can_use_rust_read_feed_ranges",
-    "can_use_rust_partition_key_range",
+    'getattr(self._response_state, "_backend"',
+    "getattr(self._response_state, '_backend'",
+    "are_throughput_options_supported",
+    "is_read_feed_ranges_supported",
     "can_use_rust_backend_for_is_feed_range_subset",
     "try_read_feed_ranges_with_rust_backend",
     "try_feed_range_from_partition_key_with_rust_backend",
@@ -111,7 +109,7 @@ class _NoRustRoutingInContainerBase:
 
     def test_throughput_and_feed_range_methods_do_not_reference_backend_attribute_rust(self):
         """Each of the five public methods, read individually by source, never
-        reads ``self.client_connection._backend`` (however spelled)."""
+        reads ``self._response_state._backend`` (however spelled)."""
         source = self._source()
         tree = ast.parse(source, filename=inspect.getfile(self.module))
         violations = []

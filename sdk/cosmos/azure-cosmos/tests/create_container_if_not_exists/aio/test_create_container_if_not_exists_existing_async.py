@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Async ``create_container_if_not_exists`` returns an existing container unchanged.
 
 Applications often call this every time they start, so when the container already
@@ -26,7 +25,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.cosmosEmulator, pytest.mark.cosmo
 
 
 def _create_sync_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 @pytest.fixture(scope="module")
@@ -63,7 +62,7 @@ def existing_container_id(database_id):
 
 async def test_existing_container_keeps_original_settings_async_rust(database_id, existing_container_id):
     """Asking for different settings on an existing container returns its original partition key and policy."""
-    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
         container = await run_on_rust_async(client, lambda: database.create_container_if_not_exists(
             id=existing_container_id,

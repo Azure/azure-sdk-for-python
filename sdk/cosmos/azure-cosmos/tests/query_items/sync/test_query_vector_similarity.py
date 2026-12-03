@@ -1,9 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original vector ordering, pagination, limit and hook tests with owned resources.
+"""Vector ordering, pagination, limit and hook tests with owned resources.
 
-Core Python provisions and seeds the three original 128-dimensional container
-configurations at the original throughput. Only query execution selects Rust.
+The key-auth setup client provisions and seeds the three original 128-dimensional container
+configurations at the original throughput.
 Pagination and hook tests provision only their quantized-flat/cosine container.
 Rejection and buffer-limit tests use the original empty two-dimensional container.
 The larger-data test seeds that container through the data client in its
@@ -54,7 +54,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
             else:
                 self.addCleanup(os.environ.__setitem__, name, previous)
         self.key_client = CosmosClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="core-python"
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         )
         self.addCleanup(self.key_client.close)
         self.database_id = "legacy_vector_ordering_" + uuid.uuid4().hex
@@ -62,7 +62,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         database = self.key_client.create_database(self.database_id)
         self.addCleanup(self._delete_owned_database)
         print(f"\nOwned vector ordering database: {self.database_id}")
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         data_database = self.client.get_database_client(self.database_id)
         profiles = (
@@ -101,7 +101,6 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         print(f"\nDeleted owned vector ordering database: {self.database_id}")
 
     def test_wrong_vector_search_queries_rust(self):
-        # Source: tests/test_query_vector_similarity.py::TestVectorSimilarityQuery.test_wrong_vector_search_queries
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         # try to send a vector search query without limit filters
         query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
@@ -128,20 +127,17 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                     or "Specifying a sorting order (ASC or DESC) with VectorDistance function is not supported." in e.message)
 
     def test_vector_search_environment_variables_rust(self):
-        # Source: tests/test_query_vector_similarity.py::TestVectorSimilarityQuery.test_vector_search_environment_variables
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         query = "SELECT TOP 10 c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
         name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
-        legacy = self.key_client.get_database_client(self.database_id).get_container_client(
-            self.created_large_container.id
-        )
+        # The owned container is empty; invalid vector settings must not affect ordinary queries.
         for value in ["", "abc", "1.5", "-1", str(2**64)]:
             with patch.dict(os.environ, {name: value}):
                 ordinary = "SELECT TOP 10 * FROM c"
                 assert list(self.created_large_container.query_items(
                     ordinary, enable_cross_partition_query=True
-                )) == list(legacy.query_items(ordinary, enable_cross_partition_query=True))
+                )) == []
                 with pytest.raises(ValueError):
                     list(self.created_large_container.query_items(query, enable_cross_partition_query=True))
         os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "1"
@@ -156,7 +152,6 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         [item for item in self.created_large_container.query_items(query=query, enable_cross_partition_query=True)]
 
     def test_vector_query_pagination_rust(self):
-        # Source: tests/test_query_vector_similarity.py::TestVectorSimilarityQuery.test_vector_query_pagination
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -178,7 +173,6 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         verify_ordering(all_fetched_res, "cosine")
 
     def test_vector_query_cross_partition_response_hook_rust(self):
-        # Source: tests/test_query_vector_similarity.py::TestVectorSimilarityQuery.test_vector_query_cross_partition_response_hook
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -195,7 +189,6 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         assert response_hook.count == 2
 
     def test_vector_query_partitioned_response_hook_rust(self):
-        # Source: tests/test_query_vector_similarity.py::TestVectorSimilarityQuery.test_vector_query_partitioned_response_hook
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -212,11 +205,10 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         assert response_hook.count == 1
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 item 3 - Rust rejects cross-partition DISTINCT combined with vector "
+        reason="driver-gap: Rust rejects cross-partition DISTINCT combined with vector "
         "ORDER BY (400/20113 ClientUnsupportedQueryFeature). Re-enable when the driver supports it."
     )
     def test_vector_query_large_data_rust(self):
-        # Source: tests/test_query_vector_similarity.py::TestVectorSimilarityQuery.test_vector_query_large_data
         # test different limit queries on a larger data set
         embedding_value = 0.0001
         for i in range(2000):
@@ -283,7 +275,6 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         assert len(result_list) == 500
 
     def test_ordering_distances_rust(self):
-        # Source: tests/test_query_vector_similarity.py::TestVectorSimilarityQuery.test_ordering_distances
         # Besides ordering distances, we also verify that the query text properly replaces any set embedding policies
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")

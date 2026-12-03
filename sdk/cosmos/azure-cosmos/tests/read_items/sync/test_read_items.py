@@ -1,14 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Sync ``read_items`` contract tests against the ``_backend="rust"`` path.
+"""Sync ``read_items`` contract tests against the Rust path.
 
-Self-contained: a key client builds its own database + container in ``setUp`` and
-deletes them afterwards; methods that need a different partition-key shape build
-(and delete) their own container through the key client. Items are written and
-read through the data client (AAD in AAD lanes), as in the source. The class and
-method names match the source (apart from the
-method's ``_rust`` suffix) at
-``tests/test_read_items.py`` so test IDs differ by path and method suffix.
+Self-contained: a key client builds its own database + container in ``setUp`` and deletes
+them afterwards; methods that need a different partition-key shape build (and delete) their
+own container through the key client. Items are written and read through the data client
+(AAD in AAD lanes), as in the source.
 
 These pin the customer-facing contract of ``read_items`` -- missing items omitted,
 single vs multi item, different / hierarchical partition keys, the aggregated
@@ -45,9 +42,9 @@ class TestReadItems(unittest.TestCase):
     def setUp(self):
         # Key client owns the database and containers; the data client (AAD in
         # AAD lanes) writes and reads items, as in the original.
-        self.key_client = create_setup_client(_backend="rust", timeout=20)
+        self.key_client = create_setup_client(timeout=20)
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust", timeout=20)
+        self.client = create_data_client(timeout=20)
         self.addCleanup(self.client.close)
         self._db_id = "rust_read_items_sync_" + uuid.uuid4().hex[:8]
         self.key_database = self.key_client.create_database(self._db_id)
@@ -75,7 +72,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_single_item_rust(self):
         """One (id, pk) pair in the batch -> read_items returns exactly that one item."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_single_item
         items_to_read, item_ids = self._create_records_for_read_items(self.container, 1)
         read_items = self.container.read_items(items=items_to_read)
         self.assertEqual(len(read_items), 1)
@@ -83,7 +79,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_with_missing_items_rust(self):
         """A batch mixing real and non-existent ids -> only the real items come back; missing ids are omitted, not errors."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_with_missing_items
         items_to_read, _ = self._create_records_for_read_items(self.container, 3, "existing_item")
         items_to_read.append(("non_existent_item1" + str(uuid.uuid4()), "non_existent_pk1"))
         items_to_read.append(("non_existent_item2" + str(uuid.uuid4()), "non_existent_pk2"))
@@ -95,7 +90,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_different_partition_key_rust(self):
         """Partition key on its own path (/pk, not /id) -> read_items still finds every requested item."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_different_partition_key
         container_id = 'read_items_pk_container_' + str(uuid.uuid4())
         self.key_database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
         container_pk = self.database.get_container_client(container_id)
@@ -117,7 +111,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_fails_with_incomplete_hierarchical_pk_rust(self):
         """A hierarchical partition key with too few components makes read_items raise ValueError."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_fails_with_incomplete_hierarchical_pk
         container_id = 'read_items_hpk_incomplete_container_' + str(uuid.uuid4())
         self.key_database.create_container(
             id=container_id,
@@ -142,7 +135,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_hierarchical_partition_key_rust(self):
         """Two-level (tenantId, userId) partition key -> read_items returns every requested item."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_hierarchical_partition_key
         container_id = 'read_hpk_container_' + str(uuid.uuid4())
         self.key_database.create_container(
             id=container_id,
@@ -168,7 +160,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_with_no_results_preserve_headers_rust(self):
         """All ids non-existent -> an empty result, but the aggregated x-ms-request-charge header is still present and non-zero."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_with_no_results_preserve_headers
         items_to_read = [
             ("non_existent_item_1_" + str(uuid.uuid4()), "non_existent_pk_1"),
             ("non_existent_item_2_" + str(uuid.uuid4()), "non_existent_pk_2"),
@@ -181,7 +172,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_headers_being_returned_on_success_rust(self):
         """Success exposes only the total request charge."""
-        # Source: tests/test_read_items.py::TestReadItems.test_headers_being_returned_on_success
         items_to_read, item_ids = self._create_records_for_read_items(self.container, 5)
         read_items = self.container.read_items(items=items_to_read)
         headers = read_items.get_response_headers()
@@ -192,7 +182,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_order_using_zip_comparison_rust(self):
         """The returned items come back in the same order as the input (id, pk) list."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_order_using_zip_comparison
         container_id = 'read_order_zip_container_' + str(uuid.uuid4())
         self.key_database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
         container_pk = self.database.get_container_client(container_id)
@@ -214,7 +203,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_large_count_rust(self):
         """Tests read_items with a large number of items."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_large_count
         items_to_read, item_ids = self._create_records_for_read_items(self.container, 3100)
 
         read_items = self.container.read_items(items=items_to_read)
@@ -225,7 +213,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_items_preserves_input_order_rust(self):
         """Tests that read_items preserves the original order of input items."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_preserves_input_order
         container_id = 'read_order_container_' + str(uuid.uuid4())
         self.key_database.create_container(
             id=container_id,
@@ -289,7 +276,6 @@ class TestReadItems(unittest.TestCase):
 
     def test_read_after_container_recreation_rust(self):
         """Tests read_items after a container is deleted and recreated with a different configuration."""
-        # Source: tests/test_read_items.py::TestReadItems.test_read_after_container_recreation
         container_id = self._container_id
         initial_items_to_read, initial_item_ids = self._create_records_for_read_items(self.container, 3, "initial")
 

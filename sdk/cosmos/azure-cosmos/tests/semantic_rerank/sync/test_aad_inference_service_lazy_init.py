@@ -2,12 +2,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 # cspell:ignore reranker
-"""Original sync AAD lazy-init regression tests, re-run with the new test configuration.
+"""Sync AAD lazy-init regression tests.
 
-Source: ``tests/test_aad_inference_service_lazy_init.py::TestAADInferenceServiceLazyInit``.
-Each method keeps the original steps and assertions. Only the configuration
-changed: settings come from ``config.settings`` and the client pins
-``_backend="rust"``. The inference service stays a Python component.
+Only the configuration changed: settings come from ``config.settings`` and the client pins
+Rust. The inference service stays a Python component.
 """
 import base64
 import json
@@ -109,10 +107,9 @@ class TestAADInferenceServiceLazyInit(unittest.TestCase):
     def test_aad_client_construction_without_inference_endpoint_rust(self):
         """Constructing a CosmosClient with AAD creds must not raise when
         AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT is unset."""
-        # Source: tests/test_aad_inference_service_lazy_init.py::TestAADInferenceServiceLazyInit.test_aad_client_construction_without_inference_endpoint
         os.environ.pop("AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT", None)
 
-        client = cosmos_client.CosmosClient(self.host, self.credential, _backend="rust")
+        client = cosmos_client.CosmosClient(self.host, self.credential)
         db = client.get_database_client(self.configs.TEST_DATABASE_ID)
         container = db.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
@@ -133,10 +130,9 @@ class TestAADInferenceServiceLazyInit(unittest.TestCase):
     def test_aad_client_construction_with_inference_endpoint_rust(self):
         """Constructing a CosmosClient with AAD creds must also work when
         AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT IS set."""
-        # Source: tests/test_aad_inference_service_lazy_init.py::TestAADInferenceServiceLazyInit.test_aad_client_construction_with_inference_endpoint
         os.environ["AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT"] = "https://example.com"
 
-        client = cosmos_client.CosmosClient(self.host, self.credential, _backend="rust")
+        client = cosmos_client.CosmosClient(self.host, self.credential)
         db = client.get_database_client(self.configs.TEST_DATABASE_ID)
         container = db.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 

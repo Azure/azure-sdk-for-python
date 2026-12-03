@@ -1,15 +1,15 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Rust-path copies of the async availability-strategy tests that reach replace_item.
+"""Async availability-strategy tests that reach replace_item.
 
-The originals inject faults through a custom Python transport, read the account
-regions through internal account discovery, enable ``multiple_write_locations`` and
-check contacted regions from azure-core ``Request URL:`` log records. On the Rust
-path the transport becomes ``_fault_injection_rules`` built from the same predicate
-and error lambdas, regions come from the configured WRITE_LOCATION/READ_LOCATION
-settings, and the multi-write switch is omitted. Test bodies are unchanged; each
-copy skips, with a structured reason, at the first step the Rust path rejects.
+The originals inject faults through a custom Python transport, read the account regions
+through internal account discovery, enable ``multiple_write_locations`` and check contacted
+regions from azure-core ``Request URL:`` log records. On the Rust path the transport becomes
+``_fault_injection_rules`` built from the same predicate and error lambdas, regions come
+from the configured WRITE_LOCATION/READ_LOCATION settings, and the multi-write switch is
+omitted. Test bodies are unchanged; each test skips, with a structured reason, at the first
+step the Rust path rejects.
 """
 
 import asyncio
@@ -23,7 +23,7 @@ import pytest
 import pytest_asyncio
 from azure.core.exceptions import ServiceResponseError
 
-from azure.cosmos import PartitionKey, _location_cache
+from azure.cosmos import PartitionKey
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.documents import _OperationType as OperationType
 from azure.cosmos.exceptions import CosmosHttpResponseError
@@ -32,24 +32,14 @@ from azure.cosmos.http_constants import ResourceType
 from config.clients import create_data_client_async, create_data_client_async_for_endpoint, create_setup_client
 from config.settings import TestSettings
 
-from common.fault_rule_adapters import FaultInjectionTransport as FaultInjectionTransportAsync
+from common.fault_rule_adapters import FaultInjectionTransport as FaultInjectionTransportAsync, regional_endpoint
 
 #cspell:ignore PPAF, ppaf
 
 
 
-def set_environment_variables(**variables):
-    previous = {name: os.environ.get(name) for name in variables}
-    os.environ.update(variables)
-    return previous
 
 
-def restore_environment_variables(previous):
-    for name, value in previous.items():
-        if value is None:
-            os.environ.pop(name, None)
-        else:
-            os.environ[name] = value
 
 
 def _configured_regions():
@@ -83,8 +73,8 @@ def availability_strategy_resources(request):
     # The originals use conftest-provisioned shared containers; the copy owns its database.
     write_locations, read_locations = _configured_regions()
     if not write_locations or _select_primary_and_failover_region(write_locations, read_locations)[1] is None:
-        pytest.skip("test setup for Gap 14: configure two distinct regions in WRITE_LOCATION/READ_LOCATION.")
-    setup_client = create_setup_client(_backend="rust")
+        pytest.skip("test setup for configure two distinct regions in WRITE_LOCATION/READ_LOCATION.")
+    setup_client = create_setup_client()
     database = setup_client.create_database("availability_strategy_async_rust_" + uuid.uuid4().hex)
     try:
         request.cls.TEST_DATABASE_ID = database.id
@@ -105,7 +95,7 @@ async def setup(availability_strategy_resources):
     logger.addHandler(TestAsyncAvailabilityStrategy.MOCK_HANDLER)
     logger.setLevel(logging.DEBUG)
 
-    test_client = create_data_client_async(_backend="rust")
+    test_client = create_data_client_async()
     await test_client.__aenter__()
     write_locations, read_locations = _configured_regions()
     region_1, region_2 = _select_primary_and_failover_region(write_locations, read_locations)
@@ -113,7 +103,7 @@ async def setup(availability_strategy_resources):
     if region_2 is None:
         await test_client.close()
         logger.removeHandler(TestAsyncAvailabilityStrategy.MOCK_HANDLER)
-        pytest.skip("test setup for Gap 14: configure two distinct regions in WRITE_LOCATION/READ_LOCATION.")
+        pytest.skip("test setup for configure two distinct regions in WRITE_LOCATION/READ_LOCATION.")
 
     # Use first writable location as primary region and second as failover
     account_location_with_client = {
@@ -125,7 +115,7 @@ async def setup(availability_strategy_resources):
     }
 
     TestAsyncAvailabilityStrategy.REGION_BY_URI = {
-        _location_cache.LocationCache.GetLocationalEndpoint(TestAsyncAvailabilityStrategy.host, region): region
+        regional_endpoint(TestAsyncAvailabilityStrategy.host, region): region
         for region in (region_1, region_2)}
     yield account_location_with_client
     # Clients a copy left open because it skipped before its own close() calls.
@@ -353,8 +343,6 @@ def _get_operation_type(test_operation_type: str) -> str:
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("setup")
 class TestAsyncAvailabilityStrategy:
-    """Rust-path copies of tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy."""
-
     host = TestSettings.host
     master_key = TestSettings.masterKey
     TEST_DATABASE_ID = None
@@ -400,7 +388,7 @@ class TestAsyncAvailabilityStrategy:
         }
         if custom_transport is not None:
             client_kwargs["_fault_injection_rules"] = custom_transport.rules(self.REGION_BY_URI)
-        client = create_data_client_async_for_endpoint(endpoint, _backend="rust", **client_kwargs)
+        client = create_data_client_async_for_endpoint(endpoint, **client_kwargs)
         await client.__aenter__()
         self._open_clients.append(client)
         db = client.get_database_client(self.TEST_DATABASE_ID)
@@ -433,7 +421,7 @@ class TestAsyncAvailabilityStrategy:
         ({'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50},
          {'threshold_ms':STEADY_STATE_HEDGING_THRESHOLD_MS, 'threshold_steps_ms':50})
     ])
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
+    @pytest.mark.skip(reason="driver-gap: the test requires progressive hedging (threshold_steps_ms).")
     async def test_availability_strategy_in_steady_state_async_rust(
             self,
             operation,
@@ -441,9 +429,7 @@ class TestAsyncAvailabilityStrategy:
             request_availability_strategy,
             setup):
         """Test for steady state, operations go to first preferred location even with availability strategy enabled"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_availability_strategy_in_steady_state_async
         # Setup client with availability strategy
-        # Known gap 14: Closed: progressive read hedging and write hedging are excluded. Every parameter set supplies threshold_steps_ms, which Rust rejects at the client or the request.
         setup_with_transport = await self._setup_method_with_custom_transport(
             setup['write_locations'],
             setup['read_locations'],
@@ -454,8 +440,8 @@ class TestAsyncAvailabilityStrategy:
         await asyncio.sleep(0.5)
 
         container = setup_with_transport['col']
-        expected_uris = [_location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])]
-        excluded_uris = [_location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])]
+        expected_uris = [regional_endpoint(self.host, setup['region_1'])]
+        excluded_uris = [regional_endpoint(self.host, setup['region_2'])]
 
         # Test operation
         if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
@@ -484,7 +470,7 @@ class TestAsyncAvailabilityStrategy:
         ({'threshold_ms':150, 'threshold_steps_ms':50}, None),
         ({'threshold_ms':700, 'threshold_steps_ms':50}, {'threshold_ms':150, 'threshold_steps_ms':50})
     ])
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
+    @pytest.mark.skip(reason="driver-gap: the test requires progressive hedging (threshold_steps_ms).")
     async def test_client_availability_strategy_failover_async_rust(
             self,
             operation,
@@ -492,9 +478,8 @@ class TestAsyncAvailabilityStrategy:
             request_availability_strategy,
             setup):
         """Test operations failover to second preferred location on errors"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_client_availability_strategy_failover_async
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -506,7 +491,6 @@ class TestAsyncAvailabilityStrategy:
         )
         custom_transport = self._get_custom_transport_with_fault_injection(predicate, error_lambda)
 
-        # Known gap 14: Closed: progressive read hedging and write hedging are excluded. threshold_steps_ms is rejected, and writes never hedge to failed_over_uri on Rust.
         setup_with_transport = await self._setup_method_with_custom_transport(
             setup['write_locations'],
             setup['read_locations'],
@@ -546,12 +530,11 @@ class TestAsyncAvailabilityStrategy:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("status_code, sub_status_code", NON_TRANSIENT_STATUS_CODES)
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
+    @pytest.mark.skip(reason="driver-gap: the test requires progressive hedging (threshold_steps_ms).")
     async def test_non_transient_errors_from_failed_over_region_async_rust(self, operation, status_code: int, sub_status_code: Optional[int], setup):
         """Test that operations non-transient errors from failed over region will be returned as the final result"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_non_transient_errors_from_failed_over_region_async
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         # fault injection in second preferred region
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
@@ -591,7 +574,6 @@ class TestAsyncAvailabilityStrategy:
         expected_uris = [uri_down, failed_over_uri]
 
         # Test should fail with original error without failover
-        # Known gap 14: Closed: progressive read hedging and write hedging are excluded. This strategy's threshold_steps_ms is rejected per request, and writes never hedge on Rust.
         strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
         with pytest.raises(CosmosHttpResponseError) as exc_info:
             if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
@@ -620,14 +602,13 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
+    @pytest.mark.skip(reason="driver-gap: the test requires progressive hedging (threshold_steps_ms).")
     async def test_transient_error_from_failed_over_region_async_rust(self, operation, setup):
         """Test non-CosmosHttpResponseError exceptions from second region will be treated as transient failure,
         the result from first result will be used as the final result"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_transient_error_from_failed_over_region_async
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         # fault injection in second preferred region
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
@@ -650,7 +631,6 @@ class TestAsyncAvailabilityStrategy:
         )
         custom_transport.add_fault(predicate_first_region, error_lambda_first_region)
 
-        # Known gap 14: Closed: progressive read hedging and write hedging are excluded. This strategy's threshold_steps_ms is rejected per request, and writes never hedge on Rust.
         strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
         setup_with_transport = await self._setup_method_with_custom_transport(
             setup['write_locations'],
@@ -696,16 +676,14 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
+    @pytest.mark.skip(reason="driver-gap: the test requires progressive hedging (threshold_steps_ms).")
     async def test_request_level_disabled_override_client_strategy_async_rust(self, operation, setup):
         """Test that request-level disabled strategy overrides client-level enabled strategy"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_request_level_disabled_override_client_strategy_async
         # Setup client with enabled hedging strategy
-        # Known gap 14: Closed: progressive read hedging and write hedging are excluded. The client strategy's threshold_steps_ms raises TypeError when the Rust client is built.
         client_strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -749,12 +727,11 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
+    @pytest.mark.skip(reason="driver-gap: the test requires progressive hedging (threshold_steps_ms).")
     async def test_request_level_enabled_override_client_disabled_async_rust(self, operation, setup):
         """Test that request-level enabled policy overrides client-level disabled policy"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_request_level_enabled_override_client_disabled_async
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -780,7 +757,6 @@ class TestAsyncAvailabilityStrategy:
         await setup_without_fault['col'].create_item(doc)
 
         # Create request-level enabled policy
-        # Known gap 14: Closed: progressive read hedging and write hedging are excluded. The request strategy's threshold_steps_ms is rejected per request, and writes never hedge on Rust.
         request_strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
 
         expected_uris = [uri_down, failed_over_uri]
@@ -797,13 +773,12 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
+    @pytest.mark.skip(reason="driver-gap: the test requires progressive hedging (threshold_steps_ms).")
     async def test_no_cross_region_request_with_retry_write_disabled_async_rust(self, operation, setup):
         """Test that no cross region hedging occurs when retry_write is disabled for write operations"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_no_cross_region_request_with_retry_write_disabled_async
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -830,7 +805,6 @@ class TestAsyncAvailabilityStrategy:
 
         expected_uris = [uri_down]
         excluded_uris = [failed_over_uri]
-        # Known gap 14: Closed: progressive read hedging and write hedging are excluded. This strategy's threshold_steps_ms is rejected per request.
         strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
 
         # Test should fail with error from the first region
@@ -841,7 +815,6 @@ class TestAsyncAvailabilityStrategy:
                 doc,
                 expected_uris,
                 excluded_uris,
-                # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write=False is not supported for these writes.
                 retry_write=False,
                 availability_strategy=strategy)
 
@@ -853,13 +826,12 @@ class TestAsyncAvailabilityStrategy:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
+    @pytest.mark.skip(reason="driver-gap: the test requires progressive hedging (threshold_steps_ms).")
     async def test_no_cross_region_request_with_exclude_regions_async_rust(self, operation, setup):
         """Test that even with request-level CrossRegionHedgingStrategy overrides, there will be no cross region hedging due to excluded regions"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_no_cross_region_request_with_exclude_regions_async
 
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
@@ -887,7 +859,6 @@ class TestAsyncAvailabilityStrategy:
         expected_uris = [uri_down]
         excluded_uris = [failed_over_uri]
 
-        # Known gap 14: Closed: progressive read hedging and write hedging are excluded. This strategy's threshold_steps_ms is rejected per request, and writes never hedge on Rust.
         strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
 
         # Test should fail with error from the first region
@@ -918,120 +889,17 @@ class TestAsyncAvailabilityStrategy:
         await setup_without_fault['client'].close()
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    @pytest.mark.skip(reason="driver-gap: Gap 14 - the test requires progressive hedging (threshold_steps_ms).")
-    async def test_per_partition_circular_breaker_with_cancelled_first_future_async_rust(self, operation, setup):
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_per_partition_circular_breaker_with_cancelled_first_future_async
-        # QUERY, READ_ALL are not included because currently they are not targeting to a specific pkRange
-        previous_env = set_environment_variables(
-            AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER="True",
-            AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_WRITE="5",
-            AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_READ="5",
-        )
-
-        try:
-            """Test that when per partition circular breaker is enabled and after hitting the threshold, subsequent requests go directly to second region.
-            This test verifies the logic of recording failure of cancelled first_future."""
-
-            # Setup fault injection for first region
-            uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-            failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
-
-            predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
-                                   FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(operation)) and
-                                   FaultInjectionTransportAsync.predicate_targets_region(r, uri_down))
-
-            error_lambda = lambda r: FaultInjectionTransportAsync.error_after_delay(
-                1000,  # Add delay to trigger hedging
-                CosmosHttpResponseError(status_code=503, message="Injected Error")
-            )
-
-            custom_transport = self._get_custom_transport_with_fault_injection(predicate, error_lambda)
-
-            # Known gap 14: Closed: progressive read hedging and write hedging are excluded. This strategy's threshold_steps_ms is rejected per request, and writes never hedge on Rust.
-            strategy = {'threshold_ms':100, 'threshold_steps_ms':50}
-
-            setup_with_fault_injection = await self._setup_method_with_custom_transport(
-                setup['write_locations'],
-                setup['read_locations'],
-                custom_transport,
-                multiple_write_locations=True,
-                container_id=self.TEST_SINGLE_PARTITION_CONTAINER_ID
-            )
-            setup_without_fault = await self._setup_method_with_custom_transport(
-                setup['write_locations'],
-                setup['read_locations'],
-                None,
-                container_id=self.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-            # First operation will attempt first region, fail, and then succeed in second region
-            expected_uris = [uri_down, failed_over_uri]
-
-            for _ in range(5):
-                doc = _create_doc()
-                await setup_without_fault['col'].create_item(body=doc)
-                if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
-                    await _perform_read_operation(
-                        operation,
-                        setup_with_fault_injection['col'],
-                        doc,
-                        expected_uris,
-                        [],
-                        availability_strategy=strategy)
-                else:
-                    await _perform_write_operation(
-                        operation,
-                        setup_with_fault_injection['col'],
-                        doc,
-                        expected_uris,
-                        [],
-                        retry_write=True,
-                        availability_strategy=strategy)
-
-            # Subsequent operations should go directly to second region due to per partition circular breaker
-            expected_uris = [failed_over_uri]
-            excluded_uris = [uri_down]
-            doc = _create_doc()
-            await setup_without_fault['col'].create_item(body=doc)
-            self.MOCK_HANDLER.reset()
-
-            await asyncio.sleep(2)
-            if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
-                await _perform_read_operation(
-                    operation,
-                    setup_with_fault_injection['col'],
-                    doc,
-                    expected_uris,
-                    excluded_uris,
-                    availability_strategy=strategy)
-            else:
-                await _perform_write_operation(
-                    operation,
-                    setup_with_fault_injection['col'],
-                    doc,
-                    expected_uris,
-                    excluded_uris,
-                    retry_write=True,
-                    availability_strategy=strategy)
-
-            await setup_with_fault_injection['client'].close()
-            await setup_without_fault['client'].close()
-        finally:
-            restore_environment_variables(previous_env)
-        await self._clean_up_container(setup['client_without_fault'], setup_with_fault_injection['db'].id, setup_with_fault_injection['col'].id)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation",[READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
-    @pytest.mark.skip(reason="driver-gap: Gap 10 - the test rewrites account topology with a custom transport.")
+    @pytest.mark.skip(reason="driver-gap: the test rewrites account topology with a custom transport.")
     async def test_default_availability_strategy_with_ppaf_enabled_async_rust(
             self,
             operation,
             setup):
         """Test availability strategy is enabled when ppaf is enabled, operations failover to second preferred location on errors"""
-        # Source: tests/test_availability_strategy_async.py::TestAsyncAvailabilityStrategy.test_default_availability_strategy_with_ppaf_enabled_async
-        uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
-        failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])
+        uri_down = regional_endpoint(self.host, setup['region_1'])
+        failed_over_uri = regional_endpoint(self.host, setup['region_2'])
 
         predicate = lambda r: (FaultInjectionTransportAsync.predicate_is_document_operation(r) and
                                FaultInjectionTransportAsync.predicate_is_operation_type(r, _get_operation_type(
@@ -1048,7 +916,6 @@ class TestAsyncAvailabilityStrategy:
         # Set the database account response to have PPAF enabled
         ppaf_enabled_database_account = \
             lambda r, inner: FaultInjectionTransportAsync.transform_topology_ppaf_enabled(inner=inner)
-        # Known gap 10: Closed by design: client-level proxy configuration, custom CA, client certificate, and transport options are excluded. The PPAF account-response transformation has no Rust fault-rule equivalent.
         custom_transport.add_response_transformation(
             is_get_account_predicate,
             ppaf_enabled_database_account)
@@ -1081,7 +948,6 @@ class TestAsyncAvailabilityStrategy:
                 doc,
                 [uri_down, failed_over_uri],
                 [],
-                # Known gap 13: Closed: Rust owns automatic write retries. Per-call retry_write is not supported for these writes.
                 retry_write=True)
         await setup_with_transport['client'].close()
         await setup_without_fault['client'].close()

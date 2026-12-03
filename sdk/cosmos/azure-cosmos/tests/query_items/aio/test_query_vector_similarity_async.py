@@ -1,13 +1,13 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original async vector query tests with owned key-auth resources.
+"""Async vector query tests with owned key-auth resources.
 
-Core Python provisions the original three 128-dimensional configurations
+The key-auth setup client provisions the original three 128-dimensional configurations
 for ordering; pagination and the hooks use only quantized-flat/cosine.
 Rejection and buffer tests use the original empty two-dimensional container.
 The larger-data test seeds that configuration through the async data client.
 Original throughput and data are retained in owned key-auth resources.
-Only queries select Rust, through the data client (AAD in the cosmosAAD* lanes)
+Queries use the data client (AAD in the cosmosAAD* lanes)
 as in the original. Unused containers and the shared database are not included.
 """
 
@@ -24,7 +24,7 @@ from config.clients import create_data_client_async
 from common import _test_helpers as test_config
 import vector_test_data
 from azure.cosmos import CosmosClient as CosmosSyncClient, PartitionKey, http_constants
-from azure.cosmos.aio import ContainerProxy, CosmosClient
+from azure.cosmos.aio import ContainerProxy
 from query_items.sync.test_query_vector_similarity import verify_ordering
 
 
@@ -45,7 +45,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
             else:
                 self.addCleanup(os.environ.__setitem__, name, previous)
         self.sync_client = CosmosSyncClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="core-python"
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         )
         self.addCleanup(self.sync_client.close)
         self.database_id = "legacy_vector_pagination_async_" + uuid.uuid4().hex
@@ -85,7 +85,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
                     container.create_item(item)
 
     async def asyncSetUp(self):
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         database = self.client.get_database_client(self.database_id)
@@ -97,7 +97,6 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         print(f"\nDeleted owned async vector query database: {self.database_id}")
 
     async def test_wrong_vector_search_queries_async_rust(self):
-        # Source: tests/test_query_vector_similarity_async.py::TestVectorSimilarityQueryAsync.test_wrong_vector_search_queries_async
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         # try to send a vector search query without limit filters
         query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
@@ -123,25 +122,19 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
                     or "Specifying a sorting order (ASC or DESC) with VectorDistance function is not supported." in e.message)
 
     async def test_vector_search_environment_variables_async_rust(self):
-        # Source: tests/test_query_vector_similarity_async.py::TestVectorSimilarityQueryAsync.test_vector_search_environment_variables_async
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
         query = "SELECT TOP 10 c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
         name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
-        async with CosmosClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="core-python"
-        ) as legacy_client:
-            legacy = legacy_client.get_database_client(self.database_id).get_container_client(
-                self.created_large_container.id
-            )
-            for value in ["", "abc", "1.5", "-1", str(2**64)]:
-                with patch.dict(os.environ, {name: value}):
-                    ordinary = "SELECT TOP 10 * FROM c"
-                    assert [item async for item in self.created_large_container.query_items(
-                        ordinary
-                    )] == [item async for item in legacy.query_items(ordinary)]
-                    with pytest.raises(ValueError):
-                        [item async for item in self.created_large_container.query_items(query)]
+        # The owned container is empty; invalid vector settings must not affect ordinary queries.
+        for value in ["", "abc", "1.5", "-1", str(2**64)]:
+            with patch.dict(os.environ, {name: value}):
+                ordinary = "SELECT TOP 10 * FROM c"
+                assert [item async for item in self.created_large_container.query_items(
+                    ordinary
+                )] == []
+                with pytest.raises(ValueError):
+                    [item async for item in self.created_large_container.query_items(query)]
         os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "1"
         try:
             [item async for item in self.created_large_container.query_items(query=query)]
@@ -154,11 +147,10 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         [item async for item in self.created_large_container.query_items(query=query)]
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 item 3 - Rust rejects cross-partition DISTINCT combined with vector "
+        reason="driver-gap: Rust rejects cross-partition DISTINCT combined with vector "
         "ORDER BY (400/20113 ClientUnsupportedQueryFeature). Re-enable when the driver supports it."
     )
     async def test_vector_query_large_data_async_rust(self):
-        # Source: tests/test_query_vector_similarity_async.py::TestVectorSimilarityQueryAsync.test_vector_query_large_data_async
         # test different limit queries on a larger data set
         embedding_value = 0.0001
         for i in range(2000):
@@ -219,7 +211,6 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert len(result_list) == 500
 
     async def test_ordering_distances_async_rust(self):
-        # Source: tests/test_query_vector_similarity_async.py::TestVectorSimilarityQueryAsync.test_ordering_distances_async
         # Besides ordering distances, we also verify that the query text properly replaces any set embedding policies
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
@@ -280,7 +271,6 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
             verify_ordering(disk_ann_list, "dotproduct")
 
     async def test_vector_query_pagination_async_rust(self):
-        # Source: tests/test_query_vector_similarity_async.py::TestVectorSimilarityQueryAsync.test_vector_query_pagination_async
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -301,7 +291,6 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         verify_ordering(all_fetched_res, "cosine")
 
     async def test_vector_query_cross_partition_response_hook_async_rust(self):
-        # Source: tests/test_query_vector_similarity_async.py::TestVectorSimilarityQueryAsync.test_vector_query_cross_partition_response_hook_async
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -317,7 +306,6 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert response_hook.count == 2
 
     async def test_vector_query_partitioned_response_hook_async_rust(self):
-        # Source: tests/test_query_vector_similarity_async.py::TestVectorSimilarityQueryAsync.test_vector_query_partitioned_response_hook_async
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 

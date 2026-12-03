@@ -12,7 +12,7 @@ from unittest.mock import Mock
 
 import pytest
 
-pytest.importorskip("opentelemetry.sdk.trace", reason="environment-gap: Query ENV-6 - OpenTelemetry SDK is not installed.")
+pytest.importorskip("opentelemetry.sdk.trace", reason="environment-gap: OpenTelemetry SDK is not installed.")
 # pylint: disable=wrong-import-position
 from opentelemetry import trace
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
@@ -30,6 +30,7 @@ from azure.core.exceptions import ServiceResponseError
 from azure.core.settings import settings
 from azure.cosmos import _telemetry as telemetry
 from azure.cosmos._backend import binding_adapter as sync_binding
+from azure.cosmos._backend.errors import PagePreflightError
 from azure.cosmos.aio._backend import binding_adapter as async_binding
 from azure.cosmos._backend.errors import BindingProtocolError, UnsupportedQueryError
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
@@ -200,8 +201,6 @@ def test_each_internal_fetch_owns_query_progress_and_final_hook_rust(
         assert all(s.attributes["azure.cosmosdb.operation.request_count"] == 5 for s in spans[1:3])
         attempts = attempt_spans(recording)
         assert [sum(a.parent.span_id == s.context.span_id for a in attempts) for s in spans] == [2, 2, 2, 0]
-    f.compiled_module.query_items.assert_not_called()
-    f.compiled_module.query_items_async.assert_not_called()
     assert not f.connection.mock_calls
 
 
@@ -370,25 +369,23 @@ def test_pinned_backend_and_partial_iteration_use_consumption_settings_rust(quer
     assert not h.calls[-1][2] and len(fetch_spans(recording)) == 1
 
 
-def test_stateless_query_does_not_receive_attempt_flag_rust(querying):
+def test_item_query_without_cursor_is_rejected_before_recording_attempts_rust(querying):
     h, f = querying, querying.feed
     pages = f.proxy.query_items("SELECT * FROM c").by_page()
     f.next_page(pages)
     prepared = replace(pages.state.config.prepared(None, pages.state.cursor, None), cursor=None)
-    fake_call = f.compiled_module.query_items_async if f.async_mode else f.compiled_module.query_items
-    fake_call.return_value = (200, 0, {}, b'{"Documents":[]}', None)
 
     async def fetch():
         return [page async for page in f.backend.execute_pages(prepared)]
 
     with telemetry._operation_scope(f.proxy, "outer", {}, "query_items"):
         outer = telemetry._OPERATION.get()
-        if f.async_mode:
-            asyncio.run(fetch())
-        else:
-            list(f.backend.execute_pages(prepared))
+        with pytest.raises(PagePreflightError):
+            if f.async_mode:
+                asyncio.run(fetch())
+            else:
+                list(f.backend.execute_pages(prepared))
         assert outer.collector.contributions == 0
-    assert "include_attempts" not in fake_call.call_args.kwargs
     assert len(h.calls) == 1
 
 

@@ -22,7 +22,6 @@
 """Class for defining internal constants in the Azure Cosmos database service.
 """
 
-from enum import IntEnum
 from typing_extensions import Literal
 # cspell:ignore PPAF
 
@@ -64,8 +63,6 @@ class _Constants:
     MAX_ITEM_BUFFER_VS_CONFIG_DEFAULT: int = 50000
     SESSION_TOKEN_FALSE_PROGRESS_MERGE_CONFIG: str = "AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE"
     SESSION_TOKEN_FALSE_PROGRESS_MERGE_CONFIG_DEFAULT: str = "True"
-    CIRCUIT_BREAKER_ENABLED_CONFIG: str = "AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER"
-    CIRCUIT_BREAKER_ENABLED_CONFIG_DEFAULT: str = "False"
     AAD_SCOPE_OVERRIDE: str = "AZURE_COSMOS_AAD_SCOPE_OVERRIDE"
     AAD_DEFAULT_SCOPE: str = "https://cosmos.azure.com/.default"
     INFERENCE_SERVICE_DEFAULT_SCOPE = "https://dbinference.azure.com/.default"
@@ -77,14 +74,6 @@ class _Constants:
     AZURE_COSMOS_HEALTH_CHECK_RETRY_AFTER_MS: str = "AZURE_COSMOS_HEALTH_CHECK_RETRY_AFTER_MS"
     AZURE_COSMOS_HEALTH_CHECK_RETRY_AFTER_MS_DEFAULT: int = 500
 
-    # Only applicable when circuit breaker is enabled -------------------------
-    CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_READ: str = "AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_READ"
-    CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_READ_DEFAULT: int = 10
-    CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_WRITE: str = "AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_WRITE"
-    CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_WRITE_DEFAULT: int = 5
-    FAILURE_PERCENTAGE_TOLERATED = "AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED"
-    FAILURE_PERCENTAGE_TOLERATED_DEFAULT: int = 90
-    # -------------------------------------------------------------------------
     # Only applicable when per partition automatic failover is enabled --------
     TIMEOUT_ERROR_THRESHOLD_PPAF = "AZURE_COSMOS_TIMEOUT_ERROR_THRESHOLD_FOR_PPAF"
     TIMEOUT_ERROR_THRESHOLD_PPAF_DEFAULT: int = 10
@@ -123,22 +112,3 @@ class _Constants:
         """Availability strategy config. Used either at client level or request level"""
         TIMEOUT: Literal["timeout"] = "timeout"
         """Absolute timeout in seconds for the combined HTTP request and response processing."""
-
-    class UserAgentFeatureFlags(IntEnum):
-        """
-        User agent feature flags.
-        Each flag represents a bit in a number to encode what features are enabled. Therefore, the first feature flag
-        will be 1, the second 2, the third 4, etc. When constructing the user agent suffix, the feature flags will be
-        used to encode a unique number representing the features enabled. This number will be converted into a hex
-        string following the prefix "F" to save space in the user agent as it is limited and appended to the user agent
-        suffix. This number will then be used to determine what features are enabled by decoding the hex string back
-        to a number and checking what bits are set.
-
-        Features being developed should align with the .NET SDK as a source of truth for feature flag assignments:
-        https://github.com/Azure/azure-cosmos-dotnet-v3/blob/master/Microsoft.Azure.Cosmos/src/Diagnostics/UserAgentFeatureFlags.cs
-
-        Example:
-            If the user agent suffix has "F3", this means that flags 1 and 2.
-        """
-        PER_PARTITION_AUTOMATIC_FAILOVER = 1
-        PER_PARTITION_CIRCUIT_BREAKER = 2

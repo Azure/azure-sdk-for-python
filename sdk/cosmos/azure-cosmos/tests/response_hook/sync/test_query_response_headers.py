@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original callback/result comparisons on Rust, with a test-owned database.
+"""Callback/result comparisons on Rust, with a test-owned database.
 
 These tests compare callback headers with the same operation's result, not
 legacy execution with Rust. Composite cases remain together to retain their
@@ -23,12 +23,12 @@ from azure.cosmos import CosmosClient, PartitionKey
 class TestQueryResponseHeaders(unittest.TestCase):
     def setUp(self):
         config = settings.TestSettings
-        self.key_client = CosmosClient(config.host, config.masterKey, _backend="rust")
+        self.key_client = CosmosClient(config.host, config.masterKey)
         self.addCleanup(self.key_client.close)
         database_id = "response_hooks_" + uuid.uuid4().hex
         self.key_db = self.key_client.create_database(database_id)
         self.addCleanup(self.key_client.delete_database, database_id)
-        self.client = clients.create_data_client(_backend="rust")
+        self.client = clients.create_data_client()
         self.addCleanup(self.client.close)
         self.created_db = self.client.get_database_client(database_id)
 
@@ -40,7 +40,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
         self.key_db.delete_container(container_id)
 
     def test_query_response_headers_match_last_response_hook_invocation_rust(self):
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_match_last_response_hook_invocation
         container_id = "test_headers_hookparity_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -66,7 +65,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_response_hook_parity_query_items_change_feed_rust(self):
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_response_hook_parity_query_items_change_feed
         container_id = "test_hookparity_cf_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -92,7 +90,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_response_hook_parity_point_ops_rust(self):
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_response_hook_parity_point_ops
         container_id = "test_hookparity_point_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -135,7 +132,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_response_hook_parity_query_databases_and_query_containers_rust(self):
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_response_hook_parity_query_databases_and_query_containers
         second_database_id = "response_hooks_" + uuid.uuid4().hex
         self.key_client.create_database(second_database_id)
         self.addCleanup(self.key_client.delete_database, second_database_id)
@@ -173,7 +169,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
         self.assertIsInstance(captured_c[0], Mapping)
 
     def test_response_hook_fires_at_least_once_for_every_paged_surface_rust(self):
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_response_hook_fires_at_least_once_for_every_paged_surface
         container_id = "test_hookfires_paged_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -202,7 +197,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_response_hook_parity_patch_item_rust(self):
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_response_hook_parity_patch_item
         container_id = "test_hookparity_patch_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -226,7 +220,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_response_hook_parity_execute_item_batch_rust(self):
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_response_hook_parity_execute_item_batch
         container_id = "test_hookparity_batch_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:

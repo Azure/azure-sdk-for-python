@@ -53,7 +53,6 @@ async def test_container_get_or_create_fault_async_rust(
     async with CosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        _backend="rust",
         retry_throttle_total=retry_limit,
         _fault_injection_rules=[creation_fault_rule(rule_id, fault, hit_limit, inject)],
     ) as client:

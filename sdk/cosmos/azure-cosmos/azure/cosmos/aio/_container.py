@@ -21,7 +21,6 @@
 
 """Create, read, update and delete items in the Azure Cosmos DB SQL API service.
 """
-import asyncio  # pylint: disable=do-not-import-asyncio
 import warnings
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence, Union, Tuple, cast, overload, Callable
@@ -34,7 +33,6 @@ from azure.core.tracing.decorator_async import distributed_trace_async  # type: 
 
 from .._backend.capabilities import prepare_operation_kwargs
 from .._telemetry import BindingAlternatives, RepeatedBinding, delegate_operation, trace_operation_async
-from ._cosmos_client_connection_async import CosmosClientConnection
 from .. import _utils as utils
 from .._availability_strategy_config import _validate_request_hedging_strategy
 from .._base import (_build_properties_cache,
@@ -45,7 +43,6 @@ from .._helpers._item_prep import prepare_read_item_kwargs, prepare_create_item_
 from ._helpers._read_many import read_items as _read_items
 from ._helpers._read_all_items import read_all_items as _read_all_items
 from ._helpers._query_items import query_items as _query_items
-from .._helpers._query_items import uses_rust
 from .._helpers._batch_operations import execute_batch_async
 from .._helpers._response_parse import complete_item_response, validate_response_hook_is_synchronous
 from .._operation_deadline import async_deadline_lock, remaining_timeout
@@ -55,7 +52,6 @@ from .._helpers._item_arguments import (
     merge_patch_item_explicit_kwargs,
     merge_read_item_explicit_kwargs,
     merge_upsert_replace_item_kwargs,
-    get_selected_backend,
 )
 from ._helpers._item_operations import AsyncItemHelper
 from ._helpers._container_operations import AsyncContainerHelper
@@ -77,11 +73,12 @@ from ..offer import ThroughputProperties
 from ..partition_key import (PartitionKeyType,
                              _return_undefined_or_empty_partition_key, NonePartitionKeyValue, NullPartitionKeyValue)
 
+from .._helpers._client_context import _HasLastResponseHeaders, ClientLastResponseHeaders, require_client_context
+
 if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
     from .._helpers._client_context import CosmosClientContext
     from ._backend.cosmos_backend import AsyncCosmosBackend
-    from ._helpers._legacy_item_operations import AsyncLegacyItemHelper
     from .._inference_client import InferenceClient
     from ._inference_service_async import _InferenceService
 
@@ -94,7 +91,7 @@ __all__ = ("ContainerProxy",)
 # cspell:ignore rerank reranker reranking
 
 
-class ContainerProxy:
+class ContainerProxy(_HasLastResponseHeaders):
     """An interface to interact with a specific DB Container.
 
     This class should not be instantiated directly. Instead, use the
@@ -111,7 +108,7 @@ class ContainerProxy:
 
     def __init__(
         self,
-        client_connection: CosmosClientConnection,
+        response_state: ClientLastResponseHeaders,
         database_link: str,
         id: str,
         properties: Optional[dict[str, Any]] = None,
@@ -119,30 +116,27 @@ class ContainerProxy:
         _client_context: "Optional[CosmosClientContext[AsyncCosmosBackend]]" = None,
         _inference_client: "Optional[InferenceClient[AsyncTokenCredential, _InferenceService]]" = None,
     ) -> None:
-        self.client_connection = client_connection
+        self._response_state = response_state
         self._client_context = _client_context
         self._inference_client = _inference_client
         self._item_helper_cache: "Optional[tuple[CosmosClientContext[AsyncCosmosBackend], AsyncItemHelper]]" = None
-        self.container_cache_lock = asyncio.Lock()
         self.id = id
         self.database_link = database_link
         self.container_link = "{}/colls/{}".format(database_link, self.id)
-        if properties and client_connection is not None:
-            self.client_connection._set_container_properties_cache(self.container_link,
-                                                                   _build_properties_cache(properties,
-                                                                                           self.container_link))
+        if properties and _client_context is not None:
+            _client_context.container_metadata.set_properties(
+                self.container_link, _build_properties_cache(properties, self.container_link)
+            )
 
     def __repr__(self) -> str:
         return "<ContainerProxy [{}]>".format(self.container_link)[:1024]
 
-    def _get_item_helper(self) -> "Union[AsyncItemHelper, AsyncLegacyItemHelper]":
+    def _get_item_helper(self) -> AsyncItemHelper:
         """Return the item helper, cached while the client context stays the same.
 
-        The legacy client path creates a new helper on each call.
-
-        :return: Asynchronous item-operation helper for the selected backend.
-        :rtype: ~azure.cosmos.aio._helpers._item_operations.AsyncItemHelper or
-            ~azure.cosmos.aio._helpers._legacy_item_operations.AsyncLegacyItemHelper
+        :return: Asynchronous item-operation helper for this container's client.
+        :rtype: ~azure.cosmos.aio._helpers._item_operations.AsyncItemHelper
+        :raises RuntimeError: If the container was not created through a CosmosClient.
         """
         context = self._client_context
         cached = self._item_helper_cache
@@ -151,32 +145,12 @@ class ContainerProxy:
                 return cached[1]
             self._item_helper_cache = None
         if context is None:
-            from ._helpers._legacy_item_operations import AsyncLegacyItemHelper
-            return AsyncLegacyItemHelper.from_legacy_connection(self.client_connection, self._get_properties_with_options)
-        if context.adapter.name == "core-python":
-            from ._helpers._legacy_item_operations import AsyncLegacyItemHelper
-            return AsyncLegacyItemHelper(self.client_connection, self._get_properties_with_options)
+            raise RuntimeError(
+                "Item operations need a container client obtained from a CosmosClient."
+            )
         helper = AsyncItemHelper(context.adapter, context.defaults, context.response_state)
         self._item_helper_cache = (context, helper)
         return helper
-
-    async def _set_item_partition_key(self, partition_key: PartitionKeyType) -> PartitionKeyType:
-        """Return the partition key to send with an item operation.
-
-        Keep the original value, including special partition-key values. Only
-        the legacy client path converts the key here.
-
-        :param partition_key: Customer partition-key value or sentinel.
-        :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :return: The value unchanged, or the converted value.
-        :rtype: ~azure.cosmos.partition_key.PartitionKeyType
-        """
-        if self._client_context is not None and self._client_context.adapter.name != "core-python":
-            return partition_key
-        if self._client_context is None:
-            from .._helpers._legacy_item_operations import require_legacy_item_connection
-            require_legacy_item_connection(self.client_connection)
-        return await self._set_partition_key(partition_key)
 
     async def _get_properties_with_options(self, options: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         kwargs = {}
@@ -194,24 +168,22 @@ class ContainerProxy:
 
     async def _get_properties(self, *, deadline: Optional[float] = None, **kwargs: Any) -> dict[str, Any]:
         deadline = kwargs.pop("_item_operation_deadline", deadline)
-        if self.container_link not in self.client_connection._container_properties_cache:
-            async with async_deadline_lock(self.container_cache_lock, deadline):
-                if self.container_link not in self.client_connection._container_properties_cache:
+        metadata = require_client_context(self._client_context).container_metadata
+        if self.container_link not in metadata.properties:
+            async with async_deadline_lock(metadata.async_lock_for(self.container_link), deadline):
+                if self.container_link not in metadata.properties:
                     if deadline is not None:
                         remaining_timeout(deadline)
                         kwargs["_item_operation_deadline"] = deadline
                     await self.read(**kwargs)
-        return self.client_connection._container_properties_cache[self.container_link]
-
-    def __get_client_container_caches(self) -> dict[str, dict[str, Any]]:
-        return self.client_connection._container_properties_cache
+        return metadata.properties[self.container_link]
 
     async def _set_partition_key(
         self,
-        partition_key: PartitionKeyType
+        partition_key: PartitionKeyType, options: Optional[dict[str, Any]] = None,
     ) -> PartitionKeyType:
         if partition_key == NonePartitionKeyValue:
-            properties = await self._get_properties()
+            properties = await self._get_properties_with_options(options)
             return _return_undefined_or_empty_partition_key(properties["partitionKey"].get("systemKey", False))
         if partition_key == NullPartitionKeyValue:
             return None
@@ -226,6 +198,7 @@ class ContainerProxy:
         priority: Optional[Literal["High", "Low"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosDict:
         """Read the container properties.
@@ -236,6 +209,7 @@ class ContainerProxy:
         The response hook receives independent copies of the response headers
         and container properties, including nested values.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword bool populate_partition_key_range_statistics: Include partition key range
             statistics in the returned container properties.
         :keyword bool populate_quota_info: Include collection storage quota and usage response headers.
@@ -254,7 +228,10 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosDict
         """
         deadline = kwargs.pop("_item_operation_deadline", None)
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         validate_obsolete_resource_options(kwargs, "ContainerProxy.read")
         if response_hook is not None and not callable(response_hook):
             raise TypeError("ContainerProxy.read response_hook must be callable or None.")
@@ -269,10 +246,8 @@ class ContainerProxy:
             request_options["populatePartitionKeyRangeStatistics"] = populate_partition_key_range_statistics
         if populate_quota_info is not None:
             request_options["populateQuotaInfo"] = populate_quota_info
-        container = await AsyncContainerHelper(
-            self.client_connection,
-            get_selected_backend(self.client_connection),
-        ).read_container(
+        context = require_client_context(self._client_context)
+        container = await AsyncContainerHelper(context).read_container(
             self.container_link,
             request_options,
             response_hook=response_hook,
@@ -282,7 +257,7 @@ class ContainerProxy:
         _normalize_gsi_container_properties(container)
         # A not-modified response contains no properties to update the cache.
         if container:
-            self.client_connection._set_container_properties_cache(
+            context.container_metadata.set_properties(
                 self.container_link, _build_properties_cache(container, self.container_link))
         return container
 
@@ -395,10 +370,12 @@ class ContainerProxy:
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosDict:
         """Get the item identified by `item`.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param item: The ID (name) or returned item mapping to retrieve.
             For a mapping, the SDK uses its ``_self`` resource address; ``id`` is not required.
         :type item: Union[str, dict[str, Any]]
@@ -447,7 +424,10 @@ class ContainerProxy:
                 :caption: Get an item from the database and update one of its properties:
                 :name: update_item
         """
-        prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, strategy=availability_strategy, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         prepare_item_target(kwargs, item)
         # Check the cache-staleness value here rather than deeper in, so a bad
         # value raises where the caller can see it. None means skip the check.
@@ -488,6 +468,7 @@ class ContainerProxy:
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
         """List all the items in the container.
@@ -500,6 +481,7 @@ class ContainerProxy:
         Unsupported settings raise ``TypeError``. Query metrics are
         not accepted, including an explicit ``populate_query_metrics=None``.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword float timeout: Time limit in seconds for each page fetch, including the container
             lookup, query planning and any empty pages the SDK reads first. Must be finite and at least
             one second. Time your code spends between pages does not count.
@@ -528,6 +510,8 @@ class ContainerProxy:
         :returns: An AsyncItemPaged of items (dicts).
         :rtype: AsyncItemPaged[dict[str, Any]]
         """
+        if read_consistency_strategy is not None:
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
         if session_token is not None:
             kwargs['session_token'] = session_token
         if initial_headers is not None:
@@ -552,7 +536,7 @@ class ContainerProxy:
             self,
             items: Sequence[Tuple[str, PartitionKeyType]],
             *,
-            consistency_level: Optional[str] = None,
+            read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
             initial_headers: Optional[dict[str, str]] = None,
             excluded_locations: Optional[list[str]] = None,
@@ -568,7 +552,7 @@ class ContainerProxy:
 
         :param items: A list of tuples, where each tuple contains an item's ID and partition key.
         :type items: Sequence[Tuple[str, PartitionKeyType]]
-        :keyword str consistency_level: The consistency level to use for the request.
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations.
@@ -607,8 +591,8 @@ class ContainerProxy:
         if availability_strategy is not None:
             kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
 
-        if consistency_level is not None:
-            kwargs["consistency_level"] = consistency_level
+        if read_consistency_strategy is not None:
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
         return await _read_items(self._client_context, self.container_link, items, kwargs)
 
     @overload
@@ -632,6 +616,7 @@ class ContainerProxy:
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
@@ -641,6 +626,7 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
@@ -729,6 +715,7 @@ class ContainerProxy:
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
@@ -738,6 +725,7 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
@@ -822,6 +810,7 @@ class ContainerProxy:
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
@@ -831,6 +820,7 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
@@ -898,6 +888,7 @@ class ContainerProxy:
     def query_items(
         self,
         *args: Any,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosAsyncItemPaged:
         """Return all results matching the given `query`.
@@ -922,6 +913,7 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param Any args: args
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
@@ -989,7 +981,10 @@ class ContainerProxy:
                 :dedent: 0
                 :caption: Parameterized query to get all products that have been discontinued:
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(
+            self, kwargs,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         original_positional_arg_names = ["query"]
         utils.add_args_to_kwargs(original_positional_arg_names, args, kwargs)
         return _query_items(self, kwargs)
@@ -1005,10 +1000,12 @@ class ContainerProxy:
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
         """Read item changes, ordered within a logical partition but not globally.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
         :keyword start_time: The start time to start processing chang feed items.
             Beginning: Processing the change feed items from the beginning of the change feed.
@@ -1057,10 +1054,12 @@ class ContainerProxy:
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
         """Read item changes, ordered within a logical partition but not globally.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
         :keyword start_time: The start time to start processing chang feed items.
@@ -1103,10 +1102,12 @@ class ContainerProxy:
             priority: Optional[Literal["High", "Low"]] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
         """Read item changes, ordered within a logical partition but not globally.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str continuation: The continuation token retrieved from previous response. It contains chang feed mode.
         :type continuation: str
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
@@ -1141,10 +1142,12 @@ class ContainerProxy:
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
         """Read changes across the container without a global modification order.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
         :keyword start_time: The start time to start processing chang feed items.
             Beginning: Processing the change feed items from the beginning of the change feed.
@@ -1180,6 +1183,8 @@ class ContainerProxy:
     @distributed_trace
     def query_items_change_feed(  # pylint: disable=unused-argument
             self,
+            *,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> AsyncItemPaged[dict[str, Any]]:
 
@@ -1204,6 +1209,7 @@ class ContainerProxy:
         a continuation token returned by this method; tokens are not converted and
         the feed is not restarted silently.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str continuation: Token returned by this method for the same container.
         :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
         :keyword partition_key: Partition key to monitor. Pass ``None`` for a JSON null key or
@@ -1238,7 +1244,10 @@ class ContainerProxy:
         :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: AsyncItemPaged[dict[str, Any]]
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(
+            self, kwargs,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         from ._helpers._change_feed import query_items_change_feed
 
         return query_items_change_feed(self, kwargs)
@@ -1525,7 +1534,7 @@ class ContainerProxy:
         # caller already passed.
         request_options = dict(kwargs.get("request_options", kwargs.get("feed_options")) or {})
         kwargs["request_options"] = request_options
-        request_options["partitionKey"] = await self._set_item_partition_key(partition_key)
+        request_options["partitionKey"] = partition_key
         prepare_item_target(kwargs, item)
         item_id = item if isinstance(item, str) else None
 
@@ -1603,7 +1612,7 @@ class ContainerProxy:
         )
 
         request_options = dict(kwargs.get("request_options", kwargs.get("feed_options", {})))
-        request_options["partitionKey"] = await self._set_item_partition_key(partition_key)
+        request_options["partitionKey"] = partition_key
         kwargs["request_options"] = request_options
         prepare_item_target(kwargs, item)
         item_id = item if isinstance(item, str) else None
@@ -1626,6 +1635,7 @@ class ContainerProxy:
             self,
             *,
             response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ThroughputProperties:
         """Get the ThroughputProperties object for this container.
@@ -1638,6 +1648,7 @@ class ContainerProxy:
         The result retains the final offer-response headers; callback changes do
         not change the returned throughput or the customer app's input options.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[dict[str, str], list[dict[str, Any]]], None]
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
@@ -1647,7 +1658,10 @@ class ContainerProxy:
         :returns: ThroughputProperties for the container.
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(
+            self, kwargs,
+            read_consistency_strategy=read_consistency_strategy,
+        )
 
         async def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):
@@ -1659,7 +1673,7 @@ class ContainerProxy:
 
         validate_response_hook_is_synchronous(response_hook, "ContainerProxy.get_throughput")
         return await _get_throughput(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             container_link=self.container_link,
             get_properties=get_properties,
             refresh_properties=refresh_properties,
@@ -1719,7 +1733,7 @@ class ContainerProxy:
                 return await self.read(_item_operation_deadline=deadline)
 
         return await _replace_container_throughput(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             container_link=self.container_link,
             get_properties=get_properties,
             refresh_properties=refresh_properties,
@@ -1728,60 +1742,41 @@ class ContainerProxy:
             kwargs=kwargs,
         )
 
-    @distributed_trace_async
+    @trace_operation_async(binding_operation="delete_all_items_by_partition_key")
     async def delete_all_items_by_partition_key(
         self,
         partition_key: PartitionKeyType,
         *,
         session_token: Optional[str] = None,
         throughput_bucket: Optional[int] = None,
-        **kwargs: Any
+        response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
+        **kwargs: Any,
     ) -> None:
-        """The delete by partition key feature is an asynchronous, background operation that allows you to delete all
-        documents with the same logical partition key value, using the Cosmos SDK. The delete by partition key
-        operation is constrained to consume at most 10% of the total
-        available RU/s on the container each second. This helps in limiting the resources used by
-        this background task.
+        """Start deleting all items with the specified logical partition key.
 
-        :param partition_key: Partition key for the items to be deleted. If the partition key is set to None, it will
-            try to delete the items with a partition key of null. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        The account must have partition-key deletion enabled. Acceptance does not
+        mean background deletion has finished. Other partition keys are unaffected.
+
+        :param partition_key: Full partition key, including every level of a hierarchical key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword str session_token: Token for use with Session consistency.
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :keyword Callable response_hook: A callable invoked with the response metadata.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword str session_token: Session token for the request.
+        :keyword int throughput_bucket: Throughput bucket for the request.
+        :keyword response_hook: Called with response headers and None after acceptance.
+        :paramtype response_hook: Callable[[Mapping[str, str], None], None]
+        :return: None after the service accepts the request.
         :rtype: None
         """
         prepare_operation_kwargs(self, kwargs)
-        etag = kwargs.get('etag')
-        if etag is not None:
-            warnings.warn(
-                "The 'etag' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-        match_condition = kwargs.get('match_condition')
-        if match_condition is not None:
-            warnings.warn(
-                "The 'match_condition' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-
+        options = dict(kwargs.get("request_options", kwargs.get("feed_options")) or {})
+        options["partitionKey"] = partition_key
+        kwargs["request_options"] = options
         if session_token is not None:
-            kwargs['session_token'] = session_token
+            kwargs["session_token"] = session_token
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
-        request_options = _build_options(kwargs)
-        # regardless if partition key is valid we set it as invalid partition keys are set to a default empty value
-        request_options["partitionKey"] = await self._set_partition_key(partition_key)
-        await self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        await self.client_connection.DeleteAllItemsByPartitionKey(collection_link=self.container_link,
-                                                                  options=request_options, **kwargs)
+        await self._get_item_helper().delete_all_items_by_partition_key(
+            self._set_partition_key, container_link=self.container_link, response_hook=response_hook, **kwargs
+        )
 
     @trace_operation_async(binding_operation="execute_item_batch")
     async def execute_item_batch(
@@ -1845,16 +1840,7 @@ class ContainerProxy:
             kwargs[Constants.Kwargs.RETRY_WRITE] = retry_write
         if availability_strategy is not None:
             kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-        if uses_rust(self):
-            return await execute_batch_async(self, batch_operations, partition_key, kwargs)
-        request_options = _build_options(kwargs)
-        request_options["partitionKey"] = await self._set_partition_key(partition_key)
-        request_options["disableAutomaticIdGeneration"] = True
-        await self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        return await self.client_connection.Batch(
-            collection_link=self.container_link, batch_operations=batch_operations, options=request_options, **kwargs)
+        return await execute_batch_async(self, batch_operations, partition_key, kwargs)
 
     @distributed_trace
     def read_feed_ranges(
@@ -1894,9 +1880,8 @@ class ContainerProxy:
         prepare_operation_kwargs(self, kwargs)
         return _read_feed_ranges(
             telemetry_owner=self,
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             container_link=self.container_link,
-            get_properties=self._get_properties_with_options,
             force_refresh=force_refresh,
             kwargs=kwargs,
         )
@@ -1963,7 +1948,7 @@ class ContainerProxy:
         with delegate_operation(self, "read"):
             partition_key_value = await self._set_partition_key(partition_key)
         return await _feed_range_from_partition_key(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             container_link=self.container_link,
             partition_key_value=partition_key_value,
         )
@@ -1986,7 +1971,7 @@ class ContainerProxy:
 
         """
         return await _is_feed_range_subset(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             parent_feed_range=parent_feed_range,
             child_feed_range=child_feed_range,
         )

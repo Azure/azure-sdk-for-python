@@ -18,8 +18,8 @@ def setup():
     # Closed decision: Rust owns endpoint discovery and multi-write routing
     #. Rust-backed clients reject the
     # original's multiple_write_locations argument (even False), so it is omitted.
-    key_client = create_setup_client(_backend="rust")
-    data_client = create_data_client(_backend="rust")
+    key_client = create_setup_client()
+    data_client = create_data_client()
     try:
         key_db = key_client.create_database(database_id)
         try:
@@ -44,7 +44,6 @@ def setup():
 class TestChangeFeed:
     @pytest.mark.parametrize("change_feed_filter_param", ["partitionKey", "partitionKeyRangeId", "feedRange"])
     def test_query_change_feed_with_different_filter_rust(self, change_feed_filter_param, setup):
-        # Source: tests/test_change_feed.py::TestChangeFeed.test_query_change_feed_with_different_filter
         # Core test: read the change feed scoped by each filter type (partition key /
         # range id / feed range), from current, from beginning, and from a continuation
         # token, and check new items show up and paging works. Without it, any of these
@@ -73,8 +72,8 @@ class TestChangeFeed:
         query_iterable = created_collection.query_items_change_feed(**filter_param)
         iter_list = list(query_iterable)
         assert len(iter_list) == 0
-        assert 'etag' in created_collection.client_connection.last_response_headers
-        assert created_collection.client_connection.last_response_headers['etag'] !=''
+        assert 'etag' in created_collection.last_response_headers
+        assert created_collection.last_response_headers['etag'] !=''
 
         # Read change feed from beginning should return an empty list
         query_iterable = created_collection.query_items_change_feed(
@@ -84,7 +83,7 @@ class TestChangeFeed:
         pages = query_iterable.by_page()
         iter_list = [item for page in pages for item in page]
         assert len(iter_list) == 0
-        assert 'etag' in created_collection.client_connection.last_response_headers
+        assert 'etag' in created_collection.last_response_headers
         continuation1 = pages.continuation_token
         assert continuation1
 
@@ -99,7 +98,7 @@ class TestChangeFeed:
         iter_list = [item for page in pages for item in page]
         assert len(iter_list) == 1
         assert iter_list[0]['id'] == 'doc1'
-        assert 'etag' in created_collection.client_connection.last_response_headers
+        assert 'etag' in created_collection.last_response_headers
         continuation2 = pages.continuation_token
         assert continuation2
         assert continuation2 != continuation1
@@ -164,7 +163,7 @@ class TestChangeFeed:
         for item in it:
             actual_ids += item['id'] + '.'
         assert actual_ids == expected_ids
-        assert 'etag' in created_collection.client_connection.last_response_headers
+        assert 'etag' in created_collection.last_response_headers
         continuation3 = pages.continuation_token
         assert continuation3
 

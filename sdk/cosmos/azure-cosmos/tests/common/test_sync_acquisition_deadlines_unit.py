@@ -34,7 +34,7 @@ def cold_client(monkeypatch):
     """A client whose setup blocks until the test lets it finish. The installed module
     is replaced with a fake.
     """
-    client = CosmosClient("https://alpha-bank.documents.azure.com", "key", timeout=1, _backend="rust")
+    client = CosmosClient("https://alpha-bank.documents.azure.com", "key", timeout=1)
     entered, finish = threading.Event(), threading.Event()
     handle = object()
 
@@ -81,7 +81,7 @@ def test_sync_item_timeout_returns_before_client_setup_finishes_rust(cold_client
         "delete_item": ("order-42",),
     }
     options = {} if client_default else {"timeout": 1}
-    if operation not in ("create_item", "upsert_item"):
+    if operation in ("read_item", "patch_item", "delete_item"):
         options["partition_key"] = "A"
     if operation == "patch_item":
         options["patch_operations"] = [{"op": "set", "path": "/value", "value": 1}]

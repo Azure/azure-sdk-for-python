@@ -36,7 +36,7 @@ async def execute_item_batch(database, container):
     # We create three items to use for the sample. These are not part of the batch operations
     await container.create_item(get_sales_order("read_item"))
     await container.create_item(get_sales_order("delete_item"))
-    await container.create_item(get_sales_order("replace_item"))
+    replace_item = await container.create_item(get_sales_order("replace_item"))
  
     # We create our batch operations
     create_item_operation = ("create", (get_sales_order("create_item"),))
@@ -48,12 +48,11 @@ async def execute_item_batch(database, container):
     replace_item_if_match_operation = ("replace",
                                        ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
                                                          "message": "item was replaced"}),
-                                       {"if_match_etag": container.client_connection.last_response_headers.get("etag")})
+                                       {"if_match_etag": replace_item["_etag"]})
     replace_item_if_none_match_operation = ("replace",
                                             ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
                                                               "message": "item was replaced"}),
-                                            {"if_none_match_etag":
-                                                 container.client_connection.last_response_headers.get("etag")})
+                                            {"if_none_match_etag": replace_item["_etag"]})
 
     # Put our operations into a list
     batch_operations = [

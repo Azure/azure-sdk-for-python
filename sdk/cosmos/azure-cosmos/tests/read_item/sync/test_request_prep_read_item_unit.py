@@ -29,10 +29,7 @@ from azure.core import MatchConditions
 from azure.cosmos._backend.operations import OP_READ_ITEM
 from azure.cosmos._backend.contracts import PreparedRequest
 from azure.cosmos._constants import _Constants as Constants
-from azure.cosmos._helpers._item_arguments import (
-    build_read_item_request_options,
-    merge_read_item_explicit_kwargs,
-)
+from azure.cosmos._helpers._item_arguments import merge_read_item_explicit_kwargs
 from azure.cosmos._helpers._request_settings import compose_item_options
 from common.request_preparation import (
     prepare_read_item_request,
@@ -179,7 +176,10 @@ def test_etag_without_match_condition_raises_value_error_up_front_rust():
     call site.
     """
     with pytest.raises(ValueError, match=r"'etag' specified without 'match_condition'"):
-        build_read_item_request_options({"etag": "abc"})
+        prepare_read_item_request(
+            container_link="dbs/d/colls/c", partition_key_value="p", container_rid=None,
+            item_id="x", etag="abc",
+        )
 
 
 # ---------------------------------------------------------------------------

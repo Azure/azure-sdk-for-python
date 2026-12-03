@@ -15,9 +15,6 @@ import pytest
 pytest.importorskip("opentelemetry.sdk.trace")
 # pylint: disable=wrong-import-position
 from azure.core.settings import settings
-from azure.core.pipeline import PipelineContext, PipelineRequest
-from azure.core.pipeline.policies import DistributedTracingPolicy
-from azure.core.pipeline.transport import HttpRequest
 from azure.cosmos import CosmosClient, _telemetry
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos._backend import binding_adapter as sync_binding
@@ -31,41 +28,13 @@ from telemetry.test_rust_telemetry_unit import (
 # pylint: enable=wrong-import-position
 
 
-def test_core_python_namer_receives_actual_request_and_per_call_override(recording):
-    request = HttpRequest(
-        "GET",
-        "https://alpha-bank.invalid/dbs/sales/colls/orders/docs/order-42",
-        headers={"x-bank-operation": "read-order"},
-    )
-    default = Mock(return_value="default-name")
-    observed = []
-
-    def name(actual_request):
-        observed.append(actual_request)
-        assert actual_request.headers["x-bank-operation"] == "read-order"
-        return "orders-" + actual_request.method.lower()
-
-    policy = DistributedTracingPolicy(network_span_namer=default)
-    pipeline_request = PipelineRequest(request, PipelineContext(None, network_span_namer=name))
-    policy.on_request(pipeline_request)
-    try:
-        assert observed == [request]
-        assert observed[0] is request
-        default.assert_not_called()
-    finally:
-        policy.end_span(pipeline_request)
-    spans = recording.exporter.get_finished_spans()
-    assert len(spans) == 1 and spans[0].name == "orders-get"
-
-
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
-def native(request, recording, monkeypatch):  # pylint: disable=unused-argument
+def harness(request, recording, monkeypatch):  # pylint: disable=unused-argument
     asynchronous = request.param
     defaults = {"bank.component": "orders", "bank.labels": ["default"]}
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
         "https://alpha-bank.invalid",
         "ZmFrZQ==",
-        _backend="rust",
         tracing_attributes=defaults,
     )
     h = SimpleNamespace(
@@ -143,16 +112,16 @@ def assert_attributes(recording, expected, operation_expected=None):
     assert _telemetry._OPERATION.get() is None
 
 
-def test_constructor_attributes_are_snapshotted_request_defaults(native, recording):
-    native.defaults["bank.component"] = "mutated"
-    native.defaults["bank.labels"].append("mutated")
-    assert native.read() == {"id": "order-42"}
+def test_constructor_attributes_are_snapshotted_request_defaults(harness, recording):
+    harness.defaults["bank.component"] = "mutated"
+    harness.defaults["bank.labels"].append("mutated")
+    assert harness.read() == {"id": "order-42"}
     assert_attributes(
         recording,
         {"bank.component": "orders", "bank.labels": ("default",)},
         operation_expected={},
     )
-    prepared = native.calls[0][0]
+    prepared = harness.calls[0][0]
     assert not any(name.startswith("bank.") for name in prepared.headers)
 
 
@@ -177,9 +146,9 @@ def test_constructor_attributes_are_snapshotted_request_defaults(native, recordi
         ),
     ],
 )
-def test_per_call_precedence_does_not_mutate_client_defaults(native, recording, kwargs, expected):
+def test_per_call_precedence_does_not_mutate_client_defaults(harness, recording, kwargs, expected):
     before = deepcopy(kwargs)
-    native.read(**kwargs)
+    harness.read(**kwargs)
     operation_expected = {
         **kwargs.get("tracing_attributes", {}),
         **kwargs.get("tracing_options", {}).get("attributes", {}),
@@ -187,7 +156,7 @@ def test_per_call_precedence_does_not_mutate_client_defaults(native, recording, 
     assert_attributes(recording, expected, operation_expected)
     assert kwargs == before
     recording.exporter.clear()
-    native.read()
+    harness.read()
     assert_attributes(
         recording,
         {"bank.component": "orders", "bank.labels": ("default",)},
@@ -195,25 +164,25 @@ def test_per_call_precedence_does_not_mutate_client_defaults(native, recording, 
     )
 
 
-def test_hook_mutation_does_not_change_attempt_attributes(native, recording):
+def test_hook_mutation_does_not_change_attempt_attributes(harness, recording):
     attributes = {"bank.labels": ["original"]}
 
     def hook(_headers, _body):
         attributes["bank.labels"].append("mutated")
         attributes["bank.extra"] = "late"
 
-    native.read(tracing_attributes=attributes, response_hook=hook)
+    harness.read(tracing_attributes=attributes, response_hook=hook)
     assert attributes["bank.labels"] == ["original", "mutated"]
     assert_attributes(recording, {"bank.labels": ("original",)})
 
 
-def test_attribute_snapshot_failure_preserves_read_and_reports_missing_attempts(native, recording, caplog):
+def test_attribute_snapshot_failure_preserves_read_and_reports_missing_attempts(harness, recording, caplog):
     class UncopyableLabel(str):
         def __deepcopy__(self, memo):
             raise RuntimeError("PRIVATE")
 
-    assert native.read(tracing_attributes={"bank.call": UncopyableLabel("42")}) == {"id": "order-42"}
-    assert not native.calls[0][1]
+    assert harness.read(tracing_attributes={"bank.call": UncopyableLabel("42")}) == {"id": "order-42"}
+    assert not harness.calls[0][1]
     spans = recording.exporter.get_finished_spans()
     assert len(spans) == 1 and spans[0].name == "ContainerProxy.read_item"
     assert "could not read tracing attributes" in caplog.text
@@ -221,10 +190,10 @@ def test_attribute_snapshot_failure_preserves_read_and_reports_missing_attempts(
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_per_call_enablement_still_controls_operation_and_attempts(native, recording, enabled):
+def test_per_call_enablement_still_controls_operation_and_attempts(harness, recording, enabled):
     settings.tracing_enabled = not enabled
-    native.read(tracing_options={"enabled": enabled, "attributes": {"bank.call": "42"}})
-    assert native.calls[0][1] is enabled
+    harness.read(tracing_options={"enabled": enabled, "attributes": {"bank.call": "42"}})
+    assert harness.calls[0][1] is enabled
     if enabled:
         assert_attributes(
             recording,
@@ -239,10 +208,10 @@ def test_per_call_enablement_still_controls_operation_and_attempts(native, recor
         assert not recording.exporter.get_finished_spans()
 
 
-def test_error_attempt_retains_attributes_and_actual_driver_facts(native, recording):
-    native.status = 404
+def test_error_attempt_retains_attributes_and_actual_driver_facts(harness, recording):
+    harness.status = 404
     with pytest.raises(CosmosResourceNotFoundError, match="missing"):
-        native.read(
+        harness.read(
             tracing_attributes={
                 "bank.call": "42",
                 "db.response.status_code": "200",
@@ -255,14 +224,14 @@ def test_error_attempt_retains_attributes_and_actual_driver_facts(native, record
     assert attempt.attributes["azure.cosmosdb.request.execution_context"] == "initial"
 
 
-def test_concurrent_calls_keep_their_own_attribute_values(native, recording):
+def test_concurrent_calls_keep_their_own_attribute_values(harness, recording):
     def read(label):
-        return native.read(tracing_attributes={"bank.call": label})
+        return harness.read(tracing_attributes={"bank.call": label})
 
     async def reads():
         return await asyncio.gather(
             *(
-                native.container.read_item(
+                harness.container.read_item(
                     "order-42",
                     partition_key="customer-17",
                     tracing_attributes={"bank.call": label},
@@ -271,7 +240,7 @@ def test_concurrent_calls_keep_their_own_attribute_values(native, recording):
             )
         )
 
-    if native.asynchronous:
+    if harness.asynchronous:
         results = asyncio.run(reads())
     else:
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -287,23 +256,3 @@ def test_concurrent_calls_keep_their_own_attribute_values(native, recording):
     }
     for attempt in attempts:
         assert attempt.attributes["bank.call"] == operations[attempt.parent.span_id].attributes["bank.call"]
-
-
-def test_core_python_operation_does_not_inherit_rust_attribute_defaults(recording):
-    owner = SimpleNamespace(
-        _client_context=SimpleNamespace(
-            adapter=SimpleNamespace(name="core-python"),
-            tracing_attributes={"bank.component": "not-a-legacy-operation-default"},
-        )
-    )
-
-    @_telemetry.trace_operation(binding_operation="read_item")
-    def read(_owner, **kwargs):
-        return kwargs
-
-    options = {"tracing_attributes": {"bank.call": "legacy"}}
-    assert read(owner, **options) == options
-    spans = recording.exporter.get_finished_spans()
-    assert len(spans) == 1
-    assert spans[0].attributes["bank.call"] == "legacy"
-    assert "bank.component" not in spans[0].attributes

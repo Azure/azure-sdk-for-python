@@ -13,12 +13,10 @@ from get_database_client._fixtures import SyncDatabaseCase
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(SyncDatabaseCase):
     def setUp(self):
         self.prepare_database(
-            clients.create_data_client(_backend="rust", no_response_on_write=True)
+            clients.create_data_client(no_response_on_write=True)
         )
 
     def test_get_resource_with_dictionary_and_object_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_get_resource_with_dictionary_and_object
         created_db = self.databaseForTest
 
         # read database with id

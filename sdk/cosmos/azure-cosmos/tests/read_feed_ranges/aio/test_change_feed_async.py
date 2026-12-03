@@ -1,11 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Async ``test_get_feed_ranges`` test against the ``_backend="rust"`` path.
+"""Async ``test_get_feed_ranges`` test against the Rust path.
 
 The fixture provisions a container with a key and discovers its ranges
-with the configured data credential. The class name and method name match the
-source (apart from the method's ``_rust`` suffix) at ``tests/test_change_feed_async.py``
-so test IDs differ by path and method suffix.
+with the configured data credential.
 
 Run with::
 
@@ -21,7 +19,7 @@ from config.settings import unique_database_id
 
 @pytest_asyncio.fixture
 async def setup():
-    async with create_setup_client_async() as admin, create_data_client_async(_backend="rust") as reader:
+    async with create_setup_client_async() as admin, create_data_client_async() as reader:
         db = await admin.create_database(unique_database_id("read-feed-ranges-async"))
         try:
             container = await db.create_container(id="orders", partition_key=PartitionKey("/pk"))
@@ -49,6 +47,5 @@ class TestChangeFeedAsync:
         Note the method name carries no ``_async`` suffix even though this is
         the async copy; it matches the name in the legacy source file.
         """
-        # Source: tests/test_change_feed_async.py::TestChangeFeedAsync.test_get_feed_ranges
         result = [feed_range async for feed_range in setup.read_feed_ranges()]
         assert len(result) == 1

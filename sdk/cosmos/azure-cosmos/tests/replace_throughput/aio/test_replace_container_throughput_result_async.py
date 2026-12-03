@@ -1,6 +1,5 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Async container ``replace_throughput`` on Rust returns and stores the exact new offer."""
 
 from copy import deepcopy
@@ -18,7 +17,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 
 
 def _sync_rust_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 @pytest.fixture(scope="module")
@@ -62,7 +61,7 @@ async def test_replace_container_throughput_returns_and_persists_fields_async_ru
 
     try:
         async with AsyncCosmosClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         ) as client:
             container = client.get_database_client(database_id).get_container_client(container_id)
             if warm:

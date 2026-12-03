@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-"""Unchanged legacy policy-replacement methods with isolated Rust setup."""
+"""Policy-replacement methods with isolated Rust setup."""
 
 import re
 import uuid
@@ -13,7 +13,7 @@ from replace_container._container_setup import AsyncReplacementCase
 @pytest.mark.cosmosSearchQuery
 class TestFullTextPolicyAsync(AsyncReplacementCase):
     def _create_key_client(self):
-        return CosmosClient(self.host, self.key, _backend="rust")
+        return CosmosClient(self.host, self.key)
 
     async def test_replace_full_text_container_async_rust(self):
         """Replace can both add a full text policy and change an existing one.
@@ -31,7 +31,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
         As with vector search, the policy and the indexes live in different
         parts of the definition and have to move together.
         """
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_replace_full_text_container_async
         # Replace a container without a full text policy and full text indexing policy
 
         created_container = await self.test_db.create_container(
@@ -129,7 +128,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     async def test_supported_languages_in_full_text_policy_async_rust(self):
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_supported_languages_in_full_text_policy_async
         full_text_policy = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [
@@ -162,7 +160,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     async def test_default_language_fallback_async_rust(self):
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_default_language_fallback_async
         full_text_policy = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [
@@ -207,7 +204,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     async def test_mismatched_default_and_path_languages_async_rust(self):
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_mismatched_default_and_path_languages_async
         # Create the container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -248,7 +244,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     async def test_unsupported_language_in_full_text_policy_async_rust(self):
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_unsupported_language_in_full_text_policy_async
         # Create the container with English as the default language
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -293,7 +288,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     async def test_replace_full_text_policy_with_different_languages_async_rust(self):
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_replace_full_text_policy_with_different_languages_async
 
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -334,7 +328,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
 
     @pytest.mark.skip(reason="environment-gap: the original main test is skipped; retain its disabled status.")
     async def test_replace_full_text_policy_with_different_path_languages_async_rust(self):
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_replace_full_text_policy_with_different_path_languages_async
 
         full_text_policy = {
             "defaultLanguage": "en-US",

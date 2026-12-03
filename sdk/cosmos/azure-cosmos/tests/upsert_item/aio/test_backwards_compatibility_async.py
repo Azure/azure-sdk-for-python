@@ -27,12 +27,12 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         self._owned_database_ids = []
         self.data_client = None
         # Key-auth client is used for control-plane operations in this test.
-        self.client = CosmosClient(self.host, self.masterKey, _backend="rust")
+        self.client = CosmosClient(self.host, self.masterKey)
         try:
             self.TEST_DATABASE_ID = self._unique_database_id("backcompat_db")
             self.created_database = await self.client.create_database(self.TEST_DATABASE_ID)
             # AAD (or key) client for data-plane operations
-            self.data_client = clients.create_data_client_async(_backend="rust")
+            self.data_client = clients.create_data_client_async()
             self.data_database = self.data_client.get_database_client(self.TEST_DATABASE_ID)
         except BaseException:
             await self.asyncTearDown()
@@ -58,7 +58,6 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         return database_id
 
     async def test_etag_match_condition_compatibility_async_rust(self):
-        # Source: tests/test_backwards_compatibility_async.py::TestBackwardsCompatibilityAsync.test_etag_match_condition_compatibility_async
         await self.created_database.create_container(id="orders", partition_key=PartitionKey(path="/pk"))
         container = self.data_database.get_container_client("orders")
         for etag, condition in ((str(uuid.uuid4()), MatchConditions.IfNotModified), (None, None)):

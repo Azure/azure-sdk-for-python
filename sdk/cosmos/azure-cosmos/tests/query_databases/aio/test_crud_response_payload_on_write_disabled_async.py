@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async SQL database queries with write responses disabled, on Rust."""
+"""Async SQL database queries with write responses disabled, on Rust."""
 
 import unittest
 
@@ -19,7 +19,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             settings.TestSettings.host,
             settings.TestSettings.masterKey,
             no_response_on_write=True,
-            _backend="rust",
         )
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
@@ -31,7 +30,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             pass
 
     async def test_sql_query_crud_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_sql_query_crud_async
         db1 = await self.key_client.create_database(settings.unique_database_id("db1"))
         self.addAsyncCleanup(self._delete_database, db1.id)
         db2 = await self.key_client.create_database(settings.unique_database_id("db2"))

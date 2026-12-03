@@ -1,9 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Copied ``query_items`` response-header tests against the ``_backend="rust"`` path.
+"""``query_items`` response-header tests against the Rust path.
 
-Copies of ``tests/test_query_response_headers.py`` that exercise
-``ContainerProxy.query_items`` and the pager's ``get_response_headers()``.
+Check ``ContainerProxy.query_items`` and the pager's ``get_response_headers()``.
 Each test owns a database created in ``setUp`` (registered for cleanup
 immediately) instead of the shared ``test_config`` database. Query inputs and
 assertions are unchanged; known Rust gaps are skipped at the failing step.
@@ -32,12 +31,12 @@ class TestQueryResponseHeaders(unittest.TestCase):
 
     def setUp(self):
         config = settings.TestSettings
-        self.key_client = CosmosClient(config.host, config.masterKey, _backend="rust")
+        self.key_client = CosmosClient(config.host, config.masterKey)
         self.addCleanup(self.key_client.close)
         database_id = "qi_response_headers_" + uuid.uuid4().hex
         self.key_db = self.key_client.create_database(database_id)
         self.addCleanup(self.key_client.delete_database, database_id)
-        self.client = clients.create_data_client(_backend="rust")
+        self.client = clients.create_data_client()
         self.addCleanup(self.client.close)
         self.created_db = self.client.get_database_client(database_id)
 
@@ -50,7 +49,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
         """Delete container via key-auth setup client (control-plane)."""
         self.key_db.delete_container(container_id)
     def test_query_response_headers_single_page_rust(self):
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_single_page
         """Test that response headers are captured for a single page query."""
         container_id = "test_headers_single_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -86,8 +84,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_multiple_pages_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_multiple_pages
         """Test that response headers reflect the last page in a paginated query."""
         container_id = "test_headers_multi_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -124,8 +120,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_empty_result_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_empty_result
         """Test that response headers are captured even when query returns no results."""
         container_id = "test_headers_empty_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -157,8 +151,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_with_query_metrics_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_with_query_metrics
         """Test that query metrics are included in response headers when enabled."""
         container_id = "test_headers_metrics_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -188,9 +180,9 @@ class TestQueryResponseHeaders(unittest.TestCase):
 
             # Check for query metrics header
             metrics_header_name = "x-ms-documentdb-query-metrics"
-            # Known gap 36: Query diagnostics and other request options are not sent over Gateway V2.
+            # Query diagnostics and other request options are not sent over Gateway V2.
             pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing (known gap 36).")
+                        "metrics header is missing.")
             self.assertIn(metrics_header_name, response_headers)
 
             # Validate metrics header is well-formed
@@ -203,8 +195,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_by_page_iteration_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_by_page_iteration
         """Test response headers update per page, verified via x-ms-item-count."""
         container_id = "test_headers_by_page_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -248,8 +238,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_long_pagination_bounded_memory_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_long_pagination_bounded_memory
         """Paging through many pages keeps response-header state bounded and
         keeps overall iterator memory growth under a linear safety ceiling.
         Document payloads are not retained during measurement so growth reflects
@@ -343,8 +331,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_returns_copies_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_returns_copies
         """Test that get_response_headers returns copies, not references."""
         container_id = "test_headers_copies_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -376,8 +362,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_thread_safety_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_thread_safety
         """Each concurrent query must see only its own response headers.
         Each worker installs a response_hook that records every page it
         sees; the iterator's final headers must match that worker's own
@@ -486,8 +470,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_concurrent_same_container_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_concurrent_same_container
         """All threads run the same query against the same partition. Item counts
         and request charges look identical across threads, so isolation is checked
         on x-ms-activity-id, which the service assigns per request."""
@@ -580,8 +562,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_before_iteration_returns_empty_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_before_iteration_returns_empty
         """Headers must be an empty dict when no page has been fetched yet."""
         container_id = "test_headers_preiter_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
@@ -601,8 +581,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self._delete_container_for_test(container_id)
 
     def test_query_response_headers_return_type_is_dict_not_list_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_query_response_headers_return_type_is_dict_not_list
         """The getter returns a single dict (not a list), and the old
         get_last_response_headers method is not available."""
         container_id = "test_headers_returntype_" + str(uuid.uuid4())

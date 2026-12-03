@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Callable, Mapping, Optional
 
+from ._client_context import CosmosClientContext
 from .._backend.capabilities import OperationRouting
 from .._backend.contracts import BackendResponse, PreparedRequest
 from .._backend.operations import (
@@ -22,7 +23,7 @@ from .._backend.cosmos_backend import CosmosBackend
 from .._cosmos_responses import CosmosDict
 from ..exceptions import CosmosResourceNotFoundError
 from ..http_constants import StatusCodes, SubStatusCodes
-from .._operation_deadline import legacy_deadline_kwargs, legacy_deadline_options, remaining_timeout
+from .._operation_deadline import remaining_timeout
 from .._helpers._request_container import (
     build_create_container_prepared,
     build_delete_container_prepared,
@@ -74,14 +75,9 @@ def container_creation_retry_delay(
 class ContainerHelperBase:
     """State and shared steps of the sync and async container helpers."""
 
-    def __init__(self, client_connection: Any, backend: Any) -> None:
-        """Store the client connection and the backend that sends the requests.
-
-        :param Any client_connection: The client's connection object.
-        :param Any backend: The backend that sends the requests.
-        """
-        self._client_connection = client_connection
-        self._backend = backend
+    def __init__(self, client_context: CosmosClientContext) -> None:
+        self._backend = client_context.adapter
+        self._response_state = client_context.response_state
 
     def _parse_response(self, response: BackendResponse) -> CosmosDict:
         """Turn a read or replace response into container properties and save its headers.
@@ -90,7 +86,7 @@ class ContainerHelperBase:
         :return: Container properties with response headers.
         :rtype: ~azure.cosmos.CosmosDict
         """
-        return process_backend_response(response, client_connection=self._client_connection)
+        return process_backend_response(response, response_state=self._response_state)
 
     @staticmethod
     def _read_routing(
@@ -164,20 +160,14 @@ class ContainerHelper(ContainerHelperBase):
         result = self._backend.run_operation(
             build_request=build_request,
             routing=container_change_routing(OP_CREATE_CONTAINER, request_options, operation_kwargs),
-            legacy_call=lambda: self._client_connection.CreateContainer(
-                database_link=database_link,
-                collection=container_definition,
-                options=legacy_deadline_options(request_options, deadline),
-                **legacy_deadline_kwargs(operation_kwargs, deadline),
-            ),
             process_response=lambda response: process_create_response(
                 response,
-                client_connection=self._client_connection,
+                response_state=self._response_state,
             ),
             deadline=deadline,
         )
         remaining_timeout(deadline)
-        # Another thread can overwrite the connection's last_response_headers.
+        # Another thread can overwrite the client's historical header view.
         # Read from this result so the hook gets matching headers and body.
         on_response = with_response_header_snapshot(response_hook, copy_body=True)
         if on_response is not None:
@@ -225,11 +215,6 @@ class ContainerHelper(ContainerHelperBase):
                 kwargs=operation_kwargs,
             ),
             routing=routing,
-            legacy_call=lambda: self._client_connection.ReadContainer(
-                container_link,
-                options=legacy_deadline_options(request_options, deadline),
-                **legacy_deadline_kwargs(operation_kwargs, deadline),
-            ),
             process_response=process_response,
             deadline=deadline,
         )
@@ -271,14 +256,9 @@ class ContainerHelper(ContainerHelperBase):
                 kwargs=operation_kwargs,
             ),
             routing=container_change_routing(OP_DELETE_CONTAINER, request_options, operation_kwargs),
-            legacy_call=lambda: self._client_connection.DeleteContainer(
-                container_link,
-                options=request_options,
-                **operation_kwargs,
-            ),
             process_response=lambda response: process_delete_response(
                 response,
-                client_connection=self._client_connection,
+                response_state=self._response_state,
                 response_hook=on_response,
             ),
         )
@@ -318,12 +298,6 @@ class ContainerHelper(ContainerHelperBase):
             ),
             routing=container_change_routing(OP_REPLACE_CONTAINER, request_options, operation_kwargs),
             deadline=deadline,
-            legacy_call=lambda: self._client_connection.ReplaceContainer(
-                container_link,
-                collection=container_definition,
-                options=request_options,
-                **operation_kwargs,
-            ),
             process_response=self._parse_response,
         )
         on_response = with_response_header_snapshot(response_hook, copy_body=True)

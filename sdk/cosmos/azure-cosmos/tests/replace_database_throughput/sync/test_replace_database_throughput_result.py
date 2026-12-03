@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Database ``replace_throughput`` on Rust stores the new shared throughput and reports it faithfully."""
 from __future__ import annotations
 
@@ -20,7 +19,7 @@ pytestmark = pytest.mark.cosmosEmulator
 
 
 def _rust_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 @pytest.fixture

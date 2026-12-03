@@ -29,7 +29,7 @@ Terms used in this file:
 - last response headers: the headers of the most recent reply. The client
   keeps them so a caller can read values such as the request charge after a
   call.
-- connection: the client's internal connection object (``client_connection``).
+- connection: the client's private response state (``_response_state``).
   Item operations get what they need from the client, so they must work even
   when a container object has no connection.
 - client context: the object (``CosmosClientContext``) that the client creates
@@ -58,8 +58,6 @@ from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
 from azure.cosmos._backend.contracts import BackendResponse, ContainerMetadata, PreparedRequest
 from azure.cosmos._backend.errors import BindingProtocolError
 from azure.cosmos._constants import _Constants as Constants
-from azure.cosmos._backend.legacy import LEGACY_BACKEND
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 from azure.cosmos._helpers._client_context import (
     CosmosClientContext, ClientOperationDefaults, ClientLastResponseHeaders,
 )
@@ -280,7 +278,7 @@ def test_read_item_hedging_true_uses_client_threshold_rust(
     sender = AsyncFakeSender() if async_mode else FakeSender()
     client_options = deepcopy(client_options)
     client = (AsyncCosmosClient if async_mode else CosmosClient)(
-        "https://example.documents.azure.com", "key", _backend="rust", **client_options,
+        "https://example.documents.azure.com", "key", **client_options,
     )
     monkeypatch.setattr(client._adapter, "execute", sender.execute)
     monkeypatch.setattr(client._adapter, "get_container_metadata", sender.get_container_metadata)
@@ -397,7 +395,9 @@ def test_request_builder_gets_exact_arguments_for_each_operation_rust(monkeypatc
         "request_options": {"partitionKey": "customer-17"},
     }
     if op not in ("read_item", "delete_item"):
-        arguments.update(body=body, no_response=True)
+        arguments["no_response"] = True
+        if op != "patch_item":
+            arguments["body"] = body
         if op == "create_item":
             arguments["enable_automatic_id_generation"] = True
     if op not in ("create_item", "upsert_item"):
@@ -535,7 +535,7 @@ def test_item_call_options_and_404_and_304_replies_rust(async_mode):
     for kwargs in ({"retry_write": 1},
                    {"initial_headers": {"User-Agent": "caller"}},
                    {"access_condition": {"type": "IfNoneMatch", "condition": '"e"'}}):
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(TypeError):
             invoke(helper, "patch_item", **kwargs)
     with pytest.raises(ValueError, match="timeout"):
         invoke(helper, "patch_item", timeout=0.5)
@@ -579,8 +579,7 @@ def test_item_operations_do_not_use_connection_code_rust(async_mode, op):
 
     The container has no connection. While each operation runs, Python's profiler
     hook (``sys.setprofile``) records every function call. The test fails if any
-    call lands in the client connection modules, the connection-based item helper
-    modules, or the ``build_*`` functions in ``_item_arguments``.
+    call reaches the request helpers in ``_base``.
 
     Exactly one request is sent and the result comes back. The request has no
     container id header, even though the container object was given an id in its
@@ -607,14 +606,7 @@ def test_item_operations_do_not_use_connection_code_rust(async_mode, op):
     def record_connection_code_calls(frame, event, arg):
         if event == "call":
             module = frame.f_globals.get("__name__", "")
-            if module in (
-                "azure.cosmos._base",
-                "azure.cosmos._cosmos_client_connection",
-                "azure.cosmos.aio._cosmos_client_connection_async",
-                "azure.cosmos._helpers._legacy_item_operations",
-                "azure.cosmos.aio._helpers._legacy_item_operations",
-            ) or (module == "azure.cosmos._helpers._item_arguments"
-                  and frame.f_code.co_name.startswith("build_")):
+            if module == "azure.cosmos._base":
                 connection_code_calls.append((module, frame.f_code.co_name))
 
     sys.setprofile(record_connection_code_calls)
@@ -669,7 +661,7 @@ def test_item_helper_rejects_connection_as_defaults_rust(helper_type, sender_typ
 
 @pytest.mark.parametrize("helper_type,sender_type", [(ItemHelper, FakeSender), (AsyncItemHelper, AsyncFakeSender)])
 def test_item_helper_rejects_wrong_response_headers_object_rust(helper_type, sender_type):
-    """The item helper only accepts a ``ClientLastResponseHeaders`` object for ``response_state``.
+    """The item helper only accepts a ``ClientLastResponseHeaders`` object for ``_response_state``.
 
     ``response_state`` is where the item helper stores the last response headers.
     Any other object raises TypeError when the helper is created, instead of
@@ -800,20 +792,10 @@ def test_partition_key_path_split_rejects_invalid_paths_rust(path):
 def test_client_shares_one_context_and_keeps_connection_headers_in_sync_rust(
     monkeypatch, async_mode, compact_utf8,
 ):
-    """The client creates one client context, shares it, and keeps the connection's headers in sync.
-
-    - Exactly one client context is created. It holds the fake sender and the
-      client options ``no_response_on_write`` and
-      ``enable_compact_utf8_item_writes``.
-    - The database and container objects use that same context.
-    - create_item takes ``no_response_on_write`` from the context. The test makes
-      reading it from the connection fail.
-    - The connection's ``last_response_headers`` is the same object as the
-      context's. Setting it on the connection is seen by the context.
-    - The client defaults cannot be changed after the client is created.
-    """
+    """Proxies share the client's sender, defaults and latest headers, but each result keeps its own headers."""
     sender = AsyncFakeSender() if async_mode else FakeSender()
     client_module = "azure.cosmos.aio._cosmos_client" if async_mode else "azure.cosmos.cosmos_client"
+    sender._client_config = None
     factory_name = ".make_async_backend" if async_mode else ".make_backend"
     monkeypatch.setattr(client_module + factory_name, lambda *a, **kw: sender)
     created_contexts = []
@@ -824,33 +806,21 @@ def test_client_shares_one_context_and_keeps_connection_headers_in_sync_rust(
         return context
 
     monkeypatch.setattr(client_module + ".CosmosClientContext", record_context)
-    # Replace only the connection's setup. Its last_response_headers property stays real.
-    connection_type = __import__(
-        "azure.cosmos.aio._cosmos_client_connection_async" if async_mode else
-        "azure.cosmos._cosmos_client_connection", fromlist=["CosmosClientConnection"]
-    ).CosmosClientConnection
-
-    def fake_connection_init(connection, **kwargs):
-        assert len(created_contexts) == 1
-        assert created_contexts[0].adapter is sender
-        assert created_contexts[0].defaults.no_response_on_write is True
-        assert created_contexts[0].defaults.enable_compact_utf8_item_writes is compact_utf8
-        assert kwargs["enable_compact_utf8_item_writes"] is compact_utf8
-        assert kwargs["_response_state"] is created_contexts[0].response_state
-        connection._response_state = kwargs["_response_state"]
-
-    monkeypatch.setattr(connection_type, "__init__", fake_connection_init)
     client = (AsyncCosmosClient if async_mode else CosmosClient)(
         "https://example.documents.azure.com", "key", no_response_on_write=True,
         enable_compact_utf8_item_writes=compact_utf8,
     )
+    assert created_contexts == [client._client_context]
+    assert client._client_context.adapter is sender
+    assert client._client_context.defaults.no_response_on_write is True
+    assert client._client_context.defaults.enable_compact_utf8_item_writes is compact_utf8
     database = client.get_database_client("d")
     container = database.get_container_client("c")
     assert container._client_context is database._client_context is client._client_context
-    connection = client.client_connection
+    connection = client._response_state
     # Point the connection at a different sender, so a create that used the
     # connection would not reach the fake sender.
-    connection._backend = ASYNC_LEGACY_BACKEND if async_mode else LEGACY_BACKEND
+    connection._backend = AsyncFakeSender() if async_mode else FakeSender()
 
     class PolicyThatMustNotBeRead:
         @property
@@ -865,9 +835,12 @@ def test_client_shares_one_context_and_keeps_connection_headers_in_sync_rust(
     assert result["id"] == "x"
     assert settings_options(sender.events[-2])["responsePayloadOnWriteDisabled"] is True
     assert sender.events[-1] == "hook"
-    assert connection.last_response_headers is client._client_context.response_state.last_response_headers
-    connection.last_response_headers = {"set-on": "connection"}
-    assert client._client_context.response_state.last_response_headers == {"set-on": "connection"}
+    assert container.last_response_headers is database.last_response_headers is client.last_response_headers
+    assert client.last_response_headers == result.get_response_headers()
+    connection.last_response_headers = {"etag": "later-response"}
+    assert client.last_response_headers == database.last_response_headers == container.last_response_headers
+    assert client.last_response_headers["etag"] == "later-response"
+    assert result.get_response_headers() != client.last_response_headers
     with pytest.raises(FrozenInstanceError):
         client._client_context.defaults.no_response_on_write = False
 
@@ -887,8 +860,8 @@ def test_read_items_uses_only_client_context_rust(async_mode, with_context):
 
     proxy, sender = make_proxy(async_mode, [page([{"id": "x", "pk": "p"}], 2)])
     connection = MagicMock()
-    connection._backend = ASYNC_LEGACY_BACKEND if async_mode else LEGACY_BACKEND
-    proxy.client_connection = connection
+    connection._backend = AsyncFakeSender() if async_mode else FakeSender()
+    proxy._response_state = connection
     if not with_context:
         proxy._client_context = None
         with pytest.raises(RuntimeError, match="created from a CosmosClient"):

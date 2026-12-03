@@ -21,7 +21,7 @@ REVIEW_BAND = """function reviewBand(total) {
 def deployed_review_band():
     database_id = "query_deployed_udf_" + uuid.uuid4().hex
     with CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="core-python",
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
     ) as setup_client:
         database = setup_client.create_database(database_id)
         try:
@@ -29,8 +29,7 @@ def deployed_review_band():
             container = database.create_container(
                 id="orders", partition_key=PartitionKey(path="/customerId"),
             )
-            connection = setup_client.client_connection
-            assert connection._backend.name == "core-python"
+            connection = setup_client._response_state
             container_link = f"dbs/{database_id}/colls/orders"
             # Test-only deployment through the legacy signed transport. ScriptsProxy
             # is intentionally absent; neither query client deploys the UDF.

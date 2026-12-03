@@ -19,7 +19,6 @@ from azure.core.exceptions import AzureError
 from azure.core.utils import CaseInsensitiveDict
 
 from .._backend.capabilities import reject_removed_options, reject_unsupported_arguments
-from .._backend.constants import is_rust_backend
 from .._backend.contracts import PreparedPageRequest, BackendPage
 from .._backend.partition_key_input import BindingPartitionKey
 from .._cosmos_responses import CosmosDict
@@ -143,7 +142,7 @@ class FeedConfig:
             )
         allowed = {
             "maxItemCount", "sessionToken", "initialHeaders", "priorityLevel", "throughputBucket",
-            "excludedLocations", "timeout", "continuation", "consistencyLevel", "utf8DecodingMode",
+            "excludedLocations", "timeout", "continuation", "read_consistency_strategy", "utf8DecodingMode",
         }
         if supports_cache_staleness:
             allowed.add("maxIntegratedCacheStaleness")
@@ -233,11 +232,9 @@ class ClientFeedConfig(FeedConfig):
     def __init__(self, proxy: Any, kwargs: dict[str, Any], *, operation: str) -> None:
         reject_removed_options(kwargs)
         context = proxy._client_context
-        if context is None or not is_rust_backend(context.adapter):
+        if context is None:
             message = f"{operation} requires a container client created from a CosmosClient."
-            if context is None:
-                raise RuntimeError(message)
-            raise ValueError(message)
+            raise RuntimeError(message)
         context.defaults.apply_timeout(kwargs)
         reject_unsupported_arguments(kwargs)
         super().__init__(proxy, kwargs, operation=operation, backend=context.adapter)

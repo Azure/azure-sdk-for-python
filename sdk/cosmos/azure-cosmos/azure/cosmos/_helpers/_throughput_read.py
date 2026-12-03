@@ -8,14 +8,12 @@ from copy import deepcopy
 from typing import Any, Callable, Mapping, Optional
 
 from .._backend.capabilities import OperationRouting
-from .._backend.constants import is_rust_backend
 from .._base import _deserialize_throughput
-from .._cosmos_responses import CosmosDict
+from .._cosmos_responses import CosmosDict, CosmosList
 from ..offer import ThroughputProperties
-from .._operation_deadline import legacy_deadline_kwargs, legacy_deadline_options
 from ._request_settings import COMMON_OPTIONS, prepare_service_request_settings, validate_operation_timeout
 from ._response_parse import with_response_header_snapshot
-from ._throughput_rust_routing import offer_response_headers
+from ._throughput_requests import offer_response_headers
 
 
 def prepare_throughput_kwargs(
@@ -49,7 +47,6 @@ def prepare_throughput_kwargs(
 
 
 def read_routing(
-    backend: Any,
     options: Mapping[str, Any],
     *,
     supported: bool,
@@ -60,7 +57,6 @@ def read_routing(
     For prepared requests, validate the timeout, supported options and request
     settings before reading metadata.
 
-    :param Any backend: The client's backend.
     :param Mapping[str, Any] options: Internal request options to check.
     :keyword bool supported: Whether every option is supported.
     :keyword str capability: Name of the public operation, used in errors.
@@ -68,41 +64,14 @@ def read_routing(
     :rtype: ~azure.cosmos._backend.capabilities.OperationRouting
     """
     routing = OperationRouting("get_throughput", supported, capability=capability)
-    if is_rust_backend(backend):
-        validate_operation_timeout(options.get("timeout"))
-        routing.require_rust_support()
-        prepare_service_request_settings(options, {}, resource_type="offers")
+    validate_operation_timeout(options.get("timeout"))
+    routing.require_rust_support()
+    prepare_service_request_settings(options, {}, resource_type="offers")
     return routing
 
 
-def legacy_throughput_kwargs(
-    options: dict[str, Any], transport_kwargs: Mapping[str, Any], original_kwargs: Mapping[str, Any],
-    *, deadline: Optional[float] = None,
-) -> dict[str, Any]:
-    """Return the keywords for the legacy offer calls.
-
-    Used only by the legacy backend.
-
-    :param dict options: Internal request options.
-    :param Mapping[str, Any] transport_kwargs: Keywords left after the options were built.
-    :param Mapping[str, Any] original_kwargs: The caller's keywords, for the timeout.
-    :keyword float or None deadline: Deadline of the whole call, or None.
-    :return: Keywords for the legacy connection call.
-    :rtype: dict[str, Any]
-    """
-    result = dict(transport_kwargs)
-    result.setdefault("options", options)
-    if "timeout" in original_kwargs:
-        result["timeout"] = original_kwargs["timeout"]
-    if deadline is not None:
-        result["options"] = legacy_deadline_options(result["options"], deadline)
-        return legacy_deadline_kwargs(result, deadline)
-    return result
-
-
 def finish_read(
-    offers: list[dict[str, Any]],
-    client_connection: Any,
+    offers: CosmosList,
     response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]],
 ) -> ThroughputProperties:
     """Turn the found offers into ThroughputProperties and call the response hook.
@@ -110,13 +79,11 @@ def finish_read(
     The hook gets copies, so changing them does not change the result.
 
     :param list[dict] offers: Offers found; not empty. The first one gives the throughput.
-    :param Any client_connection: Connection whose last response headers are used for results
-        that do not carry their own.
     :param callable or None response_hook: Callback that gets copies of the headers and offers.
     :return: The throughput settings.
     :rtype: ~azure.cosmos.ThroughputProperties
     """
-    headers = offer_response_headers(offers, client_connection)
+    headers = offer_response_headers(offers)
     result = _deserialize_throughput(
         throughput=[CosmosDict(deepcopy(offers[0]), response_headers=headers)]
     )

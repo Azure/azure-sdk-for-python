@@ -60,7 +60,7 @@
       "words": ["reencodes", "reencoding", "reextract"]
     },
     {
-      "filename": ["tests/**", "scripts/v5/**"],
+      "filename": "tests/**",
       "words": [
         "arities",
         "asname",

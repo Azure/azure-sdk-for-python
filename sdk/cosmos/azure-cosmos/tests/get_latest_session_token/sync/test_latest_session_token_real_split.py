@@ -42,7 +42,7 @@ class TestLatestSessionTokenRealSplit(unittest.TestCase):
         self.addCleanup(random.setstate, state)
         random.seed(0)
         self.create_data_client = partial(
-            create_data_client, _backend="rust"
+            create_data_client
         )
         self.key_client = create_setup_client(runtime=CosmosRuntime.create())
         self.addCleanup(self.key_client.close)
@@ -59,7 +59,6 @@ class TestLatestSessionTokenRealSplit(unittest.TestCase):
 
     @pytest.mark.timeout(1500)
     def test_change_feed_session_token_and_read_items_after_split_rust(self):
-        # Source: tests/test_partition_split_scenarios.py::TestPartitionSplitScenarios.test_change_feed_session_token_and_read_items_after_split
         container_ref = self.key_database.create_container(
             "test_grouped_partition_split_" + str(uuid.uuid4()), PartitionKey(path="/pk"), offer_throughput=400)
         self.addCleanup(self.key_database.delete_container, container_ref.id)
@@ -175,10 +174,9 @@ class TestLatestSessionTokenRealSplit(unittest.TestCase):
 
         assert_no_stage_failures(failures)
 
-    @pytest.mark.skip(reason="driver-gap: Gap 21: a resumed poll can stop before checking all split children.")
+    @pytest.mark.skip(reason="driver-gap: a resumed poll can stop before checking all split children.")
     @pytest.mark.timeout(1500)
     def test_change_feed_resumes_after_split_rust(self):
-        # Source: tests/test_partition_split_scenarios.py::TestPartitionSplitScenarios.test_change_feed_session_token_and_read_items_after_split
         setup = self.key_database.create_container("resume", PartitionKey(path="/pk"), offer_throughput=400)
         container = self.database.get_container_client(setup.id)
         container.create_item({"id": "doc1", "pk": "pk1"})

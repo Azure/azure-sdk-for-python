@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copy of the sync read_items multi-partition test that exercises query_items.
+"""Sync read_items multi-partition test that exercises query_items.
 
 The original creates a multi-partition container, checks item distribution with a
 query per physical range, then calls ``read_items`` with a response hook.
@@ -22,15 +22,13 @@ from config.clients import create_data_client, create_setup_client
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestReadItems(unittest.TestCase):
-    """Rust-path copies of tests/test_read_items.py::TestReadItems."""
-
     @classmethod
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = "query_items_read_items_" + uuid.uuid4().hex
         # key-auth client for control-plane operations, and a separate data-plane client,
         # like the original create_test_clients pair.
         cls.key_client = create_setup_client()
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls.key_database = cls.key_client.create_database(cls.TEST_DATABASE_ID)
         cls.database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
 
@@ -43,7 +41,6 @@ class TestReadItems(unittest.TestCase):
             cls.key_client.close()
 
     def test_read_items_multiple_physical_partitions_and_hook_rust(self):
-        # Source: tests/test_read_items.py::TestReadItems.test_read_items_multiple_physical_partitions_and_hook
         """Tests read_items on a container with multiple physical partitions and verifies response_hook."""
         container_id = 'multi_partition_container_' + str(uuid.uuid4())
         # Create a container with high throughput to force multiple physical partitions

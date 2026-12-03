@@ -354,34 +354,6 @@ def test_valid_operation_status_preserves_result_and_hook_rust(batch_client, sta
     backend.send.assert_called_once()
 
 
-@pytest.mark.parametrize(
-    "surface,filename",
-    [
-        ("sync", "test_transactional_batch.py"),
-        ("aio", "test_transactional_batch_async.py"),
-    ],
-)
-def test_copied_batch_assertions_match_originals_rust(surface, filename):
-    root = Path(__file__).resolve().parents[1]
-    original = ast.parse((root / filename).read_text(encoding="utf-8"))
-    copied = ast.parse(
-        (root / "execute_item_batch" / surface / filename).read_text(encoding="utf-8")
-    )
-
-    def methods(tree):
-        return {
-            node.name.removesuffix("_rust"): [
-                ast.dump(statement) for statement in node.body
-            ]
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name.startswith("test_")
-        }
-
-    assert len(methods(original)) == 9
-    assert methods(original) == methods(copied)
-
-
 def test_telemetry_test_names_have_rust_suffix_rust():
     path = Path(__file__).with_name("test_batch_telemetry_unit.py")
     tree = ast.parse(path.read_text(encoding="utf-8"))

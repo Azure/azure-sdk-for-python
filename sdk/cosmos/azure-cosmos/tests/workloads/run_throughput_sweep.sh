@@ -4,13 +4,8 @@
 #
 # WHAT IT DOES, AND WHY THIS SHAPE:
 #   The "thousands of requests per second" question is a SCALING question, and one
-#   concurrency level cannot answer it. So we ramp concurrency (1 -> 2048) on both
-#   backends and watch two things: where the two paths CROSS OVER, and where each
-#   one's observed throughput gain diminishes. That observation alone does not
-#   establish the limiting resource or an inherent single-process ceiling.
-#
-#   The most important output is not a single faster/slower verdict, but the
-#   honest shape of how each backend scales.
+#   concurrency level cannot answer it. Ramp concurrency to observe where throughput
+#   gains diminish, without attributing the limiting resource from that alone.
 #
 #   It is CLOSED-LOOP on purpose -- concurrency is the independent variable here,
 #   so we hold it fixed per point and read the achieved req/s (count/interval_duration_seconds)
@@ -68,7 +63,7 @@ else
   OPERATIONS=(read upsert)
 fi
 read -r -a LEVELS <<< "${CONCURRENCY_LEVELS:-1 4 8 16 32 64 128 256 512 1024 2048}"
-BACKENDS=(core-python rust)
+BACKENDS=(rust)
 perf_require_positive "${DURATION_SECONDS}" "${LEVELS[@]}"
 
 _ns="$(date +%N 2>/dev/null || echo 000000000)"
@@ -101,7 +96,6 @@ for op in "${OPERATIONS[@]}"; do
       wid="sweep-${op}-${bk}-c${c}-${STAMP}"
       log="${LOG_DIR}/${wid}.log"
       echo ">>> op=${op} concurrency=${c} backend=${bk} -> ${wid}"
-      COSMOS_BACKEND="${bk}" \
       WORKLOAD_OPERATIONS="${op}" \
       COSMOS_CONCURRENT_REQUESTS="${c}" \
       WORKLOAD_ARRIVAL_RATE="0" \
@@ -128,12 +122,8 @@ done
 
 echo
 echo "=== Running post-run integrity gate (Phase C) ==="
-# Same gate Phase A runs: prove every cell did real, low-error work on both
-# backends, dropped no reporting window, and -- critically for the drill's
-# biggest error source -- that each row actually ran on the engine it claims
-# (binding_calls check, --prefix sweep-). A failure here fails the script
-# (the sweep itself is already done) so an unattended run cannot pass unnoticed.
-if perf_check_run "${LOG_DIR}" "${STAMP}" "sweep-" "core-python,rust"; then
+# Check for low-error work, missing windows, and Rust binding evidence.
+if perf_check_run "${LOG_DIR}" "${STAMP}" "sweep-" "rust"; then
   echo "=== integrity gate PASSED ==="
 else
   echo "!! integrity gate FAILED -- inspect the rows/logs above before trusting results." >&2
@@ -142,15 +132,12 @@ fi
 
 echo
 echo "=== Running automated scaling verdict (Phase C) ==="
-# Replaces the old "plot req/s vs concurrency and read the knee/crossover off the
-# chart by eye" instruction. scale_verdict.py pools throughput per point, finds
-# the saturation knee automatically (first level whose gain over the previous one
-# drops below 5%), flags error/CPU saturation, and reports the rust-vs-core
-# crossover -- all reproducibly. It exits non-zero when a row names the wrong backend.
+# Pool throughput per point, flag errors, and locate the first level whose gain
+# over the previous one drops below 5%.
 if python3 scale_verdict.py --stamp "${STAMP}" --prefix "sweep-"; then
   echo "=== scaling verdict backend check PASSED ==="
 else
-  echo "!! scaling verdict backend check FAILED -- explain the flagged points before trusting the knee/crossover." >&2
+  echo "!! scaling verdict backend check FAILED -- explain the flagged points before trusting the knee." >&2
   overall_rc=1
 fi
 
@@ -158,7 +145,7 @@ echo
 echo "    SCALE-OUT (to push past one process toward the account's thousands/sec, esp. writes):"
 echo "      take the plateau concurrency C* the verdict reports above, then run N copies in"
 echo "      parallel and SUM their req/s, e.g.:"
-echo "        for i in \$(seq 1 N); do ( export COSMOS_BACKEND=rust WORKLOAD_OPERATIONS=upsert \\"
+echo "        for i in \$(seq 1 N); do ( export WORKLOAD_OPERATIONS=upsert \\"
 echo "          COSMOS_CONCURRENT_REQUESTS=C* PERF_WORKLOAD_ID=scaleout-upsert-rust-p\$i-${STAMP}; \\"
 echo "          timeout --signal=INT ${DURATION_SECONDS}s python3 workload.py ) & done; wait"
 

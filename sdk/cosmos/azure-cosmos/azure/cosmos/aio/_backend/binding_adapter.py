@@ -98,7 +98,7 @@ _REQUEST_CONTRACT_ERROR = binding_settings_contract_error(_rust_module) if _rust
 
 # Look up functions per call so tests can install a stand-in module.
 def _binding_function_for_op(op: str) -> Optional[Any]:
-    """Look up the native async function for a non-page operation.
+    """Look up the Rust async function for a non-page operation.
 
     Return None if the extension, mapping, or export is missing.
 
@@ -406,7 +406,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
         deadline: Optional[float],
         contribution: Any,
     ) -> Any:
-        """Await the native function and translate operation failures.
+        """Await the Rust function and translate operation failures.
 
         :param binding_function: Callable async export validated before driver acquisition.
         :type binding_function: typing.Callable

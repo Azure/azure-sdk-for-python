@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Convert prepared requests and native responses for both client adapters."""
+"""Convert prepared requests and Rust responses for both client adapters."""
 from __future__ import annotations
 
 import json
@@ -164,7 +164,7 @@ def build_container_metadata(raw: Any) -> ContainerMetadata:
 
 
 def response_exception_from_binding(error: BaseException) -> CosmosHttpResponseError:
-    """Convert a native error response into a Cosmos exception without changing the client's saved
+    """Convert a Rust error response into a Cosmos exception without changing the client's saved
     headers.
 
     :param error: Exception containing a five-element response tuple in its arguments.
@@ -217,7 +217,7 @@ def acquire_driver_handle_args(
     """Build driver acquisition arguments for an account key or a token credential.
 
     A token credential occupies the fourth argument, with None in the account-key position.
-    Reject conflicting credentials; the native extension rejects missing credentials.
+    Reject conflicting credentials; the Rust extension rejects missing credentials.
 
     :param endpoint: Cosmos account endpoint URL.
     :type endpoint: str

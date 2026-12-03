@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original read-all assertions on isolated Rust-backed resources."""
+"""Read-all assertions on isolated Rust-backed resources."""
 
 import unittest
 import uuid
@@ -20,11 +20,11 @@ class _OwnedReadAllTests(unittest.TestCase):
 
     def setUp(self):
         self.key_client = create_setup_client(
-            _backend="rust", no_response_on_write=self.no_response_on_write
+            no_response_on_write=self.no_response_on_write
         )
         self.addCleanup(self.key_client.close)
         self.client = create_data_client(
-            _backend="rust", no_response_on_write=self.no_response_on_write
+            no_response_on_write=self.no_response_on_write
         )
         self.addCleanup(self.client.close)
         self.key_databaseForTest = self.key_client.create_database(
@@ -52,7 +52,6 @@ class TestQueryResponseHeaders(_OwnedReadAllTests):
 
     def test_read_all_items_response_headers_rust(self):
         """read_all_items pagers expose the same headers contract as queries."""
-        # Source: tests/test_query_response_headers.py::TestQueryResponseHeaders.test_read_all_items_response_headers
         container_id = "test_headers_readall_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(
             container_id, PartitionKey(path="/pk")
@@ -82,7 +81,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(_OwnedReadAllTests):
     no_response_on_write = True
 
     def test_query_iterable_functionality_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_query_iterable_functionality
         collection = self._create_container_for_test(
             "query-iterable-container", partition_key=PartitionKey("/pk")
         )

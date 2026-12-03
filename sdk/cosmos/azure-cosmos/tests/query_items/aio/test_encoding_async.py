@@ -1,12 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original async non-ASCII encoding tests that call ``query_items``, re-run on the Rust path.
+"""Async non-ASCII encoding tests that call ``query_items``.
 
-Source: ``tests/test_encoding_async.py::TestEncodingAsync``. Each method keeps
-the original steps, query inputs and assertions; only setup and request
-observation changed. Clients use ``_backend="rust"``; each test owns a
-uniquely named database with the ``/pk`` single-partition container the
-original shared setup provided, deleted afterwards.
+Clients use Rust; each test owns a uniquely named database with the ``/pk`` single-partition
+container the original shared setup provided, deleted afterwards.
 """
 import unittest
 import uuid
@@ -28,14 +25,7 @@ _ITEM_BINDING_FUNCTIONS = (
 
 @contextmanager
 def capture_requests(container, resource_type="docs"):
-    """Original async non-ASCII encoding tests that call ``query_items``, re-run on the Rust path.
-
-Source: ``tests/test_encoding_async.py::TestEncodingAsync``. Each method keeps
-the original steps, query inputs and assertions; only setup and request
-observation changed. Clients use ``_backend="rust"``; each test owns a
-uniquely named database with the ``/pk`` single-partition container the
-original shared setup provided, deleted afterwards.
-"""
+    """Capture item request bodies before they reach the binding."""
     requests = []
 
     def wrap(original):
@@ -60,19 +50,12 @@ original shared setup provided, deleted afterwards.
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestEncodingAsync(unittest.IsolatedAsyncioTestCase):
-    """Original async non-ASCII encoding tests that call ``query_items``, re-run on the Rust path.
-
-Source: ``tests/test_encoding_async.py::TestEncodingAsync``. Each method keeps
-the original steps, query inputs and assertions; only setup and request
-observation changed. Clients use ``_backend="rust"``; each test owns a
-uniquely named database with the ``/pk`` single-partition container the
-original shared setup provided, deleted afterwards.
-"""
+    """Check queries with non-ASCII text."""
 
     async def asyncSetUp(self):
         self.TEST_DATABASE_ID = unique_database_id("qi_encoding_async")
         self.TEST_SINGLE_PARTITION_CONTAINER_ID = "single_partition_" + uuid.uuid4().hex[:8]
-        self.setup_client = CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust")
+        self.setup_client = CosmosClient(TestSettings.host, TestSettings.masterKey)
         await self.setup_client.__aenter__()
         self.client = None
         self.setup_db = None
@@ -85,7 +68,7 @@ original shared setup provided, deleted afterwards.
             )
             # Open the async client and keep a handle to the test container.
             # The client is closed in asyncTearDown so we don't leak sockets.
-            self.client = clients.create_data_client_async(_backend="rust")
+            self.client = clients.create_data_client_async()
             await self.client.__aenter__()
             self.created_db = self.client.get_database_client(self.TEST_DATABASE_ID)
             self.created_container = self.created_db.get_container_client(self.TEST_SINGLE_PARTITION_CONTAINER_ID)
@@ -105,7 +88,6 @@ original shared setup provided, deleted afterwards.
                 await self.setup_client.close()
 
     async def test_round_trip_emoji_document_via_query_async_rust(self):
-        # Source: tests/test_encoding_async.py::TestEncodingAsync.test_round_trip_emoji_document_via_query_async
         """Same content as the test above, but pulled back via a SQL
         query instead of a point read."""
         emoji_payload = u'query 🎉 — café 日本'  # cspell:disable-line
@@ -128,8 +110,6 @@ original shared setup provided, deleted afterwards.
         self.assertEqual(results[0]['multibyte_content'], emoji_payload)
 
     async def test_compact_utf8_item_writes_through_full_sdk_stack_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_encoding_async.py::TestEncodingAsync.test_compact_utf8_item_writes_through_full_sdk_stack_async
         """Exercise every item-write operation covered by the client option."""
         captured = {}
 
@@ -147,7 +127,6 @@ original shared setup provided, deleted afterwards.
             self.assertNotIn('\\u65e5', decoded)
 
         async with clients.create_data_client_async(
-            _backend="rust",
             enable_compact_utf8_item_writes=True
         ) as client:
             container = client.get_database_client(

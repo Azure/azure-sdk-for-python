@@ -12,7 +12,7 @@ from dataclasses import replace
 from unittest.mock import MagicMock
 
 import pytest
-from common.test_query_containers_backend_unit import query_case, SQL  # pylint: disable=unused-import
+from common.test_query_containers_backend_unit import SQL
 from common.test_list_containers_backend_unit import listing_case, _page, _run, _drain  # pylint: disable=unused-import
 
 from azure.core.utils import CaseInsensitiveDict
@@ -21,11 +21,11 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 
 
 @pytest.fixture(name="metadata_case", params=["list", "query"])
-def metadata_case_setup(query_case, request):  # pylint: disable=redefined-outer-name
+def metadata_case_setup(listing_case, request):  # pylint: disable=redefined-outer-name
     """Run each test against both `list_containers` and `query_containers`, for every
-    client setup in `query_case`.
+    client setup in `listing_case`.
     """
-    case = query_case
+    case = listing_case
     case.query = request.param == "query"
     case.listing = (
         (lambda **kwargs: case.database.query_containers(SQL, **kwargs))
@@ -41,6 +41,17 @@ def _next(case, pages):
     async def consume():
         return [item async for item in await pages.__anext__()]
     return _run(case, lambda: list(next(pages)), consume)
+
+
+def test_strategy_snapshot_reaches_every_metadata_page_rust(metadata_case):
+    options = {"read_consistency_strategy": "LatestCommitted"}
+    pages = metadata_case.listing(request_options=options).by_page()
+    assert _next(metadata_case, pages) == [{"id": "c1"}]
+    options["read_consistency_strategy"] = "Default"
+    assert _next(metadata_case, pages) == [{"id": "c2"}]
+    assert [request.settings.read_consistency_strategy for request in metadata_case.requests] == [
+        "LatestCommitted", "LatestCommitted"
+    ]
 
 
 def test_hook_cannot_change_the_continuation_token_rust(metadata_case):
@@ -150,25 +161,14 @@ def test_hook_failure_keeps_continuation_token_and_stops_pager_rust(metadata_cas
 
 
 @pytest.mark.parametrize("status", [429, 503])
-def test_final_service_error_is_not_retried_again_rust(metadata_case, monkeypatch, status):
-    """On the current request path, an error such as 429 or 503 is returned to the
-    caller after one request. The old retry logic is not used.
-    """
+def test_final_service_error_is_not_retried_again_rust(metadata_case, status):
+    """Return the driver's final error without sending a second request."""
     case = metadata_case
-    if not case.current_request_path:
-        pytest.skip("The explicitly selected legacy backend retains its HTTP retry policy")
-    from azure.cosmos import _retry_utility
-    from azure.cosmos.aio import _retry_utility_async
-
-    old_retry = MagicMock(side_effect=AssertionError("Metadata paging used the old retry logic"))
-    monkeypatch.setattr(_retry_utility, "Execute", old_retry)
-    monkeypatch.setattr(_retry_utility_async, "ExecuteAsync", old_retry)
     case.responses[""] = _page([], status=status)
     with pytest.raises(CosmosHttpResponseError) as raised:
         _drain(case, case.listing())
     assert raised.value.status_code == status
     assert len(case.requests) == 1
-    old_retry.assert_not_called()
 
 
 def test_query_projection_is_not_forced_to_resource_dictionaries_rust(metadata_case):
@@ -188,7 +188,7 @@ async def test_async_cancellation_stops_page_work_and_stops_pager_rust(metadata_
     token and refuses further use.
     """
     case = metadata_case
-    if not case.current_request_path or not case.is_async:
+    if not case.is_async:
         pytest.skip("Async Rust cancellation")
     entered = asyncio.Event()
     stopped = asyncio.Event()
@@ -203,7 +203,7 @@ async def test_async_cancellation_stops_page_work_and_stops_pager_rust(metadata_
         finally:
             stopped.set()
 
-    case.connection._backend.execute_pages = fake_fetch_pages
+    case.database._client_context.adapter.execute_pages = fake_fetch_pages
     pages = case.listing().by_page()
     task = asyncio.create_task(pages.__anext__())
     await entered.wait()

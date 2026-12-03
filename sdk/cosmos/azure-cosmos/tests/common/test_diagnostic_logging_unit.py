@@ -40,7 +40,11 @@ from azure.cosmos._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
 from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
 from common.telemetry_payload import fill_payload_defaults
 from read_all_items.test_read_all_items_contract_unit import feed  # pylint: disable=unused-import
-from test_cosmos_http_logging_policy import FilterStatusCode
+
+
+class FilterStatusCode(logging.Filter):
+    def filter(self, record):
+        return getattr(record, "status_code", 0) >= 400
 
 SUMMARY = "activity=example duration=8ms requests=2 charge=1RU"
 HEADER = "x-ms-cosmos-sdk-diagnostics"
@@ -78,7 +82,6 @@ def log_client(request, monkeypatch):
     client = client_type(
         "https://alpha-bank.invalid",
         "ZmFrZQ==",
-        _backend="rust",
         logger=logger,
         enable_diagnostics_logging=True,
     )
@@ -415,18 +418,15 @@ def test_read_items_lookup_failure_logs_its_summary_rust(log_client, monkeypatch
 
 @pytest.fixture(name="async_setup")
 def async_initialization_harness(monkeypatch):
-    # The client below picks its request path itself, so the suite default must not matter.
     """An async client whose setup fails with a 401 that carries a diagnostic summary.
 
     ``enter`` opens the client with ``async with``, which fails before the body
     runs.
     """
-    monkeypatch.setenv("COSMOS_BACKEND", "core-python")
     logger, capture = make_logger()
     client = AsyncCosmosClient(
         "https://alpha-bank.invalid",
         "ZmFrZQ==",
-        _backend="rust",
         logger=logger,
         enable_diagnostics_logging=True,
     )

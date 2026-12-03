@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original async point-operation header test that upserts an item, re-run on the Rust path.
+"""Async point-operation header test that upserts an item.
 
-Source: ``tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync``. The
-method keeps the original steps and assertions; only setup changed. Both
-clients use ``_backend="rust"``: a key-authenticated setup client owns a
-uniquely named database (deleted afterwards) and a data client runs the item
-operations, like the original key/data client pair.
+Both clients use Rust: a key-authenticated setup client owns a uniquely named database
+(deleted afterwards) and a data client runs the item operations, like the original key/data
+client pair.
 """
 
 import unittest
@@ -28,13 +26,13 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.TEST_DATABASE_ID = unique_database_id("upsert_item_responses_async")
-        self.client = CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust")
+        self.client = CosmosClient(TestSettings.host, TestSettings.masterKey)
         await self.client.__aenter__()
         self.data_client = None
         self.test_database = None
         try:
             self.test_database = await self.client.create_database(self.TEST_DATABASE_ID)
-            self.data_client = clients.create_data_client_async(_backend="rust")
+            self.data_client = clients.create_data_client_async()
             await self.data_client.__aenter__()
             self.data_test_database = self.data_client.get_database_client(self.TEST_DATABASE_ID)
         except BaseException:
@@ -53,7 +51,6 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
                 await self.client.close()
 
     async def test_point_operation_headers_async_rust(self):
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_point_operation_headers_async
         # Container create stays on key-auth (control-plane); data ops route through AAD.
         container_id = "responses_test" + str(uuid.uuid4())
         await self.test_database.create_container(id=container_id,

@@ -3,7 +3,7 @@
 """Record configured backend identity and available execution counters.
 
 runtime_backend is the class name recorded from the constructed backend.
-The workload wraps non-core execute calls and counts normal returns,
+The workload wraps adapter execute calls and counts normal returns,
 without inspecting the returned value. Errors are not counted there.
 These Python counts are not proof of successful service operations.
 
@@ -18,7 +18,7 @@ import threading
 _lock = threading.Lock()
 _execute_calls = 0
 _page_fetches = 0
-_runtime_backend = "core-python"
+_runtime_backend = None
 
 
 def record_execute(n: int = 1) -> None:
@@ -49,10 +49,10 @@ def page_fetch_count() -> int:
 def set_runtime_backend(name: str) -> None:
     """Record the class name of the backend the client really built."""
     global _runtime_backend
-    _runtime_backend = name or "core-python"
+    _runtime_backend = name or None
 
 
-def runtime_backend() -> str:
+def runtime_backend() -> str | None:
     """The concrete backend identity of the live client (not the env flag)."""
     return _runtime_backend
 
@@ -66,14 +66,10 @@ def _rust_counter(name: str):
     """
     # Imported lazily: the compiled _rust extension is absent on hosts without the
     # Rust build, and importing it at module load would break those hosts.
-    module = None
     try:
         from azure.cosmos import _rust as module  # type: ignore[attr-defined]
     except Exception:
-        try:
-            import _rust as module  # type: ignore
-        except Exception:
-            return None
+        return None
     fn = getattr(module, name, None)
     if fn is None:
         return None

@@ -504,9 +504,8 @@ async def exercise_read(
     client = client_type(
         read_endpoint,
         key,
-        _backend="rust",
         runtime=runtime,
-        consistency_level="Session",
+        read_consistency_strategy="Session",
         retry_throttle_total=0,
     )
     try:

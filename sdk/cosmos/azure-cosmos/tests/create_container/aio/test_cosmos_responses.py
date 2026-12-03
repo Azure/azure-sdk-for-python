@@ -31,7 +31,7 @@ from create_container._setup import AsyncCreationCase
 class TestCosmosResponsesAsync(AsyncCreationCase):
 
     def _create_client(self):
-        return create_setup_client_async(_backend="rust")
+        return create_setup_client_async()
 
     async def test_create_container_headers_async_rust(self):
         """With ``return_properties=True``, the response headers come back populated.
@@ -39,7 +39,6 @@ class TestCosmosResponsesAsync(AsyncCreationCase):
         The second half of the returned pair is what a customer reads the
         request unit charge from, so it must not be empty.
         """
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_container_headers_async
         first_response = await self.test_database.create_container(
             id="responses_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/company"),
@@ -54,7 +53,6 @@ class TestCosmosResponsesAsync(AsyncCreationCase):
         into reading and writing items. Returning the pair here instead would
         break every existing caller.
         """
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_container_returns_container_proxy_async
         first_response = await self.test_database.create_container(
             id="responses_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/company"),

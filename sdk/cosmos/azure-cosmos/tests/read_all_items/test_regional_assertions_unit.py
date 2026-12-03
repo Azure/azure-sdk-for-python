@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from read_all_items.test_excluded_locations import assert_serving_regions
+from common.attempt_regions import assert_serving_regions
 
 
 @pytest.mark.parametrize("regions", [[], [None], ["West US"], ["East US", "West US"]])

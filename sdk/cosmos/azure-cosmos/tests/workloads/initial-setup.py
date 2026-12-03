@@ -2,7 +2,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 import asyncio
 import os
-from datetime import datetime
 
 from azure.cosmos import PartitionKey, ThroughputProperties
 from azure.cosmos.aio import CosmosClient as AsyncClient
@@ -17,7 +16,7 @@ from workload_configs import (
     PREFERRED_LOCATIONS,
     THROUGHPUT,
 )
-from workload_utils import create_logger, create_seed_item
+from workload_utils import create_logger, create_seed_item, get_user_agent_suffix
 
 
 async def write_item_concurrently_initial(container, num_upserts):
@@ -32,9 +31,9 @@ async def write_item_concurrently_initial(container, num_upserts):
 async def run_workload(client_id: str):
     # Key always needs to be used for the initial setup to create the database and container as aad for control plane
     # operations using the dataplane sdk is not supported.
-    async with AsyncClient(COSMOS_URI, COSMOS_KEY, _backend="core-python", preferred_locations=PREFERRED_LOCATIONS,
+    async with AsyncClient(COSMOS_URI, COSMOS_KEY, preferred_locations=PREFERRED_LOCATIONS,
                            enable_diagnostics_logging=True, logger=logger,
-                           user_agent=str(client_id) + "-" + datetime.now().strftime("%Y%m%d-%H%M%S")) as client:
+                           user_agent_suffix=get_user_agent_suffix(client_id)) as client:
         db = await client.create_database_if_not_exists(COSMOS_DATABASE)
         cont = await db.create_container_if_not_exists(COSMOS_CONTAINER, PartitionKey("/" + PARTITION_KEY),
                                                        offer_throughput=ThroughputProperties(THROUGHPUT))

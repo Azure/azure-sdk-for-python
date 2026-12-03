@@ -1,12 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original sync CRUD tests that call ``query_items``, re-run on the Rust path.
+"""Sync CRUD tests that call ``query_items``.
 
-Source: ``tests/test_crud.py::TestCRUDOperations``. Each method keeps the
-original steps, query inputs and assertions; only setup changed. Every client
-uses ``_backend="rust"`` and each test owns a uniquely named database with the
-``/pk`` container the original class setup provided, deleted afterwards.
-Known Rust gaps are skipped at the failing step.
+Every client uses Rust and each test owns a uniquely named database with the ``/pk``
+container the original class setup provided, deleted afterwards. Known Rust gaps are skipped
+at the failing step.
 """
 
 import os
@@ -17,14 +15,11 @@ from types import SimpleNamespace
 
 import pytest
 from azure.core import MatchConditions
-from azure.core.pipeline.transport import RequestsTransport
 
-import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
 from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
-from _client_transport import create_client_with_transport
 from config.clients import create_data_client, create_setup_client
 
 
@@ -51,11 +46,11 @@ class TestCRUDOperations(unittest.TestCase):
     def setUp(self):
         self.host = os.environ["ACCOUNT_HOST"]
         self.masterKey = os.environ["ACCOUNT_KEY"]
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         self._db_id = "qi_crud_" + uuid.uuid4().hex
         self.key_databaseForTest = self.key_client.create_database(self._db_id)
@@ -78,7 +73,6 @@ class TestCRUDOperations(unittest.TestCase):
         self.key_databaseForTest.delete_container(cid)
 
     def test_partitioned_collection_document_crud_and_query_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_partitioned_collection_document_crud_and_query
         created_db = self.databaseForTest
 
         created_collection = self._create_container_for_test("crud-query-container", partition_key=PartitionKey("/pk"))
@@ -167,7 +161,6 @@ class TestCRUDOperations(unittest.TestCase):
         self._delete_container_for_test(created_collection.id)
 
     def test_document_crud_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_document_crud
         # create database
         created_db = self.databaseForTest
         # create collection
@@ -329,7 +322,6 @@ class TestCRUDOperations(unittest.TestCase):
                                            replaced_document['id'])
 
     def test_geospatial_index_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_geospatial_index
         db = self.databaseForTest
         # partial policy specified
         collection = self._create_container_for_test(
@@ -380,74 +372,22 @@ class TestCRUDOperations(unittest.TestCase):
         self._delete_container_for_test(collection)
 
     def test_timeout_for_paged_request_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_timeout_for_paged_request
-        """Test that timeout applies to each individual page request, not cumulatively"""
+        """Waiting between public pages must not consume the next page's timeout."""
+        container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
+        for item_id in ("first", "second"):
+            container.create_item({"id": item_id, "pk": "page-timeout"})
 
-        # Create container and add items
-        created_container = self._create_container_for_test(
-            container_id='paged_timeout_container_' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/pk")
-        )
-
-        # Create enough items to ensure multiple pages
-        for i in range(100):
-            created_container.create_item({'id': f'item_{i}', 'pk': i % 10, 'data': 'x' * 1000})
-
-        # Create a transport that delays each request
-        class DelayedTransport(RequestsTransport):
-            def __init__(self, delay_seconds=3):
-                self.delay_seconds = delay_seconds
-                super().__init__()
-
-            def send(self, request, **kwargs):
-                time.sleep(self.delay_seconds)
-                return super().send(request, **kwargs)
-
-        # Test with delayed transport
-        delayed_transport = DelayedTransport(delay_seconds=3)
-        client_with_delay = create_client_with_transport(cosmos_client.CosmosClient,
-            self.host, self.masterKey, transport=delayed_transport, _backend="rust"
-        )
-        container_with_delay = client_with_delay.get_database_client(
-            self.databaseForTest.id
-        ).get_container_client(created_container.id)
-
-        # Test 1: Timeout should apply per page
-        item_pages = container_with_delay.query_items(
-            query="SELECT * FROM c",
-            enable_cross_partition_query=True,
-            max_item_count=10,  # Small page size
-            timeout=5  # Pass timeout here
+        timeout = 5
+        pages = container.query_items(
+            "SELECT * FROM c ORDER BY c.id", partition_key="page-timeout", max_item_count=1, timeout=timeout,
         ).by_page()
-
-        # First page should succeed with 5s timeout (3s delay < 5s timeout)
-        first_page = list(next(item_pages))
-        self.assertGreater(len(first_page), 0)
-
-        # Second page should also succeed (timeout resets per page)
-        second_page = list(next(item_pages))
-        self.assertGreater(len(second_page), 0)
-
-        # Test 2: Timeout too short should fail
-        item_pages_short_timeout = container_with_delay.query_items(
-            query="SELECT * FROM c",
-            enable_cross_partition_query=True,
-            max_item_count=10,
-            timeout=2  # 2s timeout < 3s delay, should fail
-        ).by_page()
-
-        # Known gap 10: Closed by design: client-level proxy configuration, custom CA, client certificate, and transport options are excluded.
-        # The Rust client never calls the injected DelayedTransport, so no request is delayed.
-        pytest.skip("accepted-vnext-change: the Rust client ignores the injected custom transport, so the 3 s per-request delay never happens and the 2 s page timeout cannot fire (known gap 10)"
-                    ". The per-page 5 s timeout steps ran.")
-        with self.assertRaises(exceptions.CosmosClientTimeoutError):
-            list(next(item_pages_short_timeout))
-
-        # Cleanup
-        self.key_databaseForTest.delete_container(created_container.id)
+        first = list(next(pages))
+        self.assertEqual([item["id"] for item in first], ["first"])
+        time.sleep(timeout + 0.1)
+        second = list(next(pages))
+        self.assertEqual([item["id"] for item in second], ["second"])
 
     def test_priority_level_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_priority_level
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

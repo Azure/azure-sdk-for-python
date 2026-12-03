@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, fields
 import math
 from typing import Any, ClassVar, Literal, NoReturn, Optional, Union
 from .partition_key_input import BindingPartitionKey
+from .read_consistency import validate_read_consistency_strategy
 
 
 def validate_utf8_decoding_mode(value: Optional[str]) -> None:
@@ -24,7 +25,9 @@ def validate_utf8_decoding_mode(value: Optional[str]) -> None:
 _TRIGGER_ERROR = "{} is not supported: triggers are excluded from this SDK."
 
 
-def reject_trigger_header(name: str) -> None:
+def reject_unsupported_header(name: str) -> None:
+    if name.lower() in ("x-ms-consistency-level", "x-ms-cosmos-read-consistency-strategy"):
+        raise TypeError(f"{name} is not supported; use read_consistency_strategy instead.")
     if name.lower() in (
         "x-ms-documentdb-pre-trigger-include",
         "x-ms-documentdb-post-trigger-include",
@@ -167,7 +170,7 @@ class ResourceSettings(_ValidatedSettings):
 class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-attributes
     """Typed request settings with the requested timeout, not the time remaining."""
 
-    protocol_version: ClassVar[int] = 3
+    protocol_version: ClassVar[int] = 4
     priority: Optional[Literal["High", "Low"]] = None
     throughput_bucket: Optional[int] = None
     activity_id: Optional[str] = None
@@ -177,7 +180,7 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
     excluded_locations: Optional[tuple[str, ...]] = None
     hedging: Optional[HedgingSettings] = None
     timeout_seconds: Optional[float] = None
-    consistency_level: Optional[str] = None
+    read_consistency_strategy: Optional[str] = None
     utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None
     item: ItemSettings = field(default_factory=ItemSettings)
     query: QuerySettings = field(default_factory=QuerySettings)
@@ -200,7 +203,7 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
             self._invalid_type("hedging")
         if self.timeout_seconds is not None:
             self._check_number("timeout_seconds", self.timeout_seconds)
-        self._check_type("consistency_level", self.consistency_level, str)
+        validate_read_consistency_strategy(self.read_consistency_strategy)
         validate_utf8_decoding_mode(self.utf8_decoding_mode)
         if not isinstance(self.item, ItemSettings):
             self._invalid_type("item")
@@ -215,7 +218,7 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
 
 
 def _request_settings_schema() -> dict[str, tuple[str, ...]]:
-    """Return the field names used to check compatibility with the native extension.
+    """Return the field names used to check compatibility with the Rust extension.
 
     :return: Mapping from settings class names to ordered dataclass field names.
     :rtype: dict[str, tuple[str, ...]]
@@ -229,7 +232,7 @@ def _request_settings_schema() -> dict[str, tuple[str, ...]]:
 
 
 def binding_settings_contract_error(binding: Any) -> Optional[str]:
-    """Return an error message for a missing or incompatible native settings schema, otherwise None.
+    """Return an error message for a missing or incompatible Rust settings schema, otherwise None.
 
     :param binding: Compiled module to check.
     :type binding: typing.Any

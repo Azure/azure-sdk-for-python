@@ -1,15 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied query execution context test against the ``_backend="rust"`` path.
+"""Query execution context test against the Rust path.
 
-Self-contained: ``setUpClass`` creates an owned database and ``/id`` container
-with the original 20 documents and deletes the database in ``tearDownClass``.
-The original's key/data client split is kept (key client provisions, data
-client reads and queries). The
-``setUp`` partition-range sanity check uses public ``read_feed_ranges()``
-and the public query pager checks row IDs, page size and exhaustion.
-Class and method names match ``tests/test_query_execution_context.py``; no
-original test module is imported.
+Self-contained: ``setUpClass`` creates an owned database and ``/id`` container with the
+original 20 documents and deletes the database in ``tearDownClass``. The original's key/data
+client split is kept (key client provisions, data client reads and queries). The ``setUp``
+partition-range sanity check uses public ``read_feed_ranges()`` and the public query pager
+checks row IDs, page size and exhaustion.
 
 Run with::
 
@@ -44,7 +41,7 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
     def setUpClass(cls):
         # Key/data client setup: key-auth for control-plane, AAD for data-plane.
         cls.key_client = create_setup_client()
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls.database_id = "legacy_query_exec_context_" + uuid.uuid4().hex[:8]
         cls.key_db = cls.key_client.create_database(cls.database_id)
         print(f"\nOwned query execution context database: {cls.database_id}")
@@ -96,8 +93,6 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
             'create should increase the number of documents')
 
     def test_simple_query_default_execution_context_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_execution_context.py::TestQueryExecutionContextEndToEnd.test_simple_query_default_execution_context
 
         query = {
             'query': 'SELECT * FROM root r WHERE r.id != @id',

@@ -4,9 +4,7 @@
 #
 # The selected mix is an experiment input, not a claim about every application.
 #
-#   ./run_mixed.sh 900                          # core-python + rust (default)
-#   MIXED_BACKENDS=rust ./run_mixed.sh 900       # rust
-#   MIXED_BACKENDS="core-python rust" ./run_mixed.sh 900
+#   ./run_mixed.sh 900                          # Rust (default)
 # Mix defaults to a read-heavy app profile; override with WORKLOAD_MIX.
 # Results land in perfdb/perfresults-v2 tagged mixed-blend-<backend>-<stamp>;
 # read them back with mixed_report.py.
@@ -20,7 +18,8 @@ export WORKLOAD_USE_SYNC=false WORKLOAD_MANAGE_CLIENT_LIFECYCLE=true PERF_ENABLE
 
 DURATION="${1:-900}"
 perf_require_positive "${DURATION}"
-BACKENDS=(${MIXED_BACKENDS:-core-python rust})
+[[ "${MIXED_BACKENDS-rust}" == rust ]] || { echo "ERROR: MIXED_BACKENDS must be rust." >&2; exit 2; }
+BACKENDS=(rust)
 
 _ns="$(date +%N 2>/dev/null || echo 000000000)"
 [[ "${_ns}" =~ ^[0-9]{9}$ ]] || _ns="000000000"
@@ -56,7 +55,7 @@ for bk in "${BACKENDS[@]}"; do
   echo ">>> backend=${bk} -> ${wid}"
   # timeout sends SIGINT so the reporter flushes one final row; --kill-after
   # escalates if the process ever swallows the signal.
-  if COSMOS_BACKEND="${bk}" PERF_WORKLOAD_ID="${wid}" \
+  if PERF_WORKLOAD_ID="${wid}" \
     timeout --signal=INT --kill-after=120s --preserve-status "${DURATION}s" \
       python3 workload.py >"${log}" 2>&1; then
     rc=0

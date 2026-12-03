@@ -30,7 +30,7 @@ def test_throws_injected_error_rust(owned_target, inject):
     rule_id = "create-502-" + uuid.uuid4().hex
     with CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
-        _backend="rust", consistency_level="Session",
+        read_consistency_strategy="Session",
         _fault_injection_rules=[create_rule(rule_id, owned_container.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(owned_container.id)
@@ -76,8 +76,7 @@ def test_create_item_502_fault_rule_rust(owned_target):
     with CosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        consistency_level="Session",
-        _backend="rust",
+        read_consistency_strategy="Session",
         _fault_injection_rules=[
             {
                 "id": rule_id,

@@ -10,22 +10,16 @@ from dataclasses import replace
 from typing import Any, Optional
 
 from azure.core.paging import ItemPaged
-from azure.core.utils import CaseInsensitiveDict
 
 from .. import http_constants
-from .._backend.constants import is_rust_backend
 from .._backend.contracts import PreparedPageRequest
 from .._constants import _Constants, TimeoutScope
-from .._operation_deadline import (
-    legacy_deadline_kwargs,
-    legacy_deadline_options,
-    remaining_timeout,
-)
-from .._query_rust_routing import (
+from .._operation_deadline import remaining_timeout
+from .._metadata_feed_requests import (
     build_list_databases_page,
     build_query_databases_page,
-    can_use_rust_list_databases,
-    can_use_rust_query_databases,
+    is_list_databases_supported,
+    is_query_databases_supported,
 )
 from ._request_settings import (
     compose_item_options,
@@ -72,15 +66,13 @@ class ListDatabasesConfig(MetadataFeedTiming):
         validate_operation_timeout(timeout, self.operation)
         self.options.pop(_Constants.OperationStartTime, None)
         super().__init__(timeout, self.options.get(_Constants.TimeoutScope) == TimeoutScope.OPERATION, started)
-        self.default_headers = dict(client.client_connection.default_headers)
+        self.default_headers = dict(client._client_context.default_headers)
         normalize_metadata_page_size(self.options, self.default_headers, operation=self.operation)
         self.kwargs = kwargs
         self.recording_options = RecordingOptions.snapshot(kwargs)
         self.telemetry_owner = client
-        self.backend = client._adapter
-        self.rust = is_rust_backend(self.backend)
+        self.backend = client._client_context.adapter
         self.response_state = client._client_context.response_state
-        self.connection = None if self.rust else client.client_connection
 
     @property
     def binding_operation(self) -> str:
@@ -98,14 +90,14 @@ class ListDatabasesConfig(MetadataFeedTiming):
         remaining_kwargs = self.kwargs.keys() - self.recording_options.kwargs.keys() - {_Constants.OperationStartTime}
         reject_unsupported_feed_options(self.operation, remaining_kwargs, self.options)
         eligible = (
-            can_use_rust_list_databases(
+            is_list_databases_supported(
                 options=self.options,
                 kwargs=self.kwargs,
                 is_query_plan=False,
                 resource_type=http_constants.ResourceType.Database,
             )
             if self.query_payload is None
-            else can_use_rust_query_databases(
+            else is_query_databases_supported(
                 query_payload=self.query_payload,
                 options=self.options,
                 kwargs=self.kwargs,
@@ -152,31 +144,6 @@ class ListDatabasesConfig(MetadataFeedTiming):
             settings=replace(prepared.settings, timeout_seconds=remaining_timeout(deadline)),
         )
 
-    def legacy_page(
-        self,
-        token: Optional[str],
-        deadline: Optional[float],
-        response_headers: Optional[CaseInsensitiveDict] = None,
-    ) -> Any:
-        if self.connection is None:
-            raise RuntimeError("A legacy database listing requires its selected connection.")
-        options = legacy_deadline_options(self.options, deadline)
-        options["continuation"] = token
-        # The legacy path retries the request, never the customer app's success hook.
-        # Explicit legacy execution must invoke the connection's internal feed coordinator.
-        return self.connection._CosmosClientConnection__QueryFeed(  # pylint: disable=protected-access
-            "/dbs",
-            http_constants.ResourceType.Database,
-            "",
-            lambda body: body["Databases"],
-            lambda _, body: body,
-            self.query_payload,
-            options,
-            _feed_backend=self.backend,
-            response_headers=response_headers,
-            **legacy_deadline_kwargs(self.kwargs, deadline),
-        )
-
 
 class QueryDatabasesConfig(ListDatabasesConfig):
     """The settings of one query_databases call.
@@ -207,17 +174,7 @@ class QueryDatabasesConfig(ListDatabasesConfig):
         if query is not None:
             text, values = normalize_query_specification(query, parameters, operation=self.operation)
             self.query_payload = {"query": text, "parameters": list(values)}
-        modes = client.client_connection._QueryCompatibilityMode
-        self.query_mode_supported = client.client_connection._query_compatibility_mode in (
-            modes.Default,
-            modes.Query,
-        )
         super().__init__(client, kwargs)
-
-    def prepared(self, token: Optional[str], deadline: Optional[float]) -> PreparedPageRequest:
-        if self.query_payload is not None and not self.query_mode_supported:
-            raise SystemError("Unexpected query compatibility mode.")
-        return super().prepared(token, deadline)
 
 
 def list_databases(client: Any, kwargs: dict[str, Any]) -> ItemPaged[dict[str, Any]]:

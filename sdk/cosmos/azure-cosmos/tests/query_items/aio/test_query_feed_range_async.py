@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Rust-path copies of tests/test_query_feed_range_async.py (``query_items(feed_range=...)``).
+"""Queries scoped to a feed range.
 
 ``TestQueryFeedRangeAsync`` holds the retained full-range SUM/MIN and scoped
 AVG copies with a per-test owned database. Three logical keys do not establish
@@ -14,9 +14,8 @@ multi-partition (30,000 RU/s) containers, seeded with the original three
 documents, and always deletes it.
 The usefixtures marker names this owned replacement, not the shared original.
 
-SQL, feed-range construction, parameters, and assertions are preserved.
-As in the original, the real-split copy runs unconditionally under its split
-lane marker.
+SQL, feed-range construction, parameters, and assertions are preserved. the real-split copy
+runs unconditionally under its split lane marker.
 """
 
 import asyncio
@@ -41,12 +40,12 @@ RUN_MARKER_VALUE = str(uuid.uuid4())
 @pytest.mark.cosmosAADSplit
 class TestQueryFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        # Same split as the original: key client provisions, data client (AAD in
+        # Key client provisions, data client (AAD in
         # the cosmosAAD* lanes) seeds and queries.
         self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self.database_id = "legacy_query_sum_async_" + uuid.uuid4().hex
@@ -74,8 +73,6 @@ class TestQueryFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_query_value_min_across_full_feed_range_returns_scalar_async_rust(self):
         """MIN over a multi-partition feed_range should return one value (the smallest)."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_value_min_across_full_feed_range_returns_scalar_async
         container = self.container
         query = (
             f'SELECT VALUE MIN(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -103,8 +100,6 @@ class TestQueryFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_query_value_sum_across_full_feed_range_still_sums_async_rust(self):
         """SUM should still add per-partition totals together."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_value_sum_across_full_feed_range_still_sums_async
         container = self.container
         query = (
             f'SELECT VALUE SUM(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -133,8 +128,6 @@ class TestQueryFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.asyncio(loop_scope="class")
     async def test_query_with_avg_aggregate_single_partition_feed_range_succeeds_async_rust(self):
         """AVG scoped to a single-partition feed_range must still succeed."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_avg_aggregate_single_partition_feed_range_succeeds_async
         container = self.container
         query = (
             f'SELECT VALUE AVG(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -173,7 +166,6 @@ SLEEP_TIME = 30
 
 
 async def add_all_pk_values_to_set_async(items: List[Mapping[str, str]], pk_value_set: Set[str]) -> None:
-    # Source helper: tests/test_query_feed_range_async.py::add_all_pk_values_to_set_async
     if len(items) == 0:
         return
 
@@ -182,7 +174,6 @@ async def add_all_pk_values_to_set_async(items: List[Mapping[str, str]], pk_valu
 
 
 async def trigger_split_async(container, throughput):
-    # Source helper: tests/test_config.py::TestConfig.trigger_split_async
     print("Triggering a split in session token helpers")
     await container.replace_throughput(throughput)
     print(f"changed offer to {throughput}")
@@ -194,7 +185,7 @@ async def trigger_split_async(container, throughput):
         offer = await container.get_throughput()
         if offer.properties['content'].get('isOfferReplacePending', False):
             if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: Query ENV-1 - Partition split didn't complete in time")
+                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
             print("Waiting for split to complete")
             await asyncio.sleep(SLEEP_TIME)
         else:
@@ -205,10 +196,10 @@ async def trigger_split_async(container, throughput):
 @pytest_asyncio.fixture(scope="class", loop_scope="class")
 async def setup_async(request):
     """Owned replacement for the original class-scoped ``setup_and_teardown_async``."""
-    # Same split as the original: key client provisions, data client (AAD in
+    # Key client provisions, data client (AAD in
     # the cosmosAAD* lanes) seeds and queries.
     client = create_setup_client_async()
-    data_client = create_data_client_async(_backend="rust")
+    data_client = create_data_client_async()
     try:
         await client.__aenter__()
         await data_client.__aenter__()
@@ -259,8 +250,6 @@ class TestQueryFeedRangeAsyncRust:
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_both_feed_range_and_partition_key_async_rust(self, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_both_feed_range_and_partition_key_async
         container = self.get_container(container_id)
 
         expected_error_message = "'feed_range' and 'partition_key' are exclusive parameters, please only set one of them."
@@ -279,8 +268,6 @@ class TestQueryFeedRangeAsyncRust:
 
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_feed_range_for_a_full_range_async_rust(self, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_feed_range_for_a_full_range_async
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 
@@ -303,14 +290,12 @@ class TestQueryFeedRangeAsyncRust:
         assert expected_pk_values.issubset(actual_pk_values)
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 - multi-partition feed-range AVG succeeds instead of legacy ValueError."
+        reason="driver-gap: multi-partition feed-range AVG succeeds instead of raising ValueError."
     )
     async def test_query_with_avg_aggregate_across_full_feed_range_raises_async_rust(
         self,
     ):
         """AVG over a feed_range spanning multiple partitions must raise."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_avg_aggregate_across_full_feed_range_raises_async
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE AVG(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -355,8 +340,6 @@ class TestQueryFeedRangeAsyncRust:
 
     async def test_query_value_numeric_field_across_full_feed_range_returns_list_async_rust(self):
         """Numeric VALUE projections should return one row per document, not a sum."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_value_numeric_field_across_full_feed_range_returns_list_async
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE c["value"] FROM c WHERE IS_DEFINED(c["value"]) '
@@ -387,8 +370,6 @@ class TestQueryFeedRangeAsyncRust:
 
     async def test_query_value_boolean_expression_across_full_feed_range_returns_list_async_rust(self):
         """Boolean VALUE projections should return one boolean per document."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_value_boolean_expression_across_full_feed_range_returns_list_async
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE c["value"] > 0 FROM c WHERE IS_DEFINED(c["value"]) '
@@ -418,8 +399,6 @@ class TestQueryFeedRangeAsyncRust:
 
     async def test_query_value_max_across_full_feed_range_returns_scalar_async_rust(self):
         """MAX over a multi-partition feed_range should return one value (the largest)."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_value_max_across_full_feed_range_returns_scalar_async
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE MAX(c["value"]) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -447,8 +426,6 @@ class TestQueryFeedRangeAsyncRust:
 
     async def test_query_value_count_across_full_feed_range_still_counts_async_rust(self):
         """COUNT should still return a single total across partitions."""
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_value_count_across_full_feed_range_still_counts_async
         container = self.get_container(MULTI_PARTITION_CONTAINER_ID)
         query = (
             f'SELECT VALUE COUNT(1) FROM c WHERE IS_DEFINED(c["value"]) '
@@ -473,12 +450,9 @@ class TestQueryFeedRangeAsyncRust:
         assert items[0] == len(PK_VALUES)
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional skip "
-        "('will be moved to a new pipeline'); it needs two real partition splits"))
+        "environment-gap: requires two physical partition splits."))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_feed_range_async_during_back_to_back_partition_splits_async_rust(self, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_feed_range_async_during_back_to_back_partition_splits_async
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 
@@ -508,8 +482,6 @@ class TestQueryFeedRangeAsyncRust:
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     @pytest.mark.cosmosSplit
     async def test_query_with_feed_range_async_during_partition_split_combined_async_rust(self, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_feed_range_async_during_partition_split_combined_async
         container = self.get_container(container_id)
 
         # Differentiate behavior based on container type
@@ -610,13 +582,10 @@ class TestQueryFeedRangeAsyncRust:
         print("Test 4 (sum aggregate with stale feed ranges) passed")
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
-        "(covered by test_query_with_feed_range_async_during_partition_split_combined_async)"
+        "environment-gap: requires a physical partition split during the query."
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_feed_range_async_during_partition_split_async_rust(self, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_feed_range_async_during_partition_split_async
         container = self.get_container(container_id)
         query = 'SELECT * from c'
 
@@ -636,13 +605,10 @@ class TestQueryFeedRangeAsyncRust:
         assert expected_pk_values == actual_pk_values
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
-        "(covered by test_query_with_feed_range_async_during_partition_split_combined_async)"
+        "environment-gap: requires a physical partition split during the query."
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_order_by_and_feed_range_async_during_partition_split_async_rust(self, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_order_by_and_feed_range_async_during_partition_split_async
         container = self.get_container(container_id)
         query = 'SELECT * FROM c ORDER BY c.id'
 
@@ -664,13 +630,10 @@ class TestQueryFeedRangeAsyncRust:
         assert expected_pk_values == actual_pk_values
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
-        "(covered by test_query_with_feed_range_async_during_partition_split_combined_async)"
+        "environment-gap: requires a physical partition split during the query."
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_count_aggregate_and_feed_range_async_during_partition_split_async_rust(self, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_count_aggregate_and_feed_range_async_during_partition_split_async
         container = self.get_container(container_id)
         # Get initial counts per feed range before split
         feed_ranges = [feed_range async for feed_range in container.read_feed_ranges()]
@@ -711,13 +674,10 @@ class TestQueryFeedRangeAsyncRust:
         assert post_split_total_count == len(PK_VALUES)
 
     @pytest.mark.skip(reason=(
-        "environment-gap: Query ENV-1 - retains the original's unconditional real-split skip "
-        "(covered by test_query_with_feed_range_async_during_partition_split_combined_async)"
+        "environment-gap: requires a physical partition split during the query."
     ))
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_sum_aggregate_and_feed_range_async_during_partition_split_async_rust(self, container_id):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_sum_aggregate_and_feed_range_async_during_partition_split_async
         container = self.get_container(container_id)
         # Get initial sums per feed range before split
         feed_ranges = [feed_range async for feed_range in container.read_feed_ranges()]
@@ -747,11 +707,8 @@ class TestQueryFeedRangeAsyncRust:
         assert initial_total_sum == post_split_total_sum
         assert post_split_total_sum == expected_total_sum
 
-    @pytest.mark.skip(reason='driver-gap: on a feed-range query the Rust driver rejects a service continuation token with 400/20116, while legacy resumes from it (known gap 30 item 7).')
+    @pytest.mark.skip(reason='driver-gap: on a feed-range query the Rust driver rejects a service continuation token with 400/20116, but the test expects the query to resume.')
     async def test_query_with_static_continuation_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_static_continuation_async
-        # Known gap 30 item 7
         # The legacy original passes without checking anything: its made-up token returns no pages.
         container = self.get_container(SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
@@ -771,7 +728,6 @@ class TestQueryFeedRangeAsyncRust:
                 assert len(items) > 0
 
     async def test_query_with_continuation_async_rust(self):
-        # Source: tests/test_query_feed_range_async.py::TestQueryFeedRangeAsync.test_query_with_continuation_async
         container = self.get_container(SINGLE_PARTITION_CONTAINER_ID)
         query = 'SELECT * from c'
 

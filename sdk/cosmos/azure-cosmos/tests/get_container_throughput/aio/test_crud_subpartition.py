@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async hierarchical-container throughput assertions."""
+"""Async hierarchical-container throughput assertions."""
 
 from contextlib import AsyncExitStack
 import os
@@ -20,7 +20,7 @@ from azure.cosmos.http_constants import StatusCodes
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsSubPartitionAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addAsyncCleanup(self.client.close)
         cleanup = AsyncExitStack()
         self.addAsyncCleanup(cleanup.aclose)
@@ -29,7 +29,6 @@ class TestCRUDOperationsSubPartitionAsync(unittest.IsolatedAsyncioTestCase):
         ))
 
     async def test_partitioned_collection_subpartition_async_rust(self):
-        # Source: tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync.test_partitioned_collection_subpartition_async
         created_db = self.database
         collection_definition = {
             "id": "hierarchical",

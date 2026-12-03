@@ -1,13 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Sync ``test_replace_item_none_options`` on the ``_backend="rust"`` path.
+"""Sync ``test_replace_item_none_options`` on the Rust path.
 
-Copied from ``tests/test_none_options.py``; the class and method names
-match the source (apart from the method's ``_rust`` suffix) so the parity reporter can
-pair the core-python and
-Rust runs. Builds its own database + container through a key client; the
-tested operations run on the data client (AAD in the cosmosAAD* lanes).
-Registers cleanup after acquisition so partial setup still releases resources.
+Builds its own database + container through a key client; the tested operations run on the
+data client (AAD in the cosmosAAD* lanes). Registers cleanup after acquisition so partial
+setup still releases resources.
 
 Run: ``pytest --noconftest tests/replace_item/sync/test_none_options.py -v``
 """
@@ -25,11 +22,11 @@ from azure.cosmos import PartitionKey
 class TestNoneOptions(unittest.TestCase):
 
     def setUp(self) -> None:
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         self._db_id = "legacy_replace_none_opts_" + uuid.uuid4().hex
         self._container_id = "c_" + uuid.uuid4().hex[:8]
@@ -59,10 +56,9 @@ class TestNoneOptions(unittest.TestCase):
 
     def test_replace_item_none_options_rust(self):
         """Verify replace_item accepts None for every optional kwarg (session_token, initial_headers, etag, match_condition, priority, no_response, retry_write, throughput_bucket) and returns the replaced item."""
-        # Source: tests/test_none_options.py::TestNoneOptions.test_replace_item_none_options
         item = self._create_sample_item()
         new_body = {"id": item["id"], "pk": item["pk"], "value": 999}
-        # Gap 3: main accepts explicit None for triggers; the Rust path rejects the option.
+        # Trigger options are rejected even when set to None.
         with self.assertRaisesRegex(TypeError, "pre_trigger_include is not supported"):
             self.container.replace_item(
                 item["id"],

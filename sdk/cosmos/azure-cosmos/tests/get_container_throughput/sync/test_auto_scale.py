@@ -17,7 +17,7 @@ from azure.cosmos import CosmosClient, PartitionKey, ThroughputProperties, excep
 @pytest.mark.cosmosLong
 class TestAutoScale(unittest.TestCase):
     def setUp(self):
-        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addCleanup(self.client.close)
         cleanup = ExitStack()
         self.addCleanup(cleanup.close)
@@ -26,7 +26,6 @@ class TestAutoScale(unittest.TestCase):
         ))
 
     def test_autoscale_create_container_rust(self):
-        # Source: tests/test_auto_scale.py::TestAutoScale.test_autoscale_create_container
         container = self.database.create_container(
             id="auto_scale", partition_key=PartitionKey(path="/id"),
             offer_throughput=ThroughputProperties(auto_scale_max_throughput=7000, auto_scale_increment_percent=0),

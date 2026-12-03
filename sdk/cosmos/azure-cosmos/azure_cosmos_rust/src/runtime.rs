@@ -202,7 +202,7 @@ struct ClientSettings {
     throttling_max_retry_wait_time_seconds: Option<f64>,
     hedging_threshold_ms: Option<u64>,
     user_agent_suffix: Option<String>,
-    consistency_level: Option<String>,
+    read_consistency_strategy: Option<String>,
     utf8_decoding_mode: Option<String>,
     aad_scope_override: Option<String>,
     operation_timeout_seconds: Option<f64>,
@@ -282,7 +282,7 @@ impl ClientSettings {
             hedging_threshold_ms: get_config_opt(config, "hedging_threshold_ms")?,
             user_agent_suffix: get_config_opt::<String>(config, "user_agent_suffix")?
                 .filter(|value| !value.is_empty()),
-            consistency_level: get_config_opt(config, "consistency_level")?,
+            read_consistency_strategy: get_config_opt(config, "read_consistency_strategy")?,
             utf8_decoding_mode: get_config_opt(config, "utf8_decoding_mode")?,
             aad_scope_override: get_config_opt::<String>(config, "aad_scope_override")?
                 .filter(|value| !value.is_empty()),
@@ -500,6 +500,7 @@ pub(crate) fn runtime_context() -> &'static RuntimeContext {
 #[pyo3(signature = (config=None))]
 pub(crate) fn validate_runtime_configuration(config: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
     if let Some(config) = config {
+        crate::wire::settings::reject_consistency_level(config)?;
         #[cfg(not(any(test, feature = "test-probes")))]
         if get_config_opt::<Vec<PyObject>>(config, "fault_injection_rules")?
             .is_some_and(|rules| !rules.is_empty())
@@ -835,14 +836,9 @@ fn fault_rules_from_settings(settings: &ClientSettings) -> PyResult<Vec<Arc<Faul
     Ok(rules)
 }
 
-/// Builds the driver's default operation options from the client settings:
-/// UTF-8 decoding mode, operation timeout, custom headers, excluded regions,
-/// throttle-retry caps, hedging, and read consistency. Individual operations can
-/// also supply options; this function does not establish their final merged values.
-///
-/// Missing config or threshold means Python's default: hedging disabled.
-/// Other absent fields keep the driver's defaults. An enabled per-operation
-/// strategy can still override this client-level strategy.
+/// Sets defaults for requests made by this client. A request can override them.
+/// Unless the app enables hedging, the client does not send extra requests to
+/// other regions to avoid waiting for a slow response.
 fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<OperationOptions> {
     let mut builder =
         OperationOptionsBuilder::new().with_availability_strategy(AvailabilityStrategy::Disabled);
@@ -915,24 +911,8 @@ fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<Operat
         ));
     }
 
-    // consistency_level -> ReadConsistencyStrategy. Set only when the customer app
-    // supplied a non-empty value. Reject unknown names even if Python
-    // preparation was bypassed.
-    if let Some(level) = &settings.consistency_level {
-        if !level.is_empty() {
-            match read_consistency_from_str(level) {
-                Some(strategy) => {
-                    builder = builder.with_read_consistency_strategy(strategy);
-                }
-                None => {
-                    return Err(PyValueError::new_err(format!(
-                        "consistency_level {level:?} is not supported; supported levels \
-                         are Eventual, ConsistentPrefix, \
-                         Session, BoundedStaleness, and Strong."
-                    )));
-                }
-            }
-        }
+    if let Some(strategy) = &settings.read_consistency_strategy {
+        builder = builder.with_read_consistency_strategy(read_consistency_from_str(strategy)?);
     }
 
     Ok(builder.build())
@@ -946,7 +926,7 @@ fn client_headers_from_config(
         if let Some(value) = get_config_opt::<PyObject>(config, "headers")? {
             for pair in value.bind(config.py()).call_method0("items")?.iter()? {
                 let (name, value) = pair?.extract::<(String, String)>()?;
-                crate::wire::settings::reject_trigger_header(&name)?;
+                crate::wire::settings::validate_custom_header(&name)?;
                 headers.insert(name.to_ascii_lowercase(), value);
             }
         }
@@ -965,19 +945,18 @@ pub(crate) fn utf8_decoding_mode_from_str(mode: &str) -> PyResult<Utf8DecodingMo
     }
 }
 
-/// Map a Python consistency-level string to the driver's `ReadConsistencyStrategy`.
-///
-/// These are read overrides, not account-policy changes. `LatestCommitted`
-/// selects the latest committed version in the read region; it does not
-/// configure account staleness bounds or wait for cross-region replication.
-/// Unknown names return `None` for the caller to reject.
-pub(crate) fn read_consistency_from_str(level: &str) -> Option<ReadConsistencyStrategy> {
-    match level {
-        "Eventual" | "ConsistentPrefix" => Some(ReadConsistencyStrategy::Eventual),
-        "Session" => Some(ReadConsistencyStrategy::Session),
-        "BoundedStaleness" => Some(ReadConsistencyStrategy::LatestCommitted),
-        "Strong" => Some(ReadConsistencyStrategy::GlobalStrong),
-        _ => None,
+/// The Python binding accepts only these exact strategy names.
+pub(crate) fn read_consistency_from_str(strategy: &str) -> PyResult<ReadConsistencyStrategy> {
+    match strategy {
+        "Default" => Ok(ReadConsistencyStrategy::Default),
+        "Eventual" => Ok(ReadConsistencyStrategy::Eventual),
+        "Session" => Ok(ReadConsistencyStrategy::Session),
+        "LatestCommitted" => Ok(ReadConsistencyStrategy::LatestCommitted),
+        "GlobalStrong" => Ok(ReadConsistencyStrategy::GlobalStrong),
+        _ => Err(PyValueError::new_err(format!(
+            "Invalid read_consistency_strategy {strategy:?}; expected Default, Eventual, \
+             Session, LatestCommitted, or GlobalStrong."
+        ))),
     }
 }
 
@@ -1135,9 +1114,8 @@ fn driver_identity(
 mod tests {
     use super::{
         apply_close, compose_cache_key, config_fingerprint_from_value, get_config_opt,
-        master_key_fingerprint, operation_options_from_config, read_consistency_from_str,
-        token_credential_fingerprint, validate_auth_inputs, AUTH_EXCLUSIVE_ERROR,
-        AUTH_REQUIRED_ERROR,
+        master_key_fingerprint, operation_options_from_config, token_credential_fingerprint,
+        validate_auth_inputs, AUTH_EXCLUSIVE_ERROR, AUTH_REQUIRED_ERROR,
     };
 
     #[test]
@@ -1180,7 +1158,7 @@ rule = ReadOnce(
 config = ReadOnce(
     _reads=set(), preferred_locations=("East US",), excluded_locations=(),
     throttling_max_retry_count=3, throttling_max_retry_wait_time_seconds=2.5,
-    hedging_threshold_ms=500, user_agent_suffix="snapshot", consistency_level="Session",
+    hedging_threshold_ms=500, user_agent_suffix="snapshot", read_consistency_strategy="Session",
     aad_scope_override="https://snapshot.invalid/.default", operation_timeout_seconds=30,
     headers={"x-test": "snapshot"}, fault_injection_rules=(rule,))
 "#,
@@ -1587,7 +1565,7 @@ class Missing:
     preferred_locations = ("West US",)
 class ExplicitNone:
     hedging_threshold_ms = None
-    consistency_level = "Session"
+    read_consistency_strategy = "Session"
 "#,
                 "hedging_config_test.py",
                 "hedging_config_test",
@@ -1801,47 +1779,8 @@ class ExplicitNone:
         assert!(weak_driver.upgrade().is_none());
     }
 
-    // Checks only how each level name maps to a setting. No request is sent.
     #[test]
-    fn read_consistency_maps_supported_levels() {
-        assert_eq!(
-            read_consistency_from_str("Eventual"),
-            Some(ReadConsistencyStrategy::Eventual)
-        );
-        assert_eq!(
-            read_consistency_from_str("Session"),
-            Some(ReadConsistencyStrategy::Session)
-        );
-        assert_eq!(
-            read_consistency_from_str("ConsistentPrefix"),
-            Some(ReadConsistencyStrategy::Eventual)
-        );
-        assert_eq!(
-            read_consistency_from_str("BoundedStaleness"),
-            Some(ReadConsistencyStrategy::LatestCommitted)
-        );
-        // Strong maps to the driver's GlobalStrong -- there is no plain Strong.
-        assert_eq!(
-            read_consistency_from_str("Strong"),
-            Some(ReadConsistencyStrategy::GlobalStrong)
-        );
-    }
-
-    #[test]
-    fn read_consistency_rejects_unknown_names() {
-        // An outright-unknown string is rejected, not dropped.
-        assert_eq!(read_consistency_from_str("Nonsense"), None);
-        // The mapping is exact: the driver's own wire spelling is not a Python
-        // consistency-level name, so it does not sneak through here.
-        assert_eq!(read_consistency_from_str("GlobalStrong"), None);
-        assert_eq!(read_consistency_from_str("LatestCommitted"), None);
-        assert_eq!(read_consistency_from_str("Default"), None);
-        assert_eq!(read_consistency_from_str("eventual"), None);
-        assert_eq!(read_consistency_from_str(""), None);
-    }
-
-    #[test]
-    fn client_consistency_config_maps_levels_and_preserves_defaults() {
+    fn client_read_consistency_preserves_explicit_and_absent_strategies() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             let config = py
@@ -1863,41 +1802,50 @@ class ExplicitNone:
                     .read_consistency_strategy,
                 None
             );
-            for (level, expected) in [
+            for (strategy, expected) in [
                 (Some("Eventual"), Some(ReadConsistencyStrategy::Eventual)),
-                (
-                    Some("ConsistentPrefix"),
-                    Some(ReadConsistencyStrategy::Eventual),
-                ),
+                (Some("Default"), Some(ReadConsistencyStrategy::Default)),
                 (Some("Session"), Some(ReadConsistencyStrategy::Session)),
                 (
-                    Some("BoundedStaleness"),
+                    Some("LatestCommitted"),
                     Some(ReadConsistencyStrategy::LatestCommitted),
                 ),
-                (Some("Strong"), Some(ReadConsistencyStrategy::GlobalStrong)),
-                (Some(""), None),
+                (
+                    Some("GlobalStrong"),
+                    Some(ReadConsistencyStrategy::GlobalStrong),
+                ),
                 (None, None),
             ] {
-                config.setattr("consistency_level", level).unwrap();
+                config
+                    .setattr("read_consistency_strategy", strategy)
+                    .unwrap();
                 assert_eq!(
                     operation_options_from_config(Some(&config))
                         .unwrap()
                         .read_consistency_strategy,
                     expected,
-                    "{level:?}"
+                    "{strategy:?}"
                 );
             }
-            for level in [
+            for strategy in [
                 "Unknown",
-                "LatestCommitted",
-                "GlobalStrong",
-                "Default",
+                "BoundedStaleness",
+                "Strong",
+                "ConsistentPrefix",
                 "eventual",
+                "",
             ] {
-                config.setattr("consistency_level", level).unwrap();
+                config
+                    .setattr("read_consistency_strategy", strategy)
+                    .unwrap();
                 let error = operation_options_from_config(Some(&config)).unwrap_err();
                 assert!(error.is_instance_of::<PyValueError>(py));
             }
+            config
+                .setattr("read_consistency_strategy", py.None())
+                .unwrap();
+            config.setattr("consistency_level", "Session").unwrap();
+            assert!(operation_options_from_config(Some(&config)).is_err());
         });
     }
 
@@ -2034,7 +1982,7 @@ variants = [
     Config(throttling_max_retry_wait_time_seconds=12.5),
     Config(hedging_threshold_ms=250),
     Config(user_agent_suffix="checkout-west"),
-    Config(consistency_level="Eventual"),
+    Config(read_consistency_strategy="Eventual"),
     Config(fault_injection_rules=(SimpleNamespace(
         id="rule", operation_type="CreateItem", status_code=502, sub_status=0,
         container_id=None, region=None, delay_ms=0, probability=1.0,

@@ -16,10 +16,9 @@ from create_container._setup import SyncCreationCase
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibility(SyncCreationCase):
     def _create_client(self):
-        return create_setup_client(_backend="rust")
+        return create_setup_client()
 
     def test_etag_match_condition_compatibility_rust(self):
-        # Source: tests/test_backwards_compatibility.py::TestBackwardsCompatibility.test_etag_match_condition_compatibility
         container = self.databaseForTest.create_container_if_not_exists(
             str(uuid.uuid4()),
             PartitionKey(path="/pk"),

@@ -50,8 +50,6 @@ async def test_batch_rejected_write_controls_leave_item_uncreated_rust(fault_cli
 
 @pytest.mark.cosmosEmulator
 async def test_batch_none_options_rust(fault_client):
-    # Source: tests/test_none_options.py::TestNoneOptions.test_execute_item_batch_none_options
-    # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_execute_item_batch_none_options_async
     # The source also passes pre_trigger_include=None and
     # post_trigger_include=None. Triggers are out of scope on the Rust path,
     # so they are left out here.
@@ -132,14 +130,12 @@ async def test_batch_ignored_top_level_conditions_rust(fault_client):
 async def test_batch_request_throughput_bucket_rust(
     asynchronous, batch_database, observer, monkeypatch
 ):
-    # Source: tests/test_headers.py::TestHeaders.test_container_execute_item_batch_throughput_bucket
-    # Source: tests/test_headers_async.py::TestHeadersAsync.test_container_execute_item_batch_throughput_bucket_async
     # The shared fixture uses /pk instead of /company; retain the original 100 creates.
     batch = [("create", ({"id": "item" + str(i), "pk": "Microsoft"},)) for i in range(100)]
     async with AsyncExitStack() as stack:
         factory = clients.create_data_client_async if asynchronous else clients.create_data_client
         # Keep normal throttle retries; the fault fixture disables them deliberately.
-        client = factory(_backend="rust", throughput_bucket=2)
+        client = factory(throughput_bucket=2)
         if asynchronous:
             await stack.enter_async_context(client)
         else:

@@ -1,12 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original create/upsert/replace-after-container-recreation checks, on the Rust path.
+"""Create/upsert/replace-after-container-recreation checks, on the Rust path.
 
-The original saved a copy of the legacy Python container-properties cache
-before recreating the container and restored it before each write. Rust keeps
-container metadata inside the driver, so this copy gets the same stale state
-from separate Rust clients that each loaded the old container's metadata
-before the container was recreated; one is used per restore.
+The original saved a copy of the legacy Python container-properties cache before recreating
+the container and restored it before each write. Rust keeps container metadata inside the
+driver, so this test gets the same stale state from separate Rust clients that each loaded
+the old container's metadata before the container was recreated; one is used per restore.
 Each test owns a uniquely named database.
 """
 
@@ -27,7 +26,7 @@ from azure.cosmos import CosmosClient, PartitionKey, exceptions
 @pytest.mark.cosmosAADLong
 class TestContainerPropertiesCache(unittest.TestCase):
     def setUp(self):
-        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addCleanup(self.key_client.close)
         cleanup = ExitStack()
         self.addCleanup(cleanup.close)
@@ -57,9 +56,8 @@ class TestContainerPropertiesCache(unittest.TestCase):
             stale.append(container)
         return stale
 
-    @pytest.mark.skip(reason="driver-gap: Gap 22 - the retry uses the old partition key after container recreation.")
+    @pytest.mark.skip(reason="driver-gap: the retry uses the old partition key after container recreation.")
     def test_container_recreate_create_upsert_replace_item_rust(self):
-        # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_create_upsert_replace_item
         client = self.client
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -77,8 +75,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
         # for these three operations we extract the partition key value from the document
         # with a stale cache we end up extracting the wrong one so these will retry extracting
         # the partition key after refreshing the cache. Test to make sure a container recreate doesn't affect it.
-        # Replaces copy.deepcopy(client.client_connection.__container_properties_cache): one Rust
-        # client per later restore, each holding the old container's metadata.
+        # Keep the old container metadata on a separate client.
         old_cache = self._stale_containers(container_name, "val", 4)
         self._delete_container_for_test(created_container)
         try:
@@ -87,7 +84,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
         # let's test create by replacing current container properties cache with old one
-        # Known gap 22: `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The stale client extracts the key with the old /PK path and its refreshed retry keeps it, so this create, the upsert and the replace below fail with 400 instead of recovering.
+        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The stale client extracts the key with the old /PK path and its refreshed retry keeps it, so this create, the upsert and the replace below fail with 400 instead of recovering.
         created_container = old_cache.pop(0)
         try:
             created_container.create_item(body={'id': 'item1', container2_pk: 'val'})
@@ -116,9 +113,8 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.assertEqual(e.status_code, 400)
         self._delete_container_for_test(container_name)
 
-    @pytest.mark.skip(reason="driver-gap: Gap 22 - the retry uses the old partition key after container recreation.")
+    @pytest.mark.skip(reason="driver-gap: the retry uses the old partition key after container recreation.")
     def test_container_recreate_create_upsert_replace_item_sub_partitioning_rust(self):
-        # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_container_recreate_create_upsert_replace_item_sub_partitioning
         client = self.client
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -136,8 +132,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
         # for these three operations we extract the partition key value from the document
         # with a stale cache we end up extracting the wrong one so these will retry extracting
         # the partition key after refreshing the cache. Test to make sure a container recreate doesn't affect it.
-        # Replaces copy.deepcopy(client.client_connection.__container_properties_cache): one Rust
-        # client per later restore, each holding the old container's metadata.
+        # Keep the old container metadata on a separate client.
         old_cache = self._stale_containers(container_name, ["USA", "CA"], 4)
         self._delete_container_for_test(created_container)
         try:
@@ -146,7 +141,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
         # let's test create by replacing current container properties cache with old one
-        # Known gap 22: `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The stale client extracts the key with the old /country,/state paths and its refreshed retry keeps it, so this create, the upsert and the replace below fail with 400 instead of recovering.
+        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The stale client extracts the key with the old /country,/state paths and its refreshed retry keeps it, so this create, the upsert and the replace below fail with 400 instead of recovering.
         created_container = old_cache.pop(0)
         try:
             created_container.create_item(body={'id': 'item1', 'county': 'ventura', 'city': 'oxnard'})

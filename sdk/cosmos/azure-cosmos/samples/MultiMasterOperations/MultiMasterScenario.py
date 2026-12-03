@@ -2,7 +2,6 @@ from Configurations import Configurations
 from ConflictWorker import ConflictWorker
 from Worker import Worker
 from multiprocessing.pool import ThreadPool
-import azure.cosmos.documents as documents
 from azure.cosmos import CosmosClient
 
 class MultiMasterScenario(object):
@@ -26,12 +25,12 @@ class MultiMasterScenario(object):
             client = CosmosClient(
                 url=self.account_endpoint,
                 credential=self.account_key,
-                consistency_level=documents.ConsistencyLevel.Session,
+                read_consistency_strategy="Session",
                 preferred_locations=[region])
 
-            self.workers.append(Worker(client, self.database_name, self.basic_collection_name))
+            self.workers.append(Worker(client, region, self.database_name, self.basic_collection_name))
 
-            self.conflict_worker.add_client(client)
+            self.conflict_worker.add_client(client, region)
 
     def initialize_async(self):
         self.conflict_worker.initialize_async()

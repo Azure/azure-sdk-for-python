@@ -12,10 +12,8 @@ import traceback
 import uuid
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
-from aiohttp import ClientSession
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
-from custom_tcp_connector import ProxiedTCPConnector
 from workload_configs import *
 
 _NOISY_ERRORS = {404, 409, 412}
@@ -29,14 +27,11 @@ _REQUIRED_ATTRIBUTES = [
     "duration",
 ]
 
-# Response header carrying the RU charge. The SDK sets it on every successful op
-# on both backends, so reading it per call is the reliable RU source.
+# Read the charge from each response rather than estimating RU from operation counts.
 _REQUEST_CHARGE_HEADER = "x-ms-request-charge"
 
 # Response header carrying the service-reported processing time in milliseconds.
-# Both the core-python and the Rust backend surface it (the Rust binding copies
-# the driver's server_duration_ms field to this wire name), so reading it per
-# call gives a client-vs-server latency split that is comparable across backends.
+# The binding copies the driver's server_duration_ms field to this wire name.
 _SERVER_DURATION_HEADER = "x-ms-request-duration-ms"
 
 # ---------------------------------------------------------------------------
@@ -47,7 +42,7 @@ def _extra_kwargs(excluded_locations):
     """Build the optional per-call kwargs shared by every operation.
 
     Adds ``excluded_locations`` when set, and a ``timeout`` (seconds) when
-    COSMOS_REQUEST_TIMEOUT > 0 so both runs use the same timeout.
+    COSMOS_REQUEST_TIMEOUT > 0.
     """
     extra = {}
     if excluded_locations:
@@ -76,10 +71,8 @@ def _make_ru_hook(op_name, stats):
     """Build a ``response_hook`` that records *op_name*'s RU charge and the
     service-reported processing time into *stats*.
 
-    The SDK calls the hook once per successful operation on both backends with the
-    ``x-ms-request-charge`` header set, which makes RU per operation readable from
-    the result row. When the response also carries ``x-ms-request-duration-ms``
-    (both backends surface it), the hook records that into the parallel server
+    Record the returned ``x-ms-request-charge`` when available. When the response
+    also carries ``x-ms-request-duration-ms``, record it in the server
     histogram for the client-vs-server latency split. Returns ``None`` when there
     is no ``stats`` to record into.
     """
@@ -737,20 +730,8 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
 
 
 # ---------------------------------------------------------------------------
-# Session / logging
+# Logging
 # ---------------------------------------------------------------------------
-
-def create_custom_session():
-    proxied_connector = ProxiedTCPConnector(
-        proxy_host=COSMOS_PROXY_URI,
-        proxy_port=5100,
-        limit=100,
-        limit_per_host=10,
-        keepalive_timeout=30,
-        enable_cleanup_closed=True,
-    )
-    return ClientSession(connector=proxied_connector)
-
 
 def create_logger(file_name):
     logger = logging.getLogger()

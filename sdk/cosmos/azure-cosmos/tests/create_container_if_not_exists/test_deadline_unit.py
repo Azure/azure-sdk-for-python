@@ -91,7 +91,7 @@ def test_expiry_prevents_later_requests_and_success_hook_rust(case, clock, phase
         _invoke(case, response_hook=hook)
     assert calls == (["read", "create"] if phase == "create" else ["read"])
     hook.assert_not_called()
-    assert not case.client.client_connection._container_properties_cache
+    assert not case.client._client_context.container_metadata.properties
 
 
 @pytest.mark.parametrize("existing", [False, True])
@@ -136,7 +136,7 @@ def test_conflict_reread_uses_remaining_time_rust(case, clock, expires):
         with pytest.raises(CosmosClientTimeoutError):
             _invoke(case, response_hook=hook)
         hook.assert_not_called()
-        assert not case.client.client_connection._container_properties_cache
+        assert not case.client._client_context.container_metadata.properties
     else:
         assert _invoke(case, response_hook=hook).id == "orders"
         hook.assert_called_once()
@@ -192,7 +192,7 @@ def test_conflict_reread_waits_for_container_creation_rust(case, clock, monkeypa
         else:
             assert sum(waits) == pytest.approx(time_limit)
         hook.assert_not_called()
-        assert not case.client.client_connection._container_properties_cache
+        assert not case.client._client_context.container_metadata.properties
     create.assert_called_once()
     assert 1 < len(calls) <= 11
     assert all(0 < delay <= 1 for delay in waits)
@@ -277,7 +277,7 @@ def _run_delayed_container_workflow(asynchronous, operation):
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
     client_type = AsyncCosmosClient if asynchronous else CosmosClient
     client = client_type(
-        endpoint, "ZmFrZQ==", _backend="rust", timeout=1, runtime=runtime,
+        endpoint, "ZmFrZQ==", timeout=1, runtime=runtime,
         _fault_injection_rules=rules,
     )
     hook = MagicMock()

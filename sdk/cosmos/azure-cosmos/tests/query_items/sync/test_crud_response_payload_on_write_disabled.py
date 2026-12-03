@@ -1,13 +1,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original document CRUD tests with write responses disabled that call ``query_items``, run on the Rust path.
+"""Document CRUD tests with write responses disabled that call ``query_items``.
 
-Source: ``tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled``.
-Each method keeps the original steps, query inputs and assertions; only setup changed. The
-client uses ``_backend="rust"`` with ``no_response_on_write=True`` like the
-original clients. Each test owns a uniquely named database. The multi-partition
-container mirrors the shared ``TEST_MULTI_PARTITION_CONTAINER_ID`` container
-(``/pk``, 30000 RU/s). Known Rust gaps are skipped at the failing step.
+The client uses Rust with ``no_response_on_write=True`` like the original clients. Each test
+owns a uniquely named database. The multi-partition container mirrors the shared
+``TEST_MULTI_PARTITION_CONTAINER_ID`` container (``/pk``, 30000 RU/s). Known Rust gaps are
+skipped at the failing step.
 """
 
 import unittest
@@ -45,12 +43,12 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             self.assertEqual(inst.status_code, status_code)
 
     def setUp(self):
-        # Same split as the original: both clients keep no_response_on_write=True;
+        # Both clients keep no_response_on_write=True;
         # the key client provisions, the data client (AAD in the cosmosAAD* lanes)
         # backs databaseForTest.
         self.key_client = create_setup_client(no_response_on_write=True)
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust", no_response_on_write=True)
+        self.client = create_data_client(no_response_on_write=True)
         self.addCleanup(self.client.close)
         self._db_id = "qi_noresponse_" + uuid.uuid4().hex
         self.key_databaseForTest = self.key_client.create_database(self._db_id)
@@ -71,8 +69,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             pass
 
     def test_partitioned_collection_document_crud_and_query_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_partitioned_collection_document_crud_and_query
         created_db = self.key_databaseForTest
 
         owned = created_db.create_container("crud-query-container", partition_key=PartitionKey("/pk"))
@@ -179,8 +175,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         created_db.delete_container(created_collection.id)
 
     def test_document_crud_response_payload_enabled_via_override_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_document_crud_response_payload_enabled_via_override
         # create database
         created_db = self.key_databaseForTest
         # create collection
@@ -345,8 +339,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            replaced_document['id'])    
 
     def test_document_crud_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_document_crud
         # create database
         created_db = self.key_databaseForTest
         # create collection
@@ -516,8 +508,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            to_be_replaced_document['id'])
 
     def test_geospatial_index_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_geospatial_index
         db = self.key_databaseForTest
         # partial policy specified
         collection = db.create_container(
@@ -568,7 +558,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         db.delete_container(container=collection)
 
     def test_priority_level_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_priority_level
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

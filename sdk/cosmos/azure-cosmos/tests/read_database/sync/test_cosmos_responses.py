@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Selected sync database response test pinned to the Rust backend.
+"""Selected sync database response test on the Rust backend.
 
 An existing test from the main suite, re-run with the client forced onto the
 Rust engine. The main suite runs it on whichever engine is the default, so on
@@ -36,7 +36,7 @@ KEY = os.environ.get(
 class TestCosmosResponses(unittest.TestCase):
 
     def setUp(self):
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self.addCleanup(self.client.close)
 
     def test_database_read_headers_rust(self):
@@ -46,7 +46,6 @@ class TestCosmosResponses(unittest.TestCase):
         carry the request unit charge. A read path that rebuilds the response
         from the body alone would lose them.
         """
-        # Source: tests/test_cosmos_responses.py::TestCosmosResponses.test_database_read_headers
         database_id = "responses_test" + str(uuid.uuid4())
         self.addCleanup(self.client.delete_database, database_id)
         db = self.client.create_database(id=database_id)

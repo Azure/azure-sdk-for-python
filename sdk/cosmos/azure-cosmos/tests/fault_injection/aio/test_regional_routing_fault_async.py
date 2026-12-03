@@ -38,7 +38,7 @@ def test_swr_mrr_succeeds_async_rust(request, regional_target, monkeypatch, case
 
     async def run():
         async with CosmosClient(
-            write_endpoint, key, _backend="rust", consistency_level="Session",
+            write_endpoint, key, read_consistency_strategy="Session",
             preferred_locations=[READ_REGION, WRITE_REGION], timeout=TIMEOUT,
             _fault_injection_rules=rules(rule_id, observer.id, account, case != "guard-disabled"),
         ) as client:

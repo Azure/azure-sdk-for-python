@@ -16,9 +16,9 @@ from config.settings import unique_database_id
 
 class SyncContainerReadCase(unittest.TestCase):
     def setUp(self):
-        self.key_client = clients.create_setup_client(_backend="rust")
+        self.key_client = clients.create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = clients.create_data_client(_backend="rust")
+        self.client = clients.create_data_client()
         self.addCleanup(self.client.close)
         self.database_id = unique_database_id("ContainerRead")
         self.addCleanup(self._delete_owned_database)
@@ -38,14 +38,14 @@ class SyncContainerReadCase(unittest.TestCase):
             if not container.container_link.startswith(self.key_db.database_link + "/colls/"):
                 return original_read(container, *args, **kwargs)
             target = (
-                container if container.client_connection is self.client.client_connection
+                container if container._response_state is self.client._response_state
                 else self.data_db.get_container_client(container.id)
             )
             return run_on_rust(self.client, lambda: original_read(target, *args, **kwargs))
 
         for owner, name, replacement in (
             (ContainerProxy, "read", guarded_read),
-            (self.client.client_connection, "ReadContainer",
+            (self.client._response_state, "ReadContainer",
              lambda *args, **kwargs: self.fail("Rust container read entered legacy ReadContainer")),
         ):
             guard = patch.object(owner, name, replacement, create=True)
@@ -67,9 +67,9 @@ class SyncContainerReadCase(unittest.TestCase):
 
 class AsyncContainerReadCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.key_client = clients.create_setup_client_async(_backend="rust")
+        self.key_client = clients.create_setup_client_async()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = clients.create_data_client_async(_backend="rust")
+        self.client = clients.create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.key_client.__aenter__()
         await self.client.__aenter__()
@@ -91,7 +91,7 @@ class AsyncContainerReadCase(unittest.IsolatedAsyncioTestCase):
             if not container.container_link.startswith(self.key_db.database_link + "/colls/"):
                 return await original_read(container, *args, **kwargs)
             target = (
-                container if container.client_connection is self.client.client_connection
+                container if container._response_state is self.client._response_state
                 else self.data_db.get_container_client(container.id)
             )
             return await run_on_rust_async(
@@ -100,7 +100,7 @@ class AsyncContainerReadCase(unittest.IsolatedAsyncioTestCase):
 
         for owner, name, replacement in (
             (AsyncContainerProxy, "read", guarded_read),
-            (self.client.client_connection, "ReadContainer",
+            (self.client._response_state, "ReadContainer",
              lambda *args, **kwargs: self.fail("Rust container read entered legacy ReadContainer")),
         ):
             guard = patch.object(owner, name, replacement, create=True)

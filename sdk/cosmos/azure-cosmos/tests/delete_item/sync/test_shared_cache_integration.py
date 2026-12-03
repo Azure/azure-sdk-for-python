@@ -22,7 +22,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.client1 = CosmosClient(cls.host, cls.master_key, _backend="rust")
+        cls.client1 = CosmosClient(cls.host, cls.master_key)
         cls.TEST_DATABASE_ID = "delete_shared_cache_" + uuid.uuid4().hex
         cls.db = cls.client1.create_database(cls.TEST_DATABASE_ID)
         cls.container = cls.db.create_container(
@@ -43,7 +43,6 @@ class TestSharedCacheIntegration(unittest.TestCase):
         cls.client1.close()
 
     def test_pkrange_survives_full_crud_lifecycle_rust(self):
-        # Source: tests/test_shared_cache_integration.py::TestSharedCacheIntegration.test_pkrange_survives_full_crud_lifecycle
         crud_id = f"crud-{uuid.uuid4()}"
 
         # Create

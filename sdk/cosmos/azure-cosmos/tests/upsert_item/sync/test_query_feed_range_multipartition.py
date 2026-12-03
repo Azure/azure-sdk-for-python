@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copy of the sync full-partition-key feed-range pagination test, which seeds
-items with upsert_item.
+"""Sync full-partition-key feed-range pagination test, which seeds items with upsert_item.
 
 The autouse class fixture owns a unique database (``DATABASE_ID``) and always deletes it;
-the test creates its own MultiHash container in it as the original does. The original
-module's 5-partition repro container is not used by this test, so it is not created.
-The test body is unchanged.
+the test creates its own MultiHash container in it. The original module's 5-partition repro
+container is not used by this test, so it is not created. The test body is unchanged.
 """
 
 import unittest
@@ -15,7 +13,7 @@ import uuid
 import pytest
 
 from azure.cosmos import CosmosClient, documents, http_constants
-from azure.cosmos._routing.feed_range_continuation import _decode_token
+from query_items._feed_range_helpers import decode_composite_checkpoint
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_setup_client
 from config.settings import unique_database_id
@@ -24,7 +22,7 @@ DATABASE_ID = unique_database_id("upsert-feed-range-mp")
 
 
 def _client() -> CosmosClient:
-    return create_setup_client(_backend="rust")
+    return create_setup_client()
 
 
 @pytest.fixture(scope="class", autouse=True)
@@ -42,7 +40,7 @@ def setup_and_teardown():
 
 @pytest.mark.cosmosQuery
 class TestFeedRangeMultiPartition:
-    """Rust-path copy of tests/test_query_feed_range_multipartition.py::TestFeedRangeMultiPartition."""
+    """Queries scoped to a feed range."""
 
     def test_full_partition_key_query_pagination_resume_and_count_is_index_only_rust(self):
         """Full hierarchical partition-key query resumes and remains index-only.
@@ -51,7 +49,6 @@ class TestFeedRangeMultiPartition:
         query stays scoped to one logical partition while still exercising
         pagination, resume, and aggregate query metrics on the partition_key path.
         """
-        # Source: tests/test_query_feed_range_multipartition.py::TestFeedRangeMultiPartition.test_full_partition_key_query_pagination_resume_and_count_is_index_only
         db = _client().get_database_client(DATABASE_ID)
         container_id = "FeedRangeMultiPartitionFullPK-" + str(uuid.uuid4())
         created_container = db.create_container_if_not_exists(
@@ -143,7 +140,7 @@ class TestFeedRangeMultiPartition:
             assert epk_first_page
             legacy_token = epk_pager.continuation_token
             assert legacy_token
-            assert _decode_token(legacy_token) is None
+            assert decode_composite_checkpoint(legacy_token) is None
 
             expected_epk_remaining_ids = [
                 item['id']

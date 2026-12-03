@@ -1,11 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Conditional ``replace_container`` on Rust honors etags with cold and warm container metadata."""
 
 import os
 import uuid
-from contextlib import ExitStack
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -21,7 +19,7 @@ PK = PartitionKey(path="/pk")
 
 
 def _rust_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 @pytest.fixture(scope="module")
@@ -38,13 +36,7 @@ def owned_database():
 
 
 def _replace(client, database, target, **kwargs):
-    with ExitStack() as guards:
-        for method in ("ReplaceContainer", "ReadContainer"):
-            guards.enter_context(patch.object(
-                client.client_connection, method,
-                side_effect=AssertionError("Rust replacement entered legacy " + method),
-            ))
-        return run_on_rust(client, lambda: database.replace_container(target, PK, **kwargs))
+    return run_on_rust(client, lambda: database.replace_container(target, PK, **kwargs))
 
 
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])

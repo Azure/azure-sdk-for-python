@@ -3,6 +3,7 @@
 """Background reporter that drains Stats and upserts PerfResult documents to Cosmos DB."""
 
 import logging
+import multiprocessing
 import os
 import socket
 import threading
@@ -10,16 +11,15 @@ import time
 import uuid
 import gc
 from datetime import datetime, timezone
+from multiprocessing.managers import BaseManager
 
 import psutil
 from azure.cosmos import CosmosClient
-from azure.cosmos._backend.constants import BACKEND_NAME_CORE_PYTHON
-from azure.cosmos._backend.factory import resolve_backend_name
 from azure.identity import DefaultAzureCredential
 
 from perf_reporting_config import _safe_int_env
 from perf_stats import Stats
-from workload_config_helpers import manage_client_lifecycle
+from workload_config_helpers import configured_driver_ppcb, manage_client_lifecycle
 import perf_backend_counters as backend_counters
 
 try:
@@ -84,6 +84,34 @@ def _get_system_memory() -> tuple:
     return mem.total, mem.used
 
 
+def _counter_delta(current, previous):
+    return current - previous if current is not None and previous is not None and current >= previous else -1
+
+
+class _ResultsWriter:
+    def __init__(self, endpoint, database, container):
+        credential = os.environ.get("RESULTS_COSMOS_KEY") or DefaultAzureCredential()
+        self._client = CosmosClient(endpoint, credential)
+        try:
+            self._container = self._client.get_database_client(database).get_container_client(container)
+        except Exception:
+            self._client.close()
+            raise
+
+    def upsert_item(self, document):
+        self._container.upsert_item(document)
+
+    def close(self):
+        self._client.close()
+
+
+class _ResultsManager(BaseManager):
+    pass
+
+
+_ResultsManager.register("writer", _ResultsWriter, exposed=("upsert_item", "close"))
+
+
 class PerfReporter:
     """Drain shared stats and write result documents from a daemon thread.
 
@@ -99,6 +127,7 @@ class PerfReporter:
         self._thread = None
         self._flush_lock = threading.Lock()
         self._client = None
+        self._manager = None
         self._container = None
         self._failure = None
         self._after_load = config.get("report_after_load", False)
@@ -135,9 +164,9 @@ class PerfReporter:
         # None for binding means the extension has no counter; we store -1 then.
         self._last_execute_calls = backend_counters.execute_count()
         self._last_page_fetches = backend_counters.page_fetch_count()
-        self._last_binding_calls = backend_counters.binding_operation_count() or 0
-        self._last_attempt_calls = backend_counters.binding_attempt_count() or 0
-        self._last_retry_calls = backend_counters.binding_retry_count() or 0
+        self._last_binding_calls = backend_counters.binding_operation_count()
+        self._last_attempt_calls = backend_counters.binding_attempt_count()
+        self._last_retry_calls = backend_counters.binding_retry_count()
 
     def start(self):
         """Start the background reporting thread (daemon)."""
@@ -179,6 +208,8 @@ class PerfReporter:
             except Exception as exc:
                 self._failure = exc
                 logger.warning("PerfReporter client cleanup failed: %s", exc)
+        if self._manager:
+            self._manager.shutdown()
         if self._failure is not None:
             raise RuntimeError("PerfReporter failed; this run is incomplete") from self._failure
         logger.info("PerfReporter stopped")
@@ -286,9 +317,9 @@ class PerfReporter:
         # post-warmup interval's execute/binding deltas line up with its duration.
         self._last_execute_calls = backend_counters.execute_count()
         self._last_page_fetches = backend_counters.page_fetch_count()
-        self._last_binding_calls = backend_counters.binding_operation_count() or 0
-        self._last_attempt_calls = backend_counters.binding_attempt_count() or 0
-        self._last_retry_calls = backend_counters.binding_retry_count() or 0
+        self._last_binding_calls = backend_counters.binding_operation_count()
+        self._last_attempt_calls = backend_counters.binding_attempt_count()
+        self._last_retry_calls = backend_counters.binding_retry_count()
 
     def _write_completion(self):
         if self._failure is not None:
@@ -316,17 +347,19 @@ class PerfReporter:
         if not endpoint:
             raise ValueError("RESULTS_COSMOS_URI is not set")
 
-        key = os.environ.get("RESULTS_COSMOS_KEY", "")
-        if key:
-            credential = key
-        else:
-            credential = DefaultAzureCredential()
-
-        # Keep reporting on core-python, independent of the workload's backend
-        # choice, and avoid adding result writes to the native binding counters.
-        self._client = CosmosClient(endpoint, credential, _backend=BACKEND_NAME_CORE_PYTHON)
-        db = self._client.get_database_client(self._config["results_database"])
-        self._container = db.get_container_client(self._config["results_container"])
+        # Native counters are process-wide. Periodic reporting must not add
+        # its own client setup or result writes to subsequent workload windows.
+        # Deferred runs have already frozen all measurements before connecting.
+        writer = _ResultsWriter
+        if not self._after_load:
+            if self._manager is None:
+                manager = _ResultsManager(ctx=multiprocessing.get_context("spawn"))
+                manager.start()
+                self._manager = manager
+            writer = self._manager.writer
+        self._client = self._container = writer(
+            endpoint, self._config["results_database"], self._config["results_container"]
+        )
 
     def _flush(self):
         """Drain stats and upsert PerfResult + ErrorResult documents."""
@@ -361,12 +394,6 @@ class PerfReporter:
         # use_sync == True was unpaced no matter what arrival_rate says.
         num_clients = _safe_int_env("WORKLOAD_NUM_CLIENTS", 1)
         use_sync = os.environ.get("WORKLOAD_USE_SYNC", "false").lower() == "true"
-        # Match the workload client's private selection, including the Rust default.
-        backend = resolve_backend_name(None)
-        ppcb = (
-            os.environ.get("AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER", "false").lower()
-            == "true"
-        )
         multi_write = (
             os.environ.get("COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS", "false").lower()
             == "true"
@@ -425,26 +452,17 @@ class PerfReporter:
         rust_page_fetches = max(0, cur_page_fetches - self._last_page_fetches)
         self._last_page_fetches = cur_page_fetches
         cur_binding_raw = self._metric("binding", backend_counters.binding_operation_count)
-        if cur_binding_raw is None:
-            binding_calls = -1
-        else:
-            binding_calls = max(0, cur_binding_raw - self._last_binding_calls)
-            self._last_binding_calls = cur_binding_raw
+        binding_calls = _counter_delta(cur_binding_raw, self._last_binding_calls)
+        self._last_binding_calls = cur_binding_raw
         # Diagnostics-counter deltas (-1 when unavailable). Only recorded
         # contexts contribute; retry counting also depends on retained records.
         # They do not establish fixed per-operation round-trip counts.
         cur_attempt_raw = self._metric("attempt", backend_counters.binding_attempt_count)
-        if cur_attempt_raw is None:
-            attempt_calls = -1
-        else:
-            attempt_calls = max(0, cur_attempt_raw - self._last_attempt_calls)
-            self._last_attempt_calls = cur_attempt_raw
+        attempt_calls = _counter_delta(cur_attempt_raw, self._last_attempt_calls)
+        self._last_attempt_calls = cur_attempt_raw
         cur_retry_raw = self._metric("retry", backend_counters.binding_retry_count)
-        if cur_retry_raw is None:
-            retry_calls = -1
-        else:
-            retry_calls = max(0, cur_retry_raw - self._last_retry_calls)
-            self._last_retry_calls = cur_retry_raw
+        retry_calls = _counter_delta(cur_retry_raw, self._last_retry_calls)
+        self._last_retry_calls = cur_retry_raw
         runtime_backend = backend_counters.runtime_backend()
         # Earliest-N per-op durations since process start (not reset per window), so
         # a cold-start analyzer can pool the first calls across processes. Same for
@@ -539,7 +557,7 @@ class PerfReporter:
                 "system_used_memory_bytes": sys_used,
                 "sdk_language": "python",
                 "sdk_version": self._sdk_version,
-                "config_backend": backend,
+                "config_backend": "rust",
                 "runtime_backend": runtime_backend,
                 "rust_execute_calls": rust_execute_calls,
                 "rust_page_fetches": rust_page_fetches,
@@ -560,7 +578,7 @@ class PerfReporter:
                 "config_max_inflight": max_inflight,
                 "config_workload_mix": workload_mix,
                 "config_doc_profile": doc_profile,
-                "config_ppcb_enabled": ppcb,
+                "config_ppcb_enabled": configured_driver_ppcb(),
                 "config_multi_write_enabled": multi_write,
                 "config_proxy_enabled": proxy_enabled,
                 "config_skip_close": skip_close,
@@ -601,7 +619,7 @@ class PerfReporter:
                 "error_message": err["error_message"][:2000],
                 "source_message": err["source_message"][:4000],
                 "sdk_language": "python",
-                "config_backend": backend,
+                "config_backend": "rust",
                 "config_database": target_database,
                 "config_container": target_container,
                 "config_workload_mix": workload_mix,

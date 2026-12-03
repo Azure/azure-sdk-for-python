@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original container offer assertions with write responses disabled."""
+"""Container offer assertions with write responses disabled."""
 
 from contextlib import ExitStack
 import os
@@ -17,7 +17,7 @@ from azure.cosmos import CosmosClient, PartitionKey, documents
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     def setUp(self):
         self.client = CosmosClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust", no_response_on_write=True,
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], no_response_on_write=True,
         )
         self.addCleanup(self.client.close)
         cleanup = ExitStack()
@@ -43,7 +43,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
     def test_offer_read_and_query_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_offer_read_and_query
         collection = self.container
         expected_offer = collection.get_throughput()
         collection_properties = collection.read()
@@ -52,7 +51,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
     def test_partitioned_collection_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_partitioned_collection
         created_db = self.database
         collection_definition = {
             "id": "partitioned", "partitionKey": {"paths": ["/id"], "kind": documents.PartitionKind.Hash},
@@ -71,7 +69,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(collection_definition.get('partitionKey').get('kind'),
                          created_collection_properties['partitionKey']['kind'])
         self.assertIsNotNone(created_collection_properties.get("statistics"))
-        self.assertIsNotNone(created_db.client_connection.last_response_headers.get("x-ms-resource-usage"))
+        self.assertIsNotNone(created_db.last_response_headers.get("x-ms-resource-usage"))
         expected_offer = created_collection.get_throughput()
         self.assertIsNotNone(expected_offer)
         self.assertEqual(expected_offer.offer_throughput, offer_throughput)
@@ -80,7 +78,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
     def test_offer_replace_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_offer_replace
         collection = self.container
         expected_offer = collection.get_throughput()
         collection_properties = collection.read()

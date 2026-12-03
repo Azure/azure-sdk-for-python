@@ -55,16 +55,14 @@ def assert_live_page_headers(page_headers: Sequence[Mapping[str, Any]]) -> None:
 
 def backend_name(client: Any) -> str:
     """Return the backend (``"core-python"`` or ``"rust"``) ``client`` was built on."""
-    connection = getattr(client, "client_connection", None)
-    name = getattr(getattr(connection, "_backend", None), "name", None)
+    name = client._adapter.name
     assert name in ("core-python", "rust"), "client has an unexpected backend: {!r}".format(name)
     return name
 
 
 def assert_rust_client(client: Any) -> None:
     """Fail unless ``client`` was constructed on the Rust backend."""
-    connection = getattr(client, "client_connection", None)
-    name = getattr(getattr(connection, "_backend", None), "name", None)
+    name = backend_name(client)
     assert name == "rust", "expected a Rust-backed client, got {!r}".format(name)
 
 

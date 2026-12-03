@@ -17,7 +17,7 @@ class SyncContainerCase(unittest.TestCase):
         self.client = client
         self.addCleanup(client.close)
         setup = CosmosClient(
-            settings.TestSettings.host, settings.TestSettings.masterKey, _backend="rust"
+            settings.TestSettings.host, settings.TestSettings.masterKey
         )
         self.addCleanup(setup.close)
         database_id = "get-container-client-" + uuid4().hex
@@ -34,7 +34,7 @@ class AsyncContainerCase(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(client.close)
         await client.__aenter__()
         setup = AsyncCosmosClient(
-            settings.TestSettings.host, settings.TestSettings.masterKey, _backend="rust"
+            settings.TestSettings.host, settings.TestSettings.masterKey
         )
         self.addAsyncCleanup(setup.close)
         await setup.__aenter__()

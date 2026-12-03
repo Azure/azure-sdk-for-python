@@ -1,11 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Async ``test_partition_key_to_feed_range_async`` test against the ``_backend="rust"`` path.
+"""Async ``test_partition_key_to_feed_range_async`` test against the Rust path.
 
 Self-contained: builds its own database + container in ``asyncSetUp`` and deletes them in
-``asyncTearDown``. The class name and method name match the source (apart from the
-method's ``_rust`` suffix) at
-``tests/test_feed_range_async.py`` so test IDs differ by path and method suffix.
+``asyncTearDown``.
 
 The parity suite only proves the two backends agree with each other; if
 both drifted the same way they would still pass while the value is wrong. This test pins
@@ -40,7 +38,7 @@ KEY = os.environ.get(
 class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "legacy_feed_range_pk_async_" + uuid.uuid4().hex[:8]
@@ -58,7 +56,6 @@ class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         Check the literal lower bound, successor upper bound, and inclusivity flags.
         This does not prove collision-free hashing or unique physical ownership.
         """
-        # Source: tests/test_feed_range_async.py::TestFeedRangeAsync.test_partition_key_to_feed_range_async
         feed_range = await self.container.feed_range_from_partition_key("1")
         feed_range_epk = FeedRangeInternalEpk.from_json(feed_range)
         expected_range = Range(

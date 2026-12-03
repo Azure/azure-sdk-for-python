@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copy of the async change-feed start-time test, which seeds items with upsert_item.
+"""Async change-feed start-time test, which seeds items with upsert_item.
 
 The fixture owns a unique database and provides the original key-auth (control-plane)
 and data-plane database proxies, both Rust-backed. The test body is unchanged.
@@ -27,10 +27,10 @@ async def setup():
     #. Rust-backed clients reject the
     # original's multiple_write_locations argument (even False), so it is omitted.
     # Key-auth client for control-plane operations (create/delete containers)
-    key_client = CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust")
+    key_client = CosmosClient(TestSettings.host, TestSettings.masterKey)
     await key_client.__aenter__()
     # Data-plane client (AAD when configured, else key auth)
-    data_client = create_data_client_async(_backend="rust")
+    data_client = create_data_client_async()
     await data_client.__aenter__()
     try:
         key_db = await key_client.create_database(database_id)
@@ -58,11 +58,8 @@ def round_time():
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("setup")
 class TestChangeFeedAsync:
-    """Rust-path copy of tests/test_change_feed_async.py::TestChangeFeedAsync."""
-
     @pytest.mark.asyncio
     async def test_query_change_feed_with_start_time_rust(self, setup):
-        # Source: tests/test_change_feed_async.py::TestChangeFeedAsync.test_query_change_feed_with_start_time
         # start_time must select only changes at or after that instant; a future time
         # returns nothing; a non-UTC time is normalized to UTC. Without it, timezone or
         # start-position bugs would slip through.

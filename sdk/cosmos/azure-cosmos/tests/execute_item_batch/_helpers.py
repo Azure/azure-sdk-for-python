@@ -12,7 +12,7 @@ from azure.cosmos import _rust
 
 requires_fault_probes = pytest.mark.skipif(
     not hasattr(_rust, "_debug_fault_injection_rule_hit_count"),
-    reason="environment-gap: Batch ENV-3 - checking injected faults requires a test-probes build.",
+    reason="environment-gap: checking injected faults requires a test-probes build.",
 )
 
 

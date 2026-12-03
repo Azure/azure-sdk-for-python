@@ -39,7 +39,6 @@ steps:
     condition: succeededOrFailed()
     env:
       PYTHONIOENCODING: utf-8
-      COSMOS_BACKEND: rust
       COSMOS_REQUIRE_TEST_PROBES: '1'
       # Explicit test-only exception for the local emulator's certificate.
       COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS: '1'
@@ -80,7 +79,6 @@ steps:
     condition: succeededOrFailed()
     env:
       PYTHONIOENCODING: utf-8
-      COSMOS_BACKEND: rust
       COSMOS_REQUIRE_TEST_PROBES: '1'
       MATURIN_PEP517_ARGS: --features test-probes
       MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)

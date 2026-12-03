@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy async autoscale-database check, re-run on the Rust engine.
+"""Async autoscale-database check.
 
 Why this file exists: it covers the one combination the other three legacy
 files leave out -- reading an autoscale setting (a ceiling plus a growth step,
@@ -9,13 +9,9 @@ back in different fields from a fixed number, and the async client is a
 separate code path from the sync one, so neither the sync autoscale test nor
 the async fixed-number test covers this case.
 
-What it does: the real legacy test copied from ``tests/test_auto_scale_async.py``,
-changed in one place -- the client is built with ``_backend="rust"``. It
-creates a database with a 5000 RU/s ceiling and a 0% step, reads the setting
-back and checks both values, then does the same through
-``create_database_if_not_exists`` with a 9000 ceiling and an 11% step.
-
-This file runs on Rust only and reuses assertions the team already trusts.
+It creates a database with a 5000 RU/s ceiling and a 0% step, reads the setting back and
+checks both values, then does the same through ``create_database_if_not_exists`` with a 9000
+ceiling and an 11% step.
 
 Self-contained: it creates and deletes its own databases.
 
@@ -44,7 +40,7 @@ KEY = os.environ.get(
 class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
 
     async def asyncTearDown(self) -> None:
         await self.key_client.close()
@@ -62,7 +58,6 @@ class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
         carrying defaults, or values left over from the first database, cannot
         pass.
         """
-        # Source: tests/test_auto_scale_async.py::TestAutoScaleAsync.test_autoscale_create_database_async
         database_id = None
         try:
             # Testing auto_scale_settings for the create_database method

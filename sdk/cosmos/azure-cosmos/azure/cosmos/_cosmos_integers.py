@@ -19,7 +19,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 import struct
-from typing import NoReturn, Tuple, Union
+from typing import NoReturn, Union
 
 
 class _UInt32:
@@ -97,18 +97,6 @@ class _UInt32:
 
     def __ge__(self, other: Union[int, '_UInt32']) -> bool:
         return self.value >= (other.value if isinstance(other, _UInt32) else other)
-
-    @staticmethod
-    def encode_double_as_uint32(value: float) -> int:
-        value_in_uint32 = struct.unpack('<I', struct.pack('<f', value))[0]
-        mask = 0x80000000
-        return (value_in_uint32 ^ mask) if value_in_uint32 < mask else (~value_in_uint32) + 1
-
-    @staticmethod
-    def decode_double_from_uint32(value: int) -> int:
-        mask = 0x80000000
-        value = ~(value - 1) if value < mask else value ^ mask
-        return struct.unpack('<f', struct.pack('<I', value))[0]
 
     def __int__(self) -> int:
         return self.value
@@ -195,12 +183,6 @@ class _UInt64:
         mask = 0x8000000000000000
         return (value_in_uint64 ^ mask) if value_in_uint64 < mask else (~value_in_uint64) + 1
 
-    @staticmethod
-    def decode_double_from_uint64(value: int) -> int:
-        mask = 0x8000000000000000
-        value = ~(value - 1) if value < mask else value ^ mask
-        return struct.unpack('<d', struct.pack('<Q', value))[0]
-
     def __int__(self) -> int:
         return self.value
 
@@ -262,9 +244,6 @@ class _UInt128:
 
     def get_high(self) -> _UInt64:
         return self.high
-
-    def as_tuple(self) -> Tuple[int, int]:
-        return self.low.value, self.high.value
 
     def as_hex(self) -> str:
         return hex(self.high.value)[2:].zfill(16) + hex(self.low.value)[2:].zfill(16)

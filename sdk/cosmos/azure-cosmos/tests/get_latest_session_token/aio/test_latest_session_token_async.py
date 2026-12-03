@@ -1,12 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original non-split async token assertions with owned, closed resources.
+"""Non-split async token assertions with owned, closed resources.
 
-Test methods and retained 100-write helpers were copied from
-tests/test_partition_split_scenarios_async.py. These tests do not split
-partitions; they keep the original's split-lane markers. The forced 11000-RU
-split test is in a separate file; it runs only in the CI split lane, or
-locally with COSMOS_SESSION_TOKEN_REAL_SPLIT=1.
+These tests do not split partitions; they keep the original's split-lane markers. The forced
+11000-RU split test is in a separate file; it runs only in the CI split lane, or locally
+with COSMOS_SESSION_TOKEN_REAL_SPLIT=1.
 """
 
 import random
@@ -29,10 +27,10 @@ class TestLatestSessionTokenAsync(unittest.IsolatedAsyncioTestCase):
         random.seed(0)
         # Key client owns the database and containers; the data client (AAD in
         # AAD lanes) writes items and reads tokens, as in the original.
-        self.key_client = create_setup_client_async(_backend="rust")
+        self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self.key_database = await self.key_client.create_database("token_parity_" + uuid.uuid4().hex)
@@ -44,7 +42,6 @@ class TestLatestSessionTokenAsync(unittest.IsolatedAsyncioTestCase):
     create_items_physical_pk_async = staticmethod(create_items_physical_pk_async)
 
     async def test_latest_session_token_hpk_rust(self):
-        # Source: tests/test_partition_split_scenarios_async.py::TestPartitionSplitScenariosAsync.test_latest_session_token_hpk
         container_ref = await self.key_database.create_container(
             "test_updated_session_token_hpk" + str(uuid.uuid4()),
             PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"),
@@ -64,7 +61,6 @@ class TestLatestSessionTokenAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_database.delete_container(container.id)
 
     async def test_latest_session_token_logical_hpk_rust(self):
-        # Source: tests/test_partition_split_scenarios_async.py::TestPartitionSplitScenariosAsync.test_latest_session_token_logical_hpk
         container_ref = await self.key_database.create_container(
             "test_updated_session_token_from_logical_hpk" + str(uuid.uuid4()),
             PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"),

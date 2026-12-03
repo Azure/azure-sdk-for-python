@@ -6,7 +6,6 @@
 query, the replace/upsert cycle, patch, batch, feed ranges and item deletion
 against an item whose partition key is null or absent. Partition deletion is checked
 separately so it does not skip the supported operations.
-These copies are listed for query_items because the sweep runs its query steps.
 """
 
 import uuid
@@ -22,7 +21,6 @@ from typing import Any, Dict, Optional, Union
 
 from config import clients, settings
 
-# Copied from tests/test_partition_key.py, which the original imported.
 ItemDict = Dict[str, Any]
 PkField = Union[str, None, type[partition_key.NonePartitionKeyValue], type[partition_key.NullPartitionKeyValue]]
 VERSIONS = [1, 2]
@@ -93,14 +91,14 @@ async def _batch_and_assert(container: ContainerProxy, pk_field: Optional[str] =
 @pytest_asyncio.fixture()
 async def setup_async():
     # Key-auth client is used for control-plane operations in this fixture.
-    key_client = CosmosClient(settings.TestSettings.host, settings.TestSettings.masterKey, _backend="rust")
+    key_client = CosmosClient(settings.TestSettings.host, settings.TestSettings.masterKey)
     await key_client.__aenter__()
     database_id = "query_partition_key_async_" + uuid.uuid4().hex
     try:
         key_db = await key_client.create_database(database_id)
         try:
             # AAD (or key) client for data-plane operations
-            data_client = clients.create_data_client_async(_backend="rust")
+            data_client = clients.create_data_client_async()
             await data_client.__aenter__()
             try:
                 data_db = data_client.get_database_client(database_id)
@@ -158,14 +156,11 @@ class TestPartitionKeyAsync:
     """Tests to verify if non-partitioned collections are properly accessed on migration with version 2018-12-31.
     """
 
-    @pytest.mark.skip(reason="driver-gap: gap 19, delete_all_items_by_partition_key unavailable.")
     @pytest.mark.parametrize("version", VERSIONS)
     @pytest.mark.parametrize("pk_field,pk_value", [
         (None, partition_key.NonePartitionKeyValue), ("pk", None), ("pk", partition_key.NullPartitionKeyValue),
     ])
     async def test_partition_key_delete_async_rust(self, setup_async, version, pk_field, pk_value):
-        # Source: tests/test_partition_key_async.py::TestPartitionKeyAsync.test_with_null_pk_async
-        # Source: tests/test_partition_key_async.py::TestPartitionKeyAsync.test_multi_partition_collection_read_document_with_no_pk_async
         name = "partition_key_tail_" + uuid.uuid4().hex
         await setup_async["key_db"].create_container(name, partition_key=PartitionKey(path="/pk", version=version))
         try:
@@ -177,7 +172,6 @@ class TestPartitionKeyAsync:
 
     @pytest.mark.parametrize("version", VERSIONS)
     async def test_multi_partition_collection_read_document_with_no_pk_async_rust(self, setup_async, version) -> None:
-        # Source: tests/test_partition_key_async.py::TestPartitionKeyAsync.test_multi_partition_collection_read_document_with_no_pk_async
         pk_val = partition_key.NonePartitionKeyValue
         # Control-plane container creation.
         container_id = "container_with_no_pk" + str(uuid.uuid4())
@@ -194,7 +188,6 @@ class TestPartitionKeyAsync:
 
     @pytest.mark.parametrize("version", VERSIONS)
     async def test_with_null_pk_async_rust(self, setup_async, version) -> None:
-        # Source: tests/test_partition_key_async.py::TestPartitionKeyAsync.test_with_null_pk_async
         pk_field = 'pk'
         pk_values = [None, partition_key.NullPartitionKeyValue]
         # Control-plane container creation.

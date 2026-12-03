@@ -35,7 +35,6 @@ for _py_spy_command in python3 py-spy ps grep tee seq; do
   fi
 done
 
-export COSMOS_BACKEND=rust
 profiling_require_read_workload || return 2
 PROFILING_CAPTURE_ID="$(date -u +%Y%m%d-%H%M%S%3N)"
 export PERF_WORKLOAD_ID="profile-read-rust-${PROFILING_CAPTURE_ID}"

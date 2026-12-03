@@ -25,6 +25,18 @@ def _offer():
     return {"Offers": [{"content": {"offerThroughput": 4000}, "_self": "offers/offer/"}]}
 
 
+@pytest.mark.parametrize("resource", ["database", "container"])
+def test_read_strategy_reaches_offer_lookup_rust(case, resource):
+    database = case.client.get_database_client("sales")
+    owner = database if resource == "database" else database.get_container_client("orders")
+    case.add_fake_request(
+        "read_" + resource, result=_response({"id": owner.id, "_self": "dbs/rid/", "_rid": "rid"})
+    )
+    lookup = case.add_fake_request("get_throughput", result=_response(_offer()))
+    assert _complete(owner.get_throughput(read_consistency_strategy="Eventual")).offer_throughput == 4000
+    assert lookup.call_args.args[1].settings.read_consistency_strategy == "Eventual"
+
+
 @pytest.mark.parametrize(
     "options,budget",
     [

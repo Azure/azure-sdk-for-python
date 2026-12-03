@@ -28,7 +28,6 @@ steps:
     timeoutInMinutes: 20
     condition: ${{ parameters.Condition }}
     env:
-      COSMOS_BACKEND: rust
       APPLICATIONINSIGHTS_CONNECTION_STRING: ''
       COSMOSDBCONNECTIONSTRING: ''
   - task: PublishTestResults@2

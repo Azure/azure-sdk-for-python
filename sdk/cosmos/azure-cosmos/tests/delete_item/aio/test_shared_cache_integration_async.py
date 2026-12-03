@@ -23,7 +23,7 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
     master_key = os.environ.get("ACCOUNT_KEY", settings.TestSettings.masterKey)
 
     async def asyncSetUp(self):
-        self.client1 = CosmosClient(self.host, self.master_key, _backend="rust")
+        self.client1 = CosmosClient(self.host, self.master_key)
         self.addAsyncCleanup(self.client1.close)
         self.TEST_DATABASE_ID = "delete_shared_cache_async_" + uuid.uuid4().hex
         self.db = await self.client1.create_database(self.TEST_DATABASE_ID)
@@ -39,7 +39,6 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_pkrange_survives_full_crud_lifecycle_async_rust(self):
-        # Source: tests/test_shared_cache_integration_async.py::TestSharedCacheIntegrationAsync.test_pkrange_survives_full_crud_lifecycle_async
         crud_id = f"async-crud-{uuid.uuid4()}"
 
         item = await self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"})

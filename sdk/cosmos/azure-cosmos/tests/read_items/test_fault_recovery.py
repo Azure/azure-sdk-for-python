@@ -21,7 +21,7 @@ pytestmark = pytest.mark.cosmosSdkFaultInjection
 @pytest.fixture(scope="module")
 def legacy_fault_database():
     """Key client database: creates and deletes the database and containers."""
-    with create_setup_client(_backend="rust") as client:
+    with create_setup_client() as client:
         database = client.create_database(
             "read-items-fault-original-" + uuid.uuid4().hex
         )
@@ -34,7 +34,7 @@ def legacy_fault_database():
 @pytest.fixture(scope="module")
 def legacy_fault_data_database(legacy_fault_database):
     """Data client handle to the same database: seeds items, like the legacy tests."""
-    with create_data_client(_backend="rust") as client:
+    with create_data_client() as client:
         yield client.get_database_client(legacy_fault_database.id)
 
 
@@ -68,14 +68,6 @@ async def test_original_failure_and_retry_contracts_rust(
     status,
     message,
 ):
-    # Source: tests/test_read_items.py::TestReadItems.test_read_items_surfaces_exceptions
-    # Source: tests/test_read_items_async.py::TestReadItemsAsync.test_read_items_surfaces_exceptions_async
-    # Source: tests/test_read_items.py::TestReadItems.test_read_failure_preserves_headers
-    # Source: tests/test_read_items_async.py::TestReadItemsAsync.test_read_failure_preserves_headers_async
-    # Source: tests/test_read_items.py::TestReadItems.test_read_items_with_throttling_retry
-    # Source: tests/test_read_items_async.py::TestReadItemsAsync.test_read_items_with_throttling_retry_async
-    # Source: tests/test_read_items.py::TestReadItems.test_read_items_with_gone_retry
-    # Source: tests/test_read_items_async.py::TestReadItemsAsync.test_read_items_with_gone_retry_async
     owned = legacy_fault_database.create_container(
         "original-" + uuid.uuid4().hex, partition_key=PartitionKey(path="/id")
     )
@@ -110,7 +102,6 @@ async def test_original_failure_and_retry_contracts_rust(
             "response_body": json.dumps({"message": message}).encode(),
         }
         client = (create_data_client_async if asynchronous else create_data_client)(
-            _backend="rust",
             retry_throttle_total=9 if retry else 0,
             _fault_injection_rules=[rule],
         )
@@ -168,8 +159,6 @@ async def test_original_failure_and_retry_contracts_rust(
 async def test_original_whole_call_timeout_rust(
     legacy_fault_database, legacy_fault_data_database, record_property, asynchronous
 ):
-    # Source: tests/test_crud.py::TestCRUDOperations.test_timeout_for_read_items
-    # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_timeout_for_read_items_async
     owned = legacy_fault_database.create_container(
         "multi_partition_container_" + str(uuid.uuid4()),
         partition_key=PartitionKey(path="/pk"),
@@ -199,7 +188,6 @@ async def test_original_whole_call_timeout_rust(
             "enabled": False,
         }
         client = (create_data_client_async if asynchronous else create_data_client)(
-            _backend="rust",
             _fault_injection_rules=[rule],
         )
         if asynchronous:

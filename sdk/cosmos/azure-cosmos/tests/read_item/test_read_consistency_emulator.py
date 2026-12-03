@@ -12,19 +12,12 @@ COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS=1 to bypass discovery certificate checks
 This exception applies only to HTTPS on localhost or 127.0.0.1.
 """
 
-import base64
-from email.utils import formatdate
-import hashlib
-import hmac
-import json
 import os
-import ssl
-from urllib.parse import quote, urlparse
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 import uuid
-import warnings
 
 import pytest
+
+from config.account_discovery import read_account
 
 from azure.cosmos import CosmosClient, PartitionKey
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
@@ -35,44 +28,13 @@ from common.throughput_fixtures import owned_database
 pytestmark = pytest.mark.cosmosEmulator
 
 
-LEVELS = ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"]
-SOURCES = ["client", "request_options", "feed_options", "initial_headers"]
-
-
-class _NoAccountRedirect(HTTPRedirectHandler):
-    """Keep the signed discovery request at the configured account endpoint."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+STRATEGIES = ["Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"]
+SOURCES = ["client", "read"]
 
 
 def _account_supports_strong_reads(endpoint, key):
     """Read account configuration independently of the SDK under test."""
-    context = ssl.create_default_context()
-    address = urlparse(endpoint)
-    if (
-        os.environ.get("COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS") == "1"
-        and address.scheme == "https"
-        and address.hostname in ("localhost", "127.0.0.1")
-    ):
-        warnings.warn(
-            "Account discovery TLS certificate verification is disabled by "
-            "COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS=1; use only with a trusted local emulator.",
-            RuntimeWarning,
-            stacklevel=2,
-        )
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-    opener = build_opener(HTTPSHandler(context=context), _NoAccountRedirect())
-    date = formatdate(usegmt=True)
-    payload = f"get\n\n\n{date.lower()}\n\n".encode("utf-8")
-    signature = base64.b64encode(hmac.new(base64.b64decode(key), payload, hashlib.sha256).digest()).decode()
-    request = Request(endpoint, headers={
-        "authorization": quote(f"type=master&ver=1.0&sig={signature}", safe=""),
-        "x-ms-date": date, "x-ms-version": "2018-12-31",
-    })
-    with opener.open(request, timeout=30) as response:
-        account = json.load(response)
+    account = read_account(endpoint, key)
     return (
         account["userConsistencyPolicy"]["defaultConsistencyLevel"] == "Strong"
         and not account["enableMultipleWriteLocations"]
@@ -83,7 +45,7 @@ def _account_supports_strong_reads(endpoint, key):
 def consistency_order():
     endpoint, key = os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     strong_account = _account_supports_strong_reads(endpoint, key)
-    with CosmosClient(endpoint, key, _backend="rust") as setup:
+    with CosmosClient(endpoint, key) as setup:
         with owned_database(setup, "consistency-review-" + uuid.uuid4().hex) as database:
             container = database.create_container(id="orders", partition_key=PartitionKey(path="/pk"))
             expected = {"id": "order-42", "pk": "customer-17", "value": 1}
@@ -91,19 +53,16 @@ def consistency_order():
             yield endpoint, key, database.id, expected, strong_account
 
 
-def _read_options(source, level):
-    if source == "client":
-        return {}
-    name = "x-ms-consistency-level" if source == "initial_headers" else "consistencyLevel"
-    return {source: {name: level}}
+def _read_options(source, strategy):
+    return {"read_consistency_strategy": strategy} if source == "read" else {}
 
 
-@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("strategy", STRATEGIES)
 @pytest.mark.parametrize("source", SOURCES)
-def test_rust_read_consistency_rust(consistency_order, source, level):
+def test_rust_read_consistency_rust(consistency_order, source, strategy):
     endpoint, key, database_id, expected, strong_account = consistency_order
-    default = level if source == "client" else "Session"
-    with CosmosClient(endpoint, key, _backend="rust", consistency_level=default) as client:
+    default = strategy if source == "client" else "Session"
+    with CosmosClient(endpoint, key, read_consistency_strategy=default) as client:
         container = client.get_database_client(database_id).get_container_client("orders")
 
         def read(options):
@@ -112,15 +71,15 @@ def test_rust_read_consistency_rust(consistency_order, source, level):
                 lambda: container.read_item(expected["id"], partition_key=expected["pk"], **options),
             )
 
-        if level == "Strong" and not strong_account:
+        if strategy == "GlobalStrong" and not strong_account:
             with pytest.raises(
                 CosmosHttpResponseError,
                 match="only valid against accounts whose default consistency level is Strong",
             ) as caught:
-                read(_read_options(source, level))
+                read(_read_options(source, strategy))
             assert caught.value.status_code == 400
         else:
-            actual = read(_read_options(source, level))
+            actual = read(_read_options(source, strategy))
             assert {field: actual[field] for field in expected} == expected
         if source != "client":
             actual = read({})
@@ -128,12 +87,12 @@ def test_rust_read_consistency_rust(consistency_order, source, level):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("strategy", STRATEGIES)
 @pytest.mark.parametrize("source", SOURCES)
-async def test_rust_read_consistency_async_rust(consistency_order, source, level):
+async def test_rust_read_consistency_async_rust(consistency_order, source, strategy):
     endpoint, key, database_id, expected, strong_account = consistency_order
-    default = level if source == "client" else "Session"
-    async with AsyncCosmosClient(endpoint, key, _backend="rust", consistency_level=default) as client:
+    default = strategy if source == "client" else "Session"
+    async with AsyncCosmosClient(endpoint, key, read_consistency_strategy=default) as client:
         container = client.get_database_client(database_id).get_container_client("orders")
 
         async def read(options):
@@ -142,16 +101,43 @@ async def test_rust_read_consistency_async_rust(consistency_order, source, level
                 lambda: container.read_item(expected["id"], partition_key=expected["pk"], **options),
             )
 
-        if level == "Strong" and not strong_account:
+        if strategy == "GlobalStrong" and not strong_account:
             with pytest.raises(
                 CosmosHttpResponseError,
                 match="only valid against accounts whose default consistency level is Strong",
             ) as caught:
-                await read(_read_options(source, level))
+                await read(_read_options(source, strategy))
             assert caught.value.status_code == 400
         else:
-            actual = await read(_read_options(source, level))
+            actual = await read(_read_options(source, strategy))
             assert {field: actual[field] for field in expected} == expected
         if source != "client":
             actual = await read({})
             assert {field: actual[field] for field in expected} == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_query_strategy_override_survives_later_pages_rust(consistency_order, asynchronous):
+    endpoint, key, database_id, _, strong_account = consistency_order
+    # On a non-Strong account, inheriting GlobalStrong on any page would fail.
+    client_options = {"read_consistency_strategy": "Session" if strong_account else "GlobalStrong"}
+    pk = uuid.uuid4().hex
+    expected = {f"{pk}-{index}" for index in range(3)}
+    with CosmosClient(endpoint, key) as setup:
+        container = setup.get_database_client(database_id).get_container_client("orders")
+        for item_id in expected:
+            container.create_item({"id": item_id, "pk": pk})
+
+    options = dict(query="SELECT VALUE c.id FROM c", partition_key=pk, max_item_count=1,
+                   read_consistency_strategy="Default")
+    if asynchronous:
+        async with AsyncCosmosClient(endpoint, key, **client_options) as client:
+            container = client.get_database_client(database_id).get_container_client("orders")
+            pages = [[item async for item in page] async for page in container.query_items(**options).by_page()]
+    else:
+        with CosmosClient(endpoint, key, **client_options) as client:
+            container = client.get_database_client(database_id).get_container_client("orders")
+            pages = [list(page) for page in container.query_items(**options).by_page()]
+    assert sorted(item for page in pages for item in page) == sorted(expected)
+    assert sum(bool(page) for page in pages) == len(expected)

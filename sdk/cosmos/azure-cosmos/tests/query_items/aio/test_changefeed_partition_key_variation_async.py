@@ -1,15 +1,14 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Rust-path copies of the async change-feed partition-key-variation tests that run query_items.
+"""Async change-feed partition-key-variation tests that run query_items.
 
-Source: ``tests/test_changefeed_partition_key_variation_async.py::TestChangeFeedPKVariationAsync``.
-Each copied test reads the change feed and runs ``query_items`` for the same partition
-key, then compares the counts. Hash V1, Hash V2 and hierarchical keys are covered, on
-single- and multi-partition containers. Steps and assertions are unchanged. Setup is
-test-owned: each test creates its own database with a key-auth Rust client, and data
-operations go through a Rust data client from ``config.clients``. Tests that never call
-query_items (EPK hashing, version-1 properties) are not copied.
+Each copied test reads the change feed and runs ``query_items`` for the same partition key,
+then compares the counts. Hash V1, Hash V2 and hierarchical keys are covered, on single- and
+multi-partition containers. Setup is test-owned: each test creates its own database with a
+key-auth Rust client, and data operations go through a Rust data client from
+``config.clients``. Tests that never call query_items (EPK hashing, version-1 properties)
+are not copied.
 """
 
 import unittest
@@ -61,8 +60,8 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.TEST_DATABASE_ID = "query_items_cf_pk_variation_async_" + uuid.uuid4().hex
         # Key-auth setup client is used for container lifecycle (control-plane) in this test.
-        self.key_client = CosmosClient(self.host, self.masterKey, _backend="rust")
-        self.client = clients.create_data_client_async(_backend="rust")
+        self.key_client = CosmosClient(self.host, self.masterKey)
+        self.client = clients.create_data_client_async()
         await self.key_client.__aenter__()
         await self.client.__aenter__()
         self.key_db = await self.key_client.create_database_if_not_exists(self.TEST_DATABASE_ID)
@@ -135,7 +134,6 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_hash_v1_partition_key_rust(self):
-        # Source: tests/test_changefeed_partition_key_variation_async.py::TestChangeFeedPKVariationAsync.test_hash_v1_partition_key
         """Test changefeed with Hash V1 partition key."""
         container_id = f"container_test_hash_V1_{uuid.uuid4()}"
         container = await self.create_container(container_id, "/pk", version=1)
@@ -145,7 +143,6 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(container_id)
 
     async def test_hash_v2_partition_key_rust(self):
-        # Source: tests/test_changefeed_partition_key_variation_async.py::TestChangeFeedPKVariationAsync.test_hash_v2_partition_key
         """Test changefeed with Hash V2 partition key."""
         container_id = f"container_test_hash_V2_{uuid.uuid4()}"
         container = await self.create_container(container_id, "/pk", version=2)
@@ -154,7 +151,6 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(container_id)
 
     async def test_hpk_partition_key_rust(self):
-        # Source: tests/test_changefeed_partition_key_variation_async.py::TestChangeFeedPKVariationAsync.test_hpk_partition_key
         """Test changefeed with hierarchical partition key."""
         container_id = f"container_test_hpk_{uuid.uuid4()}"
         container = await self.create_container(container_id, ["/pk1", "/pk2"])
@@ -164,7 +160,6 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(container_id)
 
     async def test_multiple_physical_partitions_async_rust(self):
-        # Source: tests/test_changefeed_partition_key_variation_async.py::TestChangeFeedPKVariationAsync.test_multiple_physical_partitions_async
         """Test change feed with a container having multiple physical partitions."""
         # Test for Hash V1 partition key
         container_id_v1 = f"container_test_multiple_partitions_hash_v1_{uuid.uuid4()}"

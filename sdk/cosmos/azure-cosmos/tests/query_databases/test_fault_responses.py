@@ -1,6 +1,5 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Database-query failures after successful initialization, using driver faults."""
 
 import time
@@ -17,7 +16,7 @@ from config.settings import TestSettings
 pytestmark = [pytest.mark.cosmosSdkFaultInjection, pytest.mark.asyncio, pytest.mark.cosmosEmulator]
 
 
-# Source: (new) Compiled database-query 401 propagation and repeated-429 deadlines.
+# Compiled database-query 401 propagation and repeated-429 deadlines.
 @pytest.mark.timeout(45)
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("status_code", [401, 429], ids=["unauthorized", "throttled-timeout"])
@@ -45,7 +44,7 @@ async def test_query_fault_after_initialization_rust(monkeypatch, record_propert
     timeout = 3 if status_code == 429 else 10
     expected_error = CosmosClientTimeoutError if status_code == 429 else CosmosHttpResponseError
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-        endpoint, TestSettings.masterKey, _backend="rust", _fault_injection_rules=[rule]
+        endpoint, TestSettings.masterKey, _fault_injection_rules=[rule]
     )
     query = "SELECT * FROM root r WHERE r.id=@id"
     parameters = [{"name": "@id", "value": "query-fault-missing-" + uuid.uuid4().hex}]

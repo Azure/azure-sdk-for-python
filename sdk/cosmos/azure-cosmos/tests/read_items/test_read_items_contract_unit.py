@@ -152,7 +152,7 @@ def test_empty_partition_key_rejected_before_backend_work_rust(mode):
     ([("a", "p")], {"feed_options": {"availabilityStrategy": {"threshold_steps_ms": 10}},
                     "availability_strategy": False}, TypeError),
 ])
-def test_validation_precedes_metadata_even_for_empty_input_rust(mode, items, kwargs, error):
+def test_validation_precedes_container_lookup_even_for_empty_input_rust(mode, items, kwargs, error):
     proxy, backend = mode.make()
     with pytest.raises(error):
         mode.run(proxy.read_items(items, **kwargs))
@@ -160,7 +160,7 @@ def test_validation_precedes_metadata_even_for_empty_input_rust(mode, items, kwa
     assert not backend.calls
 
 
-def test_input_keys_snapshot_before_metadata_rust(mode):
+def test_input_keys_snapshot_before_container_lookup_rust(mode):
     pairs = [("a", ["tenant", None])]
     proxy, backend = mode.make(paths=("/tenant", "/user"), kind="MultiHash")
     metadata = backend.get_container_metadata.return_value
@@ -175,9 +175,8 @@ def test_input_keys_snapshot_before_metadata_rust(mode):
 
 
 @pytest.mark.parametrize("partition_key", [None, NonePartitionKeyValue, NullPartitionKeyValue])
-@pytest.mark.parametrize("legacy", [False, True], ids=["rust", "legacy-rejected"])
-def test_null_or_absent_key_resolves_rust_metadata_before_paging_rust(mode, partition_key, legacy):
-    """Keep the former cold-metadata regression on the client-context path."""
+def test_null_or_absent_key_looks_up_container_before_paging_rust(mode, partition_key):
+    """The container's partition key details are looked up once, before the first page is fetched."""
     document = {"id": "item"}
     if partition_key is not NonePartitionKeyValue:
         document["pk"] = None
@@ -200,15 +199,6 @@ def test_null_or_absent_key_resolves_rust_metadata_before_paging_rust(mode, part
         return metadata
 
     backend.get_container_metadata.side_effect = resolve
-    if legacy:
-        backend.name = "core-python"
-        with pytest.raises(ValueError, match=r"^read_items is not supported with this client configuration\.$"):
-            mode.run(proxy.read_items([("item", partition_key)], timeout=20))
-        backend.get_container_metadata.assert_not_called()
-        backend.create_item_feed_cursor.assert_not_called()
-        assert not backend.calls
-        return
-
     assert mode.run(proxy.read_items([("item", partition_key)], timeout=20)) == [document]
     assert order == ["metadata", "page"]
     backend.get_container_metadata.assert_called_once()
@@ -265,7 +255,7 @@ def test_typed_keys_are_distinct_and_numeric_keys_match_rust(mode):
     assert partition_key_identity({}) == partition_key_identity(_Undefined())
 
 
-def test_incomplete_full_key_fails_before_page_dispatch_rust(mode):
+def test_incomplete_full_key_fails_before_page_is_sent_rust(mode):
     proxy, backend = mode.make(paths=("/tenant", "/user"), kind="MultiHash")
     with pytest.raises(ValueError, match="every component"):
         mode.run(proxy.read_items([("a", ["tenant"])]))
@@ -279,7 +269,7 @@ def test_wrong_partition_response_is_not_accepted_by_id_rust(mode):
 
 
 @pytest.mark.parametrize("stage", ["metadata", "first-page", "second-page"])
-def test_one_deadline_includes_metadata_and_every_page_rust(mode, monkeypatch, stage):
+def test_one_deadline_includes_container_lookup_and_every_page_rust(mode, monkeypatch, stage):
     clock = SimpleNamespace(monotonic=lambda: clock.now, now=100.0)
     monkeypatch.setattr(_read_items, "time", clock)
     monkeypatch.setattr(_operation_deadline, "time", clock)

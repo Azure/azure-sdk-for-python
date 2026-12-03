@@ -34,6 +34,7 @@ from common.typed_requests import flatten_options_to_headers
 #     is not sent to the service.
 #   * ``initialHeaders`` -- the customer's own headers, sent as given.
 _STRUCTURALLY_EXCLUDED_KEYS = frozenset({
+    "read_consistency_strategy",  # Typed setting; the driver owns its wire representation.
     "sessionToken",
     "responsePayloadOnWriteDisabled",
     "excludedLocations",
@@ -85,11 +86,6 @@ _TRUTHY_CASES = [
     ("responseContinuationTokenLimitInKb", 8,
      "x-ms-documentdb-responsecontinuationtokenlimitinkb", "8"),
     ("supportedQueryFeatures", "OrderBy", "x-ms-cosmos-supported-query-features", "OrderBy"),
-    ("consistencyLevel", "Eventual", "x-ms-consistency-level", "Eventual"),
-    ("consistencyLevel", "ConsistentPrefix", "x-ms-consistency-level", "ConsistentPrefix"),
-    ("consistencyLevel", "Session", "x-ms-consistency-level", "Session"),
-    ("consistencyLevel", "BoundedStaleness", "x-ms-consistency-level", "BoundedStaleness"),
-    ("consistencyLevel", "Strong", "x-ms-consistency-level", "Strong"),
 ]
 
 
@@ -120,7 +116,6 @@ _FALSY_CASES = [
     ("maxIntegratedCacheStaleness", 0),
     ("offerThroughput", 0),
     ("responseContinuationTokenLimitInKb", 0),
-    ("consistencyLevel", ""),
     ("continuation", ""),
     ("priorityLevel", ""),
     ("contentType", ""),
@@ -192,7 +187,6 @@ def test_many_options_at_once_produce_every_header_rust():
         "indexingDirective": "Include",
         "maxItemCount": 50,
         "priorityLevel": "Low",
-        "consistencyLevel": "Session",
         "accessCondition": {"type": "IfMatch", "condition": "etag-9"},
         "enableCrossPartitionQuery": True,
         "containerRID": "RID==",
@@ -201,7 +195,6 @@ def test_many_options_at_once_produce_every_header_rust():
         "x-ms-indexing-directive": "Include",
         "x-ms-max-item-count": "50",
         "x-ms-cosmos-priority-level": "Low",
-        "x-ms-consistency-level": "Session",
         "if-match": "etag-9",
         "x-ms-documentdb-query-enablecrosspartition": "True",
         "x-ms-cosmos-intended-collection-rid": "RID==",

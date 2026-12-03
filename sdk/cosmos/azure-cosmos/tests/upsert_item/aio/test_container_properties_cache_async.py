@@ -2,11 +2,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Async create/upsert/replace-after-container-recreation checks, on the Rust path.
 
-The original saved a copy of the legacy Python container-properties cache
-before recreating the container and restored it before each write. Rust keeps
-container metadata inside the driver, so this copy gets the same stale state
-from separate Rust clients that each loaded the old container's metadata
-before the container was recreated; one is used per restore.
+The original saved a copy of the legacy Python container-properties cache before recreating
+the container and restored it before each write. Rust keeps container metadata inside the
+driver, so this test gets the same stale state from separate Rust clients that each loaded
+the old container's metadata before the container was recreated; one is used per restore.
 Each test owns a uniquely named database.
 """
 
@@ -28,7 +27,7 @@ from azure.cosmos.aio import CosmosClient
 @pytest.mark.cosmosAADLong
 class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
         cleanup = AsyncExitStack()
@@ -63,9 +62,8 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             stale.append(database)
         return stale
 
-    @pytest.mark.skip(reason="driver-gap: Gap 22 - the retry uses the partition key from the old container.")
+    @pytest.mark.skip(reason="driver-gap: the retry uses the partition key from the old container.")
     async def test_container_recreate_create_upsert_replace_item_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_recreate_create_upsert_replace_item_async
         client = self.client
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -83,8 +81,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         # for these three operations we extract the partition key value from the document
         # with a stale cache we end up extracting the wrong one so these will retry extracting
         # the partition key after refreshing the cache. Test to make sure a container recreate doesn't affect it.
-        # Replaces copy.deepcopy(client.client_connection.__container_properties_cache): one Rust
-        # client per later restore, each holding the old container's metadata.
+        # Keep the old container metadata on a separate client.
         old_cache = await self._stale_databases(container_name, "val", 4)
         await self._delete_container_for_test_async(container_name)
         try:
@@ -123,9 +120,8 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             assert e.status_code == 400
         await self._delete_container_for_test_async(container_name)
 
-    @pytest.mark.skip(reason="driver-gap: Gap 22 - the retry uses the partition key from the old container.")
+    @pytest.mark.skip(reason="driver-gap: the retry uses the partition key from the old container.")
     async def test_container_recreate_create_upsert_replace_item_sub_partitioning_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_recreate_create_upsert_replace_item_sub_partitioning_async
         client = self.client
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -143,8 +139,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         # for these three operations we extract the partition key value from the document
         # with a stale cache we end up extracting the wrong one so these will retry extracting
         # the partition key after refreshing the cache. Test to make sure a container recreate doesn't affect it.
-        # Replaces copy.deepcopy(client.client_connection.__container_properties_cache): one Rust
-        # client per later restore, each holding the old container's metadata.
+        # Keep the old container metadata on a separate client.
         old_cache = await self._stale_databases(container_name, ["USA", "CA"], 4)
         await self._delete_container_for_test_async(container_name)
         try:

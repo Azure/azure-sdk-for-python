@@ -243,23 +243,6 @@ async def examples_async():
         # [END reset_container_properties]
 
         # delete all items in a given partition key
-        # [START delete_all_items_by_partition_key]
-        container_name = "products"
-        container = database.get_container_client(container_name)
-        for i in range(1, 10):
-            await container.upsert_item(
-                dict(id="item{}".format(i), productName="Gadget", productModel="Model {}".format(i))
-            )
-        items = container.read_all_items()
-        async for item_dict in items:
-            print(json.dumps(item_dict, indent=True))
-        await container.delete_all_items_by_partition_key("Gadget")
-        print("All items in partition {} deleted.".format("Gadget"))
-        items = container.read_all_items()
-        async for item_dict in items:
-            print(json.dumps(item_dict, indent=True))
-        # [END delete_all_items_by_partition_key]
-
         # insert items in a subpartitioned container
         # [START create_container]
         location_container_name = "locations"

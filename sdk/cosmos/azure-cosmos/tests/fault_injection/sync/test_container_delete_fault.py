@@ -37,7 +37,6 @@ def test_container_delete_fault_rust(
     with CosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        _backend="rust",
         retry_throttle_total=retry_limit,
         _fault_injection_rules=rules,
     ) as client:

@@ -26,7 +26,7 @@ KEY = os.environ.get(
 class TestCosmosResponses(unittest.TestCase):
 
     def setUp(self):
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self.addCleanup(self.client.close)
 
     def test_create_database_headers_rust(self):
@@ -35,7 +35,6 @@ class TestCosmosResponses(unittest.TestCase):
         The second half of the returned pair is what a customer reads the
         request unit charge from, so it must not be empty.
         """
-        # Source: tests/test_cosmos_responses.py::TestCosmosResponses.test_create_database_headers
         database_id = "responses_test" + str(uuid.uuid4())
         self.addCleanup(self.client.delete_database, database_id)
         first_response = self.client.create_database(id=database_id, return_properties=True)
@@ -49,7 +48,6 @@ class TestCosmosResponses(unittest.TestCase):
         into creating containers. Returning the pair here instead would break
         every existing caller.
         """
-        # Source: tests/test_cosmos_responses.py::TestCosmosResponses.test_create_database_returns_database_proxy
         database_id = "responses_test" + str(uuid.uuid4())
         self.addCleanup(self.client.delete_database, database_id)
         database = self.client.create_database(id=database_id)

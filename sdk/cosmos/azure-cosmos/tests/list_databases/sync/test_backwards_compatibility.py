@@ -17,7 +17,7 @@ class TestBackwardsCompatibility(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.client = CosmosClient(cls.configs.host, cls.configs.masterKey, _backend="rust")
+        cls.client = CosmosClient(cls.configs.host, cls.configs.masterKey)
 
     @classmethod
     def tearDownClass(cls):
@@ -25,7 +25,6 @@ class TestBackwardsCompatibility(unittest.TestCase):
 
     def test_list_databases_session_token_compatibility_rust(self):
         """Reject the removed listing option and still list this test's database."""
-        # Source: tests/test_backwards_compatibility.py::TestBackwardsCompatibility.test_session_token_compatibility
         database = self.client.create_database(settings.unique_database_id("backcompat-list"))
         self.addCleanup(resources.try_delete_database_with_id, self.client, database.id)
         for token in (str(uuid.uuid4()), None):

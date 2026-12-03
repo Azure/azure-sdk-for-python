@@ -28,13 +28,13 @@ def test_read_fixture_uses_configured_rust_data_credential_rust(monkeypatch, asy
     data_db = MagicMock()
     data.get_database_client = MagicMock(return_value=data_db)
     proxy = setup.AsyncContainerProxy if asynchronous else setup.ContainerProxy
-    data_container = proxy(data.client_connection, "dbs/owned", "orders")
+    data_container = proxy(data._response_state, "dbs/owned", "orders")
     data_db.get_container_client.return_value = data_container
     constructor = MagicMock(side_effect=[key, data])
     monkeypatch.setattr(clients, "AsyncCosmosClient" if asynchronous else "CosmosClient", constructor)
     read = AsyncMock(return_value={"id": "orders"}) if asynchronous else MagicMock(return_value={"id": "orders"})
     monkeypatch.setattr(proxy, "read", read)
-    key_container = proxy(key.client_connection, "dbs/owned", "orders")
+    key_container = proxy(key._response_state, "dbs/owned", "orders")
     case = (setup.AsyncContainerReadCase if asynchronous else setup.SyncContainerReadCase)()
 
     def checked_call(client, operation):
@@ -64,8 +64,8 @@ def test_read_fixture_uses_configured_rust_data_credential_rust(monkeypatch, asy
 
     asyncio.run(run())
     assert constructor.call_args_list == [
-        call("https://read-fixture.invalid", "unit-test-key", _backend="rust"),
-        call("https://read-fixture.invalid", credential if auth == "aad" else "unit-test-key", _backend="rust"),
+        call("https://read-fixture.invalid", "unit-test-key"),
+        call("https://read-fixture.invalid", credential if auth == "aad" else "unit-test-key"),
     ]
     read.assert_called_once_with(data_container, populate_quota_info=True)
     key.create_database.assert_called_once()

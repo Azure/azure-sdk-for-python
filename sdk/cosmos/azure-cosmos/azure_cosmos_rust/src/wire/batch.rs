@@ -109,31 +109,43 @@ fn validate_batch_partition_key(
     Ok(())
 }
 
-/// Inputs for one batch call.
-struct BatchRequest {
+enum PartitionWrite {
+    Batch(Vec<u8>),
+    Delete,
+}
+
+/// A write scoped to a complete logical partition key.
+struct PartitionRequest {
     database: String,
     container: String,
     key: PartitionKey,
-    /// The batch operations, already serialized to JSON.
-    body: Vec<u8>,
+    write: PartitionWrite,
     modifiers: RequestHeadersAndOptions,
 }
 
-impl BatchRequest {
+impl PartitionRequest {
     /// Reads and checks the inputs from the prepared request.
-    fn extract(prepared: &Bound<'_, PyAny>, timeout_seconds: Option<f64>) -> PyResult<Self> {
-        crate::ffi::validate_prepared_operation(prepared, "execute_item_batch")?;
+    fn extract(
+        prepared: &Bound<'_, PyAny>,
+        timeout_seconds: Option<f64>,
+        operation: &'static str,
+    ) -> PyResult<Self> {
+        crate::ffi::validate_prepared_operation(prepared, operation)?;
         let (link, key, mut modifiers) = extract_item_operation_inputs(prepared)?;
         let (database, container) = parse_container_link(&link)?;
         let key = key.into_item_key()?.ok_or_else(|| {
-            PyValueError::new_err("execute_item_batch requires an explicit partition key")
+            PyValueError::new_err(format!("{operation} requires an explicit partition key"))
         })?;
         modifiers.remaining_binding_timeout = parse_remaining_timeout(timeout_seconds)?;
         Ok(Self {
             database,
             container,
             key,
-            body: extract_body_bytes(prepared)?,
+            write: match operation {
+                "execute_item_batch" => PartitionWrite::Batch(extract_body_bytes(prepared)?),
+                "delete_all_items_by_partition_key" => PartitionWrite::Delete,
+                _ => unreachable!(),
+            },
             modifiers,
         })
     }
@@ -182,13 +194,23 @@ impl BatchRequest {
                     return BatchResult::PartitionKeyMismatch(error);
                 }
             }
+            let (operation, content_response) = match self.write {
+                PartitionWrite::Batch(body) => (
+                    CosmosOperation::batch(container, self.key).with_body(body),
+                    Some(ContentResponseOnWrite::Enabled),
+                ),
+                PartitionWrite::Delete => (
+                    CosmosOperation::delete_by_partition_key(container, self.key),
+                    None,
+                ),
+            };
             let operation = with_request_ids(
-                CosmosOperation::batch(container, self.key).with_body(self.body),
+                operation,
                 self.modifiers.activity_header,
                 self.modifiers.session_header,
             );
             let options = build_operation_options(
-                Some(ContentResponseOnWrite::Enabled),
+                content_response,
                 self.modifiers.excluded_regions_value,
                 self.modifiers.configured_driver_timeout_policy,
                 self.modifiers.availability_strategy,
@@ -214,7 +236,7 @@ pub(crate) fn execute_item_batch<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let request = BatchRequest::extract(prepared, timeout_seconds)?;
+    let request = PartitionRequest::extract(prepared, timeout_seconds, "execute_item_batch")?;
     run_driver_operation_sync(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
@@ -235,11 +257,51 @@ pub(crate) fn execute_item_batch_async<'py>(
     timeout_seconds: Option<f64>,
     include_attempts: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let request = BatchRequest::extract(prepared, timeout_seconds)?;
+    let request = PartitionRequest::extract(prepared, timeout_seconds, "execute_item_batch")?;
     run_driver_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         "execute_item_batch",
+        move |driver| request.execute(driver),
+        batch_converter(include_attempts),
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+pub(crate) fn delete_all_items_by_partition_key<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'_, PyAny>,
+    timeout_seconds: Option<f64>,
+    include_attempts: bool,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let op = "delete_all_items_by_partition_key";
+    let request = PartitionRequest::extract(prepared, timeout_seconds, op)?;
+    run_driver_operation_sync(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        op,
+        move |driver| request.execute(driver),
+        batch_converter(include_attempts),
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_attempts=false))]
+pub(crate) fn delete_all_items_by_partition_key_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'_, PyAny>,
+    timeout_seconds: Option<f64>,
+    include_attempts: bool,
+) -> PyResult<Bound<'py, PyAny>> {
+    let op = "delete_all_items_by_partition_key";
+    let request = PartitionRequest::extract(prepared, timeout_seconds, op)?;
+    run_driver_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        op,
         move |driver| request.execute(driver),
         batch_converter(include_attempts),
     )

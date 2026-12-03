@@ -30,8 +30,7 @@ if TYPE_CHECKING:
 class CosmosBackend(abc.ABC):
     """Interface for synchronous execution of requests and pages."""
 
-    #: Backend name, such as "rust"; is_rust_backend reads it. Subclasses
-    #: set it from the constants module.
+    #: Backend name used for diagnostics.
     name: str = "abstract"
 
     def close(self) -> None:
@@ -77,7 +76,6 @@ class CosmosBackend(abc.ABC):
         routing: OperationRouting,
         build_request: Callable[[], PreparedRequest],
         process_response: Callable[[BackendResponse], Any],
-        legacy_call: Optional[Callable[[], Any]] = None,  # pylint: disable=unused-argument
         deadline: Optional[float] = None,
     ) -> Any:
         """Check routing support, execute the prepared request, and process its response.
@@ -88,8 +86,6 @@ class CosmosBackend(abc.ABC):
         :paramtype build_request: typing.Callable[[], azure.cosmos._backend.contracts.PreparedRequest]
         :keyword process_response: Callback converting the response to the caller's result.
         :paramtype process_response: typing.Callable
-        :keyword legacy_call: Used only by the test-only LegacyBackend; ignored here.
-        :paramtype legacy_call: typing.Callable or None
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
         :return: Result of the response-processing callback.
@@ -110,7 +106,6 @@ class CosmosBackend(abc.ABC):
         routing: OperationRouting,
         build_request: Callable[[], PreparedPageRequest],
         process_response: Callable[[BackendPage], Any],
-        legacy_call: Optional[Callable[[], Any]] = None,  # pylint: disable=unused-argument
         deadline: Optional[float] = None,
     ) -> Any:
         """Check routing and page support, then fetch and process one page.
@@ -121,8 +116,6 @@ class CosmosBackend(abc.ABC):
         :paramtype build_request: typing.Callable[[], azure.cosmos._backend.contracts.PreparedPageRequest]
         :keyword process_response: Callback converting the fetched page to the caller's result.
         :paramtype process_response: typing.Callable
-        :keyword legacy_call: Used only by the test-only LegacyBackend; ignored here.
-        :paramtype legacy_call: typing.Callable or None
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
         :return: Result of processing the first backend page.

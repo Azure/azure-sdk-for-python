@@ -11,7 +11,7 @@ from typing import Any, Dict, Mapping, Optional
 
 from .._backend.contracts import PreparedRequest
 from .._backend.operations import (
-    OP_CREATE_ITEM, OP_DELETE_ITEM, OP_PATCH_ITEM, OP_READ_ITEM,
+    OP_CREATE_ITEM, OP_DELETE_ITEM, OP_DELETE_PARTITION, OP_PATCH_ITEM, OP_READ_ITEM,
     OP_REPLACE_ITEM, OP_UPSERT_ITEM,
 )
 from .._backend.partition_key_input import BindingPartitionKey
@@ -88,6 +88,17 @@ def build_create_item_request(
         request_options=options,
         no_response_on_write_default=no_response_on_write_default,
         extract_partition_key=extract_partition_key,
+    )
+
+
+def build_partition_delete_request(
+    *, container_link: str, partition_key_value: Any, container_rid: Optional[str],
+    request_options: Mapping[str, Any],
+) -> PreparedRequest:
+    headers, settings = _build_item_headers_and_settings(request_options, container_rid)
+    return PreparedRequest(
+        op=OP_DELETE_PARTITION, container_link=container_link, body_bytes=b"",
+        partition_key=normalize_partition_key(partition_key_value), headers=headers, settings=settings,
     )
 
 

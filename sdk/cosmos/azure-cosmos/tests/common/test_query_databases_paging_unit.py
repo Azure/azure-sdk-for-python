@@ -34,13 +34,9 @@ SQL = "SELECT * FROM db WHERE db.id = @id"
 
 
 def request_count(query_client):
-    """Count the requests sent on either request path."""
-    _, connection, sender, _, _ = query_client
-    return (
-        sender.execute_pages.call_count
-        + connection._CosmosClientConnection__Get.call_count
-        + connection._CosmosClientConnection__Post.call_count
-    )
+    """Count page requests sent to the adapter."""
+    _, _, sender, _ = query_client
+    return sender.execute_pages.call_count
 
 
 @pytest.mark.asyncio
@@ -54,7 +50,7 @@ async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client
     case. The hook gets its own copy of the headers: a key it adds does not appear
     in the client's saved response headers or in the response.
     """
-    client, connection, sender, is_async, _ = query_client
+    client, connection, sender, is_async = query_client
     snapshots = []
 
     def hook(headers):
@@ -65,7 +61,10 @@ async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client
         headers["x-hook-only"] = "local"
 
     call = getattr(client, operation)
-    pages = call(*([SQL] if operation == "query_databases" else []), response_hook=hook).by_page()
+    pages = call(
+        *([SQL] if operation == "query_databases" else []),
+        response_hook=hook, read_consistency_strategy="Default",
+    ).by_page()
     assert request_count(query_client) == 0
     assert snapshots == []
 
@@ -79,6 +78,7 @@ async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client
         )
 
         assert await _next_listing_page(pages, is_async) == [{"id": activity_id}]
+        assert sender.prepared.settings.read_consistency_strategy == "Default"
         assert len(snapshots) == request_count(query_client) == index + 1
         assert snapshots[-1]["x-ms-activity-id"] == activity_id
         assert connection.last_response_headers["x-ms-activity-id"] == activity_id
@@ -131,7 +131,7 @@ def test_invalid_effective_page_size_fails_before_iteration_rust(query_client, v
     fractions, and text that is not a number. The customer's arguments are not
     changed and no request is sent.
     """
-    client, connection, _, _, _ = query_client
+    client, _, _, _ = query_client
     header = {"X-MS-MAX-ITEM-COUNT": str(value)}
     if source == "typed":
         kwargs = {"max_item_count": value}
@@ -142,7 +142,7 @@ def test_invalid_effective_page_size_fails_before_iteration_rust(query_client, v
     elif source == "raw":
         kwargs = {"request_options": header}
     else:
-        connection.default_headers.update(header)
+        client._client_context.default_headers.update(header)
         kwargs = {}
     original = deepcopy(kwargs)
     with pytest.raises(ValueError, match="max.item.count"):
@@ -161,18 +161,15 @@ async def test_named_page_size_wins_over_invalid_headers_rust(query_client, coun
     request uses the keyword value, and on the current request path the page-size
     header is not also sent. The customer's options are not changed.
     """
-    client, connection, sender, is_async, old_path = query_client
-    connection.default_headers["x-ms-max-item-count"] = "0"
+    client, _, sender, is_async = query_client
+    client._client_context.default_headers["x-ms-max-item-count"] = "0"
     options = {"initialHeaders": {"X-MS-MAX-ITEM-COUNT": "invalid"}}
     original = deepcopy(options)
     pager = client.query_databases(SQL, max_item_count=count, request_options=options).by_page()
     await _next_listing_page(pager, is_async)
     assert options == original
-    if old_path:
-        assert connection._CosmosClientConnection__Post.call_args.args[3]["x-ms-max-item-count"] == count
-    else:
-        assert sender.prepared.max_item_count == count
-        assert "x-ms-max-item-count" not in sender.prepared.headers
+    assert sender.prepared.max_item_count == count
+    assert "x-ms-max-item-count" not in sender.prepared.headers
 
 
 @pytest.mark.asyncio
@@ -185,7 +182,7 @@ async def test_query_parameters_and_options_are_snapshotted_rust(query_client, s
     requests still use the original values. Building the pager also leaves the
     customer's options unchanged.
     """
-    client, connection, sender, is_async, old_path = query_client
+    client, connection, sender, is_async = query_client
     parameters = [{"name": "@id", "value": {"nested": ["original"]}}]
     query = {"query": SQL, "parameters": parameters} if specification else SQL
     options = {"maxItemCount": 1, "initialHeaders": {"x-trace-id": "original"}}
@@ -203,18 +200,10 @@ async def test_query_parameters_and_options_are_snapshotted_rust(query_client, s
     pager = iterable.by_page()
     for _ in range(2):
         await _next_listing_page(pager, is_async)
-        if old_path:
-            call = connection._CosmosClientConnection__Post.call_args
-            payload = call.args[2]
-            assert call.args[3]["x-ms-max-item-count"] == 1
-            assert call.args[3]["x-trace-id"] == "original"
-            assert payload["query"] == SQL
-            values = payload["parameters"]
-        else:
-            assert sender.prepared.query == SQL
-            assert sender.prepared.max_item_count == 1
-            assert sender.prepared.headers["x-trace-id"] == "original"
-            values = sender.prepared.parameters
+        assert sender.prepared.query == SQL
+        assert sender.prepared.max_item_count == 1
+        assert sender.prepared.headers["x-trace-id"] == "original"
+        values = sender.prepared.parameters
         assert values[0]["value"]["nested"][0] == "original"
 
 
@@ -265,7 +254,7 @@ async def test_hook_failure_is_not_retried_and_stops_the_pager_rust(query_client
     results were complete. Asking the same pager for another page then raises
     RuntimeError. Only one request is sent and the hook runs once.
     """
-    client, _, _, is_async, _ = query_client
+    client, _, _, is_async = query_client
     error = (
         error_type(status_code=429, message="hook failure")
         if error_type is CosmosHttpResponseError else error_type("hook failure")
@@ -294,7 +283,7 @@ async def test_hook_isolation_and_false_valued_callable_rust(query_client):
     headers with a different continuation token. The pager's continuation token
     still comes from the page itself.
     """
-    client, connection, _, is_async, _ = query_client
+    client, connection, _, is_async = query_client
     calls = []
 
     class Hook:
@@ -321,7 +310,7 @@ async def test_query_projection_rows_are_not_forced_into_property_dicts_rust(que
     A query can select single values instead of whole databases, so rows can be
     strings, numbers, None, booleans, or lists. They are returned unchanged.
     """
-    client, _, sender, is_async, _ = query_client
+    client, _, sender, is_async = query_client
     sender._response = BackendResponse(
         status_code=200, headers=CaseInsensitiveDict(), body=json.dumps({"Databases": rows}).encode(),
     )
@@ -329,17 +318,10 @@ async def test_query_projection_rows_are_not_forced_into_property_dicts_rust(que
 
 
 @pytest.mark.asyncio
-async def test_current_path_query_does_not_use_old_query_code_rust(listing_client):
-    """A database query on the current request path does not call the old query code.
-
-    The old query functions on the connection are replaced with fakes that fail if
-    called, and the query still returns a page.
-    """
-    client, connection, _, is_async = listing_client
-    for name in ("QueryDatabases", "ReadDatabases", "_CosmosClientConnection__QueryFeed",
-                 "_CosmosClientConnection__CheckAndUnifyQueryFormat"):
-        setattr(connection, name, MagicMock(side_effect=AssertionError("old query code was called")))
+async def test_database_query_fetches_one_page_rust(listing_client):
+    client, _, sender, is_async = listing_client
     assert await _next_listing_page(client.query_databases(SQL).by_page(), is_async)
+    sender.execute_pages.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -350,7 +332,7 @@ async def test_empty_page_without_new_continuation_raises_error_rust(query_clien
     Fetching again with the same token would ask for the same empty page, which
     could repeat forever. One request is sent.
     """
-    client, _, sender, is_async, _ = query_client
+    client, _, sender, is_async = query_client
     sender._response = BackendResponse(
         status_code=200, headers=CaseInsensitiveDict({"x-ms-continuation": "same"}),
         body=b'{"Databases":[]}',

@@ -104,7 +104,7 @@ def test_sync_scope_override_is_read_when_client_is_created_rust(monkeypatch, en
     """
     _set_override(monkeypatch, override)
     credential = _FailingCredential(fallback)
-    client = CosmosClient(endpoint, credential, _backend="rust")
+    client = CosmosClient(endpoint, credential)
     try:
         assert credential.scopes == []
         monkeypatch.setenv(_OVERRIDE_ENV, "https://later.example/.default")
@@ -131,7 +131,7 @@ def test_async_scope_override_is_read_when_client_is_created_rust(
     """
     _set_override(monkeypatch, override)
     credential = (_AsyncFailingCredential if async_credential else _FailingCredential)(fallback)
-    client = AsyncCosmosClient(endpoint, credential, _backend="rust")
+    client = AsyncCosmosClient(endpoint, credential)
     assert credential.scopes == []
     monkeypatch.setenv(_OVERRIDE_ENV, "https://later.example/.default")
 
@@ -163,7 +163,7 @@ def test_account_key_client_ignores_scope_override_rust(monkeypatch):
     asks for a token.
     """
     monkeypatch.setenv(_OVERRIDE_ENV, _OVERRIDE_SCOPE)
-    client = CosmosClient(_ENDPOINTS[0], "example-key", _backend="rust")
+    client = CosmosClient(_ENDPOINTS[0], "example-key")
     try:
         assert client._adapter._client_config is None
     finally:

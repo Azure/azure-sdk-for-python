@@ -64,7 +64,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
                     await asyncio.wait_for(all_callers_ready.wait(), 15)
                 raise
 
-        async with create_data_client_async(_backend="rust") as client:
+        async with create_data_client_async() as client:
             database = await client.create_database(database_id)
             try:
                 async def create():
@@ -101,7 +101,7 @@ def test_concurrent_container_creation_returns_same_resource_rust(asynchronous):
                 all_callers_ready.wait(timeout=15)
             raise
 
-    with create_data_client(_backend="rust") as client:
+    with create_data_client() as client:
         database = client.create_database(database_id)
         try:
             def create():

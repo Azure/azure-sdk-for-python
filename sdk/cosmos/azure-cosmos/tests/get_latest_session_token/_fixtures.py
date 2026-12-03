@@ -10,7 +10,6 @@ from azure.cosmos.http_constants import HttpHeaders
 
 
 def create_split_ranges():
-    # Source: tests/test_session_token_helpers.py::create_split_ranges
     return [        # split with two children
                    ([(("AA", "DD"), "0:1#51#3=52"), (("AA", "BB"),"1:1#55#3=52"), (("BB", "DD"),"2:1#54#3=52")],
                     ("AA", "DD"), "1:1#55#3=52,2:1#54#3=52"),
@@ -67,7 +66,6 @@ def create_split_ranges():
 
 
 def create_item(hpk):
-    # Source: tests/_split_test_utils.py::create_item
     if hpk:
         item = {
             'id': 'item' + str(uuid.uuid4()),
@@ -86,7 +84,6 @@ def create_item(hpk):
 
 
 def create_items_logical_pk(container, target_pk_range, previous_session_token, feed_ranges_and_session_tokens, hpk=False):
-    # Source: tests/test_partition_split_scenarios.py::TestPartitionSplitScenarios.create_items_logical_pk
     target_session_token = ""
     for i in range(100):
         item = create_item(hpk)
@@ -106,7 +103,6 @@ def create_items_logical_pk(container, target_pk_range, previous_session_token, 
 
 
 def create_items_physical_pk(container, pk_feed_range, previous_session_token, feed_ranges_and_session_tokens, hpk=False):
-    # Source: tests/test_partition_split_scenarios.py::TestPartitionSplitScenarios.create_items_physical_pk
     target_session_token = ""
     container_feed_ranges = list(container.read_feed_ranges())
     target_feed_range = None
@@ -133,7 +129,6 @@ def create_items_physical_pk(container, pk_feed_range, previous_session_token, f
 
 
 async def create_items_logical_pk_async(container, target_pk_range, previous_session_token, feed_ranges_and_session_tokens, hpk=False):
-    # Source: tests/test_partition_split_scenarios_async.py::TestPartitionSplitScenariosAsync.create_items_logical_pk_async
     target_session_token = ""
     for i in range(100):
         item = create_item(hpk)
@@ -153,7 +148,6 @@ async def create_items_logical_pk_async(container, target_pk_range, previous_ses
 
 
 async def create_items_physical_pk_async(container, pk_feed_range, previous_session_token, feed_ranges_and_session_tokens, hpk=False):
-    # Source: tests/test_partition_split_scenarios_async.py::TestPartitionSplitScenariosAsync.create_items_physical_pk_async
     target_session_token = ""
     container_feed_ranges = [feed_range async for feed_range in container.read_feed_ranges()]
     target_feed_range = None

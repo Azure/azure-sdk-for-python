@@ -21,7 +21,7 @@ _CREATE_ITEM_OPTIONS = frozenset({
     "partitionKey", "indexingDirective", "sessionToken", "initialHeaders",
     "priorityLevel", "responsePayloadOnWriteDisabled", "throughputBucket",
     "excludedLocations", "timeout", "contentType", "utf8DecodingMode",
-    "consistencyLevel", "correlatedActivityId", "retry_write", "availabilityStrategy",
+    "correlatedActivityId", "retry_write", "availabilityStrategy",
 })
 _CREATE_ITEM_KWARGS = frozenset({
     "container_link", "body", "indexing_directive", "enable_automatic_id_generation",
@@ -34,7 +34,7 @@ _CREATE_ITEM_UNSUPPORTED_HEADERS = frozenset({
 _READ_ITEM_OPTIONS = frozenset({
     "partitionKey", "accessCondition", "sessionToken", "initialHeaders",
     "priorityLevel", "throughputBucket", "excludedLocations", "timeout",
-    "contentType", "utf8DecodingMode", "consistencyLevel", "correlatedActivityId",
+    "contentType", "utf8DecodingMode", "read_consistency_strategy", "correlatedActivityId",
     "retry_write", "availabilityStrategy", "maxIntegratedCacheStaleness",
 })
 _READ_ITEM_KWARGS = frozenset({
@@ -46,13 +46,30 @@ _READ_ITEM_KWARGS = frozenset({
 _READ_ITEM_UNSUPPORTED_HEADERS = frozenset(
     header for option, header in OPTION_HEADER_NAMES.items() if option not in _READ_ITEM_OPTIONS
 )
-_WRITE_OPTIONS = (_READ_ITEM_OPTIONS - {"maxIntegratedCacheStaleness"}) | {"responsePayloadOnWriteDisabled"}
-_WRITE_KWARGS = (_READ_ITEM_KWARGS - {"max_integrated_cache_staleness_in_ms", "item_id", "_item_self_link"}) | {
+_WRITE_OPTIONS = (_READ_ITEM_OPTIONS - {"maxIntegratedCacheStaleness", "read_consistency_strategy"}) | {
+    "responsePayloadOnWriteDisabled"
+}
+_WRITE_KWARGS = (_READ_ITEM_KWARGS - {
+    "max_integrated_cache_staleness_in_ms", "read_consistency_strategy", "item_id", "_item_self_link"
+}) | {
     "body", "no_response", "populate_query_metrics",
 }
 _WRITE_UNSUPPORTED_HEADERS = frozenset(header for option, header in OPTION_HEADER_NAMES.items() if option not in _WRITE_OPTIONS)
 _PATCH_IF_NONE_MATCH_ERROR = "patch_item does not support If-None-Match."
+_DELETE_PARTITION_OPTIONS = frozenset({
+    "partitionKey", "sessionToken", "initialHeaders", "priorityLevel", "throughputBucket",
+    "excludedLocations", "timeout", "correlatedActivityId", "accessCondition",
+})
 _ITEM_ARGUMENT_RULES = {
+    "delete_all_items_by_partition_key": (
+        _DELETE_PARTITION_OPTIONS,
+        {"container_link", "request_options", "feed_options", "timeout", "response_hook",
+         "tracing_options", "tracing_attributes", "logger", "logging_enable",
+         "etag", "match_condition", "if_match", "if_none_match"}
+        | {name for name, option in COMMON_OPTIONS.items() if option in _DELETE_PARTITION_OPTIONS},
+        {"x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid"}
+        | {header for option, header in OPTION_HEADER_NAMES.items() if option not in _DELETE_PARTITION_OPTIONS},
+    ),
     "create_item": (_CREATE_ITEM_OPTIONS, _CREATE_ITEM_KWARGS, _CREATE_ITEM_UNSUPPORTED_HEADERS),
     "read_item": (_READ_ITEM_OPTIONS, _READ_ITEM_KWARGS, _READ_ITEM_UNSUPPORTED_HEADERS),
     "upsert_item": (_WRITE_OPTIONS, _WRITE_KWARGS, _WRITE_UNSUPPORTED_HEADERS),

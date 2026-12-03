@@ -49,8 +49,7 @@ def test_query_failure_resumes_from_delivered_bookmark_rust(
     with CosmosClient(
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        _backend="rust",
-        consistency_level="Session",
+        read_consistency_strategy="Session",
         retry_throttle_total=0,
         _fault_injection_rules=[resume_rule(rule_id, observer.id, inject)],
     ) as client:

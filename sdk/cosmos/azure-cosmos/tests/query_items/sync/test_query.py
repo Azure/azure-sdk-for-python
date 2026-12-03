@@ -1,17 +1,14 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied sync query tests against the ``_backend="rust"`` path.
+"""Sync query tests against the Rust path.
 
-Self-contained: builds its own database + container in ``setUp`` and
-registers cleanup immediately. The class name and method names match the
-source (apart from the method's ``_rust`` suffix) at ``tests/test_query.py`` so test IDs
-differ by path and method suffix.
-The positional-argument, None-parameters, ordered-paging, OFFSET LIMIT, COUNT, MAX, and query/index-metrics tests reuse the
-owned container; their query inputs and assertions are unchanged.
-DISTINCT retains its original composite indexes in a separate owned container.
-Query advice retains the original unconditional emulator-related skip.
-The remaining copies create owned containers in the same database; the shared
-multi-partition container becomes an owned ``/pk`` container with 11000 RU.
+Self-contained: builds its own database + container in ``setUp`` and registers cleanup
+immediately. The positional-argument, None-parameters, ordered-paging, OFFSET LIMIT, COUNT,
+MAX, and query/index-metrics tests reuse the owned container; their query inputs and
+assertions are unchanged. DISTINCT retains its original composite indexes in a separate
+owned container. Query advice retains the original unconditional emulator-related skip. The
+remaining tests create owned containers in the same database; the shared multi-partition
+container becomes an owned ``/pk`` container with 11000 RU.
 
 Run with::
 
@@ -35,11 +32,11 @@ class _QueryTestCase(unittest.TestCase):
     config = DistinctConfig
 
     def setUp(self) -> None:
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         self._db_id = "legacy_query_paging_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
@@ -57,12 +54,10 @@ class _QueryTestCase(unittest.TestCase):
         print(f"\nDeleted owned query database: {self._db_id}")
 
     def _create_container_for_test(self, *args, **kwargs):
-        # Source helper: tests/test_query.py::TestQuery._create_container_for_test
         container_ref = self.key_db.create_container(*args, **kwargs)
         return self.database.get_container_client(container_ref.id)
 
     def _delete_container_for_test(self, *args, **kwargs):
-        # Source helper: tests/test_query.py::TestQuery._delete_container_for_test
         return self.key_db.delete_container(*args, **kwargs)
 
     def _create_multi_partition_container(self):
@@ -75,7 +70,6 @@ class _QueryTestCase(unittest.TestCase):
 @pytest.mark.cosmosAADQuery
 class TestQuery(_QueryTestCase):
     def test_populate_query_metrics_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_populate_query_metrics
         created_collection = self.container
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
@@ -93,11 +87,11 @@ class TestQuery(_QueryTestCase):
 
         if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing (known gap 36)"
+                        "metrics header is missing"
                         ". The query ran.")
         METRICS_HEADER_NAME = 'x-ms-documentdb-query-metrics'
-        self.assertTrue(METRICS_HEADER_NAME in created_collection.client_connection.last_response_headers)
-        metrics_header = created_collection.client_connection.last_response_headers[METRICS_HEADER_NAME]
+        self.assertTrue(METRICS_HEADER_NAME in created_collection.last_response_headers)
+        metrics_header = created_collection.last_response_headers[METRICS_HEADER_NAME]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         self.assertTrue(len(metrics) > 1)
@@ -105,7 +99,6 @@ class TestQuery(_QueryTestCase):
         self._delete_container_for_test(created_collection.id)
 
     def test_populate_index_metrics_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_populate_index_metrics
         created_collection = self.container
 
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -124,11 +117,11 @@ class TestQuery(_QueryTestCase):
 
         if http_constants.HttpHeaders.IndexUtilization not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_index_metrics over Gateway V2, so the "
-                        "index-utilization header is missing (known gap 36)"
+                        "index-utilization header is missing"
                         ". The query ran.")
         INDEX_HEADER_NAME = http_constants.HttpHeaders.IndexUtilization
-        self.assertTrue(INDEX_HEADER_NAME in created_collection.client_connection.last_response_headers)
-        index_metrics = created_collection.client_connection.last_response_headers[INDEX_HEADER_NAME]
+        self.assertTrue(INDEX_HEADER_NAME in created_collection.last_response_headers)
+        index_metrics = created_collection.last_response_headers[INDEX_HEADER_NAME]
         self.assertIsNotNone(index_metrics)
         self.assertIn('UtilizedSingleIndexes', index_metrics)
         self.assertIn('PotentialSingleIndexes', index_metrics)
@@ -146,17 +139,14 @@ class TestQuery(_QueryTestCase):
         ))
         self._delete_container_for_test(created_collection.id)
 
-    # Known gap 36: query advice is dropped by the driver's response headers on both transports.
+    # query advice is dropped by the driver's response headers on both transports.
     @pytest.mark.skip(
         reason=(
             "driver-gap: the x-ms-cosmos-query-advice response header never reaches Python, with "
-            "Gateway V2 on or off (known gap 36)"
-            ". "
-            "The original skip cites the emulator; the legacy test passes on a live account."
+            "Gateway V2 on or off."
         )
     )
     def test_populate_query_advice_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_populate_query_advice
         created_collection = self.container
 
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -175,7 +165,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1000", query_advice)
 
@@ -185,7 +175,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1002", query_advice)
 
@@ -195,7 +185,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1003", query_advice)
 
@@ -205,7 +195,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1004", query_advice)
 
@@ -215,7 +205,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1007", query_advice)
 
@@ -225,7 +215,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1008", query_advice)
 
@@ -235,13 +225,12 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = created_collection.last_response_headers.get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1009", query_advice)
         self._delete_container_for_test(created_collection.id)
 
     def test_value_max_query_results_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_value_max_query_results
         container = self.container
         container.upsert_item(
             {"id": str(uuid.uuid4()), "isComplete": True, "version": 3, "lookupVersion": "console_version"})
@@ -256,7 +245,6 @@ class TestQuery(_QueryTestCase):
         assert item_list[0] == 3
 
     def test_query_positional_args_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_query_positional_args
         container = self.container
         partition_key_value1 = "pk1"
         partition_key_value2 = "pk2"
@@ -304,7 +292,6 @@ class TestQuery(_QueryTestCase):
 
     def test_query_items_with_parameters_none_rust(self):
         """Test that query_items handles parameters=None correctly (issue #43662)."""
-        # Source: tests/test_query.py::TestQuery.test_query_items_with_parameters_none
         created_collection = self.container
 
         # Create test documents
@@ -356,7 +343,6 @@ class TestQuery(_QueryTestCase):
 
     def test_query_pagination_with_max_item_count_rust(self):
         """Test pagination showing per-page limits and total results counting."""
-        # Source: tests/test_query.py::TestQuery.test_query_pagination_with_max_item_count
         created_collection = self.container
 
         # Create 20 items in a single partition
@@ -408,7 +394,6 @@ class TestQuery(_QueryTestCase):
         self._delete_container_for_test(created_collection.id)
 
     def test_offset_limit_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_offset_limit
         created_collection = self.container
         values = []
         for i in range(10):
@@ -459,7 +444,6 @@ class TestQuery(_QueryTestCase):
         self.assertListEqual(list(map(lambda doc: doc["value"], list(query_iterable))), results)
 
     def test_unordered_distinct_requires_total_limit_rust(self):
-        # Source: (new) Accepted V5 change, Gap 30 item 2.
         for i, status in enumerate(("active", "pending", "active", "shipped")):
             self.container.create_item({"id": str(i), "pk": str(i), "status": status})
         options = {"enable_cross_partition_query": True, "max_item_count": 1}
@@ -470,9 +454,8 @@ class TestQuery(_QueryTestCase):
         assert len(rows) == len(set(rows)) == 2
         assert set(rows) <= {"active", "pending", "shipped"}
 
-    @pytest.mark.skip(reason="accepted-vnext-change: Gap 30 item 2 - V4 expected every unordered distinct value without a limit.")
+    @pytest.mark.skip(reason="accepted-vnext-change: V4 expected every unordered distinct value without a limit.")
     def test_distinct_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_distinct
         distinct_field = 'distinct_field'
         pk_field = "pk"
         different_field = "different_field"
@@ -549,7 +532,6 @@ class TestQuery(_QueryTestCase):
         self.assertListEqual(result_strings, query_results_strings)
 
     def test_partition_scoped_count_is_index_only_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_partition_scoped_count_is_index_only
         created_collection = self.container
         partition_key = "PowerCut-" + str(uuid.uuid4())
         other_partition_key = "Other-" + str(uuid.uuid4())
@@ -582,7 +564,7 @@ class TestQuery(_QueryTestCase):
 
             if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
                 pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                            "metrics header is missing (known gap 36)"
+                            "metrics header is missing"
                             ". The COUNT query ran.")
             response_headers = query_iterable.get_response_headers()
             metrics_header = response_headers[http_constants.HttpHeaders.QueryMetrics]
@@ -611,7 +593,6 @@ class TestQuery(_QueryTestCase):
         already have and not a gap. Run against a real account so the token is
         a genuine one from the service rather than a fake.
         """
-        # Source: tests/test_query.py::TestQuery.test_paging_with_continuation_token
         created_collection = self.container
 
         document_definition = {'pk': 'pk', 'id': '1'}
@@ -637,7 +618,6 @@ class TestQuery(_QueryTestCase):
 
     def test_continuation_token_size_limit_query_rust(self):
         """Preserve the original one-kilobyte token assertions on owned data."""
-        # Source: tests/test_query.py::TestQuery.test_continuation_token_size_limit_query
         container = self.container
         for i in range(1, 1000):
             container.create_item(body=dict(pk='123', id=str(uuid.uuid4()), some_value=str(i % 3)))
@@ -653,8 +633,7 @@ class TestQuery(_QueryTestCase):
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
 
     def test_cross_partition_query_with_continuation_token_rust(self):
-        """Original cross-partition continuation replay, using this test's isolated container."""
-        # Source: tests/test_query.py::TestQuery.test_cross_partition_query_with_continuation_token
+        """Cross-partition continuation replay, using this test's isolated container."""
         created_collection = self.container
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         created_collection.create_item(body=document_definition)
@@ -680,7 +659,6 @@ class TestQuery(_QueryTestCase):
     # container with 11000 RU so it still spans more than one physical partition.
 
     def test_first_and_last_slashes_trimmed_for_query_string_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_first_and_last_slashes_trimmed_for_query_string
         created_collection = self._create_container_for_test(
             "test_trimmed_slashes", PartitionKey(path="/pk"))
         doc_id = 'myId' + str(uuid.uuid4())
@@ -697,7 +675,6 @@ class TestQuery(_QueryTestCase):
         self._delete_container_for_test(created_collection.id)
 
     def test_max_item_count_honored_in_order_by_query_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_max_item_count_honored_in_order_by_query
         container = self.container
         for i in range(5):
             container.create_item({"id": str(i), "pk": "ordered", "n": i})
@@ -709,7 +686,6 @@ class TestQuery(_QueryTestCase):
 
 
     def test_non_value_aggregate_queries_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_unsupported_queries
         created_collection = self._create_multi_partition_container()
         # V5 supports simple non-VALUE aggregates; composite expressions remain unsupported.
         self.assertEqual(list(created_collection.query_items(
@@ -724,7 +700,6 @@ class TestQuery(_QueryTestCase):
                 self.assertEqual(e.status_code, 400)
 
     def test_query_with_non_overlapping_pk_ranges_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_query_with_non_overlapping_pk_ranges
         created_collection = self._create_multi_partition_container()
         query_iterable = created_collection.query_items("select * from c where c.pk='1' or c.pk='2'",
                                                         enable_cross_partition_query=True)
@@ -732,10 +707,9 @@ class TestQuery(_QueryTestCase):
 
     @pytest.mark.skipif(
         TestSettings.data_auth_mode == "aad",
-        reason="environment-gap: Query ENV-4 - post-create RBAC activation window (403/5302)  -  migrate after service-side fix",
+        reason="environment-gap: role assignments may not be active immediately after creation (403/5302)",
     )
     def test_distinct_on_different_types_and_field_orders_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_distinct_on_different_types_and_field_orders
         created_collection = self._create_container_for_test(
             id="test-distinct-container-" + str(uuid.uuid4()),
             partition_key=PartitionKey("/pk"),
@@ -744,7 +718,6 @@ class TestQuery(_QueryTestCase):
 
 
     def test_full_pk_continuation_emits_service_token_by_default_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_full_pk_continuation_emits_legacy_by_default
         created_collection = self._create_multi_partition_container()
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -762,7 +735,6 @@ class TestQuery(_QueryTestCase):
         self.assertIsNone(decode_composite_checkpoint(token))
 
     def test_full_pk_service_token_replay_resumes_same_page_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_full_pk_legacy_replay_resumes_same_page
         created_collection = self._create_multi_partition_container()
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -785,7 +757,6 @@ class TestQuery(_QueryTestCase):
         self.assertEqual(second_page['id'], replay_second_page['id'])
 
     def test_cross_partition_query_with_none_partition_key_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_cross_partition_query_with_none_partition_key
         created_collection = self._create_multi_partition_container()
         document_definition = {'pk': 'pk1', 'id': str(uuid.uuid4())}
         created_collection.create_item(body=document_definition)
@@ -802,10 +773,9 @@ class TestQuery(_QueryTestCase):
         assert len(list(query_iterable)) >= 2
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 - empty MAX returns [] instead of legacy [None]."
+        reason="driver-gap: empty MAX returns [] instead of [None]."
     )
     def test_value_max_query_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_value_max_query
         container = self._create_multi_partition_container()
         query = "Select value max(c.version) FROM c where c.isComplete = true and c.lookupVersion = @lookupVersion"
         query_results = container.query_items(query, parameters=[
@@ -814,15 +784,8 @@ class TestQuery(_QueryTestCase):
 
         self.assertListEqual(list(query_results), [None])
 
-    @pytest.mark.skip(reason="internals-only: Gap 11 - the original injects errors into the removed Python retry policy.")
-    def test_query_request_params_none_retry_policy_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_query_request_params_none_retry_policy
-        """Retry-policy injection is not a public query operation."""
-
-
     def test_query_pagination_without_max_item_count_rust(self):
         """Test pagination behavior without specifying max_item_count."""
-        # Source: tests/test_query.py::TestQuery.test_query_pagination_without_max_item_count
         created_collection = self._create_container_for_test(
             "pagination_no_max_test_" + str(uuid.uuid4()),
             PartitionKey(path="/pk"))
@@ -854,7 +817,6 @@ class TestQuery(_QueryTestCase):
 
     def test_query_items_parameters_none_with_options_rust(self):
         """Test parameters=None works with various query options."""
-        # Source: tests/test_query.py::TestQuery.test_query_items_parameters_none_with_options
         created_collection = self._create_container_for_test(
             "test_params_none_opts_" + str(uuid.uuid4()), PartitionKey(path="/pk"))
 
@@ -896,17 +858,16 @@ class TestQuery(_QueryTestCase):
 
         if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
             pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing (known gap 36)"
+                        "metrics header is missing"
                         ". Paging and the query ran.")
         # Verify query metrics were populated
         metrics_header_name = 'x-ms-documentdb-query-metrics'
-        self.assertTrue(metrics_header_name in created_collection.client_connection.last_response_headers)
+        self.assertTrue(metrics_header_name in created_collection.last_response_headers)
 
         self._delete_container_for_test(created_collection.id)
 
 
     def test_outer_timeout_propagates_through_by_page_paging_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_outer_timeout_propagates_through_by_page_paging
         container = self.container
         for i in range(3):
             container.create_item({"id": str(i), "pk": "timed"})
@@ -915,16 +876,14 @@ class TestQuery(_QueryTestCase):
         assert sorted(rows) == ["0", "1", "2"]
 
     def test_connection_timeout_propagates_through_by_page_paging_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_connection_timeout_propagates_through_by_page_paging
         container = self.container
         with pytest.raises(TypeError, match="connection_timeout"):
             container.query_items("SELECT * FROM c", connection_timeout=27)
 
     @pytest.mark.skip(
-        reason="driver-gap: Gap 30 - multi-partition feed-range AVG succeeds instead of legacy ValueError."
+        reason="driver-gap: multi-partition feed-range AVG succeeds instead of raising ValueError."
     )
     def test_avg_aggregate_by_page_raises_value_error_cross_partition_rust(self):
-        # Source: tests/test_query.py::TestQuery.test_avg_aggregate_by_page_raises_value_error_cross_partition
         container = self._create_container_for_test(
             "by_page_avg_cross_" + str(uuid.uuid4()),
             PartitionKey(path="/pk"),
@@ -977,7 +936,7 @@ class TestQuery(_QueryTestCase):
 class TestQueryRegressions(_QueryTestCase):
     def test_continuation_token_limit_preserves_broad_scope_and_resume_rust(self):
         """Forward the service limit without imposing a size cap on the SDK token."""
-        # Source: (new) Broad-scope token-limit replay; not the legacy single-key token-size assertion.
+        # Broad-scope token-limit replay; not the legacy single-key token-size assertion.
         container = self._create_multi_partition_container()
         self.assertGreater(len(list(container.read_feed_ranges())), 1)
         expected = {f"token-limit-{i}" for i in range(7)}
@@ -1014,7 +973,7 @@ class TestQueryRegressions(_QueryTestCase):
 
     def test_cross_partition_disabled_without_partition_key_matches_core_python_rust(self):
         """Without partition_key, False runs only a query that the filter pins to one key."""
-        # Source: (new) Explicit False without partition_key: inferred-key/feed-range success and fan-out rejection.
+        # Explicit False without partition_key: inferred-key/feed-range success and fan-out rejection.
         container = self._create_multi_partition_container()
         self.assertGreater(len(list(container.read_feed_ranges())), 1)
         for order_id, customer in (("order-1", "c-501"), ("order-2", "c-501"), ("order-3", "c-502")):

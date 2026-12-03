@@ -54,7 +54,6 @@ if [[ "${_memray_failed}" -ne 0 ]]; then
   return 1
 fi
 
-export COSMOS_BACKEND=rust
 profiling_require_read_workload || return 2
 
 MEMRAY_STAMP="$(date -u +%Y%m%d-%H%M%S%3N)"

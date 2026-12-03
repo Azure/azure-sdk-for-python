@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live async ``read_item`` not-found behavior on the Rust backend."""
 
 import os
@@ -23,7 +22,7 @@ pytestmark = pytest.mark.cosmosEmulator
 @pytest_asyncio.fixture
 async def container():
     """Yield an async Rust client and a ``/pk`` container in an owned database deleted afterwards."""
-    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = await client.create_database("read_errors_aio_" + uuid.uuid4().hex)
         try:
             yield client, await database.create_container("orders", partition_key=PartitionKey(path="/pk"))

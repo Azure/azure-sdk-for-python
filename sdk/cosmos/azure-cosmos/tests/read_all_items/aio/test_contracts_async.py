@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async read-all assertions on isolated Rust-backed resources."""
+"""Async read-all assertions on isolated Rust-backed resources."""
 
 import unittest
 import uuid
@@ -17,10 +17,10 @@ class _OwnedReadAllTests(unittest.IsolatedAsyncioTestCase):
     AAD lanes) does item work, as in the originals."""
 
     async def asyncSetUp(self):
-        self.key_client = create_setup_client_async(_backend="rust")
+        self.key_client = create_setup_client_async()
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self.key_database = await self.key_client.create_database(
@@ -46,7 +46,6 @@ class TestQueryResponseHeadersAsync(_OwnedReadAllTests):
 
     async def test_read_all_items_response_headers_async_rust(self):
         """read_all_items pagers expose the same headers contract as queries."""
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_read_all_items_response_headers_async
         cid = "test_headers_readall_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(
             cid, PartitionKey(path="/pk")

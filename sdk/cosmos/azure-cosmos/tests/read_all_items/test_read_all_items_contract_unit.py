@@ -24,7 +24,7 @@ from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponse
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
 def feed(request, monkeypatch):
-    """Keep the real proxy, adapter and pager; replace only native I/O and time."""
+    """Keep the real proxy, adapter and pager; replace only the Rust driver calls and time."""
     async_mode = request.param
     clock = SimpleNamespace(now=100.0)
     clock.monotonic = lambda: clock.now
@@ -45,7 +45,7 @@ def feed(request, monkeypatch):
             return context.setup_status, 0, {}, b'{"message":"setup failed"}', None
         cursor.can_retry_setup = False
         if timeout_seconds is not None and context.delay > timeout_seconds:
-            raise TimeoutError("native page budget exhausted")
+            raise TimeoutError("page time budget exhausted")
         clock.now += context.delay
         rows = context.pages[cursor.index]
         cursor.index += 1
@@ -105,7 +105,7 @@ def feed(request, monkeypatch):
 
 class ForbiddenConnection:
     def __getattr__(self, name):
-        raise AssertionError(f"Legacy connection accessed: {name}")
+        raise AssertionError(f"Connection accessed: {name}")
 
 
 @pytest.mark.parametrize("kwargs,priority,bucket", [
@@ -129,13 +129,14 @@ def test_read_all_retains_cache_staleness_rust(feed, value, expected):
 
 
 def test_complete_enumeration_is_lazy_and_connection_free_rust(feed):
-    feed.proxy.client_connection = ForbiddenConnection()
-    pager = feed.proxy.read_all_items(max_item_count=1)
+    feed.proxy._response_state = ForbiddenConnection()
+    pager = feed.proxy.read_all_items(max_item_count=1, read_consistency_strategy="GlobalStrong")
     assert feed.calls == []
     assert feed.collect(pager) == [{"id": "a", "nested": [1]}, {"id": "b"}]
     assert len(feed.calls) == 4
     assert len({id(cursor) for _, cursor, _ in feed.calls}) == 1
     assert all(p.settings.query.max_item_count == 1 for p, _, _ in feed.calls)
+    assert all(p.settings.read_consistency_strategy == "GlobalStrong" for p, _, _ in feed.calls)
     assert "x-ms-continuation" not in pager.get_response_headers()
     feed.compiled_module.read_all_items.assert_not_called()
     feed.compiled_module.read_all_items_async.assert_not_called()
@@ -143,7 +144,7 @@ def test_complete_enumeration_is_lazy_and_connection_free_rust(feed):
 
 def test_first_page_fetch_starts_when_page_iterator_advances_rust(feed):
     """Pager and page-iterator construction do not acquire a driver or fetch rows."""
-    feed.proxy.client_connection = ForbiddenConnection()
+    feed.proxy._response_state = ForbiddenConnection()
     pager = feed.proxy.read_all_items(max_item_count=2)
     pages = pager.by_page()
 
@@ -157,18 +158,11 @@ def test_first_page_fetch_starts_when_page_iterator_advances_rust(feed):
     assert feed.calls[0][0].settings.query.max_item_count == 2
 
 
-@pytest.mark.parametrize("context", [
-    None,
-    CosmosClientContext(SimpleNamespace(name="core-python")),
-    CosmosClientContext(SimpleNamespace(name="unknown")),
-])
-def test_missing_rust_context_never_consults_connection_rust(feed, context):
-    feed.proxy.client_connection = ForbiddenConnection()
-    feed.proxy._client_context = context
-    expected = RuntimeError if context is None else ValueError
-    with pytest.raises(expected, match="created from a CosmosClient") as caught:
+def test_missing_context_never_consults_connection_rust(feed):
+    feed.proxy._response_state = ForbiddenConnection()
+    feed.proxy._client_context = None
+    with pytest.raises(RuntimeError, match="created from a CosmosClient"):
         feed.proxy.read_all_items()
-    assert type(caught.value) is expected
     assert not feed.calls
 
 
@@ -250,7 +244,7 @@ def test_independent_live_pagers_ignore_connection_headers_rust(feed):
     assert first.state.cursor is not second.state.cursor
 
 
-@pytest.mark.parametrize("token", ["", "legacy", "c1.driver", "c2.driver"])
+@pytest.mark.parametrize("token", ["", "plain-token", "c1.driver", "c2.driver"])
 @pytest.mark.parametrize("location", ["by_page", "continuation", "request_options"])
 def test_all_continuations_are_rejected_without_fetch_rust(feed, token, location):
     with pytest.raises(ValueError, match="does not support continuation"):
@@ -303,7 +297,7 @@ def test_bookmark_property_is_explicitly_unsupported_rust(feed):
     ({"feed_options": {"continuation": "saved"}, "request_options": {}}, ValueError),
     ({"request_options": {"read_timeout": 25}}, TypeError),
 ])
-def test_invalid_or_unsupported_options_do_not_dispatch_rust(feed, kwargs, error):
+def test_invalid_or_unsupported_options_do_not_send_rust(feed, kwargs, error):
     with pytest.raises(error):
         feed.proxy.read_all_items(**kwargs)
     assert not feed.calls

@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Copied throughput setups must clean up after failures without deleting unowned resources."""
+"""Throughput setups must clean up after failures without deleting unowned resources."""
 
 import importlib.util
 from pathlib import Path

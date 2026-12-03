@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live async ``query_containers`` result membership on the Rust backend."""
 from __future__ import annotations
 
@@ -23,7 +22,7 @@ CONTAINER_COUNT = 3
 
 
 async def _query_ids(database_id, query, **kwargs):
-    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
 
         async def target():
@@ -34,7 +33,7 @@ async def _query_ids(database_id, query, **kwargs):
 
 @pytest.fixture(scope="module")
 def database_with_containers():
-    client = SyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    client = SyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
     name = "rust_query_containers_a_" + uuid.uuid4().hex[:8]
     container_ids = []
     try:

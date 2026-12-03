@@ -86,10 +86,10 @@ fn _rust(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Batch.
     add_pyfn!(m, wire::batch::execute_item_batch);
     add_pyfn!(m, wire::batch::execute_item_batch_async);
+    add_pyfn!(m, wire::batch::delete_all_items_by_partition_key);
+    add_pyfn!(m, wire::batch::delete_all_items_by_partition_key_async);
 
     // Queries and feeds.
-    add_pyfn!(m, ffi::query_items);
-    add_pyfn!(m, ffi::query_items_async);
     add_pyfn!(m, wire::item_feed::fetch_page_with_cursor);
     add_pyfn!(m, wire::item_feed::fetch_page_with_cursor_async);
 

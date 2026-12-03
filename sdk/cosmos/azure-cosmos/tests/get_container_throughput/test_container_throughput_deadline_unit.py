@@ -108,7 +108,7 @@ def test_failure_skips_later_phases_and_callback_rust(case, clock, operation, ph
 def test_recovery_uses_remaining_budget_rust(case, clock, operation, expire):
     calls = []
     container = case.client.get_database_client("sales").get_container_client("orders")
-    complete_cache = case.client.client_connection._container_properties_cache
+    complete_cache = case.client._client_context.container_metadata.properties
     complete_cache[container.container_link] = deepcopy(PROPERTIES)
     hook = MagicMock()
 
@@ -145,7 +145,7 @@ def test_recovery_uses_remaining_budget_rust(case, clock, operation, expire):
 
 def test_driver_initialization_cannot_start_request_after_expiry_rust(case, clock, operation):
     container = case.client.get_database_client("sales").get_container_client("orders")
-    case.client.client_connection._container_properties_cache[container.container_link] = deepcopy(PROPERTIES)
+    case.client._client_context.container_metadata.properties[container.container_link] = deepcopy(PROPERTIES)
     expected_deadline = clock[0] + 1
 
     def setup(*, deadline=None):
@@ -180,7 +180,7 @@ def test_sync_cache_lock_wait_consumes_budget_rust(case, clock, operation):
         return False
 
     release = MagicMock()
-    container.container_cache_lock = SimpleNamespace(acquire=acquire, release=release)
+    container._client_context.container_metadata.lock_for = lambda _: SimpleNamespace(acquire=acquire, release=release)
     metadata = case.add_fake_request("read_container", result=response(PROPERTIES))
     with pytest.raises(CosmosClientTimeoutError):
         complete(invoke(container, operation))
@@ -203,7 +203,7 @@ def test_async_cancellation_awaits_cleanup_rust(case, operation, phase, expire):
         lookup_count = 0
         hook = MagicMock()
         if recovery:
-            case.client.client_connection._container_properties_cache[container.container_link] = deepcopy(PROPERTIES)
+            case.client._client_context.container_metadata.properties[container.container_link] = deepcopy(PROPERTIES)
 
         async def pending():
             entered.set()
@@ -231,7 +231,8 @@ def test_async_cancellation_awaits_cleanup_rust(case, operation, phase, expire):
         case.add_fake_request("get_throughput", side_effect=lookup)
         write_call = case.add_fake_request("replace_throughput", side_effect=write)
         if phase == "lock":
-            await container.container_cache_lock.acquire()
+            held_lock = container._client_context.container_metadata.async_lock_for(container.container_link)
+            await held_lock.acquire()
             entered.set()
         task = asyncio.create_task(invoke(container, operation, response_hook=hook))
         try:
@@ -248,6 +249,6 @@ def test_async_cancellation_awaits_cleanup_rust(case, operation, phase, expire):
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
             if phase == "lock":
-                container.container_cache_lock.release()
+                held_lock.release()
 
     asyncio.run(run())

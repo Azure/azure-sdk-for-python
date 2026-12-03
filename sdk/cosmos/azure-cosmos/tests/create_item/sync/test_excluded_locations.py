@@ -35,11 +35,9 @@ PARTITION_KEY_ITEMS = {
 class TestExcludedLocations:
     @pytest.mark.parametrize("test_data", CREATE_ITEM_TEST_DATA)
     def test_create_item_rust(self, test_data, monkeypatch):
-        # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_create_item
         client_exclusions, request_exclusions, expected_region = test_data
         capture = CreateRoutingCapture(monkeypatch)
         with clients.create_data_client(
-            _backend="rust",
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=client_exclusions,
         ) as client:

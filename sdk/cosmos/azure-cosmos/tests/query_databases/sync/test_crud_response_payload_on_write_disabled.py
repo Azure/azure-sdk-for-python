@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original SQL database queries with write responses disabled, on Rust."""
+"""SQL database queries with write responses disabled, on Rust."""
 
 import unittest
 
@@ -19,7 +19,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             settings.TestSettings.host,
             settings.TestSettings.masterKey,
             no_response_on_write=True,
-            _backend="rust",
         )
         self.addCleanup(self.key_client.close)
 
@@ -30,7 +29,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             pass
 
     def test_sql_query_crud_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_sql_query_crud
         db1 = self.key_client.create_database(settings.unique_database_id("db1"))
         self.addCleanup(self._delete_database, db1.id)
         db2 = self.key_client.create_database(settings.unique_database_id("db2"))

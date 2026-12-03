@@ -2,11 +2,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Async delete-after-container-recreation checks, on the Rust path.
 
-The original restored a stale copy of the legacy Python container-properties
-cache before deleting. Rust keeps container metadata inside the driver, so
-this copy gets the same stale state from a second Rust client that loaded the
-old container's metadata before the container was recreated.
-Each test owns a uniquely named database.
+The original restored a stale copy of the legacy Python container-properties cache before
+deleting. Rust keeps container metadata inside the driver, so this test gets the same stale
+state from a second Rust client that loaded the old container's metadata before the
+container was recreated. Each test owns a uniquely named database.
 """
 
 from contextlib import AsyncExitStack
@@ -27,7 +26,7 @@ from azure.cosmos.aio import CosmosClient
 @pytest.mark.cosmosAADLong
 class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
         cleanup = AsyncExitStack()
@@ -53,7 +52,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         return await self.key_databaseForTest.delete_container(*args, **kwargs)
 
     async def test_container_recreate_delete_item_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_recreate_delete_item_async
         container_name = str(uuid.uuid4())
         container_pk = "PK"
         container2_pk = "partkey"
@@ -71,8 +69,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             assert False, "{}".format(e.http_error_message)
 
         # Recreate container
-        # Replaces copy.deepcopy(client.client_connection.__container_properties_cache): load the
-        # old container's metadata into a separate Rust driver, which recreation leaves stale.
+        # Keep the old container metadata on a separate client.
         stale_container = self.stale_databaseForTest.get_container_client(container_name)
         await stale_container.read_item('item1', partition_key='val')
         await self._delete_container_for_test_async(created_container)
@@ -81,7 +78,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
                 path="/" + container2_pk))
         except exceptions.CosmosResourceExistsError:
             assert False, "Container Should not Already Exist."
-        # Known gap 22: `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. This client cached the old /PK path, so these creates fail with 400/1001 before the delete step is reached.
+        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. This client cached the old /PK path, so these creates fail with 400/1001 before the delete step is reached.
         try:
             await created_container.create_item(body={'id': 'item1', container2_pk: 'val'})
             await created_container.create_item(body={'id': 'item2', container2_pk: 'DifferentValue'})
@@ -97,7 +94,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         await self._delete_container_for_test_async(container_name)
 
     async def test_container_recreate_delete_item_sub_partition_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_recreate_delete_item_sub_partition_async
         container_name = str(uuid.uuid4())
         container_pk = ["/country", "/state"]
         container2_pk = ["/county", "/city"]
@@ -117,8 +113,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             assert False, "{}".format(e.http_error_message)
 
         # Recreate container
-        # Replaces copy.deepcopy(client.client_connection.__container_properties_cache): load the
-        # old container's metadata into a separate Rust driver, which recreation leaves stale.
+        # Keep the old container metadata on a separate client.
         stale_container = self.stale_databaseForTest.get_container_client(container_name)
         await stale_container.read_item('item1', partition_key=['USA', 'CA'])
         await self._delete_container_for_test_async(created_container)
@@ -127,7 +122,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
                 path=container2_pk))
         except exceptions.CosmosResourceExistsError:
             assert False, "Container Should not Already Exist."
-        # Known gap 22: `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. This client cached the old /country,/state paths, so these creates fail with 400/1001 before the delete step is reached.
+        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. This client cached the old /country,/state paths, so these creates fail with 400/1001 before the delete step is reached.
         try:
             await created_container.create_item(body={'id': 'item1', 'county': 'ventura', 'city': 'oxnard'})
             await created_container.create_item(

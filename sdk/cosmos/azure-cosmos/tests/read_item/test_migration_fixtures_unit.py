@@ -14,6 +14,8 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from config import account_discovery
+
 from read_item._routing import ReadRoutingCapture
 from read_item import test_read_consistency_emulator as consistency
 
@@ -103,7 +105,7 @@ def test_consistency_fixture_reads_account_without_legacy_sdk_rust(
     response = io.BytesIO(json.dumps(document).encode())
     request = Mock(return_value=response)
     opener = Mock(return_value=SimpleNamespace(open=request))
-    monkeypatch.setattr(consistency, "build_opener", opener)
+    monkeypatch.setattr(account_discovery, "build_opener", opener)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         assert consistency._account_supports_strong_reads(endpoint, "ZmFrZQ==") is expected
@@ -126,7 +128,7 @@ def test_consistency_fixture_reads_account_without_legacy_sdk_rust(
 def test_consistency_fixture_propagates_account_discovery_failure_rust(monkeypatch):
     failure = OSError("account unavailable")
     monkeypatch.setattr(
-        consistency, "build_opener", Mock(return_value=SimpleNamespace(open=Mock(side_effect=failure)))
+        account_discovery, "build_opener", Mock(return_value=SimpleNamespace(open=Mock(side_effect=failure)))
     )
     with pytest.raises(OSError) as caught:
         consistency._account_supports_strong_reads("https://account.invalid/", "ZmFrZQ==")

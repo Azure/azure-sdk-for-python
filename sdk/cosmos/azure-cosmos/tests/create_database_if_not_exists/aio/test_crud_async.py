@@ -23,12 +23,10 @@ from list_databases._throttling_timeout import delayed_throttling_rule, snapshot
 class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.timeout(60)
     async def test_timeout_on_read_operation_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_timeout_on_read_operation_async
         await self._exercise_timeout(timeout=2, throttled=False)
 
     @pytest.mark.timeout(90)
     async def test_throttled_operation_timeout_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_inner_exceptions_on_timeout_async
         # Unlike the original test, this does not check that the timeout error holds
         # the 429 error inside it. When the time limit runs out, the request can be
         # stopped before the 429 details are recorded. The test still checks that the
@@ -50,7 +48,6 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         async with CosmosClient(
             TestSettings.host,
             TestSettings.masterKey,
-            _backend="rust",
             _fault_injection_rules=[rule],
         ) as client:
             handle = await client._adapter._ensure_driver_handle()

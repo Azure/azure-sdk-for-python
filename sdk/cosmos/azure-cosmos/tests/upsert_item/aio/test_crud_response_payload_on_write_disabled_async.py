@@ -1,13 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async document CRUD tests with write responses disabled that upsert items, run on the Rust path.
+"""Async document CRUD tests with write responses disabled that upsert items.
 
-Source: ``tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled``.
-Each method keeps the original steps and assertions; only setup changed. The
-client uses ``_backend="rust"`` with ``no_response_on_write=True`` like the
-original clients. Each test owns a uniquely named database. The multi-partition
-container mirrors the shared ``TEST_MULTI_PARTITION_CONTAINER_ID`` container
-(``/pk``, 30000 RU/s).
+The client uses Rust with ``no_response_on_write=True`` like the original clients. Each test
+owns a uniquely named database. The multi-partition container mirrors the shared
+``TEST_MULTI_PARTITION_CONTAINER_ID`` container (``/pk``, 30000 RU/s).
 """
 
 import unittest
@@ -16,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
 import pytest
+from common.partition_delete import assert_remaining_items_async
 from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
@@ -44,10 +42,10 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             assert inst.status_code == status_code
 
     async def asyncSetUp(self):
-        self.key_client = create_setup_client_async(_backend="rust", no_response_on_write=True)
+        self.key_client = create_setup_client_async(no_response_on_write=True)
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust", no_response_on_write=True)
+        self.client = create_data_client_async(no_response_on_write=True)
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self._db_id = "upsert_noresponse_async_" + uuid.uuid4().hex
@@ -69,7 +67,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             pass
 
     async def test_document_upsert_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_document_upsert_async
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.multi_partition_container_id)
@@ -153,7 +150,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert len(document_list) == before_create_documents_count
 
     async def test_query_iterable_functionality_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_query_iterable_functionality_async
 
         owned = await self.key_database_for_test.create_container("query-iterable-container-async",
                                                                   PartitionKey(path="/pk"))
@@ -206,11 +202,10 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         with self.assertRaises(StopAsyncIteration):
             await page_iter.__anext__()
 
-        # Known gap 23: Container delete and replace require preliminary metadata. On Rust this delete_container step first resolves container metadata (possible extra GET) before the DELETE; the step still executes.
+        # Container delete and replace require preliminary metadata. On Rust this delete_container step first resolves container metadata (possible extra GET) before the DELETE; the step still executes.
         await self.key_database_for_test.delete_container(collection.id)
 
     async def test_delete_all_items_by_partition_key_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_delete_all_items_by_partition_key_async
         key_db = self.key_database_for_test
         data_db = self.database_for_test
 
@@ -236,7 +231,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
 
         try:
             # delete all items for partition key 1
-            # Known gap 19: `delete_all_items_by_partition_key()`: driver support requested; issue filed. The Rust driver has no partition-key delete; the call still reaches the service, which rejects it here when the account feature is disabled.
             await data_collection.delete_all_items_by_partition_key(partition_key1)
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
@@ -245,14 +239,10 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             ).lower()
             if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
                 await key_db.delete_container(created_collection.id)
-                pytest.skip("environment-gap: Gap 19 - partition-key deletion is disabled on this account.")
+                pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
             raise
 
-        # check that only items from partition key 1 have been deleted
-        items = [item async for item in data_collection.read_all_items()]
-
-        # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        await assert_remaining_items_async(data_collection.read_all_items, [pk2_item])
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
@@ -262,12 +252,11 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         items = [item async for item in data_collection.read_all_items()]
 
         # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        self.assertEqual([pk2_item], items)
 
         await key_db.delete_container(created_collection.id)
 
     async def test_priority_level_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_priority_level_async
         container = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

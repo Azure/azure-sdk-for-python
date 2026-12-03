@@ -1,13 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-backend copies of the legacy multi-language full-text query tests.
+"""Multi-language full-text query tests.
 
-Source: tests/test_full_text_policy.py. Only the two originals that call
-``query_items`` are copied; their markers, policies, queries and assertions are
-unchanged. The class owns a fresh database created through a key-auth client
-pinned to ``_backend="rust"``, so container create/replace, item writes and the
-full-text ``query_items`` calls all run on the Rust driver. The owned database
-is deleted in class teardown.
+The class owns a fresh database created through a key-auth client, so container
+create/replace, item writes and the full-text ``query_items`` calls all run on the Rust
+driver. The owned database is deleted in class teardown.
 """
 
 import os
@@ -55,7 +52,7 @@ class TestFullTextPolicy(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        cls.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         cls.addClassCleanup(cls.client.close)
         cls.test_db = cls.client.create_database("query_items_full_text_" + uuid.uuid4().hex)
         cls.addClassCleanup(cls._delete_owned_database)
@@ -68,11 +65,10 @@ class TestFullTextPolicy(unittest.TestCase):
             pass
 
     # Skipped upstream until the testing pipeline supports full-text multi-language.
-    @pytest.mark.skip(reason="environment-gap: Query ENV-3 - the original is skipped until the testing pipeline "
-                             "supports full-text multi-language; pt-BR and pt-PT items tie under "
+    @pytest.mark.skip(reason="environment-gap: the test environment does not "
+                             "support multilingual full-text search; pt-BR and pt-PT items tie under "
                              "TOP 1 ORDER BY RANK.")
     def test_default_language_fallback_rust(self):
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_default_language_fallback
         # Use centralized dictionaries
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -118,10 +114,9 @@ class TestFullTextPolicy(unittest.TestCase):
         finally:
             self.test_db.delete_container(container.id)
 
-    @pytest.mark.skip(reason="environment-gap: Query ENV-3 - the original is skipped until the testing pipeline "
-                             "supports full-text multi-language.")
+    @pytest.mark.skip(reason="environment-gap: the test environment does not "
+                             "support multilingual full-text search.")
     def test_multi_path_multi_language_policy_rust(self):
-        # Source: tests/test_full_text_policy.py::TestFullTextPolicy.test_multi_path_multi_language_policy
         # Create a container with a different language in each path
         full_text_paths_multi = []
         for lang_code in self.supported_languages.values():

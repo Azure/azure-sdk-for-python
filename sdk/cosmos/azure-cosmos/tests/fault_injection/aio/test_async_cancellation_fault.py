@@ -35,7 +35,7 @@ async def test_cancelled_read_drops_native_future_and_client_recovers_rust(owned
     rule_id = "cancel-read-" + uuid.uuid4().hex
     async with CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
-        _backend="rust", consistency_level="Session",
+        read_consistency_strategy="Session",
         _fault_injection_rules=[cancellation_rule(rule_id, observer.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(observer.id)

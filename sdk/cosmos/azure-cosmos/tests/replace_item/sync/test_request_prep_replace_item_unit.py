@@ -40,7 +40,6 @@ from azure.core import MatchConditions
 from azure.cosmos._backend.operations import OP_REPLACE_ITEM, OP_UPSERT_ITEM
 from azure.cosmos._backend.contracts import PreparedRequest
 from azure.cosmos._constants import _Constants as Constants
-from azure.cosmos._helpers._item_arguments import build_upsert_item_request_options
 from common.request_preparation import (
     prepare_replace_item_request,
     prepare_upsert_item_request,
@@ -144,20 +143,13 @@ def test_missing_id_is_not_generated_or_added_to_input_body_rust():
 def test_etag_if_not_modified_translates_to_if_match_guarded_replace_rust():
     """``etag=<v>`` + ``IfNotModified`` is the replace's headline guard:
     ``If-Match: <v>`` (a stale etag surfaces as 412)."""
-    options = build_upsert_item_request_options({
-        "etag": "abc",
-        "match_condition": MatchConditions.IfNotModified,
-    })
-    assert options["accessCondition"] == {"type": "IfMatch", "condition": "abc"}
-
     prepared = prepare_replace_item_request(
         container_link="dbs/d/colls/c",
         body={"id": "order-42", "pk": "customerA"},
         item_id="order-42",
         partition_key_value="customerA",
         container_rid=None,
-        access_condition=options.get("accessCondition"),
-        kwargs={},
+        kwargs={"etag": "abc", "match_condition": MatchConditions.IfNotModified},
     )
     assert wire_headers(prepared)["if-match"] == "abc"
     assert "if-none-match" not in wire_headers(prepared)
@@ -167,15 +159,13 @@ def test_if_missing_translates_to_if_none_match_wildcard_rust():
     """``match_condition=IfMissing`` (no etag) -> ``If-None-Match: *``. The
     same translation upsert uses; on a replace it is rare but must still
     emit the header (it goes through the shared access-condition step)."""
-    options = build_upsert_item_request_options({"match_condition": MatchConditions.IfMissing})
     prepared = prepare_replace_item_request(
         container_link="dbs/d/colls/c",
         body={"id": "order-42", "pk": "customerA"},
         item_id="order-42",
         partition_key_value="customerA",
         container_rid=None,
-        access_condition=options.get("accessCondition"),
-        kwargs={},
+        kwargs={"match_condition": MatchConditions.IfMissing},
     )
     assert wire_headers(prepared)["if-none-match"] == "*"
     assert "if-match" not in wire_headers(prepared)
@@ -204,7 +194,10 @@ def test_etag_without_match_condition_raises_value_error_up_front_rust():
     options build refuses to guess and raises before any network round
     trip -- the same gate delete / read / upsert enforce."""
     with pytest.raises(ValueError, match=r"'etag' specified without 'match_condition'"):
-        build_upsert_item_request_options({"etag": "abc"})
+        prepare_replace_item_request(
+            container_link="dbs/d/colls/c", partition_key_value="p", container_rid=None,
+            item_id="x", body={"id": "x"}, etag="abc",
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -1,13 +1,11 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async document CRUD tests with write responses disabled that call ``query_items``, run on the Rust path.
+"""Async document CRUD tests with write responses disabled that call ``query_items``.
 
-Source: ``tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled``.
-Each method keeps the original steps, query inputs and assertions; only setup changed. The
-client uses ``_backend="rust"`` with ``no_response_on_write=True`` like the
-original clients. Each test owns a uniquely named database. The multi-partition
-container mirrors the shared ``TEST_MULTI_PARTITION_CONTAINER_ID`` container
-(``/pk``, 30000 RU/s). Known Rust gaps are skipped at the failing step.
+The client uses Rust with ``no_response_on_write=True`` like the original clients. Each test
+owns a uniquely named database. The multi-partition container mirrors the shared
+``TEST_MULTI_PARTITION_CONTAINER_ID`` container (``/pk``, 30000 RU/s). Known Rust gaps are
+skipped at the failing step.
 """
 
 import unittest
@@ -45,13 +43,13 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             assert inst.status_code == status_code
 
     async def asyncSetUp(self):
-        # Same split as the original: both clients keep no_response_on_write=True;
+        # Both clients keep no_response_on_write=True;
         # the key client provisions, the data client (AAD in the cosmosAAD* lanes)
         # backs database_for_test.
         self.key_client = create_setup_client_async(no_response_on_write=True)
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust", no_response_on_write=True)
+        self.client = create_data_client_async(no_response_on_write=True)
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self._db_id = "qi_noresponse_async_" + uuid.uuid4().hex
@@ -73,8 +71,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             pass
 
     async def test_partitioned_collection_document_crud_and_query_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_partitioned_collection_document_crud_and_query_async
         owned = await self.key_database_for_test.create_container(str(uuid.uuid4()), PartitionKey(path="/id"))
         created_collection = self.database_for_test.get_container_client(owned.id)
 
@@ -166,8 +162,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         await self.key_database_for_test.delete_container(created_collection.id)
 
     async def test_document_crud_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_document_crud_async
 
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
@@ -348,8 +342,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
                                                      replaced_document['id'])
 
     async def test_geospatial_index_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_geospatial_index_async
         db = self.key_database_for_test
         # partial policy specified
         collection = await db.create_container(
@@ -396,7 +388,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         assert 'loc1' == results[0]['id']
 
     async def test_priority_level_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_priority_level_async
         container = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

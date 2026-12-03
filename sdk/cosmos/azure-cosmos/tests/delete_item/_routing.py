@@ -26,7 +26,7 @@ L2 = READ_LOCATION
 L3 = THIRD_LOCATION
 
 # Same inputs and expected write locations as the original
-# tests/test_excluded_locations.py::write_item_test_data() with ALL_TESTS:
+# Client and request region exclusions:
 # [preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations]
 DELETE_ITEM_TEST_DATA = [
     # Client-only exclusions
@@ -47,7 +47,7 @@ DELETE_ITEM_TEST_DATA = [
 
 requires_account_regions = pytest.mark.skipif(
     not hasattr(_rust, "_debug_cached_account_regions"),
-    reason="environment-gap: Gap 33 - comparing the serving region with the account's write regions needs a test-probes build.",
+    reason="environment-gap: comparing the serving region with the account's write regions needs a test-probes build.",
 )
 
 

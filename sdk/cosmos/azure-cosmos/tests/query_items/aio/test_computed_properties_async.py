@@ -1,14 +1,13 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-backend copy of the legacy async computed-properties query test.
+"""Async computed-properties query test.
 
-Source: tests/test_computed_properties_async.py. The original method, its query
-helpers, markers, queries and assertions are unchanged; only the setup differs.
-Instead of the shared ``test_config`` database each test owns a fresh database
-created through an async key-auth setup client; as in the original, containers
-are created/replaced/deleted through that key client while item writes and
-every ``query_items`` call go through the data client pinned to
-``_backend="rust"``. The owned database is deleted in async cleanup.
+The original method, its query helpers, markers, queries and assertions are unchanged; only
+the setup differs. Instead of the shared ``test_config`` database each test owns a fresh
+database created through an async key-auth setup client; containers are
+created/replaced/deleted through that key client while item writes and every ``query_items``
+call go through the data client pinned to Rust. The owned database is deleted in async
+cleanup.
 """
 
 import asyncio
@@ -35,12 +34,12 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
     key_client: CosmosClient = None
 
     async def asyncSetUp(self):
-        # Same split as the original: key client provisions, data client (AAD in
+        # Key client provisions, data client (AAD in
         # the cosmosAAD* lanes) runs the tested item and query operations.
         self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self.database_id = "query_items_computed_properties_async_" + uuid.uuid4().hex
@@ -70,8 +69,6 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
             pass
 
     async def computedPropertiesTestCases(self, created_collection):
-        # pylint: disable-next=line-too-long
-        # Source helper: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.computedPropertiesTestCases
         # Check if computed properties were set
         container = await created_collection.read()
         assert self.computed_properties == container["computedProperties"]
@@ -114,9 +111,11 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
             partition_key="test",
             expected_count=2)
 
+        queried_items = [q async for q in created_collection.query_items(query='Select * from c Where c.cp_str_len = 3',
+                                                                         partition_key="test")]
+        assert len(queried_items) == 0
+
     async def _assert_query_count_eventually(self, container_client, query, partition_key, expected_count):
-        # pylint: disable-next=line-too-long
-        # Source helper: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync._assert_query_count_eventually
         # Container replace can take a few seconds before computed-property queries become visible.
         last_count = -1
         for _ in range(8):
@@ -127,14 +126,7 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(1)
         self.assertEqual(last_count, expected_count)
 
-        # Test 3 Negative: Test Str length that isn't there
-        queried_items = [q async for q in created_collection.query_items(query='Select * from c Where c.cp_str_len = 3',
-                                                                         partition_key="test")]
-        assert len(queried_items) == 0
-
     async def test_computed_properties_query_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_computed_properties_query_async
         # create_container is control-plane and uses key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -151,8 +143,6 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_replace_with_same_computed_properties_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_replace_with_same_computed_properties_async
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -176,8 +166,6 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(created_collection_ref.id)
 
     async def test_replace_without_computed_properties_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_replace_without_computed_properties_async
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),
@@ -200,8 +188,6 @@ class TestComputedPropertiesQueryAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(created_collection_ref.id)
 
     async def test_replace_with_new_computed_properties_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_computed_properties_async.py::TestComputedPropertiesQueryAsync.test_replace_with_new_computed_properties_async
         # create_container/replace_container are control-plane and use key_db (key-auth).
         created_collection_ref = await self.key_db.create_container(
             "computed_properties_query_test_" + str(uuid.uuid4()),

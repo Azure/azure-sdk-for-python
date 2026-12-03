@@ -21,8 +21,8 @@ from .._backend.operations import (
     OP_READ_DATABASE,
 )
 from .._cosmos_responses import CosmosDict
-from .._operation_deadline import legacy_deadline_kwargs, legacy_deadline_options, remaining_timeout
-from ._client_context import ClientLastResponseHeaders
+from .._operation_deadline import remaining_timeout
+from ._client_context import CosmosClientContext
 from ._resource_validation import validate_resource
 from .._helpers._request_database import (
     build_create_database_prepared,
@@ -44,25 +44,12 @@ from .._helpers._response_parse import (
 class DatabaseHelperBase:
     """State and response parsing shared by the sync and async database helpers."""
 
-    def __init__(
-        self, client_connection: Any, backend: Any, *,
-        response_state: Optional[ClientLastResponseHeaders] = None,
-    ) -> None:
-        """Store the client connection, the backend and the optional response-header state.
-
-        :param Any client_connection: The client's connection object.
-        :param Any backend: The backend that sends the requests.
-        :keyword ClientLastResponseHeaders or None response_state: Where to save the last response headers.
-        """
-        self._client_connection = client_connection
-        self._backend = backend
-        self._response_state = response_state
+    def __init__(self, client_context: CosmosClientContext) -> None:
+        self._backend = client_context.adapter
+        self._response_state = client_context.response_state
 
     def _parse_response(self, response: Any) -> CosmosDict:
         """Turn a create or read response into database properties and save its headers.
-
-        The headers are saved in ``response_state`` when it is set, otherwise on
-        the client connection.
 
         :param Any response: The response returned by the backend.
         :return: Database properties with response headers.
@@ -70,7 +57,6 @@ class DatabaseHelperBase:
         """
         return process_backend_response(
             response,
-            client_connection=self._client_connection if self._response_state is None else None,
             response_state=self._response_state,
         )
 
@@ -121,11 +107,6 @@ class DatabaseHelper(DatabaseHelperBase):
                 OP_CREATE_DATABASE,
                 is_create_database_supported(request_options, operation_kwargs),
             ),
-            legacy_call=lambda: self._client_connection.CreateDatabase(
-                database=database,
-                options=legacy_deadline_options(request_options, deadline),
-                **legacy_deadline_kwargs(operation_kwargs, deadline),
-            ),
             process_response=self._parse_response,
             deadline=deadline,
         )
@@ -174,14 +155,9 @@ class DatabaseHelper(DatabaseHelperBase):
                 kwargs=operation_kwargs,
             ),
             routing=database_read_or_delete_routing(OP_READ_DATABASE, request_options, operation_kwargs),
-            legacy_call=lambda: self._client_connection.ReadDatabase(
-                "dbs/{}".format(database_id),
-                options=legacy_deadline_options(request_options, deadline),
-                **legacy_deadline_kwargs(operation_kwargs, deadline),
-            ),
             process_response=lambda response: process_database_read_response(
                 response,
-                client_connection=self._client_connection,
+                response_state=self._response_state,
                 response_hook=response_hook,
             ),
             deadline=deadline,
@@ -226,14 +202,9 @@ class DatabaseHelper(DatabaseHelperBase):
                 kwargs=operation_kwargs,
             ),
             routing=database_read_or_delete_routing(OP_DELETE_DATABASE, request_options, operation_kwargs),
-            legacy_call=lambda: self._client_connection.DeleteDatabase(
-                database_link,
-                options=request_options,
-                **operation_kwargs,
-            ),
             process_response=lambda response: process_delete_response(
                 response,
-                client_connection=self._client_connection,
+                response_state=self._response_state,
                 response_hook=on_response,
             ),
         )
@@ -296,11 +267,6 @@ class DatabaseHelper(DatabaseHelperBase):
                     options_supported,
                     capability="create_database_if_not_exists",
                 ),
-                legacy_call=lambda: self._client_connection.ReadDatabase(
-                    "dbs/{}".format(database["id"]),
-                    options=legacy_deadline_options(read_options, deadline),
-                    **legacy_deadline_kwargs(operation_kwargs, deadline),
-                ),
                 process_response=self._parse_response,
                 deadline=deadline,
             )
@@ -320,11 +286,6 @@ class DatabaseHelper(DatabaseHelperBase):
                         OP_CREATE_DATABASE,
                         options_supported,
                         capability="create_database_if_not_exists",
-                    ),
-                    legacy_call=lambda: self._client_connection.CreateDatabase(
-                        database=database,
-                        options=legacy_deadline_options(request_options, deadline),
-                        **legacy_deadline_kwargs(operation_kwargs, deadline),
                     ),
                     process_response=self._parse_response,
                     deadline=deadline,

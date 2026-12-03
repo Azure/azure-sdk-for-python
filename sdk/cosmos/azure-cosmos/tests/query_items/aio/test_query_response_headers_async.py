@@ -1,9 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Copied async ``query_items`` response-header tests against the ``_backend="rust"`` path.
+"""Async ``query_items`` response-header tests against the Rust path.
 
-Copies of ``tests/test_query_response_headers_async.py`` that exercise
-``ContainerProxy.query_items`` and the async pager's ``get_response_headers()``.
+Check ``ContainerProxy.query_items`` and the async pager's ``get_response_headers()``.
 Each test owns a database created in ``asyncSetUp`` (registered for cleanup
 immediately) instead of the shared ``test_config`` database. Query inputs and
 assertions are unchanged; known Rust gaps are skipped at the failing step.
@@ -32,13 +31,13 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         config = settings.TestSettings
-        self.key_client = CosmosClient(config.host, config.masterKey, _backend="rust")
+        self.key_client = CosmosClient(config.host, config.masterKey)
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
         database_id = "qi_response_headers_async_" + uuid.uuid4().hex
         self.key_db = await self.key_client.create_database(database_id)
         self.addAsyncCleanup(self.key_client.delete_database, database_id)
-        self.client = clients.create_data_client_async(_backend="rust")
+        self.client = clients.create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self.created_db = self.client.get_database_client(database_id)
@@ -53,8 +52,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_db.delete_container(container_id)
 
     async def test_query_response_headers_single_page_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_single_page_async
         """Test that response headers are captured for a single page query."""
         cid = "test_headers_single_async_" + str(uuid.uuid4())
 
@@ -91,8 +88,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_multiple_pages_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_multiple_pages_async
         """Test that response headers reflect the last page in a paginated query."""
         cid = "test_headers_multi_async_" + str(uuid.uuid4())
 
@@ -130,8 +125,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_empty_result_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_empty_result_async
         """Test that response headers are captured even when query returns no results."""
         cid = "test_headers_empty_async_" + str(uuid.uuid4())
 
@@ -164,8 +157,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_with_query_metrics_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_with_query_metrics_async
         """Test that query metrics are included in response headers when enabled."""
         cid = "test_headers_metrics_async_" + str(uuid.uuid4())
 
@@ -196,9 +187,9 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
             # Check for query metrics header
             metrics_header_name = "x-ms-documentdb-query-metrics"
-            # Known gap 36: Query diagnostics and other request options are not sent over Gateway V2.
+            # Query diagnostics and other request options are not sent over Gateway V2.
             pytest.skip("driver-gap: Rust does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing (known gap 36).")
+                        "metrics header is missing.")
             assert metrics_header_name in response_headers
 
             # Validate metrics header is well-formed
@@ -211,8 +202,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_by_page_iteration_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_by_page_iteration_async
         """Test response headers update per page, verified via x-ms-item-count."""
         cid = "test_headers_by_page_async_" + str(uuid.uuid4())
 
@@ -257,8 +246,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_long_pagination_bounded_memory_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_long_pagination_bounded_memory_async
         """Paging through many pages keeps response-header state bounded and
         keeps overall iterator memory growth under a linear safety ceiling.
         Document payloads are not retained during measurement so growth reflects
@@ -354,8 +341,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_returns_copies_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_returns_copies_async
         """Test that get_response_headers returns copies, not references."""
         cid = "test_headers_copies_async_" + str(uuid.uuid4())
 
@@ -388,8 +373,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_concurrent_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_concurrent_async
         """Each concurrent query must see only its own response headers.
         Each task installs a response_hook that records every page it sees;
         the iterator's final headers must match that task's own last hook payload."""
@@ -477,8 +460,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_high_concurrency_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_high_concurrency_async
         """Many tasks run the same query against the same partition at the same time.
         Item counts and request charges look identical across tasks, so isolation is
         checked on x-ms-activity-id, which the service assigns per request."""
@@ -562,8 +543,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_before_iteration_returns_empty_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_before_iteration_returns_empty_async
         """Headers must be an empty dict when no async page has been fetched yet."""
         cid = "test_headers_preiter_async_" + str(uuid.uuid4())
         created_collection = await self._create_container_for_test(cid, PartitionKey(path="/pk"))
@@ -583,8 +562,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(cid)
 
     async def test_query_response_headers_return_type_is_dict_not_list_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_query_response_headers_async.py::TestQueryResponseHeadersAsync.test_query_response_headers_return_type_is_dict_not_list_async
         """The getter returns a single dict (not a list), and the old
         get_last_response_headers method is not available."""
         cid = "test_headers_returntype_async_" + str(uuid.uuid4())

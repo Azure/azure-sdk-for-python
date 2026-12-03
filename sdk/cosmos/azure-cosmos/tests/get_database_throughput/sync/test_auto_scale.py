@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy autoscale-database check, re-run on the Rust engine.
+"""Autoscale-database check.
 
 Why this file exists: a database's throughput can be a fixed number of RU/s, or
 it can be an autoscale setting -- a ceiling the service is allowed to scale up
@@ -12,13 +12,9 @@ covers the fixed-number shape, so without this file the autoscale shape of the
 read would be untested on Rust, and Rust could report a fixed number where the
 customer configured a ceiling.
 
-What it does: the real legacy test copied from ``tests/test_auto_scale.py``,
-changed in one place -- the client is built with ``_backend="rust"``. It
-creates a database with a 5000 RU/s ceiling growing in 2% steps, reads the
-setting back and checks both values, then does the same through
-``create_database_if_not_exists`` with a 9000 ceiling and 11% steps.
-
-This file runs on Rust only and reuses assertions the team already trusts.
+It creates a database with a 5000 RU/s ceiling growing in 2% steps, reads the setting back
+and checks both values, then does the same through ``create_database_if_not_exists`` with a
+9000 ceiling and 11% steps.
 
 Self-contained: it creates and deletes its own databases.
 
@@ -46,7 +42,7 @@ KEY = os.environ.get(
 class TestAutoScale(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
 
     def tearDown(self) -> None:
         self.key_client.close()
@@ -64,7 +60,6 @@ class TestAutoScale(unittest.TestCase):
         carrying defaults, or values left over from the first database, cannot
         pass.
         """
-        # Source: tests/test_auto_scale.py::TestAutoScale.test_autoscale_create_database
         database_id = "db_auto_scale_" + str(uuid.uuid4())
         try:
             # Testing auto_scale_settings for the create_database method

@@ -28,7 +28,7 @@ from create_container._setup import SyncCreationCase
 class TestCRUDContainerOperations(SyncCreationCase):
 
     def _create_client(self):
-        return create_setup_client(_backend="rust")
+        return create_setup_client()
 
     def setUp(self) -> None:
         super().setUp()
@@ -39,7 +39,6 @@ class TestCRUDContainerOperations(SyncCreationCase):
         )
 
     def _check_default_indexing_policy_paths(self, indexing_policy):
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations._check_default_indexing_policy_paths
         def __get_first(array):
             if array:
                 return array[0]
@@ -74,7 +73,6 @@ class TestCRUDContainerOperations(SyncCreationCase):
         Each result is checked for exactly one excluded path (``/_etag``) and
         exactly one included path (``/*``) carrying no explicit indexes.
         """
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_create_default_indexing_policy
         db = self.databaseForTest
 
         # no indexing policy specified

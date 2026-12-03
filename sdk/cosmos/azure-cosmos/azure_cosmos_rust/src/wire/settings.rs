@@ -158,15 +158,14 @@ const CORE_FIELDS: &[&str] = &[
     "excluded_locations",
     "hedging",
     "timeout_seconds",
-    "consistency_level",
+    "read_consistency_strategy",
     "utf8_decoding_mode",
     "item",
     "query",
     "resource",
 ];
 
-/// Calls that only read data. For these calls a consistency level becomes a
-/// read option. For all other calls it stays a header.
+/// Operations that accept a per-call read strategy.
 const READ_OPERATIONS: &[&str] = &[
     "read_item",
     "read_items",
@@ -218,7 +217,7 @@ pub(crate) fn validate_request_protocol(prepared: &Bound<'_, PyAny>) -> PyResult
         .getattr("protocol_version")
         .and_then(|value| value.extract::<u32>())
         .map_err(|_| PyTypeError::new_err(PROTOCOL_MISMATCH))?;
-    if version != 3 {
+    if version != 4 {
         return Err(PyValueError::new_err(
             "Incompatible request protocol version",
         ));
@@ -240,7 +239,7 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
     let settings = prepared
         .getattr("settings")
         .map_err(|_| PyTypeError::new_err(PROTOCOL_MISMATCH))?;
-    if settings.getattr("protocol_version")?.extract::<u32>()? != 3 {
+    if settings.getattr("protocol_version")?.extract::<u32>()? != 4 {
         return Err(PyValueError::new_err(
             "Incompatible request settings protocol version",
         ));
@@ -260,17 +259,25 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
     item_headers(&item, &mut custom_headers)?;
     query_headers(&settings.getattr("query")?, &mut custom_headers)?;
     resource_headers(&settings.getattr("resource")?, &mut custom_headers)?;
-    for (field, wire) in [
-        (
-            "correlated_activity_id",
-            "x-ms-cosmos-correlated-activityid",
-        ),
-        ("consistency_level", "x-ms-consistency-level"),
-    ] {
-        if let Some(value) = optional_setting::<String>(&settings, field)? {
-            custom_headers.insert(HeaderName::from(wire), HeaderValue::from(value));
-        }
+    if let Some(value) = optional_setting::<String>(&settings, "correlated_activity_id")? {
+        custom_headers.insert(
+            HeaderName::from_static("x-ms-cosmos-correlated-activityid"),
+            HeaderValue::from(value),
+        );
     }
+    reject_consistency_level(&settings)?;
+    let read_consistency_strategy =
+        optional_setting::<String>(&settings, "read_consistency_strategy")?
+            .map(|value| {
+                let operation = prepared.getattr("op")?.extract::<String>()?;
+                if !READ_OPERATIONS.contains(&operation.as_str()) {
+                    return Err(PyValueError::new_err(format!(
+                        "read_consistency_strategy is not supported for {operation}"
+                    )));
+                }
+                crate::runtime::read_consistency_from_str(&value)
+            })
+            .transpose()?;
     let throughput_control = read_throughput_control(&settings, &mut custom_headers)?;
     let activity_header = optional_setting::<String>(&settings, "activity_id")?.or(activity_id);
     let session_header = optional_setting::<String>(&settings, "session_token")?.or(session_token);
@@ -281,7 +288,7 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
         super::deadline::parse_remaining_timeout(configured_timeout_seconds)?
             .map(EndToEndOperationLatencyPolicy::new);
     let availability_strategy = read_hedging(&settings.getattr("hedging")?)?;
-    let mut result = RequestHeadersAndOptions {
+    Ok(RequestHeadersAndOptions {
         activity_header,
         session_header,
         content_response_on_write: if no_response == Some(true) {
@@ -293,7 +300,7 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
         configured_driver_timeout_policy,
         remaining_binding_timeout: None,
         availability_strategy,
-        read_consistency_strategy: None,
+        read_consistency_strategy,
         patch_strategy: None,
         throughput_control,
         utf8_decoding_mode: optional_setting::<String>(&settings, "utf8_decoding_mode")?
@@ -301,9 +308,7 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
             .map(crate::runtime::utf8_decoding_mode_from_str)
             .transpose()?,
         custom_headers,
-    };
-    apply_read_consistency(prepared, &mut result)?;
-    Ok(result)
+    })
 }
 
 /// The raw headers of a prepared request, with the activity ID and session
@@ -321,7 +326,7 @@ fn copy_prepared_headers(prepared: &Bound<'_, PyAny>) -> PyResult<PreparedHeader
     for pair in prepared.getattr("headers")?.call_method0("items")?.iter()? {
         let (key, value) = pair?.extract::<(String, String)>()?;
         let name = key.to_ascii_lowercase();
-        reject_trigger_header(&name)?;
+        validate_custom_header(&name)?;
         custom_headers.insert(HeaderName::from(name), HeaderValue::from(value));
     }
     let mut take = |name: &'static str| {
@@ -399,20 +404,11 @@ fn read_hedging(hedging: &Bound<'_, PyAny>) -> PyResult<Option<AvailabilityStrat
     ))))
 }
 
-/// For read calls, turn the consistency level header into a read option and
-/// remove the header. For other calls the header is sent as it is.
-fn apply_read_consistency(
-    prepared: &Bound<'_, PyAny>,
-    result: &mut RequestHeadersAndOptions,
-) -> PyResult<()> {
-    let consistency_header = HeaderName::from_static("x-ms-consistency-level");
-    if !result.custom_headers.contains_key(&consistency_header) {
-        return Ok(());
-    }
-    let operation = prepared.getattr("op")?.extract::<String>()?;
-    if READ_OPERATIONS.contains(&operation.as_str()) {
-        result.read_consistency_strategy = result.parse_read_consistency()?;
-        result.custom_headers.remove(&consistency_header);
+pub(crate) fn reject_consistency_level(settings: &Bound<'_, PyAny>) -> PyResult<()> {
+    if settings.hasattr("consistency_level")? {
+        return Err(PyTypeError::new_err(
+            "consistency_level is not supported. Use read_consistency_strategy for reads.",
+        ));
     }
     Ok(())
 }
@@ -423,9 +419,14 @@ fn triggers_not_supported(name: &str) -> PyErr {
     ))
 }
 
-/// Reject the pre-trigger and post-trigger headers. This SDK does not
-/// support triggers.
-pub(crate) fn reject_trigger_header(name: &str) -> PyResult<()> {
+pub(crate) fn validate_custom_header(name: &str) -> PyResult<()> {
+    if name.eq_ignore_ascii_case("x-ms-consistency-level")
+        || name.eq_ignore_ascii_case("x-ms-cosmos-read-consistency-strategy")
+    {
+        return Err(PyValueError::new_err(format!(
+            "{name} cannot be set as a raw header. Use read_consistency_strategy for reads."
+        )));
+    }
     if name.eq_ignore_ascii_case("x-ms-documentdb-pre-trigger-include")
         || name.eq_ignore_ascii_case("x-ms-documentdb-post-trigger-include")
     {
@@ -447,7 +448,7 @@ pub(crate) fn test_settings(py: Python<'_>) -> Bound<'_, PyAny> {
     for name in CORE_FIELDS {
         root.set_item(name, py.None()).unwrap();
     }
-    root.set_item("protocol_version", 3).unwrap();
+    root.set_item("protocol_version", 4).unwrap();
     for (attribute, name) in [
         ("item", "ItemSettings"),
         ("query", "QuerySettings"),
@@ -486,49 +487,37 @@ mod tests {
                 "query_containers",
                 "get_throughput",
             ] {
-                for (level, expected) in [
+                for (strategy, expected) in [
                     ("Eventual", ReadConsistencyStrategy::Eventual),
-                    ("ConsistentPrefix", ReadConsistencyStrategy::Eventual),
+                    ("Default", ReadConsistencyStrategy::Default),
                     ("Session", ReadConsistencyStrategy::Session),
-                    ("BoundedStaleness", ReadConsistencyStrategy::LatestCommitted),
-                    ("Strong", ReadConsistencyStrategy::GlobalStrong),
+                    ("LatestCommitted", ReadConsistencyStrategy::LatestCommitted),
+                    ("GlobalStrong", ReadConsistencyStrategy::GlobalStrong),
                 ] {
-                    for typed in [false, true] {
-                        let request = prepared(py);
-                        request.setattr("op", operation).unwrap();
-                        request
-                            .getattr("headers")
-                            .unwrap()
-                            .set_item(
-                                "X-MS-CONSISTENCY-LEVEL",
-                                if typed { "Session" } else { level },
-                            )
-                            .unwrap();
-                        if typed {
-                            request
-                                .getattr("settings")
-                                .unwrap()
-                                .setattr("consistency_level", level)
-                                .unwrap();
-                        }
-                        let result = extract_settings(&request).unwrap();
-                        let options = super::super::request::build_operation_options(
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            None,
-                            result.read_consistency_strategy,
-                            result.custom_headers,
-                        );
-                        assert_eq!(
-                            options.read_consistency_strategy,
-                            Some(expected),
-                            "{operation}"
-                        );
-                        assert!(options.custom_headers.is_none(), "{operation}");
-                    }
+                    let request = prepared(py);
+                    request.setattr("op", operation).unwrap();
+                    request
+                        .getattr("settings")
+                        .unwrap()
+                        .setattr("read_consistency_strategy", strategy)
+                        .unwrap();
+                    let result = extract_settings(&request).unwrap();
+                    let options = super::super::request::build_operation_options(
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        result.read_consistency_strategy,
+                        result.custom_headers,
+                    );
+                    assert_eq!(
+                        options.read_consistency_strategy,
+                        Some(expected),
+                        "{operation}"
+                    );
+                    assert!(options.custom_headers.is_none(), "{operation}");
                 }
                 let request = prepared(py);
                 request.setattr("op", operation).unwrap();
@@ -536,11 +525,18 @@ mod tests {
                     .unwrap()
                     .read_consistency_strategy
                     .is_none());
-                for invalid in ["Default", "unknown", ""] {
+                for invalid in [
+                    "ConsistentPrefix",
+                    "BoundedStaleness",
+                    "Strong",
+                    "session",
+                    "unknown",
+                    "",
+                ] {
                     request
                         .getattr("settings")
                         .unwrap()
-                        .setattr("consistency_level", invalid)
+                        .setattr("read_consistency_strategy", invalid)
                         .unwrap();
                     assert!(
                         extract_settings(&request)
@@ -555,7 +551,7 @@ mod tests {
     }
 
     #[test]
-    fn write_consistency_headers_are_not_converted_to_read_strategies() {
+    fn writes_reject_read_strategy_overrides() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             for operation in [
@@ -577,16 +573,33 @@ mod tests {
                 request
                     .getattr("settings")
                     .unwrap()
-                    .setattr("consistency_level", "Session")
+                    .setattr("read_consistency_strategy", "Session")
                     .unwrap();
-                let result = extract_settings(&request).unwrap();
-                assert!(result.read_consistency_strategy.is_none(), "{operation}");
-                assert_eq!(
-                    result.custom_headers[&HeaderName::from_static("x-ms-consistency-level")]
-                        .as_str(),
-                    "Session",
-                    "{operation}",
-                );
+                assert!(extract_settings(&request).is_err(), "{operation}");
+            }
+        });
+    }
+
+    #[test]
+    fn legacy_setting_and_raw_consistency_headers_are_rejected() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            for operation in ["read_item", "create_item"] {
+                let request = prepared(py);
+                request.setattr("op", operation).unwrap();
+                let settings = request.getattr("settings").unwrap();
+                settings.setattr("consistency_level", "Session").unwrap();
+                assert!(extract_settings(&request).is_err());
+                settings.delattr("consistency_level").unwrap();
+                let headers = request.getattr("headers").unwrap();
+                for name in [
+                    "X-MS-CONSISTENCY-LEVEL",
+                    "X-Ms-Cosmos-Read-Consistency-Strategy",
+                ] {
+                    headers.set_item(name, "Session").unwrap();
+                    assert!(extract_settings(&request).is_err());
+                    headers.del_item(name).unwrap();
+                }
             }
         });
     }
@@ -638,7 +651,7 @@ mod tests {
 
     fn prepared(py: Python<'_>) -> Bound<'_, PyAny> {
         let kwargs = PyDict::new_bound(py);
-        kwargs.set_item("protocol_version", 3).unwrap();
+        kwargs.set_item("protocol_version", 4).unwrap();
         kwargs.set_item("op", "read_item").unwrap();
         kwargs.set_item("settings", test_settings(py)).unwrap();
         kwargs.set_item("headers", PyDict::new_bound(py)).unwrap();
@@ -880,7 +893,9 @@ mod tests {
             settings
                 .setattr("correlated_activity_id", "correlation")
                 .unwrap();
-            settings.setattr("consistency_level", "Session").unwrap();
+            settings
+                .setattr("read_consistency_strategy", "Session")
+                .unwrap();
             settings.setattr("activity_id", "activity").unwrap();
             settings.setattr("session_token", "token").unwrap();
             settings.setattr("no_response", true).unwrap();

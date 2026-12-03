@@ -24,7 +24,6 @@ from typing import Any, Mapping, Optional
 from azure.core.paging import PageIterator
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend.constants import is_rust_backend
 from .._backend.contracts import PreparedPageRequest, BackendPage
 from .._backend.operations import OP_QUERY_ITEMS_CHANGE_FEED
 from .._cosmos_responses import CosmosItemPaged
@@ -263,8 +262,6 @@ class ChangeFeedConfig(FeedConfig):
             raise RuntimeError(
                 "query_items_change_feed requires a container client created from a CosmosClient."
             )
-        if not is_rust_backend(context.adapter):
-            raise ValueError("query_items_change_feed is not supported with this client configuration.")
         validate_response_hook_is_synchronous(kwargs.get("response_hook"), OP_QUERY_ITEMS_CHANGE_FEED)
         # A scope must not disappear when request_options takes precedence over feed_options.
         for name in ("request_options", "feed_options"):

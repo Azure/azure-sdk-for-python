@@ -1,11 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Sync ``test_get_feed_ranges`` test against the ``_backend="rust"`` path.
+"""Sync ``test_get_feed_ranges`` test against the Rust path.
 
 The fixture provisions a container with a key and discovers its ranges
-with the configured data credential. The class name and method name match the
-source (apart from the method's ``_rust`` suffix) at ``tests/test_change_feed.py`` so
-test IDs differ by path and method suffix.
+with the configured data credential.
 
 Run with::
 
@@ -20,7 +18,7 @@ from config.settings import unique_database_id
 
 @pytest.fixture(scope="class")
 def setup():
-    with create_setup_client() as admin, create_data_client(_backend="rust") as reader:
+    with create_setup_client() as admin, create_data_client() as reader:
         db = admin.create_database(unique_database_id("read-feed-ranges"))
         try:
             container = db.create_container(id="orders", partition_key=PartitionKey("/pk"))
@@ -45,6 +43,5 @@ class TestChangeFeed:
         leave a caller with nothing to iterate, and returning more than one
         would have workers processing ranges that do not exist.
         """
-        # Source: tests/test_change_feed.py::TestChangeFeed.test_get_feed_ranges
         result = list(setup.read_feed_ranges())
         assert len(result) == 1

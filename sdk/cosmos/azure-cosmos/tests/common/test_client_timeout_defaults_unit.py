@@ -71,7 +71,7 @@ def _fake_reply(status=201, headers=None, body=None):
 def async_client_still_connecting(monkeypatch):
     """Async client with a 1-second default time limit. Its connect stays in
     progress until the test sets ``let_connect_finish``."""
-    client = AsyncCosmosClient("https://alpha-bank.documents.azure.com", "key", timeout=1, _backend="rust")
+    client = AsyncCosmosClient("https://alpha-bank.documents.azure.com", "key", timeout=1)
     connect_started = threading.Event()
     let_connect_finish = threading.Event()
     fake_handle = object()
@@ -441,7 +441,7 @@ def client_setup(request, monkeypatch):
     """
     asynchronous = request.param
     client_type = AsyncCosmosClient if asynchronous else CosmosClient
-    client = client_type("https://alpha-bank.documents.azure.com", "key", timeout=1, _backend="rust")
+    client = client_type("https://alpha-bank.documents.azure.com", "key", timeout=1)
     adapter_module = async_adapter_module if asynchronous else sync_adapter_module
     fake_module = SimpleNamespace()
     mock_type = AsyncMock if asynchronous else MagicMock
@@ -953,7 +953,7 @@ def test_cancelled_async_call_raises_cancelled_error_not_time_out_rust(monkeypat
     error, and the request in progress is stopped.
     """
     async def run():
-        client = AsyncCosmosClient("https://alpha-bank.documents.azure.com", "key", timeout=1, _backend="rust")
+        client = AsyncCosmosClient("https://alpha-bank.documents.azure.com", "key", timeout=1)
         request_started = asyncio.Event()
         request_stopped = asyncio.Event()
 
@@ -985,7 +985,7 @@ def test_async_time_limit_runs_out_while_connecting_rust(monkeypatch):
     and no request is sent.
     """
     async def run():
-        client = AsyncCosmosClient("https://alpha-bank.documents.azure.com", "key", timeout=1, _backend="rust")
+        client = AsyncCosmosClient("https://alpha-bank.documents.azure.com", "key", timeout=1)
         connect_stopped = asyncio.Event()
         send_request = AsyncMock(return_value=_fake_reply())
 

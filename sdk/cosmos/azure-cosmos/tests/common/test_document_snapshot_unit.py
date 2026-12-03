@@ -6,14 +6,14 @@
 """How an item body is turned into bytes, and when.
 
 The body is encoded once, early, and the same bytes are used from then on. Two things
-follow from that and both are checked here. The bytes must match what the older path
-produced, down to the last byte, or the same item written through the two paths would
-not be the same item. And once taken, the bytes must stop tracking the caller's
-dictionary, so that changing it afterwards cannot change what is already on its way.
+follow from that and both are checked here. The bytes must be compact JSON, down to the
+last byte, so items keep the exact bytes earlier SDK versions sent. And once taken, the
+bytes must stop tracking the caller's dictionary, so that changing it afterwards cannot
+change what is already on its way.
 
-Nothing here reaches an account. The encoding is compared against the older encoder
-running in the same process, and in places against fixed bytes written out by hand, so
-that a change to both encoders at once would still be caught.
+Nothing here reaches an account. The encoding is compared against a small reference
+encoder in this file, and in places against fixed bytes written out by hand, so that a
+change to both encoders at once would still be caught.
 """
 
 import asyncio
@@ -24,8 +24,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from azure.cosmos import _synchronized_request
-from azure.cosmos._helpers import _document, _item_prep, _legacy_item_operations
+from azure.cosmos._helpers import _document, _item_prep
 from azure.cosmos._helpers._document import SerializedDocument, serialize_document
 from azure.cosmos._helpers._client_context import ClientOperationDefaults
 from azure.cosmos._helpers._item_operations import (
@@ -43,6 +42,20 @@ WRITES = ("create_item", "upsert_item", "replace_item", "patch_item")
 DOCUMENT_WRITES = WRITES[:3]
 
 
+def reference_encoding(payload, *, compact=False):
+    """Encode ``payload`` the way earlier SDK versions did: compact JSON with no spaces.
+
+    With ``compact`` False, non-ASCII text is escaped. With ``compact`` True it is
+    written as UTF-8, a surrogate pair becomes one character, and a surrogate with no
+    partner is written as a backslash-u escape.
+    """
+    text = json.dumps(payload, separators=(",", ":"), ensure_ascii=not compact)
+    if not compact:
+        return text.encode("utf-8")
+    joined = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+    return joined.encode("utf-8", "backslashreplace")
+
+
 def arguments(operation, body):
     """Build the call arguments for one of the four writes, carrying the given body.
 
@@ -54,7 +67,7 @@ def arguments(operation, body):
     body through all four without each one repeating the special case.
     """
     result = {"container_link": "dbs/d/colls/c"}
-    if operation != "create_item":
+    if operation in ("replace_item", "patch_item"):
         result["item_id"] = "target"
     if operation == "patch_item":
         result["patch_operations"] = [{"op": "set", "path": "/value", "value": body}]
@@ -83,8 +96,8 @@ def arguments(operation, body):
         "literal \\ud800 and \u00e9",
     ],
 )
-def test_encoding_matches_old_request_path_rust(operation, compact, text):
-    """The encoded body matches the old request path byte for byte, in both encoding
+def test_encoding_matches_compact_json_reference_rust(operation, compact, text):
+    """The encoded body matches the reference encoder byte for byte, in both encoding
     modes.
 
     Comparing bytes catches spacing and escaping differences that comparing the
@@ -117,12 +130,8 @@ def test_encoding_matches_old_request_path_rust(operation, compact, text):
         if operation == "patch_item"
         else body
     )
-    old_encoding = _synchronized_request._request_body_from_data(
-        payload, ensure_ascii=not compact
-    )
-    expected = old_encoding.encode("utf-8") if isinstance(old_encoding, str) else old_encoding
     assert isinstance(request.body_bytes, bytes)
-    assert request.body_bytes == expected
+    assert request.body_bytes == reference_encoding(payload, compact=compact)
 
 
 @pytest.mark.parametrize(
@@ -141,7 +150,7 @@ def test_encoding_matches_old_request_path_rust(operation, compact, text):
 def test_encoding_has_independent_golden_bytes_rust(text, escaped, compact):
     """The encoded bytes match fixed expected bytes, in both encoding modes.
 
-    Fixed bytes catch a change even if the current and old encoders change together.
+    Fixed bytes catch a change even if the SDK and reference encoders change together.
     In compact mode, a valid surrogate pair is written as UTF-8; an unpaired
     surrogate stays escaped in both modes. Text that only looks like an escape
     sequence keeps its backslash.
@@ -251,17 +260,13 @@ def test_snapshot_once_before_execute_and_async_yield_rust(
 
 
 @pytest.mark.parametrize("operation", WRITES)
-def test_writes_do_not_copy_body_or_use_old_preparation_rust(operation, monkeypatch):
-    """Nothing copies the item body, and none of the older preparation code runs.
+def test_writes_do_not_copy_body_rust(operation):
+    """Nothing copies the item body.
 
     Copying was the obvious way to stop the caller changing a body in flight, and it
     works, but it costs a full duplicate of every item written. Encoding once achieves
     the same thing for free. The body used here refuses to be copied, so any attempt
     fails loudly instead of quietly costing time.
-
-    The two older preparation functions are replaced with ones that fail if called. They
-    are still present for the older path, and calling them here would mean the work was
-    being done twice -- once wastefully, once for real.
 
     Exactly one request must reach the sender, which rules out a retry hiding a second
     attempt at preparation.
@@ -270,16 +275,10 @@ def test_writes_do_not_copy_body_or_use_old_preparation_rust(operation, monkeypa
         def __deepcopy__(self, memo):
             raise AssertionError("document was deep-copied")
 
-    forbidden = MagicMock(side_effect=AssertionError("old preparation was called"))
-    monkeypatch.setattr(_synchronized_request, "_request_body_from_data", forbidden)
-    monkeypatch.setattr(
-        _legacy_item_operations, "_prepare_legacy_create_item_body", forbidden
-    )
     body = NoDeepcopy(id="item", value=NoDeepcopy(nested=[1, 2, 3]))
     sender = FakeSender()
     call_item_helper(ItemHelper(sender), operation, **arguments(operation, body))
     assert len(sender.events) == 1
-    forbidden.assert_not_called()
 
 
 def test_generated_id_is_resolved_once_without_mutating_a_mapping_rust(monkeypatch):
@@ -329,23 +328,20 @@ def test_generated_id_is_resolved_once_without_mutating_a_mapping_rust(monkeypat
 def test_upsert_and_replace_do_not_generate_or_rewrite_ids_rust(
     operation, body_id, monkeypatch
 ):
-    """These two never make up an identifier, even when asked to, and never alter the body.
+    """Upsert and replace do not generate an identifier or change the body.
 
-    Making one up only makes sense for a write that creates something new. These two act
-    on an item the caller has already named, so inventing a name would send the request
-    somewhere the caller did not intend. The request asks for generation anyway and the
-    generator is replaced with one that fails if called.
-
-    The encoded bytes must read back as exactly the body that was passed in, with
-    the identifier field set to None, empty text, False, or nonempty text. The
-    identifier reported alongside is only set when the body held real text; everything
-    else reports nothing rather than being repaired into something.
+    Upsert rejects an empty string. For accepted bodies, the encoded bytes
+    contain exactly what the caller supplied.
     """
     forbidden = MagicMock(side_effect=AssertionError("ID generation was called"))
     monkeypatch.setattr("azure.cosmos._helpers._document.uuid.uuid4", forbidden)
     body = {"id": body_id}
     call = arguments(operation, body)
-    call["enable_automatic_id_generation"] = True
+    if operation == "upsert_item" and body_id == "":
+        with pytest.raises(ValueError, match="non-empty 'id'"):
+            normalize_item_arguments(operation, call)
+        forbidden.assert_not_called()
+        return
     normalized, _ = normalize_item_arguments(operation, call)
     document = normalized["document"]
     assert json.loads(document.body_bytes) == body
@@ -362,7 +358,6 @@ def test_upsert_and_replace_reject_numeric_ids_without_rewriting_rust(operation,
     monkeypatch.setattr("azure.cosmos._helpers._document.uuid.uuid4", forbidden)
     body = {"id": 42}
     call = arguments(operation, body)
-    call["enable_automatic_id_generation"] = True
     with pytest.raises(TypeError, match="Id type must be a string"):
         normalize_item_arguments(operation, call)
     assert body == {"id": 42}
@@ -419,7 +414,7 @@ def test_nonfinite_policy_is_not_silently_unified_rust(operation, value):
     pinned here deliberately.
 
     Not a number and the two infinities have no JSON spelling. Two of the four refuse the
-    call outright. The other two encode them the way the older path did, which produces
+    call outright. The other two encode them the way earlier SDK versions did, which produces
     output that is not strictly valid JSON, because changing that could break callers
     who already store such values.
 
@@ -433,10 +428,7 @@ def test_nonfinite_policy_is_not_silently_unified_rust(operation, value):
             normalize_item_arguments(operation, call)
     else:
         args, _ = normalize_item_arguments(operation, call)
-        expected = _synchronized_request._request_body_from_data(call["body"]).encode(
-            "utf-8"
-        )
-        assert args["document"].body_bytes == expected
+        assert args["document"].body_bytes == reference_encoding(call["body"])
 
 
 @pytest.mark.parametrize("operation", WRITES)

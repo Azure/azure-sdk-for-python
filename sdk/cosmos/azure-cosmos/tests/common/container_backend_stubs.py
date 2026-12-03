@@ -80,8 +80,7 @@ def make_container_create_case(is_async):
     - ``database``: the database to call ``create_container`` on.
     - ``sender``: the fake. ``sender.execute`` is a mock, so a test can check
       how many requests were sent and what they contained.
-    - ``connection``: ``CreateContainer`` and ``_set_container_properties_cache``
-      are mocks, so a test can check whether they were called.
+    - ``connection``: ``CreateContainer`` is a mock.
     - ``client_context``: the context the database uses to send requests.
     """
     sender = _AsyncFakeBackend() if is_async else _FakeBackend()
@@ -93,10 +92,10 @@ def make_container_create_case(is_async):
         _backend=sender,
         last_response_headers={},
         CreateContainer=mock_type(return_value=properties),
-        _set_container_properties_cache=MagicMock(),
     )
     proxy_type = AsyncDatabaseProxy if is_async else DatabaseProxy
     client_context = CosmosClientContext(sender)
+    client_context.container_metadata.set_properties = MagicMock(wraps=client_context.container_metadata.set_properties)
     return SimpleNamespace(
         database=proxy_type(connection, "db1", _client_context=client_context),
         connection=connection,
@@ -114,7 +113,7 @@ def _call_container_create(case, *args, method="create_container", **kwargs):
     # Some tests replace connection._backend after setup. Point the database at
     # the replacement so the call uses it.
     if case.client_context.adapter is not case.connection._backend:
-        case.client_context = CosmosClientContext(case.connection._backend)
+        case.client_context = CosmosClientContext(case.connection._backend, container_metadata=case.client_context.container_metadata)
         case.database._client_context = case.client_context
     result = getattr(case.database, method)(*args, **kwargs)
     return run_async(result) if inspect.isawaitable(result) else result

@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live async ``list_containers`` paging behavior on the Rust backend."""
 from __future__ import annotations
 
@@ -24,11 +23,11 @@ EXPECTED_IDS = ["c0", "c1", "c2"]
 
 
 def _rust_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 def _owned_database(prefix, container_count):
-    client = SyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    client = SyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
     name = prefix + uuid.uuid4().hex[:8]
     try:
         database = client.create_database(id=name)

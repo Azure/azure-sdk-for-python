@@ -12,7 +12,7 @@ from azure.cosmos import CosmosClient, _rust
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos._backend.binding_adapter import BindingAdapter
 from azure.cosmos.aio._backend.binding_adapter import AsyncBindingAdapter
-from azure.cosmos._feed_ranges_rust_routing import build_feed_range_subset_request
+from azure.cosmos._feed_range_requests import build_feed_range_subset_request
 
 
 pytestmark = pytest.mark.cosmosCustomerWheel
@@ -39,7 +39,7 @@ def test_customer_wheel_omits_fault_diagnostics_keyword_rust(operation, enabled)
 def test_customer_wheel_rejects_fault_rules_even_with_test_switch_rust(monkeypatch, client_type, rules):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     with pytest.raises(TypeError, match="--features test-probes"):
-        client_type("https://127.0.0.1:1/", "a2V5", _backend="rust", _fault_injection_rules=rules)
+        client_type("https://127.0.0.1:1/", "a2V5", _fault_injection_rules=rules)
 
 
 @pytest.mark.parametrize("acquire", [False, True])

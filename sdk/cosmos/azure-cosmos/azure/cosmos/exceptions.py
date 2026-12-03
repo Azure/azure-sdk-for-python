@@ -159,12 +159,6 @@ class _InternalCosmosException:
         self.headers = headers
         self.reason = reason
 
-def _partition_range_is_gone(e):
-    if (e.status_code == _StatusCode.GONE
-            and e.sub_status == _SubStatusCodes.PARTITION_KEY_RANGE_GONE):
-        return True
-    return False
-
 def _container_recreate_exception(e) -> bool:
     is_bad_request = e.status_code == _StatusCode.BAD_REQUEST
     is_collection_rid_mismatch = e.sub_status == _SubStatusCodes.COLLECTION_RID_MISMATCH
@@ -173,6 +167,3 @@ def _container_recreate_exception(e) -> bool:
     is_throughput_not_found = e.sub_status == _SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND
 
     return (is_bad_request and is_collection_rid_mismatch) or (is_not_found and is_throughput_not_found)
-
-def _is_partition_split_or_merge(e):
-    return e.status_code == _StatusCode.GONE and e.sub_status == _SubStatusCodes.COMPLETING_SPLIT

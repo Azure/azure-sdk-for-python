@@ -885,7 +885,7 @@ mod tests {
         prepared.setattr("item_id", "item").unwrap();
         prepared.setattr("item_self_link", py.None()).unwrap();
         prepared.setattr("op", op).unwrap();
-        prepared.setattr("protocol_version", 3).unwrap();
+        prepared.setattr("protocol_version", 4).unwrap();
         prepared.setattr("headers", PyDict::new_bound(py)).unwrap();
         prepared
             .setattr("settings", crate::wire::settings::test_settings(py))

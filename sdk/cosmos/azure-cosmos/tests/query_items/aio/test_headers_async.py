@@ -1,17 +1,14 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Async ``test_container_query_items_throughput_bucket_async`` on the
-``_backend="rust"`` path.
+Rust path.
 
-Copied from ``tests/test_headers_async.py``; the class and method names match
-the source (apart from the method's ``_rust`` suffix). Builds its own database
-+ container with a key client and runs the tested operations through the data
-client from ``config.clients``.
+Builds its own database + container with a key client and runs the tested operations through
+the data client from ``config.clients``.
 
-The legacy test captured outgoing HTTP requests, which the Rust transport does
-not expose (known gap 6). This copy instead checks the request the SDK hands to
-the Rust binding, as the ``upsert_item`` copies do. Gateway V2 may still drop
-the header on the wire (known gap 36).
+The test checks the throughput bucket passed to the Rust binding. It cannot
+inspect the outgoing HTTP request, so it does not establish that
+Gateway V2 sends the header.
 
 Run: ``pytest --noconftest tests/query_items/aio/test_headers_async.py -v``
 """
@@ -35,12 +32,12 @@ request_throughput_bucket_number = 3
 class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) backs data_container.
         self.key_client = create_setup_client_async()
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "legacy_query_headers_" + uuid.uuid4().hex[:8]
@@ -56,7 +53,6 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_container_query_items_throughput_bucket_async_rust(self):
         """Verify the operation prepares the requested throughput bucket."""
-        # Source: tests/test_headers_async.py::TestHeadersAsync.test_container_query_items_throughput_bucket_async
         doc_id = 'MyId' + str(uuid.uuid4())
         document_definition = {'pk': 'pk', 'id': doc_id}
         await self.data_container.create_item(body=document_definition)

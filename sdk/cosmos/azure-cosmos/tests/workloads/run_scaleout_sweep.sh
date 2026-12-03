@@ -8,13 +8,7 @@
 #   traffic is not controlled by this script. The report sums per-process average
 #   rates, which need aligned intervals before claiming exact account throughput.
 #
-# REPEATABILITY (why the rep loop and ABBA order):
-#   A single pass can be fooled by time drift (a quieter minute on Cosmos) or by
-#   order (whichever engine ran first got the fresh box). With SCALEOUT_REPEATS>1
-#   the whole ladder is repeated; scaleout_report.py pools the reps and prints
-#   their spread so a headline number is shown to be stable, not lucky. When more
-#   than one backend is swept, the backend ORDER is flipped every other rep (ABBA:
-#   A B / B A / A B ...) so engine and running-order are decorrelated.
+# REPEATABILITY: scaleout_report.py pools repeated ladders and reports their spread.
 #
 # RU BUDGET:
 #   Inspect actual returned charges and throttling before attributing low gains
@@ -31,7 +25,7 @@
 #                             Run reads and writes as SEPARATE invocations if their
 #                             knees differ (e.g. read c256, upsert c512).
 #       SCALEOUT_N_LEVELS     process-count ladder (default "1 2 4 8 12 16").
-#       SCALEOUT_BACKENDS     backends to sweep (default "rust").
+#       SCALEOUT_BACKENDS     must be "rust" if set.
 #       SCALEOUT_REPEATS      passes over the whole ladder (default 1; use 3 to
 #                             prove the curve is not a time/order artifact).
 # ---------------------------------------------------------------------------
@@ -70,7 +64,8 @@ fi
 
 CONC="${SCALEOUT_CONCURRENCY:-256}"
 read -r -a N_LEVELS <<< "${SCALEOUT_N_LEVELS:-1 2 4 8 12 16}"
-read -r -a BACKENDS <<< "${SCALEOUT_BACKENDS:-rust}"
+[[ "${SCALEOUT_BACKENDS-rust}" == rust ]] || { echo "ERROR: SCALEOUT_BACKENDS must be rust." >&2; exit 2; }
+BACKENDS=(rust)
 REPEATS="${SCALEOUT_REPEATS:-1}"
 perf_require_positive "${DURATION_SECONDS}" "${REPEATS}" "${CONC}" "${N_LEVELS[@]}"
 
@@ -99,7 +94,7 @@ echo "    host = ${host_name}"
 echo "    target = ${COSMOS_DATABASE}/${COSMOS_CONTAINER}"
 echo "    ops = ${OPERATIONS[*]}, pinned concurrency C* = ${CONC}"
 echo "    process ladder N = ${N_LEVELS[*]} (peak ${max_n} parallel processes)"
-echo "    backends = ${BACKENDS[*]}, repeats = ${REPEATS} (ABBA order when >1 backend)"
+echo "    backends = ${BACKENDS[*]}, repeats = ${REPEATS}"
 echo "    per N-point = ${DURATION_SECONDS}s; container = ${COSMOS_DATABASE}/${COSMOS_CONTAINER} @ ${COSMOS_THROUGHPUT} RU"
 echo "    logs -> ${LOG_DIR}"
 echo
@@ -107,17 +102,8 @@ echo
 overall_rc=0
 
 for (( rep=1; rep<=REPEATS; rep++ )); do
-  # ABBA: flip backend order every other rep so engine != running-order.
-  if (( rep % 2 == 1 )); then
-    order=("${BACKENDS[@]}")
-  else
-    order=()
-    for (( k=${#BACKENDS[@]}-1; k>=0; k-- )); do order+=("${BACKENDS[k]}"); done
-  fi
-  echo ">>> rep ${rep}/${REPEATS}: backend order = ${order[*]}"
-
   for op in "${OPERATIONS[@]}"; do
-    for bk in "${order[@]}"; do
+    for bk in "${BACKENDS[@]}"; do
       for n in "${N_LEVELS[@]}"; do
         echo "    op=${op} backend=${bk} N=${n} c=${CONC} rep=${rep}: launching ${n} process(es)"
         pids=()
@@ -125,7 +111,6 @@ for (( rep=1; rep<=REPEATS; rep++ )); do
           wid="scaleout-${op}-${bk}-c${CONC}-N${n}-r${rep}-p${i}-${STAMP}"
           log="${LOG_DIR}/${wid}.log"
           (
-            export COSMOS_BACKEND="${bk}"
             export WORKLOAD_OPERATIONS="${op}"
             export COSMOS_CONCURRENT_REQUESTS="${CONC}"
             export WORKLOAD_ARRIVAL_RATE="0"

@@ -26,13 +26,9 @@ import base64
 import json
 import platform
 import re
-import time
-import os
 from typing import Any, Optional, Tuple
-from ._constants import _Constants
 from ._version import VERSION
 
-# cspell:ignore ppcb
 # pylint: disable=protected-access
 
 
@@ -92,9 +88,6 @@ def get_index_metrics_info(delimited_string: Optional[str] = None) -> dict[str, 
     except (json.JSONDecodeError, ValueError):
         return {}
 
-def current_time_millis() -> int:
-    return int(round(time.time() * 1000))
-
 def add_args_to_kwargs(
         arg_names: list[str],
         args: Tuple[Any, ...],
@@ -150,45 +143,3 @@ def verify_exclusive_arguments(
     if len(keys_in_kwargs) > 1:
         raise ValueError(f"{format_list_with_and(keys_in_kwargs)} are exclusive parameters, "
                          f"please only set one of them.")
-
-def valid_key_value_exist(
-        kwargs: dict[str, Any],
-        key: str,
-        invalid_value: Any = None) -> bool:
-    """Check if a valid key and value exists in kwargs. It always checks if the value is not None and it will remove
-    from the kwargs the None value.
-
-    :param dict[str, Any] kwargs: The dictionary of keyword arguments.
-    :param str key: The key to check.
-    :param Any invalid_value: The value that is considered invalid. Default is None.
-    :return: True if the key exists and its value is not None, False otherwise.
-    :rtype: bool
-    """
-    if key in kwargs and kwargs[key] is None:
-        kwargs.pop(key)
-        return False
-
-    return key in kwargs and kwargs[key] is not invalid_value
-
-
-def get_user_agent_features(global_endpoint_manager: Any) -> str:
-    """
-    Check the account and client configurations in order to add feature flags
-    to the user agent using bitmask logic and hex encoding (matching .NET/Java).
-    
-    :param Any global_endpoint_manager: The GlobalEndpointManager instance.
-    :return: A string representing the user agent feature flags.
-    :rtype: str
-    """
-    feature_flag = 0
-    # Bitwise OR for feature flags
-    if global_endpoint_manager._database_account_cache is not None:
-        if global_endpoint_manager._database_account_cache._EnablePerPartitionFailoverBehavior is True:
-            feature_flag |= _Constants.UserAgentFeatureFlags.PER_PARTITION_AUTOMATIC_FAILOVER
-    ppcb_check = os.environ.get(
-        _Constants.CIRCUIT_BREAKER_ENABLED_CONFIG,
-        _Constants.CIRCUIT_BREAKER_ENABLED_CONFIG_DEFAULT
-    ).lower()
-    if ppcb_check == "true" or feature_flag > 0:
-        feature_flag |= _Constants.UserAgentFeatureFlags.PER_PARTITION_CIRCUIT_BREAKER
-    return f"| F{feature_flag:X}" if feature_flag > 0 else ""

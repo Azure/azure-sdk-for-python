@@ -56,11 +56,10 @@ from azure.cosmos._helpers import _item_arguments, _partition_key, _query_items,
 from azure.cosmos._helpers._change_feed import ChangeFeedPageState
 from azure.cosmos.aio._helpers._query_items import AsyncQueryPageIterator
 from azure.cosmos import _operation_deadline
-from azure.cosmos import _query_rust_routing as page_helpers
+from azure.cosmos import _metadata_feed_requests as page_helpers
 from azure.cosmos._helpers._document import serialize_document
 from azure.cosmos._helpers._client_context import ClientLastResponseHeaders, CosmosClientContext
 from azure.cosmos._helpers._response_parse import (
-    parse_backend_response,
     process_backend_response,
 )
 from azure.cosmos._helpers._item_operations import (
@@ -130,6 +129,7 @@ def test_client_context_field_is_named_adapter_rust():
     """
     assert [field.name for field in fields(CosmosClientContext)] == [
         "adapter", "defaults", "response_state", "telemetry_handlers", "diagnostic_logging", "tracing_attributes",
+        "container_metadata", "default_headers",
     ]
     adapter = MagicMock(spec=CosmosBackend)
     context = CosmosClientContext(adapter=adapter)
@@ -160,7 +160,6 @@ def test_page_contracts_have_no_query_only_aliases_rust(current, retired):
 @pytest.mark.parametrize(
     "current,retired",
     [
-        ("build_query_items_prepared_page_request", "build_query_items_prepared_query"),
         ("build_list_databases_page", "build_list_databases_prepared_query"),
         ("build_query_databases_page", "build_query_databases_prepared_query"),
         ("build_list_containers_page", "build_list_containers_prepared_query"),
@@ -228,7 +227,6 @@ def test_item_argument_module_has_no_retired_file_name_rust():
     "module,current,retired",
     [
         (_read_all_items, "validate_read_all_continuation_token", "validate_bookmark"),
-        (_query_items, "reject_rust_continuation_token", "reject_rust_bookmark"),
         (_partition_key, "serialize_partition_key_for_continuation", "partition_key_bookmark_value"),
         (_response_parse, "ResponseHeaderAccumulator", "ReadItemsHeaders"),
         (ChangeFeedPageState, "encode_continuation_token", "bookmark"),
@@ -325,11 +323,28 @@ def test_retired_helpers_have_no_forwarding_modules_rust():
         "_auto_id",
         "_options",
         "_request_headers",
+        "_legacy_partition_key",
         "_container_rid",
     ):
         assert not (directory / f"{name}.py").exists()
-    for name in ("_legacy_partition_key", "_paths", "_resource_validation"):
+    for name in ("_paths", "_resource_validation"):
         assert (directory / f"{name}.py").exists()
+
+
+def test_old_python_request_path_modules_are_gone_rust():
+    """All requests go through Rust, so the files for the old Python request path must
+    not come back.
+    """
+    package = Path(_item_prep.__file__).parent.parent
+    for relative in (
+        "_backend/legacy.py",
+        "aio/_backend/legacy.py",
+        "_helpers/_legacy_item_operations.py",
+        "aio/_helpers/_legacy_item_operations.py",
+        "_change_feed/composite_continuation_token.py",
+        "_change_feed/feed_range_composite_continuation_token.py",
+    ):
+        assert not (package / relative).exists(), relative
 
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
@@ -512,22 +527,21 @@ def test_serializer_never_generates_ids_rust(monkeypatch):
     generate.assert_not_called()
 
 
-def test_parser_does_not_change_headers_or_take_extra_arguments_rust():
+def test_processing_preserves_original_response_headers_and_body_rust():
     """Reading a reply does not change its headers, not even to add diagnostics, and
     changing the parsed result does not change the original bytes. Header values are
-    returned as strings. The parser takes the reply as its only argument.
+    returned as strings.
     """
     headers = CaseInsensitiveDict({"x-ms-request-charge": 2.5})
     response = BackendResponse(
         200, 0, headers, b'{"nested":{"value":1}}', {"region": "west"}
     )
-    parsed = parse_backend_response(response)
+    parsed = process_backend_response(response)
     assert headers["x-ms-request-charge"] == 2.5
     assert "x-ms-cosmos-sdk-diagnostics" not in headers
     assert parsed.get_response_headers()["x-ms-request-charge"] == "2.5"
     parsed["nested"]["value"] = 2
     assert response.body == b'{"nested":{"value":1}}'
-    assert list(inspect.signature(parse_backend_response).parameters) == ["response"]
 
 
 @pytest.mark.parametrize(
@@ -557,7 +571,7 @@ def test_completion_checks_timeout_without_hook_and_has_no_old_names_rust(
     """Finishing a call checks the time limit even when there is no hook. The older
     name for this step, and a copy of it in another file, no longer exist.
     """
-    result = parse_backend_response(BackendResponse(200, 0, {}, b"{}"))
+    result = process_backend_response(BackendResponse(200, 0, {}, b"{}"))
     check = MagicMock(side_effect=CosmosClientTimeoutError())
     monkeypatch.setattr(_response_parse, "remaining_timeout", check)
     with pytest.raises(CosmosClientTimeoutError):
@@ -722,7 +736,7 @@ def test_invalid_page_function_fails_before_client_setup_rust(
         side_effect=AssertionError("client setup or single-page call must not run")
     )
     monkeypatch.setattr(adapter, "_ensure_driver_handle", must_not_run)
-    fake_module = SimpleNamespace(query_items=must_not_run, query_items_async=must_not_run)
+    fake_module = SimpleNamespace()
     export_name = ("fetch_page_with_cursor" if uses_cursor else "query_containers") + (
         "_async" if async_mode else ""
     )

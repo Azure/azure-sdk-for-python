@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copies of the async transactional-batch tests that seed items with upsert_item.
+"""Async transactional-batch tests that seed items with upsert_item.
 
 Setup owns a unique database (key-authenticated Rust client for containers, Rust data
 client for item operations) and always deletes it. Test bodies are unchanged.
@@ -29,8 +29,6 @@ def get_subpartition_item(item_id):
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
-    """Rust-path copies of tests/test_transactional_batch_async.py::TestTransactionalBatchAsync."""
-
     configs = TestSettings
     host = configs.host
     masterKey = configs.masterKey
@@ -38,14 +36,14 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.TEST_DATABASE_ID = unique_database_id("upsert-batch-async")
         # Key-auth client for control-plane (database and container create/delete)
-        self.key_client = CosmosClient(self.host, self.masterKey, _backend="rust")
+        self.key_client = CosmosClient(self.host, self.masterKey)
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
         self.key_database = await self.key_client.create_database(self.TEST_DATABASE_ID)
         self.addAsyncCleanup(self.key_client.delete_database, self.TEST_DATABASE_ID)
 
         # Data client for data-plane operations (batch execute, create_item, read, etc.)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self.test_database = self.client.get_database_client(self.TEST_DATABASE_ID)
@@ -60,7 +58,6 @@ class TestTransactionalBatchAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_database.delete_container(container_id)
 
     async def test_batch_subpartition_rust(self):
-        # Source: tests/test_transactional_batch_async.py::TestTransactionalBatchAsync.test_batch_subpartition
         cid = "batch_subpartition" + str(uuid.uuid4())
         container = await self._create_container_for_test(
             cid, PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"))

@@ -67,7 +67,7 @@ def probe_ids(index):
 
 
 try:
-    client = CosmosClient(uri, key, _backend="core-python")
+    client = CosmosClient(uri, key)
     container = (
         client
         .get_database_client(database)

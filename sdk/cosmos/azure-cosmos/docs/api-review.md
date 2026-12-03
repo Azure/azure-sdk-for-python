@@ -37,6 +37,7 @@ This document covers customer-visible API decisions.
   - `ContainerProxy.upsert_item` - Creating or replacing an order
   - `ContainerProxy.replace_item` - Replacing an existing order
   - [`ContainerProxy.delete_item`](#containerproxydelete_item) - Deleting one order
+  - [`ContainerProxy.delete_all_items_by_partition_key`](#containerproxydelete_all_items_by_partition_key) - Deleting all orders for one partition key
   - `ContainerProxy.patch_item` - Patch compatibility decisions
   - [`ContainerProxy.execute_item_batch`](#containerproxyexecute_item_batch) - Submitting a transactional batch
 - Throughput management
@@ -99,7 +100,6 @@ This document covers customer-visible API decisions.
 
 ## Client setup and navigation
 
-<a id="22---excluding-resource-tokens-and-cosmos-user-and-permission-apis"></a>
 <a id="cosmosclient-construction"></a>
 
 ### `CosmosClient(...)`
@@ -113,7 +113,7 @@ database, or container, or establish permission to access every resource.
 client = CosmosClient(
     endpoint,
     credential=key,
-    consistency_level="Session",
+    read_consistency_strategy="Session",
     preferred_locations=["East US"],
 )
 ```
@@ -121,6 +121,22 @@ client = CosmosClient(
 **Supported credentials:** An account-key string, `{"masterKey": key}`, or a
 Microsoft Entra token credential. Reuse the client for later operations and
 close it when finished. The async client uses `async with` for its lifetime.
+
+<a id="read-consistency-strategy"></a>
+
+**Choosing how to read an item.** If the customer app creates `CosmosClient`
+with `read_consistency_strategy="Session"`, its reads use `Session` unless a
+read specifies another strategy. Passing `"Default"` on one read uses the
+account's default for that read only. Omitting the option (or passing `None`)
+on both the client and the read also uses the account default.
+
+The accepted names are `Default`, `Eventual`, `Session`, `LatestCommitted`,
+and `GlobalStrong`. `GlobalStrong` requires a Strong account with only one
+write region. Writes do not accept a read strategy. The SDK rejects the old
+`consistency_level` keyword and `consistencyLevel` request option, even when
+set to `None`. Do not replace `BoundedStaleness` with `LatestCommitted`:
+reading the latest data committed in one region does not bound how far it
+can lag another region.
 
 **Throttle retry waiting threshold in seconds**
 
@@ -183,12 +199,8 @@ behavior. An unchanged policy with the default `None` remains usable.
 Rejection happens before backend or connection creation and does not mutate
 the supplied policy.
 
-The legacy Python backend retains the fixed-delay setting and its existing
-behavior. Rust still supports `retry_throttle_total` and
+Rust still supports `retry_throttle_total` and
 `throttle_retry_wait_threshold_seconds`; neither is a fixed-delay replacement.
-This closes only the fixed-delay requirement in the
-CosmosClient walkthrough,
-not its hedged-read execution controls.
 
 **Connection/read retry counts are rejected on Rust pending review.** Alpha
 Bank supplies `retry_connect=0` and `retry_read=0` because it does not want
@@ -198,44 +210,30 @@ the SDK cannot provide.
 
 Rust-backed synchronous and asynchronous constructors, including their
 `from_connection_string` factories, now raise `TypeError` when either keyword
-is present. This includes `None`, zero and positive counts, whether Rust is
-selected by argument or environment. The error identifies the keyword and
-tells the customer to omit it. Rejection happens before constructing the
-legacy connection policy, backend or connection; the SDK does not configure
-a legacy retry count and then ignore it for Rust requests.
+is present. This includes `None`, zero and positive counts. The error
+identifies the keyword and tells the customer to omit it.
 
 Omitting the keywords leaves the driver's retry behavior unchanged; it does
-not disable retries. Legacy Python continues to honor these settings.
+not disable retries.
 This is an interim safeguard, not a permanent compatibility exclusion:
-The connection/read requirements in
-Gap 33 remain open
+The connection/read requirements are currently being tracked (Gap 33)
 until driver support or an explicit exclusion is agreed.
 It does not change retry-delay settings. Customer-supplied retry code has
 the separate guard described below.
 
-**Custom retry-policy keyword is guarded on Rust only.** Alpha Bank supplies
-`connection_retry_policy=bank_policy` because it needs its Python code to
-handle the order request. Rust does not execute that policy, so the
-sync/async constructors and connection-string factories now reject the
-keyword with `TypeError`, including `None`, before building the legacy
-connection policy, backend or connection. This applies to Rust selection
-through an argument or environment. Omit the keyword to use the driver's
-existing behavior, not an equivalent execution of the customer's code.
+**Customer retry policies do not run on database requests.** If Alpha Bank
+passes `connection_retry_policy=bank_policy`, both clients raise `TypeError`
+during construction. Even `connection_retry_policy=None` is rejected. The
+async client also rejects a non-`None` `connection_policy.ConnectionRetryConfiguration`.
+The same rules apply to `from_connection_string`. Omitting the keyword and
+leaving the async field at `None` uses the driver's retries, not the bank's code.
 
-The synchronous legacy route remains usable with its existing deprecation
-warning. **Retain legacy support until the driver team confirms the feature
-will not be implemented**, then handle retirement as a separate change.
-No such confirmation or legacy retirement is recorded here. The async
-`connection_policy.ConnectionRetryConfiguration` route is unchanged and
-remains a separate unresolved input. The problem is silently ignored policy
-code, not a Rust order read falling back to legacy execution.
-
-The ten-bite constructor walkthrough
-introduces these settings from Alpha Bank's customer need, including the
-per-call versus shared execution limits, retry counts, waiting thresholds,
-the delay settings shared by connection and response-read retries, and
-customer-supplied retry code. Former Gap 27 is merged into its
-Bite 10.
+**Earlier decision and current status:** The review called for keeping legacy
+policy execution until the driver team confirmed it would not implement the
+feature. This build retired the legacy backend without a recorded confirmation.
+That removes the old execution route; it does not approve permanently dropping
+customer policies. This is currently being tracked (Gap 33) pending driver
+support or an explicit compatibility decision.
 
 **Resource-token authentication is omitted.** The Rust driver supports account
 keys and Entra, not Cosmos resource tokens. Both backends reject resource-token
@@ -284,9 +282,7 @@ rule applies through `from_connection_string` and when explicitly assigning
 
 Omit these switches and leave those policy fields unset. An untouched policy
 can still group supported settings. Preferred and excluded regions remain
-supported, but are not replacements for the excluded switches. The retained
-`core-python` comparison backend continues to honor them; its code is not
-retired by this decision.
+supported, but are not replacements for the excluded switches.
 
 <a id="first-use-initialization-deadlines"></a>
 
@@ -299,7 +295,6 @@ the same result or failure; after failure, a later call can retry acquisition.
 This bounds the customer's acquisition wait, not the lifetime of a synchronous
 credential callback or native setup.
 
-<a id="1---connection-string-client-creation"></a>
 <a id="connection-string-client-creation"></a>
 <a id="cosmosclientfrom_connection_string"></a>
 
@@ -353,7 +348,7 @@ Entra credential; Entra authentication itself remains supported.
 ```python
 # Choose the embedded key.
 client = CosmosClient.from_connection_string(
-    connection_string, consistency_level="Session"
+    connection_string, read_consistency_strategy="Session"
 )
 
 # Alternative: choose a separate credential without a connection string.
@@ -375,7 +370,7 @@ they do not mean that those invalid values previously created a usable client.
 | Kind of change | Customer input | Required action or error |
 |---|---|---|
 | Credential-source decision | A separate `credential` is supplied | Omit it to use the embedded key, or use `CosmosClient(endpoint, credential=...)` for a separate credential. |
-| Sync/async argument alignment | Optional values are passed without names | Name the setting, for example `consistency_level="Session"`. Only `conn_str` may be positional. |
+| Sync/async argument alignment | Optional values are passed without names | Name the setting, for example `read_consistency_strategy="Session"`. Only `conn_str` may be positional. |
 | Consistent validation | The endpoint or key is missing or empty | Correct the connection string. The SDK raises `ValueError` before client construction; a separate credential cannot replace a missing key. |
 | Clear error for an invalid type | The connection string is not a string | Supply a string. The SDK raises an explicit `TypeError` instead of failing while trying to use a string operation on that value. |
 | Clear error for malformed text | A setting does not use `name=value` | Separate valid settings with semicolons. The SDK raises `ValueError` without including the supplied key or connection string in the error. |
@@ -389,13 +384,12 @@ def from_connection_string(
     cls,
     conn_str: str,
     *,
-    consistency_level: Optional[str] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any
 ) -> "CosmosClient":
     ...
 ```
 
-<a id="21---getting-a-database-client-from-properties"></a>
 <a id="database-client-from-properties"></a>
 <a id="cosmosclientget_database_client"></a>
 
@@ -548,7 +542,6 @@ container property reads.
 
 
 
-<a id="2---creating-a-database"></a>
 <a id="cosmosclientcreate_database"></a>
 
 ### `CosmosClient.create_database`
@@ -857,7 +850,6 @@ to the creation-response headers. These return forms already exist.
 
 
 
-<a id="3---creating-a-database-if-it-does-not-exist"></a>
 <a id="cosmosclientcreate_database_if_not_exists"></a>
 
 ### `CosmosClient.create_database_if_not_exists`
@@ -1106,7 +1098,6 @@ Returning only the database object remains the default.
 Its properties and headers come from the final successful response
 described above.
 
-<a id="4---listing-databases"></a>
 <a id="cosmosclientlist_databases"></a>
 
 ### `CosmosClient.list_databases`
@@ -1332,6 +1323,7 @@ def list_databases(
     initial_headers: Optional[dict[str, str]] = None,
     response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
     throughput_bucket: Optional[int] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any,
 ) -> AsyncItemPaged[dict[str, Any]]:
     ...
@@ -1341,7 +1333,6 @@ The method uses `def` because it returns the iterator immediately. The
 synchronous client accepts the same arguments and returns
 `ItemPaged[dict[str, Any]]`, consumed with `for`.
 
-<a id="5---querying-databases"></a>
 <a id="cosmosclientquery_databases"></a>
 
 ### `CosmosClient.query_databases`
@@ -1510,6 +1501,7 @@ def query_databases(
     initial_headers: Optional[dict[str, str]] = None,
     response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
     throughput_bucket: Optional[int] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any,
 ) -> AsyncItemPaged[Any]:
     ...
@@ -1517,7 +1509,6 @@ def query_databases(
 
 The synchronous client accepts the same arguments and returns `ItemPaged[Any]`.
 
-<a id="6---deleting-a-database"></a>
 <a id="cosmosclientdelete_database"></a>
 
 ### `CosmosClient.delete_database`
@@ -1694,7 +1685,6 @@ The asynchronous signature is unchanged; the proposed rejection of
 The synchronous client uses the same named optional arguments and return
 type; its database-properties annotation is `Mapping[str, Any]`.
 
-<a id="7---reading-database-properties"></a>
 <a id="databaseproxyread"></a>
 
 ### `DatabaseProxy.read`
@@ -1891,6 +1881,7 @@ async def read(
     self,
     *,
     initial_headers: Optional[dict[str, str]] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any,
 ) -> CosmosDict:
     ...
@@ -1899,12 +1890,11 @@ async def read(
 `CosmosDict` is the dictionary-like result containing database properties
 and exposing response headers through `get_response_headers()`.
 
-The asynchronous signature is unchanged; the proposed rejection of
-`session_token` changes which arguments are accepted through `**kwargs`.
+The proposed rejection of `session_token` also changes which arguments are
+accepted through `**kwargs`.
 
 ## Container operations
 
-<a id="8---creating-a-container"></a>
 <a id="databaseproxycreate_container"></a>
 
 ### `DatabaseProxy.create_container`
@@ -2121,7 +2111,6 @@ The response hook runs once for the creation response. If that response is
 empty, the hook receives empty properties and creation headers, not the later
 read's result.
 
-<a id="9---creating-a-container-if-it-does-not-exist"></a>
 <a id="databaseproxycreate_container_if_not_exists"></a>
 
 ### `DatabaseProxy.create_container_if_not_exists`
@@ -2269,7 +2258,6 @@ conflict reread, with copied headers and properties. For a creation response
 without properties, the hook receives empty properties and creation headers,
 not the later properties read's result.
 
-<a id="10---deleting-a-container"></a>
 <a id="databaseproxydelete_container"></a>
 
 ### `DatabaseProxy.delete_container`
@@ -2464,7 +2452,6 @@ unchanged. Existing container-proxy inputs are unchanged. A properties
 mapping without `id` still raises `KeyError`; a bare integer such as
 `get_container_client(123)` still raises `TypeError`.
 
-<a id="12---listing-containers"></a>
 <a id="databaseproxylist_containers"></a>
 
 ### `DatabaseProxy.list_containers`
@@ -2582,12 +2569,12 @@ def list_containers(
     response_hook: Optional[
         Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]
     ] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any,
 ) -> AsyncItemPaged[dict[str, Any]]:
     ...
 ```
 
-<a id="13---querying-containers"></a>
 <a id="databaseproxyquery_containers"></a>
 
 ### `DatabaseProxy.query_containers`
@@ -2705,6 +2692,7 @@ def query_containers(
     response_hook: Optional[
         Callable[[Mapping[str, Any], AsyncItemPaged[Any]], None]
     ] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any,
 ) -> AsyncItemPaged[Any]:
     ...
@@ -2714,7 +2702,6 @@ Use `async for`, without awaiting `query_containers()` itself. The synchronous
 client follows the same argument rules and returns, and supplies to the hook,
 an `ItemPaged[Any]`.
 
-<a id="14---replacing-container-settings"></a>
 <a id="databaseproxyreplace_container"></a>
 
 ### `DatabaseProxy.replace_container`
@@ -2814,7 +2801,6 @@ async def replace_container(
     ...
 ```
 
-<a id="15---reading-container-properties"></a>
 <a id="containerproxyread"></a>
 
 ### `ContainerProxy.read`
@@ -2838,8 +2824,8 @@ and `populate_query_metrics` raise `TypeError`. Retired keywords are rejected
 even when set to `None` or `False`; this also covers `sessionToken` and
 `populateQueryMetrics` inside `request_options` or `feed_options`.
 Unsupported per-call settings and header overrides raise `TypeError`, not
-`NotImplementedError`. Invalid values, such as an unrecognized consistency
-name in request options, raise `ValueError`. The customer app must remove or
+`NotImplementedError`. An unrecognized `read_consistency_strategy` name
+raises `ValueError`. The customer app must remove or
 correct the unsupported input.
 
 **Customer migration:** Pass supported options by keyword, for example
@@ -2900,6 +2886,7 @@ async def read(
     priority: Optional[Literal["High", "Low"]] = None,
     initial_headers: Optional[dict[str, str]] = None,
     response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any
 ) -> CosmosDict:
     ...
@@ -2925,7 +2912,6 @@ uses the ordinary query path. Removing script management does not delete
 saved service definitions or provide a replacement for stored-procedure
 execution. No scripting parity work is required for this release.
 
-<a id="36---excluding-the-public-system-key-property"></a>
 <a id="containerproxyis_system_key"></a>
 
 ### `ContainerProxy.is_system_key`
@@ -2970,7 +2956,6 @@ This is a release-scope decision, not a request for new Rust driver support.
 
 ## Item operations and queries
 
-<a id="17---creating-an-item"></a>
 <a id="containerproxycreate_item"></a>
 
 ### `ContainerProxy.create_item`
@@ -3188,7 +3173,6 @@ async def create_item(
     ...
 ```
 
-<a id="16---reading-an-item"></a>
 <a id="containerproxyread_item"></a>
 
 ### `ContainerProxy.read_item`
@@ -3269,6 +3253,7 @@ item rather than expecting item properties in the empty result.
 | Pre- and post-triggers | See the trigger exclusion. |
 | `raw_request_hook` and `raw_response_hook` | See the raw-hook removal. |
 | Read hedging | Use the threshold-only read contract, not create's write-hedging exclusion. |
+| Read consistency | Use the [read strategy](#read-consistency-strategy) to override the client setting for this read. |
 | Older partitionless/system-key containers | See the container compatibility exclusion. |
 | Complete original service response headers | See the response-header contract. |
 | Unsupported settings | Apply the explicit-error, no-fallback contract. |
@@ -3307,6 +3292,7 @@ async def read_item(
     throughput_bucket: Optional[int] = None,
     availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
     response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any
 ) -> CosmosDict:
     ...
@@ -3314,14 +3300,8 @@ async def read_item(
 
 **Related migration requirements**
 
-Read consistency and throttle-retry totals remain tracked in
-gap 8 and
-gap 29, not as approved API
-changes. See migration status
-for the remaining gaps and live verification
-for comparison evidence.
+Missing throttle-retry totals are currently being tracked (Gap 29).
 
-<a id="18---reading-known-items"></a>
 <a id="containerproxyread_items"></a>
 
 ### `ContainerProxy.read_items`
@@ -3389,7 +3369,7 @@ async def read_items(
     self,
     items: Sequence[Tuple[str, PartitionKeyType]],
     *,
-    consistency_level: Optional[str] = None,
+    read_consistency_strategy: Optional[str] = None,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
     excluded_locations: Optional[list[str]] = None,
@@ -3401,7 +3381,6 @@ async def read_items(
     ...
 ```
 
-<a id="19---reading-every-item"></a>
 <a id="containerproxyread_all_items"></a>
 
 ### `ContainerProxy.read_all_items`
@@ -3464,8 +3443,6 @@ Legacy sync could fail when given an ordinary hook; V5 calls it. As before,
 both clients call `clear()` before iteration if the reusable hook evaluates
 to `True` and provides that method.
 
-<a id="30---query-execution-defaults-and-unordered-distinct-compatibility"></a>
-<a id="30---requiring-a-finite-window-for-unordered-distinct"></a>
 <a id="containerproxyquery_items"></a>
 
 ### `ContainerProxy.query_items`
@@ -3515,14 +3492,12 @@ value across partitions. In V5, iterating `SELECT DISTINCT VALUE c.status FROM c
 without a total-result limit raises `ValueError` (400/20125), even with
 `max_item_count=1`. Page size controls delivery, not the total result.
 Use a supported `TOP` or `LIMIT` only if a partial answer is acceptable:
-`TOP 2` can omit a third status. See [Azure/azure-sdk-for-rust#5675, item 1](https://github.com/Azure/azure-sdk-for-rust/issues/5675).
+`TOP 2` can omit a third status. This is currently being tracked in Azure/azure-sdk-for-rust#5675, item 1.
 
-**Open differences.** See [Gap 30](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-30)
-for aggregate, vector search, response-hook, sort and continuation-token differences.
-For query advice and Gateway V2 diagnostics, see
-[Gap 36](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-36).
+**Open differences.** Aggregate, vector search, response-hook, sort and
+continuation-token differences are currently being tracked (Gap 30).
+Query advice and Gateway V2 diagnostics are currently being tracked (Gap 36).
 
-<a id="20---polling-item-changes"></a>
 <a id="containerproxyquery_items_change_feed"></a>
 
 ### `ContainerProxy.query_items_change_feed`
@@ -3627,7 +3602,6 @@ The [shared item-write restrictions](#create-item-other-changes),
 [custom header rules](#create-item-custom-headers) apply to upsert as well.
 See also the [exception to handle when all regions are unavailable](#regional-outage-exception-compatibility).
 
-<a id="29---replacing-an-existing-order"></a>
 <a id="containerproxyreplace_item"></a>
 
 ### `ContainerProxy.replace_item`
@@ -3702,8 +3676,32 @@ missing. To delete only the version the app read, use the same
   [create](#create-item-option-mappings), the SDK does not modify the
   caller's options dictionary.
 
-<a id="33---persisting-patch-tracking-information-in-the-customers-order"></a>
-<a id="34---accepting-more-than-ten-patch-instructions"></a>
+<a id="containerproxydelete_all_items_by_partition_key"></a>
+
+### `ContainerProxy.delete_all_items_by_partition_key`
+
+On an account with partition-key deletion enabled,
+`orders.delete_all_items_by_partition_key("customer-17")` still starts background
+deletion of that customer's orders when the container is partitioned by `/customerId`.
+Both clients return `None` when the service accepts the request, not when deletion
+finishes. For a hierarchical key, supply every component; a prefix is not enough.
+`partition_key=None` targets the null key, not every partition.
+
+**What changes for callers**
+
+- For trigger removal and the `response_hook` contract, including the explicit
+  async keyword, see [deleting one order](#containerproxydelete_item).
+  The same [custom-header](#create-item-custom-headers) and
+  [caller-owned options](#create-item-option-mappings) rules apply.
+- As with [other item writes](#create-item-other-changes), raw hooks, per-call
+  retry controls and write hedging are not supported. For this method, omit
+  `retry_write`, `availability_strategy` and `connection_timeout`: supplying
+  any of those keywords raises `TypeError`, even with `None` or `False`.
+
+Unlike a single-item delete, `etag` and `match_condition` remain deprecated
+on this method. Passing `None` sets no condition. A non-`None` value warns;
+an ETag without a match condition still raises `ValueError`.
+
 <a id="containerproxypatch_item"></a>
 
 ### `ContainerProxy.patch_item`
@@ -3715,8 +3713,8 @@ missing. To delete only the version the app read, use the same
   raises `TypeError`. Unknown keyword arguments also raise `TypeError`.
 - To patch only the version you read, use the [ETag condition for
   replacement](#containerproxyreplace_item). Conflicting If-Match values raise
-  `ValueError`. [If-None-Match](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-16)
-  raises `TypeError`.
+  `ValueError`. If-None-Match raises `TypeError`;
+  this is currently being tracked (Gap 16).
 - Without `filter_predicate`, a patch can now contain more than ten operations.
   With `filter_predicate`, the limit is still ten: an eleventh operation causes
   the whole patch to fail with HTTP 400, leaving the item unchanged.
@@ -3731,9 +3729,9 @@ missing. To delete only the version the app read, use the same
 
 - Incrementing an order's `refund_attempts` from `5` to `6` now adds
   `_azsdkPatchTracking` to the returned order and to later reads. Previously,
-  only the counter changed among the order's application fields. For counters
-  that already contain a fraction, see the separate
-  [integer increment limitation](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-17).
+  only the counter changed among the order's application fields. The integer
+  increment limitation for counters that already contain a fraction is
+  currently being tracked (Gap 17).
 
 <a id="containerproxyexecute_item_batch"></a>
 
@@ -3768,7 +3766,6 @@ for triggers, raw hooks, retries and write hedging, the
 
 ## Throughput management
 
-<a id="31---keeping-database-throughput-results-independent-of-response-hooks"></a>
 <a id="databaseproxyget_throughput"></a>
 
 ### `DatabaseProxy.get_throughput`
@@ -3794,9 +3791,9 @@ for how edits inside the hook affect the result.
 **Related changes:** [Removal of `DatabaseProxy.read_offer`](#databaseproxyread_offer)
 is approved. See the [operation timeout](#database-create-operation-timeout)
 and [unsupported settings](#unsupported-settings-no-longer-silently-change-the-selected-backend) sections for
-the shared argument rules. For response headers, see the
-[success-header decision](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-12) and
-the [open throttle-retry totals gap](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-29).
+the shared argument rules. Response-header
+differences are currently being tracked (Gap 12), as are missing
+throttle-retry totals (Gap 29).
 
 **Async signature for review**
 
@@ -3807,6 +3804,7 @@ async def get_throughput(
     response_hook: Optional[
         Callable[[Mapping[str, Any], list[dict[str, Any]]], None]
     ] = None,
+    read_consistency_strategy: Optional[str] = None,
     **kwargs: Any,
 ) -> ThroughputProperties:
     ...
@@ -3820,7 +3818,6 @@ The synchronous client accepts the same arguments.
 
 **Omitted.** Use `DatabaseProxy.get_throughput` instead. Accessing the removed alias raises `AttributeError`.
 
-<a id="32---reading-container-throughput-without-changing-the-result-or-execution-path"></a>
 <a id="containerproxyget_throughput"></a>
 
 ### `ContainerProxy.get_throughput`
@@ -3919,7 +3916,6 @@ rather than `AttributeError`. Change the shared capacity on the database instead
 
 ## Feed ranges and session consistency
 
-<a id="27---discovering-ranges-for-parallel-order-reads"></a>
 <a id="containerproxyread_feed_ranges"></a>
 
 ### `ContainerProxy.read_feed_ranges`
@@ -3961,7 +3957,7 @@ not guarantee they are fresh: a failed refresh can return the previous ranges
 without an error. When no ranges are available, the original service error
 details can be lost. `get_response_headers()` exposes available headers, not
 the charge and activity ID for every fetch. These limitations and the missing
-response hook remain open under [Gap 20](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-20).
+response hook are currently being tracked (Gap 20).
 
 <a id="containerproxyget_latest_session_token"></a>
 
@@ -4008,7 +4004,6 @@ one-element list. The two forms now produce the same range. Whether that
 equivalence should be guaranteed is still under review; use the list when
 you mean a prefix.
 
-<a id="35---rejecting-unsupported-subset-inputs-without-legacy-fallback"></a>
 <a id="containerproxyis_feed_range_subset"></a>
 
 ### `ContainerProxy.is_feed_range_subset`
@@ -4133,7 +4128,6 @@ The `Permission` and `PermissionMode` types and `resource_token_expiry_seconds` 
 
 **Omitted on both synchronous and asynchronous clients, on both backends.** Cosmos users and resource permissions belong to the unsupported resource-token model.
 
-<a id="26---reviewing-conflict-resolution-separately-from-container-management"></a>
 
 ## Conflicts
 
@@ -4146,7 +4140,6 @@ The `Permission` and `PermissionMode` types and `resource_token_expiry_seconds` 
 
 If your app handles unresolved conflict records, keep that workflow on an SDK version that exposes these methods. Setting the container’s conflict-resolution policy controls how the service resolves competing writes; neither that setting nor the management API lets the app read or delete a conflict record.
 
-<a id="23---omitting-stored-procedures-without-confusing-management-and-execution"></a>
 
 ## Stored procedures
 
@@ -4198,7 +4191,6 @@ the stored-procedure-based multi-master sample path have been removed.
 
 **Excluded from both synchronous and asynchronous Rust-backed clients.** Stored-procedure management and execution are outside this release's scope.
 
-<a id="25---reviewing-trigger-management-separately-from-item-writes"></a>
 
 ## Triggers
 
@@ -4245,7 +4237,6 @@ Trigger invocation is excluded on item operations as well: `pre_trigger_include`
 
 **Excluded from both synchronous and asynchronous Rust-backed clients.** Trigger management and invocation are outside this release's scope.
 
-<a id="24---reviewing-udf-management-separately-from-query-use"></a>
 
 ## User-defined functions
 
@@ -4374,8 +4365,7 @@ separate open requirement.
 The chosen Rust timeout model intentionally excludes legacy read-inactivity
 timers and per-operation transport overrides. Connection and independent
 data/metadata whole HTTP-attempt limits are configured through
-`ConnectionPoolOptions` on `CosmosRuntime`. These settings are implemented;
-gap 17 is closed by design, not pending equivalent legacy driver controls.
+`ConnectionPoolOptions` on `CosmosRuntime`. These settings are implemented.
 
 Client-default and per-call overall budgets are separate from runtime HTTP limits:
 
@@ -4464,9 +4454,6 @@ No returned summary means no summary record, including response-less failures
 or cancellation before a result is returned. Logging-handler failures are
 reported without changing the database result.
 
-The first-principles sequence and concrete setup are in
-the telemetry walkthrough.
-
 ### Rust request-attempt spans retain customer tracing attributes
 
 Constructor `tracing_attributes` supplies request-span defaults, preserving the
@@ -4501,10 +4488,6 @@ The remaining driver requirement is a supported production request-observation
 interface at a defined phase, followed by faithful binding/wrapper integration.
 The wrapper does not invent an HTTP request, use test-only hooks, or treat the
 new guard as closing that requirement.
-
-See the tracing-setting example.
-The request-naming bite
-provides the concrete input/output example and pinned-source evidence.
 
 ### Rust diagnostic coverage is explicit
 

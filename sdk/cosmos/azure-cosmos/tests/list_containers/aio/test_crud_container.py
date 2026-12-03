@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied legacy container-listing assertions with _backend="rust".
+"""Legacy container-listing assertions on the Rust client.
 
 This aio copy retains the source assertions and owns its setup database.
 Method-level Source comments identify the originals. Cleanup is registered
@@ -37,7 +37,7 @@ KEY = os.environ.get(
 class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addAsyncCleanup(self.key_client.close)
         self._database_id = "list_containers_legacy_async_" + str(uuid.uuid4())
         self.addAsyncCleanup(self._delete_owned_database)
@@ -54,8 +54,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         Retain the original before/after listing assertion with its client setting.
         """
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_collection_crud_async
-        client = CosmosClient(HOST, KEY, _backend="rust", no_response_on_write=True)
+        client = CosmosClient(HOST, KEY, no_response_on_write=True)
         self.addAsyncCleanup(client.close)
         created_db = client.get_database_client(self._database_id)
         collections = [collection async for collection in created_db.list_containers()]
@@ -76,7 +75,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         Creation-hook header assertions are separate from this listing check.
         """
-        # Source: tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync.test_collection_crud_subpartition_async
         created_db = self.database_for_test
         collections = [collection async for collection in created_db.list_containers()]
         before_create_collections_count = len(collections)

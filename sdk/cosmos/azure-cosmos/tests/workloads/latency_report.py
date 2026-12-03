@@ -385,10 +385,9 @@ def main():
     )
     ap.add_argument(
         "--gate-backends",
-        default="core-python,rust",
+        default="rust",
         help="comma-separated backends the --point-read-gate shape checks apply "
-        "to (default core-python,rust). Narrow it only when the run "
-        "deliberately exercised one engine, e.g. BASELINE_BACKENDS=rust.",
+        "to (default rust). Include core-python to check historical comparisons.",
     )
     _driver_gate.add_cli_flag(ap)
     ap.add_argument("--workload-health", action="store_true",

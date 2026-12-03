@@ -5,15 +5,12 @@
 # -------------------------------------------------------------------------
 """Unit tests for the ``upsert_item`` request-prep path -- no network, no emulator.
 
-These pin the three helpers the migrated ``upsert_item`` adds:
+These tests cover request preparation and keyword handling:
 
 * ``prepare_upsert_item_request`` -- carries the body like create does (the
   id rides inside the body, which is serialised to JSON bytes), but it
   never generates an id and it can emit ``If-Match`` / ``If-None-Match`` from
   an access condition (an upsert honours ``etag`` / ``match_condition``).
-* ``build_upsert_item_request_options`` -- always sets
-  ``disableAutomaticIdGeneration`` and honours ``etag`` /
-  ``match_condition`` (folded into the ``accessCondition`` shape).
 * ``merge_upsert_replace_item_kwargs`` -- the shared upsert/replace keyword set:
   create's body-carrying keywords (it keeps ``no_response``) plus
   ``etag`` / ``match_condition``, and no
@@ -37,10 +34,7 @@ from azure.core import MatchConditions
 from azure.cosmos._backend.operations import OP_UPSERT_ITEM
 from azure.cosmos._backend.contracts import PreparedRequest
 from azure.cosmos._constants import _Constants as Constants
-from azure.cosmos._helpers._item_arguments import (
-    build_upsert_item_request_options,
-    merge_upsert_replace_item_kwargs,
-)
+from azure.cosmos._helpers._item_arguments import merge_upsert_replace_item_kwargs
 from common.request_preparation import (
     prepare_upsert_item_request,
 )
@@ -107,14 +101,6 @@ def test_missing_id_is_not_generated_or_added_to_input_body_rust():
     assert "id" not in body
 
 
-def test_options_build_always_disables_id_generation_rust():
-    """``build_upsert_item_request_options`` always sets
-    ``disableAutomaticIdGeneration=True`` -- the same value the legacy
-    ``upsert_item`` wrote every time."""
-    request_options = build_upsert_item_request_options({})
-    assert request_options["disableAutomaticIdGeneration"] is True
-
-
 # ---------------------------------------------------------------------------
 # Access conditions -- the cases that matter on an upsert.
 # ``IfMissing`` (insert-only) is the one that earns its keep here.
@@ -125,16 +111,12 @@ def test_if_missing_translates_to_if_none_match_wildcard_insert_only_rust():
     """``match_condition=IfMissing`` (no etag) narrows insert-or-replace to
     insert-only: ``If-None-Match: *``. This is the classic upsert
     precondition -- a redelivered write fails instead of overwriting."""
-    options = build_upsert_item_request_options({"match_condition": MatchConditions.IfMissing})
-    assert options["accessCondition"] == {"type": "IfNoneMatch", "condition": "*"}
-
     prepared = prepare_upsert_item_request(
         container_link="dbs/d/colls/c",
         body={"id": "order-42", "pk": "customerA"},
         partition_key_value="customerA",
         container_rid=None,
-        access_condition=options.get("accessCondition"),
-        kwargs={},
+        kwargs={"match_condition": MatchConditions.IfMissing},
     )
     assert wire_headers(prepared)["if-none-match"] == "*"
     assert "if-match" not in wire_headers(prepared)
@@ -143,19 +125,12 @@ def test_if_missing_translates_to_if_none_match_wildcard_insert_only_rust():
 def test_etag_if_not_modified_translates_to_if_match_guarded_replace_rust():
     """``etag=<v>`` + ``IfNotModified`` narrows it to a version-guarded
     replace: ``If-Match: <v>``."""
-    options = build_upsert_item_request_options({
-        "etag": "abc",
-        "match_condition": MatchConditions.IfNotModified,
-    })
-    assert options["accessCondition"] == {"type": "IfMatch", "condition": "abc"}
-
     prepared = prepare_upsert_item_request(
         container_link="dbs/d/colls/c",
         body={"id": "order-42", "pk": "customerA"},
         partition_key_value="customerA",
         container_rid=None,
-        access_condition=options.get("accessCondition"),
-        kwargs={},
+        kwargs={"etag": "abc", "match_condition": MatchConditions.IfNotModified},
     )
     assert wire_headers(prepared)["if-match"] == "abc"
     assert "if-none-match" not in wire_headers(prepared)
@@ -164,14 +139,12 @@ def test_etag_if_not_modified_translates_to_if_match_guarded_replace_rust():
 def test_if_present_translates_to_if_match_wildcard_rust():
     """``match_condition=IfPresent`` (no etag) -> ``If-Match: *`` (replace
     only if it exists at all)."""
-    options = build_upsert_item_request_options({"match_condition": MatchConditions.IfPresent})
     prepared = prepare_upsert_item_request(
         container_link="dbs/d/colls/c",
         body={"id": "x", "pk": "a"},
         partition_key_value="a",
         container_rid=None,
-        access_condition=options.get("accessCondition"),
-        kwargs={},
+        kwargs={"match_condition": MatchConditions.IfPresent},
     )
     assert wire_headers(prepared)["if-match"] == "*"
 
@@ -198,7 +171,10 @@ def test_etag_without_match_condition_raises_value_error_up_front_rust():
     refuses to guess and raises before any network round trip, on the
     caller's own frame -- the same gate delete / read enforce."""
     with pytest.raises(ValueError, match=r"'etag' specified without 'match_condition'"):
-        build_upsert_item_request_options({"etag": "abc"})
+        prepare_upsert_item_request(
+            container_link="dbs/d/colls/c", partition_key_value="p", container_rid=None,
+            body={"id": "x"}, etag="abc",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -318,33 +294,3 @@ def test_merge_does_not_accept_create_only_kwargs_rust():
         merge_upsert_replace_item_kwargs(  # type: ignore[call-arg]
             kwargs, enable_automatic_id_generation=True
         )
-
-
-# ---------------------------------------------------------------------------
-# populate_query_metrics deprecation (sync-only)
-# ---------------------------------------------------------------------------
-
-
-def test_populate_query_metrics_warns_and_writes_for_any_explicit_value_rust():
-    """The legacy ``upsert_item`` warned (and still wrote the option) for any
-    explicit ``populate_query_metrics`` value, ``False`` included. The
-    migrated options build keeps that exact behaviour so nothing regresses
-    for the deprecated flag."""
-    with pytest.warns(DeprecationWarning):
-        opts_true = build_upsert_item_request_options({}, populate_query_metrics=True)
-    assert opts_true["populateQueryMetrics"] is True
-
-    with pytest.warns(DeprecationWarning):
-        opts_false = build_upsert_item_request_options({}, populate_query_metrics=False)
-    assert opts_false["populateQueryMetrics"] is False
-
-
-def test_populate_query_metrics_none_is_silent_rust():
-    """``None`` (the default, and what the async sibling always passes)
-    emits no warning and writes no option."""
-    import warnings as _warnings
-
-    with _warnings.catch_warnings():
-        _warnings.simplefilter("error")  # any warning becomes an error
-        request_options = build_upsert_item_request_options({}, populate_query_metrics=None)
-    assert "populateQueryMetrics" not in request_options

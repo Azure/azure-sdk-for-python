@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy database-throughput change, re-run on the Rust engine.
+"""Database-throughput change.
 
 Why this file exists: changing a database's shared RU/s is not a single write.
 The SDK first queries for the database's offer, edits the RU/s number on the
@@ -10,13 +10,8 @@ the change would fail or land on the wrong database -- and a customer's bill
 follows that number. This test reads the original configuration with
 ``get_throughput`` before replacing it.
 
-What it does: the real legacy test copied from ``tests/test_crud_database.py``,
-adapted to build the client with ``_backend="rust"`` and call
-``get_throughput`` instead of the removed ``read_offer`` alias. It
-creates a database at 1000 RU/s, reads it back, changes it to 2000, and checks
-the returned object reports 2000.
-
-This file runs on Rust only and reuses assertions the team already trusts.
+It creates a database at 1000 RU/s, reads it back, changes it to 2000, and checks the
+returned object reports 2000.
 
 Self-contained: it creates and deletes its own database.
 
@@ -46,7 +41,7 @@ KEY = os.environ.get(
 class TestCRUDDatabaseOperations(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addCleanup(self.key_client.close)
         self._databases = ExitStack()
         self.addCleanup(self._databases.close)
@@ -62,7 +57,6 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
         with, which is the easiest way for a change that never took effect to
         look successful.
         """
-        # Source: tests/test_crud_database.py::TestCRUDDatabaseOperations.test_database_level_offer_throughput
         # Create a database with throughput
         offer_throughput = 1000
         database_id = str(uuid.uuid4())

@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Map operation names to native functions.
+"""Map operation names to Rust functions.
 
 Page operations select a function by cursor mode. A request without a cursor may still carry a
 continuation token.
@@ -20,6 +20,7 @@ OP_DELETE_DATABASE = "delete_database"
 OP_DELETE_CONTAINER = "delete_container"
 OP_REPLACE_CONTAINER = "replace_container"
 OP_DELETE_ITEM = "delete_item"
+OP_DELETE_PARTITION = "delete_all_items_by_partition_key"
 OP_READ_DATABASE = "read_database"
 OP_READ_ITEM = "read_item"
 OP_READ_ITEMS = "read_items"
@@ -59,6 +60,7 @@ OP_TO_BINDING_FUNCTION_NAME = {
     OP_UPSERT_ITEM: "upsert_item",
     OP_REPLACE_ITEM: "replace_item",
     OP_DELETE_ITEM: "delete_item",
+    OP_DELETE_PARTITION: "delete_all_items_by_partition_key",
     OP_READ_ITEM: "read_item",
     OP_PATCH_ITEM: "patch_item",
     OP_EXECUTE_ITEM_BATCH: "execute_item_batch",
@@ -75,7 +77,6 @@ OP_TO_BINDING_FUNCTION_NAME = {
 # Stateless page requests use this table even when they carry a continuation
 # token. Requests with a feed cursor use the retained-paging table below.
 STATELESS_PAGE_BINDING_FUNCTION_NAMES = {
-    OP_QUERY_ITEMS: "query_items",
     OP_LIST_DATABASES: "list_databases",
     OP_QUERY_DATABASES: "query_databases",
     OP_LIST_CONTAINERS: "list_containers",
@@ -91,7 +92,7 @@ RETAINED_PAGE_BINDING_FUNCTION_NAMES = {
 
 
 def get_page_binding_function_name(op: str, *, uses_cursor: bool) -> str | None:
-    """Return the native page function name, or None for an unsupported operation and cursor mode.
+    """Return the Rust page function name, or None for an unsupported operation and cursor mode.
 
     :param op: Prepared page operation name.
     :type op: str

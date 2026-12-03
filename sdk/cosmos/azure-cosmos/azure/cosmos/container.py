@@ -20,7 +20,6 @@
 # SOFTWARE.
 """Create, read, update and delete items in the Azure Cosmos DB SQL API service.
 """
-import threading
 import warnings
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, cast, Mapping, Optional, overload, Sequence, Tuple, Union
@@ -35,7 +34,6 @@ from . import _utils as utils
 from ._availability_strategy_config import _validate_request_hedging_strategy
 from ._base import _build_properties_cache, build_options, validate_cache_staleness_value
 from ._constants import _Constants as Constants
-from ._cosmos_client_connection import CosmosClientConnection
 from ._cosmos_responses import CosmosDict, CosmosList, CosmosItemPaged
 from ._helpers._item_arguments import (
     merge_create_item_explicit_kwargs,
@@ -43,14 +41,13 @@ from ._helpers._item_arguments import (
     merge_patch_item_explicit_kwargs,
     merge_read_item_explicit_kwargs,
     merge_upsert_replace_item_kwargs,
-    get_selected_backend,
 )
 from ._helpers._item_operations import ItemHelper
 from ._helpers._batch_operations import execute_batch
 from ._helpers._item_prep import prepare_read_item_kwargs, prepare_create_item_kwargs, prepare_item_target
 from ._helpers._read_many import read_items as _read_items
 from ._helpers._read_all_items import read_all_items as _read_all_items
-from ._helpers._query_items import query_items as _query_items, uses_rust
+from ._helpers._query_items import query_items as _query_items
 from ._helpers._response_parse import complete_item_response, validate_response_hook_is_synchronous
 from ._operation_deadline import deadline_lock, remaining_timeout
 from ._helpers._container_operations import ContainerHelper
@@ -73,11 +70,12 @@ from .partition_key import (PartitionKeyType,
                             NonePartitionKeyValue, NullPartitionKeyValue)
 from ._backend.capabilities import prepare_operation_kwargs
 
+from ._helpers._client_context import _HasLastResponseHeaders, ClientLastResponseHeaders, require_client_context
+
 if TYPE_CHECKING:
     from azure.core.credentials import TokenCredential
     from ._backend.cosmos_backend import CosmosBackend
     from ._helpers._client_context import CosmosClientContext
-    from ._helpers._legacy_item_operations import LegacyItemHelper
     from ._inference_client import InferenceClient
     from ._inference_service import _InferenceService
 
@@ -88,7 +86,7 @@ __all__ = ("ContainerProxy",)
 # pylint: disable=docstring-keyword-should-match-keyword-only
 # cspell:ignore rerank reranker reranking
 
-class ContainerProxy:  # pylint: disable=too-many-public-methods
+class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-public-methods
     """An interface to interact with a specific DB Container.
 
     This class should not be instantiated directly. Instead, use the
@@ -105,7 +103,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     def __init__(
         self,
-        client_connection: CosmosClientConnection,
+        response_state: ClientLastResponseHeaders,
         database_link: str,
         id: str,
         properties: Optional[dict[str, Any]] = None,
@@ -115,27 +113,24 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     ) -> None:
         self.id = id
         self.container_link = "{}/colls/{}".format(database_link, self.id)
-        self.client_connection = client_connection
+        self._response_state = response_state
         self._client_context = _client_context
         self._inference_client = _inference_client
         self._item_helper_cache: "Optional[tuple[CosmosClientContext[CosmosBackend], ItemHelper]]" = None
-        self.container_cache_lock = threading.Lock()
-        if properties and client_connection is not None:
-            self.client_connection._set_container_properties_cache(self.container_link,
-                                                                   _build_properties_cache(properties,
-                                                                                           self.container_link))
+        if properties and _client_context is not None:
+            _client_context.container_metadata.set_properties(
+                self.container_link, _build_properties_cache(properties, self.container_link)
+            )
 
     def __repr__(self) -> str:
         return "<ContainerProxy [{}]>".format(self.container_link)[:1024]
 
-    def _get_item_helper(self) -> "Union[ItemHelper, LegacyItemHelper]":
+    def _get_item_helper(self) -> ItemHelper:
         """Return the item helper, cached while the client context stays the same.
 
-        The legacy client path creates a new helper on each call.
-
-        :return: Item-operation helper for the selected backend.
-        :rtype: ~azure.cosmos._helpers._item_operations.ItemHelper or
-            ~azure.cosmos._helpers._legacy_item_operations.LegacyItemHelper
+        :return: Item-operation helper for this container's client.
+        :rtype: ~azure.cosmos._helpers._item_operations.ItemHelper
+        :raises RuntimeError: If the container was not created through a CosmosClient.
         """
         context = self._client_context
         cached = self._item_helper_cache
@@ -144,32 +139,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 return cached[1]
             self._item_helper_cache = None
         if context is None:
-            from ._helpers._legacy_item_operations import LegacyItemHelper
-            return LegacyItemHelper.from_legacy_connection(self.client_connection, self._get_properties_with_options)
-        if context.adapter.name == "core-python":
-            from ._helpers._legacy_item_operations import LegacyItemHelper
-            return LegacyItemHelper(self.client_connection, self._get_properties_with_options)
+            raise RuntimeError(
+                "Item operations need a container client obtained from a CosmosClient."
+            )
         helper = ItemHelper(context.adapter, context.defaults, context.response_state)
         self._item_helper_cache = (context, helper)
         return helper
-
-    def _set_item_partition_key(self, partition_key: PartitionKeyType) -> PartitionKeyType:
-        """Return the partition key to send with an item operation.
-
-        Keep the original value, including special partition-key values. Only
-        the legacy client path converts the key here.
-
-        :param partition_key: Customer partition-key value or sentinel.
-        :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :return: The value unchanged, or the converted value.
-        :rtype: ~azure.cosmos.partition_key.PartitionKeyType
-        """
-        if self._client_context is not None and self._client_context.adapter.name != "core-python":
-            return partition_key
-        if self._client_context is None:
-            from ._helpers._legacy_item_operations import require_legacy_item_connection
-            require_legacy_item_connection(self.client_connection)
-        return self._set_partition_key(partition_key)
 
     def _get_properties_with_options(self, options: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         kwargs = {}
@@ -186,28 +161,26 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
     def _get_properties(self, *, deadline: Optional[float] = None, **kwargs: Any) -> dict[str, Any]:
         deadline = kwargs.pop("_item_operation_deadline", deadline)
-        if self.container_link not in self.__get_client_container_caches():
-            with deadline_lock(self.container_cache_lock, deadline):
-                if self.container_link not in self.__get_client_container_caches():
+        metadata = require_client_context(self._client_context).container_metadata
+        if self.container_link not in metadata.properties:
+            with deadline_lock(metadata.lock_for(self.container_link), deadline):
+                if self.container_link not in metadata.properties:
                     if deadline is not None:
                         remaining_timeout(deadline)
                         kwargs["_item_operation_deadline"] = deadline
                     self.read(**kwargs)
-        return self.__get_client_container_caches()[self.container_link]
+        return metadata.properties[self.container_link]
 
     def _set_partition_key(
         self,
-        partition_key: PartitionKeyType
+        partition_key: PartitionKeyType, options: Optional[dict[str, Any]] = None,
     ) -> PartitionKeyType:
         if partition_key == NonePartitionKeyValue:
-            properties = self._get_properties()
+            properties = self._get_properties_with_options(options)
             return _return_undefined_or_empty_partition_key(properties["partitionKey"].get("systemKey", False))
         if partition_key == NullPartitionKeyValue:
             return None
         return cast(Union[str, int, float, bool, list[Union[str, int, float, bool]]], partition_key)
-
-    def __get_client_container_caches(self) -> dict[str, dict[str, Any]]:
-        return self.client_connection._container_properties_cache
 
     @trace_operation(binding_operation="read_container")
     def read(  # pylint:disable=docstring-missing-param
@@ -218,6 +191,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         priority: Optional[Literal["High", "Low"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosDict:
         """Read the container properties.
@@ -228,6 +202,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         The response hook receives independent copies of the response headers
         and container properties, including nested values.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword bool populate_partition_key_range_statistics: Include partition key range
             statistics in the returned container properties.
         :keyword bool populate_quota_info: Include collection storage quota and usage response headers.
@@ -246,7 +221,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :rtype: ~azure.cosmos.CosmosDict
         """
         deadline = kwargs.pop("_item_operation_deadline", None)
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         validate_obsolete_resource_options(kwargs, "ContainerProxy.read")
         if response_hook is not None and not callable(response_hook):
             raise TypeError("ContainerProxy.read response_hook must be callable or None.")
@@ -261,10 +239,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request_options["populatePartitionKeyRangeStatistics"] = populate_partition_key_range_statistics
         if populate_quota_info is not None:
             request_options["populateQuotaInfo"] = populate_quota_info
-        container = ContainerHelper(
-            self.client_connection,
-            get_selected_backend(self.client_connection),
-        ).read_container(
+        context = require_client_context(self._client_context)
+        container = ContainerHelper(context).read_container(
             self.container_link,
             request_options,
             response_hook=response_hook,
@@ -274,7 +250,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         _normalize_gsi_container_properties(container)
         # A not-modified response contains no properties to update the cache.
         if container:
-            self.client_connection._set_container_properties_cache(
+            context.container_metadata.set_properties(
                 self.container_link, _build_properties_cache(container, self.container_link))
         return container
 
@@ -293,10 +269,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosDict:
         """Get the item identified by `item`.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param item: The ID (name) or returned item mapping to retrieve.
             For a mapping, the SDK uses its ``_self`` resource address; ``id`` is not required.
         :type item: Union[str, dict[str, Any]]
@@ -343,7 +321,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 :dedent: 0
                 :caption: Get an item from the database and update one of its properties:
         """
-        prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
+        prepare_operation_kwargs(
+            self, kwargs, strategy=availability_strategy, headers=initial_headers,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         prepare_item_target(kwargs, item)
         # Check the cache-staleness value here rather than deeper in, so a bad
         # value raises where the caller can see it. None means skip the check.
@@ -377,7 +358,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             self,
             items: Sequence[Tuple[str, PartitionKeyType]],
             *,
-            consistency_level: Optional[str] = None,
+            read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
             initial_headers: Optional[dict[str, str]] = None,
             excluded_locations: Optional[list[str]] = None,
@@ -393,7 +374,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param items: A list of tuples, where each tuple contains an item's ID and partition key.
         :type items: list[Tuple[str, PartitionKeyType]]
-        :keyword str consistency_level: The consistency level to use for the request.
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations.
@@ -432,8 +413,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         if availability_strategy is not None:
             kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
 
-        if consistency_level is not None:
-            kwargs["consistency_level"] = consistency_level
+        if read_consistency_strategy is not None:
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
         return _read_items(self._client_context, self.container_link, items, kwargs)
 
 
@@ -450,6 +431,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
         """List all the items in the container.
@@ -462,6 +444,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         Unsupported settings raise ``TypeError``. Query metrics are
         not accepted, including an explicit ``populate_query_metrics=None``.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword float timeout: Time limit in seconds for each page fetch, including the container
             lookup, query planning and any empty pages the SDK reads first. Must be finite and at least
             one second. Time your code spends between pages does not count.
@@ -490,6 +473,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: An Iterable of items (dicts).
         :rtype: Iterable[dict[str, Any]]
         """
+        if read_consistency_strategy is not None:
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
         if session_token is not None:
             kwargs['session_token'] = session_token
         if initial_headers is not None:
@@ -519,10 +504,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
         """Read item changes, ordered within a logical partition but not globally.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
         :keyword start_time:The start time to start processing chang feed items.
             Beginning: Processing the change feed items from the beginning of the change feed.
@@ -573,11 +560,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
 
         """Read item changes, ordered within a logical partition but not globally.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
         :keyword start_time: The start time to start processing chang feed items.
@@ -621,10 +610,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             priority: Optional[Literal["High", "Low"]] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
         """Read item changes, ordered within a logical partition but not globally.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str continuation: The continuation token retrieved from previous response. It contains chang feed mode.
         :paramtype continuation: str
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
@@ -659,10 +650,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
         """Read changes across the container without a global modification order.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
         :keyword start_time:The start time to start processing chang feed items.
             Beginning: Processing the change feed items from the beginning of the change feed.
@@ -699,6 +692,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @distributed_trace
     def query_items_change_feed(
             self,
+            *,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
         """Read item changes, ordered within a logical partition but not globally.
@@ -722,6 +717,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         a continuation token returned by this method; tokens are not converted and
         the feed is not restarted silently.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str continuation: Token returned by this method for the same container.
         :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
         :keyword partition_key: Partition key to monitor. Pass ``None`` for a JSON null key or
@@ -756,7 +752,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: Iterable[dict[str, Any]]
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(
+            self, kwargs,
+            read_consistency_strategy=read_consistency_strategy,
+        )
 
         from ._helpers._change_feed import query_items_change_feed
 
@@ -784,6 +783,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
@@ -793,6 +793,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
         :param parameters: Optional array of parameters to the query.
             Each parameter is a dict() with 'name' and 'value' keys.
@@ -886,6 +887,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
@@ -895,6 +897,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
@@ -967,6 +970,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     def query_items(  # pylint:disable=docstring-missing-param,too-many-statements
         self,
         *args: Any,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
@@ -991,6 +995,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param Any args: args
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
@@ -1059,7 +1064,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 :dedent: 0
                 :caption: Parameterized query to get all products that have been discontinued:
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(
+            self, kwargs,
+            read_consistency_strategy=read_consistency_strategy,
+        )
         # Add positional arguments to keyword argument to support backward compatibility.
         original_positional_arg_names = ["query", "parameters", "partition_key", "enable_cross_partition_query",
                                          "max_item_count", "enable_scan_in_query", "populate_query_metrics"]
@@ -1452,7 +1460,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         # caller already passed.
         request_options = dict(kwargs.get("request_options", kwargs.get("feed_options")) or {})
         kwargs["request_options"] = request_options
-        request_options["partitionKey"] = self._set_item_partition_key(partition_key)
+        request_options["partitionKey"] = partition_key
         prepare_item_target(kwargs, item)
         item_id = item if isinstance(item, str) else None
 
@@ -1530,15 +1538,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
         if response_hook is not None:
             kwargs['response_hook'] = response_hook
-        if uses_rust(self):
-            return execute_batch(self, batch_operations, partition_key, kwargs)
-        request_options = build_options(kwargs)
-        request_options["partitionKey"] = self._set_partition_key(partition_key)
-        request_options["disableAutomaticIdGeneration"] = True
-        container_properties = self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = container_properties["_rid"]
-        return self.client_connection.Batch(
-            collection_link=self.container_link, batch_operations=batch_operations, options=request_options, **kwargs)
+        return execute_batch(self, batch_operations, partition_key, kwargs)
 
     @trace_operation(binding_operation="delete_item")
     def delete_item(  # pylint:disable=docstring-missing-param
@@ -1614,7 +1614,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         )
 
         request_options = dict(kwargs.get("request_options", kwargs.get("feed_options", {})))
-        request_options["partitionKey"] = self._set_item_partition_key(partition_key)
+        request_options["partitionKey"] = partition_key
         kwargs["request_options"] = request_options
         prepare_item_target(kwargs, item)
         item_id = item if isinstance(item, str) else None
@@ -1637,6 +1637,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             self,
             *,
             response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = None,
+            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any) -> ThroughputProperties:
         """Get the ThroughputProperties object for this container.
 
@@ -1648,6 +1649,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         The result retains the final offer-response headers; callback changes do
         not change the returned throughput or the customer app's input options.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, Any], list[dict[str, Any]]], None]
         :returns: Throughput for the container.
@@ -1657,7 +1659,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             was overridden, or the response hook or an options dictionary is invalid.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(
+            self, kwargs,
+            read_consistency_strategy=read_consistency_strategy,
+        )
 
         def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):
@@ -1669,7 +1674,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         validate_response_hook_is_synchronous(response_hook, "ContainerProxy.get_throughput")
         return _get_throughput(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             container_link=self.container_link,
             get_properties=get_properties,
             refresh_properties=refresh_properties,
@@ -1725,7 +1730,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 return self.read() if deadline is None else self.read(_item_operation_deadline=deadline)
 
         return _replace_container_throughput(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             container_link=self.container_link,
             get_properties=get_properties,
             refresh_properties=refresh_properties,
@@ -1734,7 +1739,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             kwargs=kwargs,
         )
 
-    @distributed_trace
+    @trace_operation(binding_operation="delete_all_items_by_partition_key")
     def delete_all_items_by_partition_key(
         self,
         partition_key: PartitionKeyType,
@@ -1742,56 +1747,33 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         session_token: Optional[str] = None,
         throughput_bucket: Optional[int] = None,
         response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
-        """The delete by partition key feature is an asynchronous, background operation that allows you to delete all
-        documents with the same logical partition key value, using the Cosmos SDK. The delete by partition key
-        operation is constrained to consume at most 10% of the total
-        available RU/s on the container each second. This helps in limiting the resources used by
-        this background task.
+        """Start deleting all items with the specified logical partition key.
 
-        :param partition_key: Partition key for the items to be deleted. If the partition key is set to None, it will
-            try to delete the items with a partition key of null. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        The account must have partition-key deletion enabled. Acceptance does not
+        mean background deletion has finished. Other partition keys are unaffected.
+
+        :param partition_key: Full partition key, including every level of a hierarchical key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword str session_token: Token for use with Session consistency.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], None], None] = None,
+        :keyword str session_token: Session token for the request.
+        :keyword int throughput_bucket: Throughput bucket for the request.
+        :keyword response_hook: Called with response headers and None after acceptance.
+        :paramtype response_hook: Callable[[Mapping[str, str], None], None]
+        :return: None after the service accepts the request.
         :rtype: None
         """
         prepare_operation_kwargs(self, kwargs)
-        etag = kwargs.get('etag')
-        if etag is not None:
-            warnings.warn(
-                "The 'etag' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-        match_condition = kwargs.get('match_condition')
-        if match_condition is not None:
-            warnings.warn(
-                "The 'match_condition' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-
+        options = dict(kwargs.get("request_options", kwargs.get("feed_options")) or {})
+        options["partitionKey"] = partition_key
+        kwargs["request_options"] = options
         if session_token is not None:
-            kwargs['session_token'] = session_token
+            kwargs["session_token"] = session_token
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
-        request_options = build_options(kwargs)
-        # regardless if partition key is valid we set it as invalid partition keys are set to a default empty value
-        request_options["partitionKey"] = self._set_partition_key(partition_key)
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        self.client_connection.DeleteAllItemsByPartitionKey(
-            collection_link=self.container_link, options=request_options, **kwargs)
+        self._get_item_helper().delete_all_items_by_partition_key(
+            self._set_partition_key, container_link=self.container_link, response_hook=response_hook, **kwargs
+        )
 
     @distributed_trace
     def read_feed_ranges(
@@ -1831,9 +1813,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         prepare_operation_kwargs(self, kwargs)
         return _read_feed_ranges(
             telemetry_owner=self,
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             container_link=self.container_link,
-            get_properties=self._get_properties_with_options,
             force_refresh=force_refresh,
             kwargs=kwargs,
         )
@@ -1900,7 +1881,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         with delegate_operation(self, "read"):
             partition_key_value = self._set_partition_key(partition_key)
         return _feed_range_from_partition_key(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             container_link=self.container_link,
             partition_key_value=partition_key_value,
         )
@@ -1922,7 +1903,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         """
         return _is_feed_range_subset(
-            client_connection=self.client_connection,
+            client_context=require_client_context(self._client_context),
             parent_feed_range=parent_feed_range,
             child_feed_range=child_feed_range,
         )

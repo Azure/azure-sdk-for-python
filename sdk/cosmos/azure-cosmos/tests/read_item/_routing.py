@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Main's twelve read-exclusion cases, checked against native attempt regions."""
+"""Twelve read-exclusion cases, checked against native attempt regions."""
 import time
 from urllib.parse import urlsplit
 import uuid
@@ -32,7 +32,7 @@ READ_ITEM_TEST_DATA = [
 
 @pytest.fixture(scope="module")
 def routing_order():
-    with clients.create_setup_client(_backend="rust") as setup:
+    with clients.create_setup_client() as setup:
         topology = _rust._debug_cached_account_regions(setup._adapter._ensure_driver_handle())
         assert topology is not None, "Excluded-location tests require native account topology"
         writes, reads = topology
@@ -45,7 +45,7 @@ def routing_order():
                      if normalize_region(region) not in {normalize_region(primary), normalize_region(secondary)})
         with owned_database(setup, "read-routing-" + uuid.uuid4().hex) as database:
             database.create_container("orders", partition_key=PartitionKey(path=["/pk1", "/pk2"]))
-            with clients.create_data_client(_backend="rust") as writer:
+            with clients.create_data_client() as writer:
                 container = writer.get_database_client(database.id).get_container_client("orders")
                 container.create_item({"id": "doc1", "pk1": "value1", "pk2": "value2"})
             time.sleep(3)  # Preserve the original cross-region replication allowance.

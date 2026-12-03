@@ -15,20 +15,18 @@ from replace_container._container_setup import AsyncReplacementCase
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibilityAsync(AsyncReplacementCase):
     def _create_key_client(self):
-        return CosmosClient(self.host, self.key, _backend="rust")
+        return CosmosClient(self.host, self.key)
 
     async def test_session_token_compatibility_async_rust(self):
-        # Source: tests/test_backwards_compatibility_async.py::TestBackwardsCompatibilityAsync.test_session_token_compatibility_async
         # Contract change: an ignored session_token is now rejected, including None.
         database = self.client.get_database_client(self.database_id)
-        with patch.object(getattr(self.client.client_connection, "_backend"), "execute") as execute:
+        with patch.object(self.client._adapter, "execute") as execute:
             for token in (None, str(uuid.uuid4())):
                 with pytest.raises(TypeError, match="session_token"):
                     await database.replace_container("orders", PartitionKey(path="/pk"), session_token=token)
             execute.assert_not_called()
 
     async def test_etag_match_condition_compatibility_async_rust(self):
-        # Source: tests/test_backwards_compatibility_async.py::TestBackwardsCompatibilityAsync.test_etag_match_condition_compatibility_async
         self.created_database = self.key_db
         container2 = await self.key_db.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"))
         container2_read = await container2.read()

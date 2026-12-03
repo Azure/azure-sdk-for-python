@@ -2,15 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Sync ``test_container_read_item_throughput_bucket`` and
 ``test_negative_max_integrated_cache_staleness`` tests against the
-``_backend="rust"`` path.
-
-Source: ``tests/test_headers.py``. The other methods in the source
-``TestHeaders`` class cover create-item throughput-bucket, query-item
-throughput-bucket, correlated activity ids, etc.; they belong to their
-own operations' ``legacy/`` folders. ``test_max_integrated_cache_staleness``
-and ``test_client_id`` are deliberately not copied here because they
-patch ``CosmosClientConnection._CosmosClientConnection__Get`` directly
--- internals-only, not a customer contract.
+Rust path.
 
 Self-contained: builds its own database + container in ``setUpClass``
 and registers resource deletion and client closure as each is acquired. Reads ``ACCOUNT_HOST`` and
@@ -46,9 +38,9 @@ class TestHeaders(unittest.TestCase):
     def setUpClass(cls):
         # Key client owns the database and container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
-        cls.key_client = create_setup_client(_backend="rust")
+        cls.key_client = create_setup_client()
         cls.addClassCleanup(cls.key_client.close)
-        cls.client = create_data_client(_backend="rust")
+        cls.client = create_data_client()
         cls.addClassCleanup(cls.client.close)
         cls._db_id = "legacy_ri_headers_" + uuid.uuid4().hex[:8]
         cls._container_id = "c_" + uuid.uuid4().hex[:8]
@@ -63,7 +55,6 @@ class TestHeaders(unittest.TestCase):
 
     def test_container_read_item_throughput_bucket_rust(self):
         """Verify the operation prepares the requested throughput bucket."""
-        # Source: tests/test_headers.py::TestHeaders.test_container_read_item_throughput_bucket
         created_document = self.container.create_item(
             body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}
         )
@@ -84,7 +75,6 @@ class TestHeaders(unittest.TestCase):
         The copied try/except has no assertion when the call returns normally.
         It therefore does not establish that rejection occurs or precedes I/O.
         """
-        # Source: tests/test_headers.py::TestHeaders.test_negative_max_integrated_cache_staleness
         try:
             self.container.read_item(
                 item="id-1", partition_key="pk-1",

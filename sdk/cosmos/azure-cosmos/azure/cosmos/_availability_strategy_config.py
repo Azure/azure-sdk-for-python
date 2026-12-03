@@ -87,26 +87,3 @@ def _validate_request_hedging_strategy(
         return CrossRegionHedgingStrategy(config)
     # For bool and None, no validation needed as they are handled in the request object's `set_availability_strategy`
     return config
-
-
-def validate_client_hedging_strategy(
-        config: Union[bool, dict[str, Any]]
-) -> Union[CrossRegionHedgingStrategy, None]:
-    """Choose the default hedging strategy for the client.
-
-    :param config: True uses the default 500 ms threshold. False disables hedging
-        unless a request enables it. A dictionary supplies the client's settings.
-    :type config: dict[str, Any] or bool
-    :returns: The strategy, or None when hedging is off
-    :rtype: Union[CrossRegionHedgingStrategy, None]
-    """
-
-    if isinstance(config, bool):
-        if config:
-            # True -> use default values
-            return CrossRegionHedgingStrategy()
-        # False -> nothing set by client, return None to allow request level override or default to no strategy
-        return None
-
-    # dict -> use values from dict
-    return CrossRegionHedgingStrategy(config)

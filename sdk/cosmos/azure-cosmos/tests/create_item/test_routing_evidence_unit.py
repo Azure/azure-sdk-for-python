@@ -269,7 +269,7 @@ async def test_live_matrix_keeps_overrides_capture_and_cleanup_rust(
         expected_options["excluded_locations"] = test_data[1]
     assert options_seen == [expected_options]
     factory.assert_called_once_with(
-        _backend="rust", preferred_locations=live.PREFERRED_LOCATIONS, excluded_locations=test_data[0]
+        preferred_locations=live.PREFERRED_LOCATIONS, excluded_locations=test_data[0]
     )
     rust_create.assert_called_once()
     assert test_data == before

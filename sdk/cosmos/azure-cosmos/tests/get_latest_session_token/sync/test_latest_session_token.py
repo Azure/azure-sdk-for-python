@@ -2,11 +2,10 @@
 # Licensed under the MIT License.
 """Owned fixture for the original non-split live token tests.
 
-The two test methods are copied from tests/test_partition_split_scenarios.py.
-Their original 100-write helpers are owned by the retained suite. These tests
-do not split partitions; they keep the original's split-lane markers. The
-forced 11000-RU split test is in a separate file; it runs only in the CI
-split lane, or locally with COSMOS_SESSION_TOKEN_REAL_SPLIT=1.
+Their original 100-write helpers are owned by the retained suite. These tests do not split
+partitions; they keep the original's split-lane markers. The forced 11000-RU split test is
+in a separate file; it runs only in the CI split lane, or locally with
+COSMOS_SESSION_TOKEN_REAL_SPLIT=1.
 """
 
 import random
@@ -29,9 +28,9 @@ class TestLatestSessionToken(unittest.TestCase):
         random.seed(0)
         # Key client owns the database and containers; the data client (AAD in
         # AAD lanes) writes items and reads tokens, as in the original.
-        self.key_client = create_setup_client(_backend="rust")
+        self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         self.key_database = self.key_client.create_database("token_parity_" + uuid.uuid4().hex)
         self.addCleanup(self.key_client.delete_database, self.key_database.id)
@@ -42,7 +41,6 @@ class TestLatestSessionToken(unittest.TestCase):
     create_items_physical_pk = staticmethod(create_items_physical_pk)
 
     def test_latest_session_token_hpk_rust(self):
-        # Source: tests/test_partition_split_scenarios.py::TestPartitionSplitScenarios.test_latest_session_token_hpk
         container_ref = self.key_database.create_container(
             "test_updated_session_token_hpk" + str(uuid.uuid4()),
             PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"),
@@ -62,7 +60,6 @@ class TestLatestSessionToken(unittest.TestCase):
         self.key_database.delete_container(container.id)
 
     def test_latest_session_token_logical_hpk_rust(self):
-        # Source: tests/test_partition_split_scenarios.py::TestPartitionSplitScenarios.test_latest_session_token_logical_hpk
         container_ref = self.key_database.create_container(
             "test_updated_session_token_from_logical_hpk" + str(uuid.uuid4()),
             PartitionKey(path=["/state", "/city", "/zipcode"], kind="MultiHash"),

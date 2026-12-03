@@ -1,13 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Async ``test_container_read_all_items_none_options_async`` test against
-the ``_backend="rust"`` path.
+the Rust path.
 
 Self-contained: builds its own database + container in ``asyncSetUp``
-and deletes them in ``asyncTearDown``. The class name and method name
-match the source (apart from the method's ``_rust`` suffix) at
-``tests/test_none_options_async.py`` so test IDs
-differ by path and method suffix.
+and deletes them in ``asyncTearDown``.
 
 Run with::
 
@@ -28,10 +25,10 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         # Key client owns the database and container; the data client does
         # item work, as in the original.
-        self.key_client = create_setup_client_async(_backend="rust", timeout=30)
+        self.key_client = create_setup_client_async(timeout=30)
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.client = create_data_client_async(_backend="rust", timeout=30)
+        self.client = create_data_client_async(timeout=30)
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "rust_read_all_none_opts_async_" + uuid.uuid4().hex[:8]
@@ -66,7 +63,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         This runs against a real account on the Rust driver, so it also proves
         the whole-container read still works on the fast path.
         """
-        # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_container_read_all_items_none_options_async
         await self._create_sample_item()
         pager = self.container.read_all_items(
             max_item_count=None,

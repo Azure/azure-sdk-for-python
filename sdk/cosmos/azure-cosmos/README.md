@@ -146,19 +146,15 @@ budget for each public page fetch, not one budget for consuming all results.
 Rust-backed clients reject budgets
 below one second rather than silently increasing them.
 
-**Migration:** Rust-backed clients reject constructor `connection_timeout`,
-`request_timeout`, and `proxy_allowed`; configure the corresponding runtime
-options instead. The old `request_timeout` alias used milliseconds, so convert
-it to seconds. `read_timeout` and the `ConnectionPolicy` read-timeout fields
-have been removed from both Rust and legacy execution. Explicit use, including
-`None` and nested request options, raises `TypeError`. The new HTTP-request
-timeouts bound whole attempts, not response-read inactivity; they are not
-equivalent replacements. Per-call connection overrides remain unsupported on Rust.
+Set `connection_timeout` and `proxy_allowed` on `ConnectionPoolOptions`, not on
+the client or an individual request. The client also rejects `request_timeout`.
+If migrating from that option, convert milliseconds to seconds.
+Passing `read_timeout`, even as `None` or in nested request options, raises
+`TypeError`. The HTTP request timeouts apply to a whole attempt, not to the
+interval between reads.
 
 See `samples/runtime_configuration.py` for sharing and async initialization.
-These examples use Rust, the default. The private `_backend` argument and
-`COSMOS_BACKEND` environment variable remain for migration tests, not customer
-configuration. Runtime options are not supported by the retained legacy backend.
+Both sync and async clients use Rust. No backend setting is needed.
 
 ### Compact UTF-8 item writes
 
@@ -264,27 +260,34 @@ backend's results through the loop. Explicit `True` also permits cross-partition
 explicit `False` keeps it disabled. Enabling it does not override a supplied partition scope:
 `partition_key="customer-501"` still restricts the request to that customer's logical partition.
 
-This changes the legacy synchronous default: an unscoped query that previously required an
-explicit opt-in can now execute. Keep `False` when the customer app must prohibit cross-partition
-execution. It does not select a customer's partition key on the customer app's behalf.
+To query only one customer's data, pass that customer's partition key. Setting
+`enable_cross_partition_query=False` does not select a partition key for you.
 
 ## Note on using queries by id
 
 When using queries that try to find items based on an **id** value, always make sure you are passing in a string type variable. Azure Cosmos DB only allows string id values and if you use any other datatype, this SDK will return no results and no error messages.
 
-## Note on client consistency levels
+## Read consistency strategies
 
-As of release version 4.3.0b3, if a user does not pass in an explicit consistency level to their client initialization,
-their client will use their database account's default level. Previously, the default was being set to `Session` consistency.
-If for some reason you'd like to keep doing this, you can change your client initialization to include the explicit parameter for this like shown:
+On the Rust-backed SDK, choose a read strategy on the client or on an individual read.
+An unset read option inherits the client's strategy. Use `Default` to cancel that
+override and use account-default behavior. The other choices are `Eventual`, `Session`,
+`LatestCommitted`, and `GlobalStrong`. None changes how writes are committed.
+
+For example, this client uses Session for reads unless a read specifies another strategy:
 ```python
 from azure.cosmos import CosmosClient
 
 import os
 URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
-client = CosmosClient(URL, credential=KEY, consistency_level='Session')
+client = CosmosClient(URL, credential=KEY, read_consistency_strategy='Session')
 ```
+
+The old `consistency_level` option is no longer accepted. `LatestCommitted` asks for the
+latest committed value in the selected region; it does not impose a time or version
+limit on replication lag. Do not substitute it for `BoundedStaleness` if your app
+requires the account's bounded-staleness guarantee.
 
 ## Limitations
 
@@ -610,8 +613,14 @@ For more information on TTL, see [Time to Live for Azure Cosmos DB data][cosmos_
 
 ### Using item point operation response headers
 
-Response headers include metadata information from the executed operations like `etag`, which allows for optimistic concurrency scenarios, or `x-ms-request-charge` which lets you know how many RUs were consumed by the request.
-This applies to all item point operations in both the sync and async clients - and can be used by referencing the `get_response_headers()` method of any response as such:
+Response headers include the `etag` used for optimistic concurrency and
+`x-ms-request-charge`, the number of request units consumed. For a specific
+operation, use `get_response_headers()` on results that provide it, or use the
+operation's `response_hook` when supported.
+
+`client.last_response_headers` holds the latest headers shared by the client
+and its database and container proxies. Another call can replace them, so use the result when you
+need to know which operation they belong to:
 ```python
 from azure.cosmos import CosmosClient
 import os
@@ -804,37 +813,11 @@ as well as containing the list of failed responses for the failed request.
 For more information on Transactional Batch, see [Azure Cosmos DB Transactional Batch][cosmos_transactional_batch].
 
 ### Native Retryable Writes
-We have added native retryable writes to the SDK, a feature that can be used by customers who don't mind the
-non-idempotency of these retries and would instead like to ensure that the given operation executed in case of timeouts
-or connectivity issues (status codes 408, 5xx).
-
-This feature can be enabled either at the client level, to retry all write operations under these conditions, 
-or at the per-request level to enable the retries for an individual request.
-
-If enabled at the client level, the one exception to the rule would be patch requests, since the operations can change
-the nature of the overall request - replace, set, and copy for example would be idempotent while add, move or remove would
-not be idempotent unless combined with patch precondition checks. So, for patch we allow opting-in into automatic
-retries only on the request options level.
-
-The snippet below shows how to enable this feature at the client and request level on legacy Python.
-Rust-backed clients reject both: client-level `retry_write` raises `TypeError` and per-call `retry_write`
-raises `NotImplementedError`. The Rust driver retries writes after timeouts and connectivity issues by default.
-```python
-cosmos_client = CosmosClient(
-    url=URL,
-    credential=KEY,
-    retry_write=1,  # enables a single native retryable write at the client level
-)
-
-database = cosmos_client.get_database_client(DATABASE_NAME)
-container = database.get_container_client(CONTAINER_NAME)
-
-container.create_item(
-    item_body,
-    retry_write=1  # enables a single native retryable write at the request level
-)
-```
-
+The SDK can retry a write after a timeout or connection failure. Omit
+`retry_write`: passing it to the client constructor, even as `None`, raises
+`TypeError`. On an item write, a value other than `None` also raises `TypeError`.
+If a write times out, the service may already have applied it. Consider that
+before repeating an operation such as incrementing a counter.
 
 ### Vector Embeddings and Vector Indexes
 We have added new capabilities to utilize vector embeddings and vector indexing for users to leverage vector
@@ -1119,34 +1102,27 @@ After throughput buckets have been configured, you can find our sync samples [he
 
 When one partition's regional path repeatedly fails, the customer app needs later
 requests to avoid that path without avoiding the entire region. The per-partition
-circuit breaker retains a routing change for that partition. Rust supports this
+circuit breaker retains a routing change for that partition. The SDK supports this
 for eligible reads and multi-write-account writes when multiple read endpoints
 are available.
 
-**The legacy Python environment variables do not configure Rust-backed requests.**
-The Rust driver has its own controls:
+Set these environment variables before starting the app:
 
-| Legacy Python variable | Available Rust control | Rust behavior |
-|---|---|---|
-| `AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER` | `AZURE_COSMOS_PPCB_ENABLED` | Base enablement defaults to `true`, not legacy Python's `False`. Use lowercase `true` or `false`. |
-| `AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_READ` | `AZURE_COSMOS_PPCB_READ_FAILURE_THRESHOLD` | Recorded read-failure count; default `10`, minimum `1`. |
-| `AZURE_COSMOS_CONSECUTIVE_ERROR_COUNT_TOLERATED_FOR_WRITE` | `AZURE_COSMOS_PPCB_WRITE_FAILURE_THRESHOLD` | Recorded write-failure count; default `5`, minimum `1`. |
-| `AZURE_COSMOS_FAILURE_PERCENTAGE_TOLERATED` | No equivalent | The legacy percentage-based trigger is not implemented by the current Rust driver. |
+| Environment variable | What it controls |
+|---|---|
+| `AZURE_COSMOS_PPCB_ENABLED` | Enables the circuit breaker by default (`true`). Use lowercase `true` or `false`. |
+| `AZURE_COSMOS_PPCB_READ_FAILURE_THRESHOLD` | Number of recorded read failures. Default: `10`; minimum: `1`. |
+| `AZURE_COSMOS_PPCB_WRITE_FAILURE_THRESHOLD` | Number of recorded write failures. Default: `5`; minimum: `1`. |
 
-For example, set `AZURE_COSMOS_PPCB_READ_FAILURE_THRESHOLD=3` before the app
-acquires a driver to change its read-failure threshold. These settings are read
-when a driver is built; changing the environment does not retune a cached driver.
-The count controls do not establish parity with legacy consecutive-error or
-percentage-based behavior.
-
-Base enablement of `false` does not force the feature off when the account enables
-per-partition automatic failover. The legacy percentage-based trigger is not
-available.
+For example, set `AZURE_COSMOS_PPCB_READ_FAILURE_THRESHOLD=3` to use a threshold
+of three read failures. Changing the environment does not reconfigure a running
+client. Setting `AZURE_COSMOS_PPCB_ENABLED=false` does not force the circuit
+breaker off when the account enables per-partition automatic failover.
 
 ### Per Partition Automatic Failover (Public Preview)
 Per partition automatic failover enables the SDK to automatically redirect write requests at the partition level to another region based on service-side signals. This feature is available 
-only for single write region accounts that have at least one read-only region. When per partition automatic failover is enabled, per partition circuit breaker and cross-region hedging is enabled by default.
-Configuration is backend-specific; use the Rust circuit-breaker controls above for Rust-backed clients. To enable this feature, follow the guide [here](https://learn.microsoft.com/azure/cosmos-db/how-to-configure-per-partition-automatic-failover).
+only for single write region accounts that have at least one read-only region. On Rust-backed clients, enabling per partition automatic failover also enables the driver's partition circuit breaker and cross-region hedging by default.
+To enable this feature on your account, see [Configure per-partition automatic failover](https://learn.microsoft.com/azure/cosmos-db/how-to-configure-per-partition-automatic-failover).
 
 ### Cross Region Hedging Availability Strategy
 
@@ -1156,7 +1132,7 @@ Cross region hedging availability strategy improves availability and reduces lat
 
 - **Hedged Requests**: The SDK sends a parallel request to another region if the primary region does not respond within a configured delay.
 - **Configurable**: Hedging can be enabled or disabled, and the delay before sending a hedged request is tunable.
-- **Execution**: On the Rust-backed path, the Rust driver schedules the primary and one alternate. Legacy Python executor settings are not Rust hedging controls.
+- **Execution**: The SDK schedules a primary request and at most one alternate.
 
 #### Enabling Cross Region Hedging
 

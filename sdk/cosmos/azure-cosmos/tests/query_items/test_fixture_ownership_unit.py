@@ -93,3 +93,32 @@ def test_async_subpartition_fixture_releases_owned_resources_rust(monkeypatch, f
         key_client.delete_database.assert_awaited_once_with(case._db_id)
     else:
         key_client.delete_database.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "message,accepted",
+    [
+        ("Expected String, but got Number.", True),
+        ("Expected Number, but got String.", True),
+        ("Unexpected query error.", False),
+        (None, False),
+    ],
+)
+def test_retained_orderby_error_assertion_checks_both_core_python_messages_rust(monkeypatch, message, accepted):
+    from query_items.sync import test_orderby
+
+    case = test_orderby.TestCrossPartitionTopOrderBy("test_orderby_query_noncomparable_orderby_item_rust")
+    case.document_definitions = []
+
+    def execute_query(*_args):
+        if message is not None:
+            raise ValueError(message)
+
+    monkeypatch.setattr(case, "execute_query_and_validate_results", execute_query)
+    # Exercise only the assertion offline; the service test's skip stays in place.
+    monkeypatch.setattr(test_orderby.pytest, "skip", lambda *_args, **_kwargs: None)
+    if accepted:
+        case.test_orderby_query_noncomparable_orderby_item_rust()
+    else:
+        with pytest.raises(AssertionError):
+            case.test_orderby_query_noncomparable_orderby_item_rust()

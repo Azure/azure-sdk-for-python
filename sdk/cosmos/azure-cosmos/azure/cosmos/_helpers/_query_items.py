@@ -21,7 +21,6 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .. import _utils, http_constants
 from .._availability_strategy_config import _validate_request_hedging_strategy
-from .._backend.constants import is_rust_backend
 from .._backend.contracts import QueryScope, PreparedPageRequest, BackendPage
 from .._backend._immutable import freeze_json
 from .._backend.operations import OP_QUERY_ITEMS
@@ -45,35 +44,6 @@ _QUERY_OPTIONS = {
     "populate_query_advice": "populateQueryAdvice",
     "enable_scan_in_query": "enableScanInQuery",
 }
-
-
-def uses_rust(proxy: Any) -> bool:
-    """Return whether the container uses the Rust backend.
-
-    :param proxy: Container whose backend is checked.
-    :type proxy: Any
-    :return: True if the selected backend is Rust.
-    :rtype: bool
-    """
-    # A proxy without a client context uses the selection stored on its connection.
-    context = proxy._client_context  # pylint: disable=protected-access
-    backend = (
-        context.adapter if context is not None
-        else proxy.client_connection._backend  # pylint: disable=protected-access
-    )
-    return is_rust_backend(backend)
-
-
-def reject_rust_continuation_token(kwargs: dict[str, Any]) -> None:
-    """Reject query and change-feed token formats that the legacy query path cannot use.
-
-    :param kwargs: Query arguments that may contain a continuation token.
-    :type kwargs: dict[str, Any]
-    """
-    options = kwargs.get("request_options", kwargs.get("feed_options", {})) or {}
-    token = kwargs.get("continuation", options.get("continuation"))
-    if isinstance(token, str) and token.startswith(("q1.", "c1.", "c2.", "cf1.")):
-        raise ValueError("query_items continuation belongs to an incompatible backend.")
 
 
 def validate_query_continuation(token: Optional[str]) -> None:

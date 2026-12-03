@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied legacy container-listing assertions with _backend="rust".
+"""Legacy container-listing assertions on the Rust client.
 
 This sync copy retains the source assertions and owns its setup database.
 Method-level Source comments identify the originals. Cleanup is registered
@@ -36,7 +36,7 @@ KEY = os.environ.get(
 class TestCRUDContainerOperations(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addCleanup(self.key_client.close)
         self._database_id = "list_containers_legacy_" + str(uuid.uuid4())
         self.addCleanup(self._delete_owned_database)
@@ -54,8 +54,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
 
         Retain the original before/after listing assertion with its client setting.
         """
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_collection_crud
-        client = CosmosClient(HOST, KEY, _backend="rust", no_response_on_write=True)
+        client = CosmosClient(HOST, KEY, no_response_on_write=True)
         self.addCleanup(client.close)
         created_db = client.get_database_client(self._database_id)
         collections = list(created_db.list_containers())
@@ -76,7 +75,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
     @pytest.mark.cosmosAADLong
     def test_collection_listing_with_subpartitions_rust(self):
         """Retain the original listing count check for a three-level partition key."""
-        # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_collection_crud_subpartition
         created_db = self.databaseForTest
         collections = list(created_db.list_containers())
         before_create_collections_count = len(collections)

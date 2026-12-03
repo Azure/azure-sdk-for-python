@@ -11,7 +11,7 @@ Unsupported operations and failures propagate without fallback to another backen
 from __future__ import annotations
 
 import abc
-from typing import TYPE_CHECKING, Awaitable, Any, AsyncIterator, Callable, Optional
+from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Optional
 
 from azure.cosmos._backend.capabilities import OperationRouting
 from azure.cosmos._backend.errors import BindingProtocolError
@@ -34,8 +34,7 @@ if TYPE_CHECKING:
 class AsyncCosmosBackend(abc.ABC):
     """Interface for asynchronous execution of requests and pages."""
 
-    #: Backend name, such as "rust"; is_rust_backend reads it. Subclasses
-    #: set it from the constants module.
+    #: Backend name used for diagnostics.
     name: str = "abstract"
 
     async def initialize(self) -> None:
@@ -87,7 +86,6 @@ class AsyncCosmosBackend(abc.ABC):
         routing: OperationRouting,
         build_request: Callable[[], PreparedRequest],
         process_response: Callable[[BackendResponse], Any],
-        legacy_call: Optional[Callable[[], Awaitable[Any]]] = None,  # pylint: disable=unused-argument
         deadline: Optional[float] = None,
     ) -> Any:
         """Check routing support, execute the prepared request, and process its response.
@@ -98,8 +96,6 @@ class AsyncCosmosBackend(abc.ABC):
         :paramtype build_request: typing.Callable[[], azure.cosmos._backend.contracts.PreparedRequest]
         :keyword process_response: Synchronous callback converting the response.
         :paramtype process_response: typing.Callable
-        :keyword legacy_call: Used only by the test-only LegacyBackend; ignored here.
-        :paramtype legacy_call: typing.Callable or None
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
         :return: Result of the response-processing callback.
@@ -120,7 +116,6 @@ class AsyncCosmosBackend(abc.ABC):
         routing: OperationRouting,
         build_request: Callable[[], PreparedPageRequest],
         process_response: Callable[[BackendPage], Any],
-        legacy_call: Optional[Callable[[], Awaitable[Any]]] = None,  # pylint: disable=unused-argument
         deadline: Optional[float] = None,
     ) -> Any:
         """Check routing and page support, then fetch and process one page.
@@ -131,8 +126,6 @@ class AsyncCosmosBackend(abc.ABC):
         :paramtype build_request: typing.Callable[[], azure.cosmos._backend.contracts.PreparedPageRequest]
         :keyword process_response: Synchronous callback converting the fetched page.
         :paramtype process_response: typing.Callable
-        :keyword legacy_call: Used only by the test-only LegacyBackend; ignored here.
-        :paramtype legacy_call: typing.Callable or None
         :keyword deadline: Absolute monotonic deadline, or None.
         :paramtype deadline: float or None
         :return: Result of processing the first backend page.

@@ -161,14 +161,45 @@ def test_interval_report_totals_rust(modules, name):
     assert current[histogram].total_count == 2
 
 
-@pytest.mark.parametrize("selection,expected", [
-    (None, "rust"), ("", "rust"), (" RUST ", "rust"), ("core-python", "core-python"),
-])
-def test_reporter_interval_numbers_and_execution_completion_rust(modules, monkeypatch, selection, expected):
-    if selection is None:
-        monkeypatch.delenv("COSMOS_BACKEND", raising=False)
-    else:
-        monkeypatch.setenv("COSMOS_BACKEND", selection)
+class _OfflineResultsWriter:
+    def __init__(self, path, database, container):
+        self.path = Path(path)
+
+    def upsert_item(self, document):
+        with self.path.open("a", encoding="utf-8") as stream:
+            print(json.dumps([os.getpid(), document]), file=stream)
+
+    def close(self):
+        self.upsert_item({"record_type": "closed"})
+
+
+def test_periodic_result_writes_do_not_enter_workload_counter_windows_rust(modules, monkeypatch, tmp_path):
+    module = modules["perf_reporter"]
+    manager = module._ResultsManager
+    monkeypatch.setattr(manager, "_registry", dict(manager._registry))
+    manager.register("writer", _OfflineResultsWriter, exposed=("upsert_item", "close"))
+    counts = iter([None, 42, 43])
+    monkeypatch.setattr(module.backend_counters, "binding_operation_count", lambda: next(counts))
+    stats = modules["perf_stats"].Stats()
+    path = tmp_path / "writes.jsonl"
+    reporter = module.PerfReporter(stats, {
+        "report_interval": 60, "workload_id": "periodic", "commit_sha": "x", "driver_commit": "y",
+        "results_endpoint": str(path), "results_database": "db", "results_container": "results",
+    })
+    reporter._ensure_container()
+    try:
+        stats.record("ReadItem", 1)
+        reporter._flush()
+        stats.record("ReadItem", 1)
+    finally:
+        reporter.stop()
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    assert len({pid for pid, _ in records}) == 1 and records[0][0] != os.getpid()
+    assert [row["record_type"] for _, row in records] == ["measurement", "measurement", "completion", "closed"]
+    assert [row["binding_calls"] for _, row in records[:2]] == [-1, 1]
+
+
+def test_reporter_interval_numbers_and_execution_completion_rust(modules):
     stats = modules["perf_stats"].Stats()
     reporter = modules["perf_reporter"].PerfReporter(
         stats, {"report_interval": 60, "workload_id": f"baseline-read-rust-{STAMP}",
@@ -183,7 +214,7 @@ def test_reporter_interval_numbers_and_execution_completion_rust(modules, monkey
     summaries = [row for row in reporter._container.rows if row["record_type"] == "measurement"]
     assert sorted(row["interval_number"] for row in summaries) == [1, 1, 2]
     for row in summaries:
-        assert row["config_backend"] == expected
+        assert row["config_backend"] == "rust"
         assert row["interval_id"] == f'{row["process_id"]}-{row["interval_number"]}'
         assert row["interval_duration_seconds"] > 0
         assert "measurement_version" not in row
@@ -351,7 +382,7 @@ def test_bounded_read_lifecycle_keeps_same_client_and_reports_after_load_rust(mo
 
     for name, value in {
         "AsyncClient": Client, "WORKLOAD_READ_MEASUREMENT_SECONDS": 60,
-        "WORKLOAD_MANAGE_CLIENT_LIFECYCLE": True, "WORKLOAD_USE_PROXY": False,
+        "WORKLOAD_MANAGE_CLIENT_LIFECYCLE": True,
         "WORKLOAD_LOOP_LAG_MONITOR": False, "_start_reporter": lambda: (stats, reporter),
         "_install_async_stop": lambda event: stop.append(event),
         "_wrap_backend_for_counting": lambda *args, **kwargs: None,
@@ -383,6 +414,13 @@ def test_bounded_read_lifecycle_keeps_same_client_and_reports_after_load_rust(mo
         row, done = rows.rows
         assert row["count"] == done["total_count"] == 1
         assert row["warmup_read_count"] == 3 and len(row["cold_first_n_ms"]) == 3
+
+
+@pytest.mark.parametrize("setting", ["WORKLOAD_USE_PROXY", "COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS"])
+def test_unsupported_workload_transport_options_fail_before_client_setup_rust(modules, monkeypatch, setting):
+    monkeypatch.setenv(setting, "true")
+    with pytest.raises(ValueError, match=setting):
+        runpy.run_path(str(WORKLOADS / "workload_configs.py"))
 
 
 @pytest.mark.parametrize("changes", [
@@ -479,8 +517,8 @@ def test_bounded_point_lifecycle_isolates_service_work_rust(
     monkeypatch.setattr(reporter, "_ensure_container", connect)
 
     class Client:
-        def __init__(self, *args, **kwargs):
-            self.maintenance = kwargs.get("_backend") == "core-python"
+        def __init__(self, *args, maintenance=False, **kwargs):
+            self.maintenance = maintenance
             self.kind = "maintenance" if self.maintenance else "main"
 
         async def __aenter__(self):
@@ -566,14 +604,14 @@ def test_bounded_point_lifecycle_isolates_service_work_rust(
         "AsyncClient": Client, "WORKLOAD_MEASUREMENT_SECONDS": 60,
         "CONCURRENT_REQUESTS": 1,
         "WORKLOAD_READ_MEASUREMENT_SECONDS": 0, "WORKLOAD_OPERATIONS": {operation},
-        "WORKLOAD_MANAGE_CLIENT_LIFECYCLE": True, "WORKLOAD_USE_PROXY": False,
+        "WORKLOAD_MANAGE_CLIENT_LIFECYCLE": True,
         "WORKLOAD_LOOP_LAG_MONITOR": False, "_start_reporter": lambda: (stats, reporter),
         "_install_async_stop": lambda event: stop.append(event),
         "_wrap_backend_for_counting": lambda *args, **kwargs: None,
         "_maybe_freeze_gc": lambda logger: None,
     }.items():
         monkeypatch.setattr(workload, name, value)
-    monkeypatch.setattr(isolation, "CosmosClient", Client)
+    monkeypatch.setattr(isolation, "CosmosClient", lambda *a, **kw: Client(*a, maintenance=True, **kw))
     original_sleep = asyncio.sleep
     async def skip_setup_sleep(delay):
         await original_sleep(0)
@@ -942,61 +980,6 @@ def test_query_workload_consumes_real_sdk_pager_and_hooks_rust(modules, query_su
     rust_query.connection.QueryItems.assert_not_called()
 
 
-def test_query_aggregate_passes_core_python_planning_gate_and_merges_partitions_rust(
-    query_suite,
-    monkeypatch,
-):
-    from types import SimpleNamespace
-    from azure.cosmos._execution_context.aio import execution_dispatcher as legacy
-    from azure.cosmos._execution_context.query_execution_info import _PartitionedQueryExecutionInfo
-    from azure.cosmos.documents import _DistinctType
-
-    queries, manifest, _ = query_suite
-    scenario = queries.QueryScenario(manifest, "aggregate", manifest["target"])
-    client = SimpleNamespace()
-    proxy = legacy._ProxyQueryExecutionContext(
-        client,
-        "dbs/db/colls/products",
-        scenario.kwargs["query"],
-        {"enableCrossPartitionQuery": True},
-        None,
-        None,
-        "docs",
-    )
-    plan = _PartitionedQueryExecutionInfo(
-        {
-            "queryInfo": {
-                "hasSelectValue": scenario.kwargs["query"].split()[:2] == ["SELECT", "VALUE"],
-                "aggregates": ["Sum"],
-                "distinctType": _DistinctType.NoneType,
-            },
-        }
-    )
-
-    class PartitionResults:
-        def __init__(self, *args):
-            self.values = iter([[100000], [399500]])
-
-        async def _configure_partition_ranges(self):
-            pass
-
-        async def __anext__(self):
-            try:
-                return next(self.values)
-            except StopIteration:
-                raise StopAsyncIteration from None
-
-    monkeypatch.setattr(legacy.multi_execution_aggregator, "_MultiExecutionContextAggregator", PartitionResults)
-
-    async def run():
-        pipeline = await proxy._create_pipelined_execution_context(plan)
-        rows = await pipeline.fetch_next_block()
-        scenario.validate(rows)
-        assert await pipeline.fetch_next_block() == []
-
-    asyncio.run(run())
-
-
 def test_bounded_window_does_not_wait_for_a_delayed_timer_callback_rust(modules, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
@@ -1266,7 +1249,6 @@ def test_bounded_query_lifecycle_preserves_point_option_rust(
         "WORKLOAD_QUERY_MANIFEST": str(path),
         "WORKLOAD_QUERY_SCENARIO": "aggregate",
         "WORKLOAD_MANAGE_CLIENT_LIFECYCLE": True,
-        "WORKLOAD_USE_PROXY": False,
         "WORKLOAD_LOOP_LAG_MONITOR": False,
         "_install_async_stop": lambda event: None,
         "_wrap_backend_for_counting": lambda *args, **kwargs: None,
@@ -1392,8 +1374,7 @@ def test_query_build_identity_rejects_old_driver_and_tracks_loaded_files_rust(qu
     assert queries.build_identity("b" * 40)["harness_sha256"] == second["harness_sha256"]
 
 
-@pytest.mark.parametrize("selection", [None, "", "rust"])
-def test_query_backend_page_counter_closes_retained_fetch_generator_rust(modules, monkeypatch, selection):
+def test_query_backend_page_counter_closes_retained_fetch_generator_rust(modules, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -1411,10 +1392,6 @@ def test_query_backend_page_counter_closes_retained_fetch_generator_rust(modules
             events.append("closed")
 
     backend = SimpleNamespace(name="rust", execute=execute, execute_pages=pages)
-    if selection is None:
-        monkeypatch.delenv("COSMOS_BACKEND", raising=False)
-    else:
-        monkeypatch.setenv("COSMOS_BACKEND", selection)
     monkeypatch.setattr(workload, "WORKLOAD_MEASUREMENT_SECONDS", 60)
     monkeypatch.setattr(workload, "WORKLOAD_READ_MEASUREMENT_SECONDS", 0)
     monkeypatch.setattr(workload, "WORKLOAD_OPERATIONS", {"query"})
@@ -1722,7 +1699,8 @@ def test_profiler_reads_private_process_counters_rust(modules):
     counters = importlib.import_module("perf_backend_counters")
     from azure.cosmos import _rust
     for kind in ("operation", "attempt", "retry"):
-        expected = getattr(_rust, f"_debug_{kind}_count")()
+        probe = getattr(_rust, f"_debug_{kind}_count", None)
+        expected = probe() if probe is not None else None
         assert getattr(counters, f"binding_{kind}_count")() == expected
 
 
@@ -2342,7 +2320,7 @@ def test_target_checks_results_container_schema_rust(monkeypatch, paths):
     class Client:
         def __init__(self, uri, key, **kwargs):
             assert (uri, key, kwargs) == (
-                "https://results.invalid", "synthetic-key", {"_backend": "core-python"})
+                "https://results.invalid", "synthetic-key", {})
 
         def get_database_client(self, database):
             assert database == "results-db"
@@ -2397,7 +2375,7 @@ def test_baseline_keeps_validated_target_and_range_rust(tmp_path, override):
            "COSMOS_DATABASE": "verified-db", "COSMOS_CONTAINER": "verified-container",
            "COSMOS_MAX_ITEM_INDEX": "42", "WORKLOAD_ARRIVAL_RATE": "100",
            "RESULTS_COSMOS_DATABASE": "results-db", "RESULTS_COSMOS_CONTAINER": "results",
-           "BASELINE_BACKENDS": "core-python rust", "BASELINE_COMPARISONS": "1"}
+           "BASELINE_BACKENDS": "rust", "BASELINE_COMPARISONS": "1"}
     for name in ("BASELINE_DATABASE", "BASELINE_CONTAINER", "BASELINE_READ_RPS"):
         env.pop(name, None)
     if override:
@@ -2410,7 +2388,7 @@ def test_baseline_keeps_validated_target_and_range_rust(tmp_path, override):
     else:
         assert result.returncode == 0, result.stdout + result.stderr
         assert (tmp_path / "launched.txt").read_text().splitlines() == [
-            "verified-db/verified-container/42/100", "verified-db/verified-container/42/100",
+            "verified-db/verified-container/42/100",
         ]
         assert (tmp_path / "manifest-rate.txt").read_text().strip() == "100"
         assert "--expected-rps 100" in (tmp_path / "report-arguments.txt").read_text()
@@ -2460,9 +2438,9 @@ python3() {
   fi
 }
 timeout() {
-  echo "$PROFILING_SESSION_ID/$COSMOS_BACKEND/$COSMOS_DATABASE/$COSMOS_CONTAINER/$COSMOS_MAX_ITEM_INDEX/$WORKLOAD_ARRIVAL_RATE/$*" >> launched.txt
+  echo "$PROFILING_SESSION_ID/$PERF_WORKLOAD_ID/$COSMOS_DATABASE/$COSMOS_CONTAINER/$COSMOS_MAX_ITEM_INDEX/$WORKLOAD_ARRIVAL_RATE/$*" >> launched.txt
   if [[ "${BATCH_FAIL_STAGE:-}" == interrupt ]]; then kill -TERM "$PPID"; fi
-  [[ "${BATCH_FAIL_STAGE:-}" != process || $(wc -l < launched.txt) -ne 3 ]]
+  [[ "${BATCH_FAIL_STAGE:-}" != process || $(wc -l < launched.txt) -ne 2 ]]
 }
 """, encoding="utf-8")
     (folder / "write-manifest.py").write_text(
@@ -2507,7 +2485,7 @@ def read_baseline_batch(folder):
     return summary, rows
 
 
-@pytest.mark.parametrize("count,backends", [(None, None), ("2", "rust core-python"), ("3", "rust")])
+@pytest.mark.parametrize("count,backends", [(None, None), ("3", "rust")])
 def test_baseline_batch_isolates_sessions_and_retains_evidence_rust(baseline_batch, count, backends):
     folder, env = baseline_batch
     if count is not None:
@@ -2517,7 +2495,6 @@ def test_baseline_batch_isolates_sessions_and_retains_evidence_rust(baseline_bat
     result = run_baseline_batch(folder, env)
     assert result.returncode == 0, result.stdout + result.stderr
     expected = int(count or 5)
-    engines = (backends or "core-python rust").split()
     summary, rows = read_baseline_batch(folder)
     assert summary["requested_comparisons"] == summary["completed_comparisons"] == str(expected)
     assert summary["passed_comparisons"] == summary["attempted_comparisons"] == str(expected)
@@ -2526,7 +2503,7 @@ def test_baseline_batch_isolates_sessions_and_retains_evidence_rust(baseline_bat
     assert len(rows) == expected and len({row[1] for row in rows}) == expected
     assert rows[0][1] == STAMP
     calls = (folder / "launched.txt").read_text().splitlines()
-    assert len(calls) == expected * len(engines)
+    assert len(calls) == expected
     report_calls = (folder / "report-calls.txt").read_text().splitlines()
     assert len(report_calls) == expected
     assert all("--latency-metric sdk-call" in call for call in report_calls)
@@ -2539,12 +2516,10 @@ def test_baseline_batch_isolates_sessions_and_retains_evidence_rust(baseline_bat
         assert (logs / "baseline-run.log").is_file()
         assert (logs / "latency-report.txt").is_file()
         assert (logs / f"manifest-{identifier}.json").is_file()
-        assert (logs / "expected-workloads.txt").read_text().splitlines() == [
-            f"baseline-read-{engine}-{identifier}" for engine in engines]
-        for offset, engine in enumerate(engines):
-            assert calls[index * len(engines) + offset].startswith(
-                f"{identifier}/{engine}/verified-db/verified-items/42/250/")
-            assert "480s python3 workload.py" in calls[index * len(engines) + offset]
+        workload_id = f"baseline-read-rust-{identifier}"
+        assert (logs / "expected-workloads.txt").read_text().splitlines() == [workload_id]
+        assert calls[index].startswith(f"{identifier}/{workload_id}/verified-db/verified-items/42/250/")
+        assert "480s python3 workload.py" in calls[index]
     assert (folder / "prepared-session" / "preparation-completion.txt").read_text() == "preparation_complete=true\n"
 
 
@@ -2563,8 +2538,16 @@ def test_baseline_batch_stops_after_failure_rust(baseline_batch, stage, complete
     assert summary["passed_comparisons"] == "1" and summary["status"] == "failed"
     assert len(rows) == 2 and rows[0][3] == "passed"
     assert rows[1][3] == ("setup_failed" if completed == 1 else "failed")
-    assert len((folder / "launched.txt").read_text().splitlines()) == completed * 2
+    assert len((folder / "launched.txt").read_text().splitlines()) == completed
     assert "ERROR:" in result.stderr + result.stdout
+
+
+def test_baseline_refuses_retired_backend_before_launch_rust(baseline_batch):
+    folder, env = baseline_batch
+    env["BASELINE_BACKENDS"] = "core-python rust"
+    result = run_baseline_batch(folder, env)
+    assert result.returncode == 2 and "must be rust" in result.stderr
+    assert not (folder / "launched.txt").exists()
 
 
 def test_baseline_single_comparison_preserves_original_layout_rust(baseline_batch):
@@ -2576,7 +2559,7 @@ def test_baseline_single_comparison_preserves_original_layout_rust(baseline_batc
     assert (session / f"light-load-baseline-{STAMP}" / "latency-report.txt").is_file()
     assert not (session / f"baseline-batch-{STAMP}").exists()
     assert not (folder / "artifacts").exists()
-    assert len((folder / "launched.txt").read_text().splitlines()) == 2
+    assert len((folder / "launched.txt").read_text().splitlines()) == 1
 
 
 def test_baseline_batch_records_interruption_rust(baseline_batch):
@@ -2802,7 +2785,7 @@ def test_workload_lifecycle_controls_entry_and_exit_rust(modules, monkeypatch, m
     reporter = SimpleNamespace(stop=lambda: calls.append("report"))
     for name, value in {
         "AsyncClient": Client, "WORKLOAD_MANAGE_CLIENT_LIFECYCLE": manage,
-        "WORKLOAD_USE_PROXY": False, "WORKLOAD_LOOP_LAG_MONITOR": False,
+        "WORKLOAD_LOOP_LAG_MONITOR": False,
         "WORKLOAD_ARRIVAL_RATE": 1, "run_fixed_rate": read,
         "_start_reporter": lambda: (object(), reporter),
         "_install_async_stop": lambda event: None,
@@ -2834,7 +2817,6 @@ def test_sync_workload_uses_supported_application_label_rust(modules, monkeypatc
 
     monkeypatch.setattr(workload, "SyncClient", client)
     monkeypatch.setattr(workload, "get_user_agent_suffix", lambda client_id: "profiling-test")
-    monkeypatch.setattr(workload, "WORKLOAD_USE_PROXY", False)
     monkeypatch.setattr(workload, "WORKLOAD_MIX", {})
     monkeypatch.setattr(workload, "_start_reporter", lambda: (None, None))
     monkeypatch.setattr(workload.signal, "signal", lambda *args: None)
@@ -3308,7 +3290,7 @@ def test_data_probe_distinguishes_missing_items_from_failure_rust(monkeypatch, o
 
     class Client:
         def __init__(self, uri, key, **kwargs):
-            assert kwargs == {"_backend": "core-python"}
+            assert kwargs == {}
 
         def get_database_client(self, database):
             return self
@@ -3355,7 +3337,7 @@ def test_rust_transport_check_validates_exit_and_evidence_rust(tmp_path, verdict
     (tmp_path / "profiling_common.sh").write_text(
         "profiling_load_env() { return 0; }\n"
         "profiling_load_session() { return 0; }\n"
-        "python3() { [[ \"$COSMOS_BACKEND\" == rust ]] || return 2; "
+        "python3() { "
         "printf '%s\\n' \"$TRANSPORT_TEXT\"; return \"$PYTHON_RC\"; }\n"
         "tee() { cat > \"$1\"; return \"$TEE_RC\"; }\n",
         encoding="utf-8",
@@ -3391,7 +3373,7 @@ def test_rust_transport_check_requires_rust_read_evidence_rust(monkeypatch, caps
     class Client:
         def __init__(self, uri, key, **kwargs):
             assert (uri, key) == ("https://test.invalid", "synthetic-key")
-            assert kwargs == {"preferred_locations": ["West US 2"], "_backend": "rust"}
+            assert kwargs == {"preferred_locations": ["West US 2"]}
             self._adapter = type(runtime_class, (), {})()
 
         async def __aenter__(self):
@@ -3455,7 +3437,7 @@ def test_throughput_launcher_keeps_earlier_child_failure_rust(tmp_path):
         encoding="utf-8",
     )
     result = subprocess.run([bash_executable(), script, "1", "read"], cwd=tmp_path,
-                            env={**os.environ, "CONCURRENCY_LEVELS": "1"},
+                            env={**os.environ, "CONCURRENCY_LEVELS": "1 2"},
                             capture_output=True, text=True, timeout=15)
     assert (tmp_path / "calls.txt").read_text().strip() == "2"
     assert result.returncode == 1, result.stdout + result.stderr
@@ -3841,7 +3823,7 @@ def test_order_restoration_cli_initializes_once_and_uses_only_workload_target_ru
     assert path.read_text(encoding="utf-8") == saved
     monkeypatch.setattr(sys, "argv", args)
     restoration.main()
-    assert calls == [(env["COSMOS_URI"], "offline-placeholder", {"_backend": "core-python"})]
+    assert calls == [(env["COSMOS_URI"], "offline-placeholder", {})]
     assert json.loads(capsys.readouterr().out)["restored_orders"] == 3
 
 
@@ -3856,7 +3838,7 @@ def test_order_namespace_config_rejects_invalid_scope_rust(modules, monkeypatch,
 
 @pytest.mark.parametrize("restore,fail_restore,fail_sequence", [
     (True, 0, False), (True, 1, False), (True, 2, False),
-    (True, 25, False), (True, 0, True), (False, 0, False),
+    (True, 13, False), (True, 0, True), (False, 0, False),
 ])
 def test_latency_matrix_restores_outside_sequences_and_stops_on_failure_rust(
     tmp_path, restore, fail_restore, fail_sequence,
@@ -3877,7 +3859,7 @@ def test_latency_matrix_restores_outside_sequences_and_stops_on_failure_rust(
         '  [[ "$count" != "$FAIL_RESTORE" ]]\n'
         '}\n'
         'timeout() {\n'
-        '  echo "sequence:$WORKLOAD_OPERATIONS:$COSMOS_BACKEND:${WORKLOAD_ITEM_NAMESPACE:-}" >> calls.txt\n'
+        '  echo "sequence:$WORKLOAD_OPERATIONS:$PERF_WORKLOAD_ID:${WORKLOAD_ITEM_NAMESPACE:-}" >> calls.txt\n'
         '  [[ "$FAIL_SEQUENCE" != true ]]\n'
         '}\n',
         encoding="utf-8",
@@ -3908,7 +3890,8 @@ def test_latency_matrix_restores_outside_sequences_and_stops_on_failure_rust(
     elif fail_sequence:
         assert len(sequences) == 1 and events[-1].startswith("sequence:")
     else:
-        assert len(sequences) == 24 and events[-1] == "gate"
+        assert len(sequences) == 12 and events[-1] == "gate"
+        assert all("-rust-" in event for event in sequences)
     if restore:
         for index, event in enumerate(events):
             if event.startswith("sequence:"):

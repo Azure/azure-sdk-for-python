@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied legacy container lifecycle assertions with _backend="rust".
+"""Legacy container lifecycle assertions on the Rust client.
 
 This aio copy retains the source assertions and owns its setup database.
 Method-level Source comments identify the originals. Cleanup is registered
@@ -41,7 +41,7 @@ KEY = os.environ.get(
 class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addAsyncCleanup(self.key_client.close)
         self._database_id = "query_containers_legacy_async_" + str(uuid.uuid4())
         self.addAsyncCleanup(self._delete_owned_database)
@@ -72,7 +72,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         that guards container reads against legacy fallback and requires Rust
         binding execution.
         """
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_collection_crud_async
         created_db = self.database_for_test
         collections = [collection async for collection in created_db.list_containers()]
         # create a collection
@@ -110,8 +109,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_collection_crud_with_write_payload_disabled_async_rust(self):
         """Disabling write response bodies must not suppress queried container properties."""
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_collection_crud_async
-        client = CosmosClient(HOST, KEY, _backend="rust", no_response_on_write=True)
+        client = CosmosClient(HOST, KEY, no_response_on_write=True)
         self.addAsyncCleanup(client.close)
         await client.__aenter__()
         created_db = client.get_database_client(self._database_id)
@@ -150,10 +148,9 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
     async def test_collection_crud_subpartition_async_rust(self):
         """Query a hierarchical container without requiring an excluded creation header.
 
-        Gap 12 accepts the missing generic success-header map. Retain the other
+        A successful response need not include a generic header map. Retain the other
         original lifecycle checks and verify the query returns this container.
         """
-        # Source: tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync.test_collection_crud_subpartition_async
         created_db = self.database_for_test
         collections = [collection async for collection in created_db.list_containers()]
         before_create_collections_count = len(collections)
@@ -168,7 +165,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         )
         assert collection_id == created_collection.id
         assert isinstance(created_recorder.headers, Mapping)
-        # Gap 12: Content-Type is not required in the modeled success headers.
+        # Content-Type is not required in the modeled success headers.
         assert isinstance(created_recorder.body, Mapping)
         assert 'id' in created_recorder.body
 

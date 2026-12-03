@@ -6,8 +6,7 @@
 """Merge non-None item arguments into request keywords and validate hedging settings."""
 from __future__ import annotations
 
-import warnings
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from .._availability_strategy_config import _validate_request_hedging_strategy
 from .._constants import _Constants as Constants
@@ -77,67 +76,6 @@ def merge_create_item_explicit_kwargs(
     )
 
 
-def get_selected_backend(client_connection: Any) -> Any:
-    """Return the backend already stored on the connection, without creating one.
-
-    :param client_connection: Connection that owns the backend.
-    :type client_connection: Any
-    :return: The selected backend.
-    :rtype: Any
-    """
-    connection_dict = getattr(client_connection, "__dict__", None)
-    if isinstance(connection_dict, dict):
-        backend = connection_dict.get("_backend")
-    else:
-        backend = getattr(client_connection, "_backend", None)
-    if backend is None:
-        raise RuntimeError("client_connection does not contain a concrete Cosmos backend")
-    return backend
-
-
-def build_create_item_request_options(
-    kwargs: Dict[str, Any],
-    *,
-    enable_automatic_id_generation: bool,
-    indexing_directive: Optional[int],
-    populate_query_metrics: Optional[bool] = None,
-) -> Dict[str, Any]:
-    """Build the request-options dict the legacy ``CreateItem`` consumes.
-
-    Pure compatibility function. Public create methods reject query metrics
-    before reaching this adapter; its metrics argument is retained only for
-    direct internal compatibility callers.
-
-    :param kwargs: Per-call kwargs forwarded to ``build_options``;
-        not mutated by this function.
-    :type kwargs: Dict[str, Any]
-    :keyword enable_automatic_id_generation: Negated into
-        ``options["disableAutomaticIdGeneration"]``.
-    :type enable_automatic_id_generation: bool
-    :keyword indexing_directive: Written to ``options["indexingDirective"]``
-        when supplied.
-    :type indexing_directive: Optional[int]
-    :keyword populate_query_metrics: When truthy, emits the deprecation
-        warning and writes ``options["populateQueryMetrics"]``.
-    :type populate_query_metrics: Optional[bool]
-    :returns: The request-options dict.
-    :rtype: Dict[str, Any]
-    """
-    from .._base import build_options
-    request_options = build_options(kwargs)
-    request_options["disableAutomaticIdGeneration"] = not enable_automatic_id_generation
-    if populate_query_metrics:
-        warnings.warn(
-            "the populate_query_metrics flag does not apply to this method "
-            "and will be removed in the future",
-            DeprecationWarning,
-        )
-        request_options["populateQueryMetrics"] = populate_query_metrics
-    if indexing_directive is not None:
-        request_options["indexingDirective"] = indexing_directive
-    return request_options
-
-
 def merge_delete_item_explicit_kwargs(
     kwargs: Dict[str, Any],
     *,
@@ -183,23 +121,6 @@ def merge_delete_item_explicit_kwargs(
     )
 
 
-def build_delete_item_request_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    """Build the request-options dict the legacy ``DeleteItem`` consumes.
-
-    Pure function. Delete has no ``disableAutomaticIdGeneration`` /
-    ``indexingDirective`` / ``populateQueryMetrics`` knobs, so this is
-    just a thin wrapper around ``build_options``. The container method
-    already drops ``populate_query_metrics`` (with a deprecation
-    warning) before kwargs reach here.
-
-    :param dict[str, Any] kwargs: Working keywords consumed by the legacy options builder.
-    :return: Internal deletion request options.
-    :rtype: dict[str, Any]
-    """
-    from .._base import build_options
-    return build_options(kwargs)
-
-
 def merge_read_item_explicit_kwargs(
     kwargs: Dict[str, Any],
     *,
@@ -242,22 +163,6 @@ def merge_read_item_explicit_kwargs(
         availability_strategy=availability_strategy,
         response_hook=response_hook,
     )
-
-
-def build_read_item_request_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    """Build the request-options dict the legacy ``ReadItem`` consumes.
-
-    Thin wrapper around ``build_options`` -- read has no
-    ``disableAutomaticIdGeneration`` / ``indexingDirective`` knobs.
-    Both public clients reject ``populate_query_metrics`` by presence
-    before reaching this helper.
-
-    :param dict[str, Any] kwargs: Working keywords consumed by the legacy options builder.
-    :return: Internal read request options.
-    :rtype: dict[str, Any]
-    """
-    from .._base import build_options
-    return build_options(kwargs)
 
 
 def merge_upsert_replace_item_kwargs(
@@ -308,51 +213,6 @@ def merge_upsert_replace_item_kwargs(
     )
 
 
-def build_upsert_item_request_options(
-    kwargs: Dict[str, Any],
-    *,
-    populate_query_metrics: Optional[bool] = None,
-) -> Dict[str, Any]:
-    """Build the request-options dict the legacy ``UpsertItem`` consumes.
-
-    Pure function. Like ``build_create_item_request_options`` but with
-    two upsert-specific differences:
-
-    * ``disableAutomaticIdGeneration`` is always ``True`` -- an upsert
-      never mints an id (it targets a specific id), matching the value
-      the legacy ``upsert_item`` writes unconditionally.
-    * There is no ``indexing_directive`` knob (not on the public
-      signature).
-
-    ``etag`` / ``match_condition`` are kept: ``build_options`` converts them
-    into ``accessCondition`` for the legacy path's conditional request headers.
-    Rust-path preparation carries the same conditions in typed request settings.
-
-    ``populate_query_metrics`` is only meaningful on the sync container
-    method (the async sibling never exposed it); the async caller passes
-    ``None`` so the warning and option-key write are skipped. The
-    ``is not None`` gate (rather than a truthy check) preserves the exact
-    legacy ``upsert_item`` behaviour, which warned for any explicit value
-    including ``False``.
-
-    :param dict[str, Any] kwargs: Working keywords consumed by the legacy options builder.
-    :keyword bool or None populate_query_metrics: Deprecated metrics flag retained for compatibility callers.
-    :return: Internal upsert options with automatic ID generation disabled.
-    :rtype: dict[str, Any]
-    """
-    from .._base import build_options
-    request_options = build_options(kwargs)
-    request_options["disableAutomaticIdGeneration"] = True
-    if populate_query_metrics is not None:
-        warnings.warn(
-            "the populate_query_metrics flag does not apply to this method "
-            "and will be removed in the future",
-            DeprecationWarning,
-        )
-        request_options["populateQueryMetrics"] = populate_query_metrics
-    return request_options
-
-
 def merge_patch_item_explicit_kwargs(
     kwargs: Dict[str, Any],
     *,
@@ -396,20 +256,3 @@ def merge_patch_item_explicit_kwargs(
         availability_strategy=availability_strategy,
         response_hook=response_hook,
     )
-
-
-def build_patch_item_request_options(kwargs: Dict[str, Any]) -> Dict[str, Any]:
-    """Build the ``request_options`` dict the legacy ``PatchItem`` consumes.
-
-    Always disables automatic id generation. ``etag`` / ``match_condition``
-    are folded into ``accessCondition`` by ``build_options``. The helper
-    sets ``filterPredicate`` itself; it is not a ``build_options`` key.
-
-    :param dict[str, Any] kwargs: Working keywords consumed by the legacy options builder.
-    :return: Internal patch options with automatic ID generation disabled.
-    :rtype: dict[str, Any]
-    """
-    from .._base import build_options
-    request_options = build_options(kwargs)
-    request_options["disableAutomaticIdGeneration"] = True
-    return request_options

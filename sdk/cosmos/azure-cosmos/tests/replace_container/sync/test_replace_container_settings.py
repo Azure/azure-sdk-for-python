@@ -1,12 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """``replace_container`` on Rust applies new settings without losing items or leaking hook edits."""
 
 import os
 import uuid
-from contextlib import ExitStack
-from unittest.mock import patch
 
 import pytest
 
@@ -20,7 +17,7 @@ PK = PartitionKey(path="/pk")
 
 
 def _rust_client():
-    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    return CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
 
 
 @pytest.fixture(scope="module")
@@ -37,13 +34,7 @@ def owned_database():
 
 
 def _replace(client, database, target, **kwargs):
-    with ExitStack() as guards:
-        for method in ("ReplaceContainer", "ReadContainer"):
-            guards.enter_context(patch.object(
-                client.client_connection, method,
-                side_effect=AssertionError("Rust replacement entered legacy " + method),
-            ))
-        return run_on_rust(client, lambda: database.replace_container(target, PK, **kwargs))
+    return run_on_rust(client, lambda: database.replace_container(target, PK, **kwargs))
 
 
 @pytest.mark.parametrize("target_kind", ["name", "mapping", "proxy"])
@@ -84,7 +75,7 @@ def test_replace_container_applies_settings_and_keeps_items_rust(owned_database,
         assert proxy.id == name and properties["id"] == name
         assert properties["indexingPolicy"]["indexingMode"] == "consistent"
         assert properties.get_response_headers()["etag"] != "changed"
-        assert client.client_connection.last_response_headers["etag"] != "changed"
+        assert client.last_response_headers["etag"] != "changed"
         stored = original.read()
         assert stored["defaultTtl"] == 3600 and stored["indexingPolicy"]["indexingMode"] == "consistent"
 

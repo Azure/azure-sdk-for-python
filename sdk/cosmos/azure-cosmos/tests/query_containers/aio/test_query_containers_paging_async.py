@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live async ``query_containers`` paging and continuation behavior on the Rust backend."""
 from __future__ import annotations
 
@@ -25,7 +24,7 @@ CONTAINER_COUNT = 3
 
 @pytest.fixture(scope="module")
 def database_with_containers():
-    client = SyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    client = SyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
     name = "rust_query_containers_a_paging_" + uuid.uuid4().hex[:8]
     container_ids = []
     try:
@@ -48,7 +47,7 @@ def database_with_containers():
 async def test_parameters_changed_before_iteration_async_rust(database_with_containers, form):
     """The service receives the edited parameter, not its value when the pager was created."""
     database_id, container_ids = database_with_containers
-    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
         parameters = [{"name": "@id", "value": container_ids[0]}]
         sql = "SELECT * FROM c WHERE c.id = @id"
@@ -67,7 +66,7 @@ async def test_parameters_changed_before_iteration_async_rust(database_with_cont
 async def test_one_container_per_page_resumes_from_continuation_token_async_rust(database_with_containers):
     """A parameterized query pages one container at a time and resumes from a token with no overlap or loss."""
     database_id, container_ids = database_with_containers
-    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
         query = "SELECT * FROM c WHERE c.id != @excluded"
         options = {"parameters": [{"name": "@excluded", "value": "not_here"}], "max_item_count": 1}

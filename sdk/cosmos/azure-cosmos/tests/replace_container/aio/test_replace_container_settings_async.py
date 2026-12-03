@@ -1,12 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-# Rust behavior test
 """Async ``replace_container`` on Rust applies new settings without losing items or leaking hook edits."""
 
 import os
 import uuid
-from contextlib import ExitStack
-from unittest.mock import patch
 
 import pytest
 
@@ -22,7 +19,7 @@ PK = PartitionKey(path="/pk")
 @pytest.fixture(scope="module")
 def owned_database():
     name = "rust_replace_container_a_" + uuid.uuid4().hex
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as admin:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as admin:
         try:
             yield admin.create_database(name)
         finally:
@@ -33,13 +30,7 @@ def owned_database():
 
 
 async def _replace(client, database, target, **kwargs):
-    with ExitStack() as guards:
-        for method in ("ReplaceContainer", "ReadContainer"):
-            guards.enter_context(patch.object(
-                client.client_connection, method,
-                side_effect=AssertionError("Rust replacement entered legacy " + method),
-            ))
-        return await run_on_rust_async(client, lambda: database.replace_container(target, PK, **kwargs))
+    return await run_on_rust_async(client, lambda: database.replace_container(target, PK, **kwargs))
 
 
 @pytest.mark.parametrize("target_kind", ["name", "mapping", "proxy"])
@@ -69,7 +60,7 @@ async def test_replace_container_applies_settings_and_keeps_items_async_rust(own
             body["id"] = "wrong"
             body["indexingPolicy"]["indexingMode"] = "none"
 
-    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(owned_database.id)
         target = ({"id": name, "indexingPolicy": {"indexingMode": "none"}} if target_kind == "mapping"
                   else database.get_container_client(name) if target_kind == "proxy" else name)
@@ -80,7 +71,7 @@ async def test_replace_container_applies_settings_and_keeps_items_async_rust(own
         assert proxy.id == name and properties["id"] == name
         assert properties["indexingPolicy"]["indexingMode"] == "consistent"
         assert properties.get_response_headers()["etag"] != "changed"
-        assert client.client_connection.last_response_headers["etag"] != "changed"
+        assert client.last_response_headers["etag"] != "changed"
         stored = original.read()
         assert stored["defaultTtl"] == 3600 and stored["indexingPolicy"]["indexingMode"] == "consistent"
 

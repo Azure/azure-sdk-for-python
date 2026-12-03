@@ -218,7 +218,7 @@ def main():
     from azure.cosmos import CosmosClient
 
     with CosmosClient(
-        os.environ["COSMOS_URI"], os.environ["COSMOS_KEY"], _backend="core-python"
+        os.environ["COSMOS_URI"], os.environ["COSMOS_KEY"]
     ) as client:
         container = client.get_database_client(
             config["target"]["database"]

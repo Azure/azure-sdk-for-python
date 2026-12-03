@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy ``test_offer_read_and_query`` check, re-run on the Rust engine.
+"""``test_offer_read_and_query`` check.
 
 Why this file exists: when a customer reads a container's throughput, the SDK
 returns an offer document, and one field on it -- ``resource`` -- is the link
@@ -10,23 +10,14 @@ container a throughput number is for. If the Rust engine returned an offer
 body with a wrong or missing ``resource`` link, a customer could attribute
 RU/s to the wrong container, and code reading those fields would break.
 
-What it does: it is the real legacy test copied verbatim from
-``tests/test_crud_container.py``, changed in exactly one place -- the client
-is built with ``_backend="rust"`` -- so the same assertions now run against
-the Rust path. It reads the offer, then checks the offer body has non-null
-``id`` / ``_rid`` / ``_self`` / ``resource``, that ``_self`` contains the
-offer ``id``, and that ``resource`` points back at this container's link.
-Without this copy, an offer-body regression on the Rust engine would slip
-through.
+It reads the offer, then checks the offer body has non-null ``id`` / ``_rid`` / ``_self`` /
+``resource``, that ``_self`` contains the offer ``id``, and that ``resource`` points back at
+this container's link. Without this test, an offer-body regression on the Rust engine would
+slip through.
 
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: builds its own database + container in ``setUp`` and deletes
-them in ``tearDown``. The class name and method name match the source (apart from the
-method's ``_rust`` suffix) so the
-two test IDs differ by path and method suffix. The container is created with dedicated
-throughput because ``get_throughput`` only returns an offer when the
-container owns one.
+Self-contained: builds its own database + container in ``setUp`` and deletes them in
+``tearDown``. The container is created with dedicated throughput because ``get_throughput``
+only returns an offer when the container owns one.
 
 Run with::
 
@@ -52,7 +43,7 @@ KEY = os.environ.get(
 class TestCRUDContainerOperations(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self._db_id = "legacy_get_throughput_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = self.client.create_database(self._db_id)
@@ -91,7 +82,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
         back otherwise well formed but pointing at the wrong container would
         make dashboards and tooling report throughput against the wrong thing.
         """
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_offer_read_and_query
         collection = self.container
         # Read the offer.
         expected_offer = collection.get_throughput()
@@ -99,7 +89,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
         self.__ValidateOfferResponseBody(expected_offer, collection_properties.get('_self'), None)
 
     def test_offer_replace_rust(self):
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_offer_replace
         collection = self.container
         expected_offer = collection.get_throughput()
         collection_properties = collection.read()

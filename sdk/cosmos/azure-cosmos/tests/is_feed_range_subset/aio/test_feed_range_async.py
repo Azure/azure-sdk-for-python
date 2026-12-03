@@ -1,11 +1,9 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Async ``is_feed_range_subset`` test against the ``_backend="rust"`` path.
+"""Async ``is_feed_range_subset`` test against the Rust path.
 
 Self-contained: builds its own database + container in ``asyncSetUp`` and deletes
-them during cleanup. The class name and method name match the source (apart from
-the method's ``_rust`` suffix) at
-``tests/test_feed_range_async.py`` so test IDs differ by path and method suffix.
+them during cleanup.
 
 The parity suite only proves the two backends agree with each other; if both
 drifted the same way they would still pass while the answer is wrong. This test
@@ -39,7 +37,7 @@ class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         db = await admin.create_database("subset_async_" + uuid.uuid4().hex)
         self.addAsyncCleanup(admin.delete_database, db.id)
         container = await db.create_container("orders", PartitionKey(path="/id"))
-        data = create_data_client_async(_backend="rust")
+        data = create_data_client_async()
         self.addAsyncCleanup(data.close)
         await data.__aenter__()
         self.container = data.get_database_client(db.id).get_container_client(container.id)
@@ -54,7 +52,6 @@ class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
         so this also confirms a freshly built range is in a shape the
         comparison understands.
         """
-        # Source: tests/test_feed_range_async.py::TestFeedRangeAsync.test_feed_range_is_subset_from_pk_async
         parent_feed_range = FeedRangeInternalEpk(Range("", "FF", True, False)).to_dict()
         child_feed_range = await self.container.feed_range_from_partition_key("1")
         self.assertTrue(await self.container.is_feed_range_subset(parent_feed_range, child_feed_range))

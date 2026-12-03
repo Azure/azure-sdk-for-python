@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async container offer assertions with write responses disabled."""
+"""Async container offer assertions with write responses disabled."""
 
 from contextlib import AsyncExitStack
 import os
@@ -18,7 +18,7 @@ from azure.cosmos.aio import CosmosClient
 class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.client = CosmosClient(
-            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust", no_response_on_write=True,
+            os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], no_response_on_write=True,
         )
         self.addAsyncCleanup(self.client.close)
         cleanup = AsyncExitStack()
@@ -43,7 +43,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
     async def test_offer_read_and_query_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_offer_read_and_query_async
         collection = self.container
         expected_offer = await collection.get_throughput()
         collection_properties = await collection.read()
@@ -52,7 +51,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
     async def test_offer_replace_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_offer_replace_async
         collection = self.container
         expected_offer = await collection.get_throughput()
         collection_properties = await collection.read()
@@ -67,7 +65,6 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
     @pytest.mark.cosmosLong
     @pytest.mark.cosmosAADLong
     async def test_partitioned_collection_async_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled_async.py::TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.test_partitioned_collection_async
         created_db = self.database
         collection_definition = {
             "id": "partitioned", "partitionKey": {"paths": ["/id"], "kind": documents.PartitionKind.Hash},

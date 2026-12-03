@@ -1,13 +1,10 @@
 # -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original sync non-ASCII encoding tests that call ``query_items``, re-run on the Rust path.
+"""Sync non-ASCII encoding tests that call ``query_items``.
 
-Source: ``tests/test_encoding.py::TestEncoding``. Each method keeps the
-original steps, query inputs and assertions; only setup and request
-observation changed. Clients use ``_backend="rust"``; the class owns a
-uniquely named database with the ``/pk`` single-partition container the
-original shared setup provided, deleted afterwards.
+Clients use Rust; the class owns a uniquely named database with the ``/pk`` single-partition
+container the original shared setup provided, deleted afterwards.
 """
 
 import unittest
@@ -28,14 +25,7 @@ _ITEM_BINDING_FUNCTIONS = ("create_item", "upsert_item", "replace_item", "patch_
 
 @contextmanager
 def capture_requests(container, resource_type="docs"):
-    """Original sync non-ASCII encoding tests that call ``query_items``, re-run on the Rust path.
-
-Source: ``tests/test_encoding.py::TestEncoding``. Each method keeps the
-original steps, query inputs and assertions; only setup and request
-observation changed. Clients use ``_backend="rust"``; the class owns a
-uniquely named database with the ``/pk`` single-partition container the
-original shared setup provided, deleted afterwards.
-"""
+    """Capture item request bodies before they reach the binding."""
     requests = []
 
     def wrap(original):
@@ -60,14 +50,7 @@ original shared setup provided, deleted afterwards.
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestEncoding(unittest.TestCase):
-    """Original sync non-ASCII encoding tests that call ``query_items``, re-run on the Rust path.
-
-Source: ``tests/test_encoding.py::TestEncoding``. Each method keeps the
-original steps, query inputs and assertions; only setup and request
-observation changed. Clients use ``_backend="rust"``; the class owns a
-uniquely named database with the ``/pk`` single-partition container the
-original shared setup provided, deleted afterwards.
-"""
+    """Check queries with non-ASCII text."""
 
     client: cosmos_client.CosmosClient = None
     created_db: DatabaseProxy = None
@@ -77,7 +60,7 @@ original shared setup provided, deleted afterwards.
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = unique_database_id("qi_encoding")
         cls.TEST_SINGLE_PARTITION_CONTAINER_ID = "single_partition_" + uuid.uuid4().hex[:8]
-        cls.setup_client = clients.create_setup_client(_backend="rust")
+        cls.setup_client = clients.create_setup_client()
         cls.client = None
         try:
             setup_db = cls.setup_client.create_database(cls.TEST_DATABASE_ID)
@@ -86,7 +69,7 @@ original shared setup provided, deleted afterwards.
                 partition_key=PartitionKey(path="/" + TestSettings.TEST_CONTAINER_PARTITION_KEY),
                 offer_throughput=TestSettings.THROUGHPUT_FOR_1_PARTITION,
             )
-            cls.client = clients.create_data_client(_backend="rust")
+            cls.client = clients.create_data_client()
             cls.created_db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
             cls.created_container = cls.created_db.get_container_client(cls.TEST_SINGLE_PARTITION_CONTAINER_ID)
         except BaseException:
@@ -106,7 +89,6 @@ original shared setup provided, deleted afterwards.
             cls.setup_client.close()
 
     def test_round_trip_emoji_document_via_query_rust(self):
-        # Source: tests/test_encoding.py::TestEncoding.test_round_trip_emoji_document_via_query
         """Same content as the test above, but pulled back via a SQL
         query instead of a point read."""
         emoji_payload = u'query 🎉 — café 日本'  # cspell:disable-line
@@ -127,7 +109,6 @@ original shared setup provided, deleted afterwards.
         self.assertEqual(results[0]['multibyte_content'], emoji_payload)
 
     def test_compact_utf8_item_writes_through_full_sdk_stack_rust(self):
-        # Source: tests/test_encoding.py::TestEncoding.test_compact_utf8_item_writes_through_full_sdk_stack
         """Exercise every item-write operation covered by the client option."""
         captured = {}
 
@@ -145,7 +126,6 @@ original shared setup provided, deleted afterwards.
             self.assertNotIn('\\u65e5', decoded)
 
         with clients.create_data_client(
-            _backend="rust",
             enable_compact_utf8_item_writes=True
         ) as client:
             container = client.get_database_client(

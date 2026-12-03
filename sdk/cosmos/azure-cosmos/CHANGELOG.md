@@ -8,6 +8,17 @@
 
 #### Breaking Changes
 
+* Use `client.last_response_headers` instead of `client.client_connection.last_response_headers`.
+  The same change applies to database and container proxies.
+* On Rust-backed clients and supported reads, use `read_consistency_strategy`
+  instead of `consistency_level`. The accepted strategies are `Default`,
+  `Eventual`, `Session`, `LatestCommitted`, and `GlobalStrong`. Leaving the
+  option unset inherits the configured strategy; `Default` explicitly selects
+  account-default behavior. `LatestCommitted` is a regional read, not a
+  replacement for `BoundedStaleness`. This change does not affect writes.
+* Retired the Python per-partition circuit breaker and its environment variables. The Rust driver's circuit breaker and per-partition automatic failover are unaffected.
+* `delete_all_items_by_partition_key` is temporarily unavailable on synchronous and asynchronous container clients.
+
 #### Bugs Fixed
 
 * The Rust backend now preserves original Python credential exceptions, including

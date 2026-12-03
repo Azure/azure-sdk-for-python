@@ -29,7 +29,7 @@ from create_container._setup import AsyncCreationCase
 class TestCRUDContainerOperationsAsync(AsyncCreationCase):
 
     def _create_client(self):
-        return create_setup_client_async(_backend="rust")
+        return create_setup_client_async()
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -40,7 +40,6 @@ class TestCRUDContainerOperationsAsync(AsyncCreationCase):
         )
 
     async def _check_default_indexing_policy_paths(self, indexing_policy):
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync._check_default_indexing_policy_paths
         def __get_first(array):
             if array:
                 return array[0]
@@ -75,7 +74,6 @@ class TestCRUDContainerOperationsAsync(AsyncCreationCase):
         Each result is checked for exactly one excluded path (``/_etag``) and
         exactly one included path (``/*``) carrying no explicit indexes.
         """
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_create_default_indexing_policy_async
         db = self.database_for_test
 
         # no indexing policy specified

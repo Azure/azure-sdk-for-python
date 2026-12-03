@@ -26,7 +26,6 @@ steps:
     displayName: Native Cancellation Tests
     condition: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ChecksOverride'], 'whl,sdist'))
     env:
-      COSMOS_BACKEND: rust
       COSMOS_TEST_DATA_AUTH_MODE: key
       ACCOUNT_HOST: https://localhost:8081/
       # Public emulator credential; never use the live-account test configuration.

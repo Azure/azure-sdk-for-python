@@ -14,13 +14,13 @@ from ._helpers import make_proxy, page
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-@pytest.mark.parametrize("level", ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"])
-async def test_consistency_and_routing_options_reach_typed_request_rust(asynchronous, level):
-    proxy, backend = make_proxy(asynchronous)
+@pytest.mark.parametrize("strategy", [None, "Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
+async def test_consistency_and_routing_options_reach_typed_request_rust(asynchronous, strategy):
+    proxy, backend = make_proxy(asynchronous, [page([], more=True), page([])])
     options = {"sessionToken": "old", "initialHeaders": {"x-test": "yes"}}
     original = deepcopy(options)
     kwargs = dict(
-        consistency_level=level, session_token="new", excluded_locations=["West US"],
+        read_consistency_strategy=strategy, session_token="new", excluded_locations=["West US"],
         priority="High", throughput_bucket=2, request_options=options, max_item_count=1,
         availability_strategy=False, timeout=5,
     )
@@ -29,7 +29,7 @@ async def test_consistency_and_routing_options_reach_typed_request_rust(asynchro
         await result
     prepared = backend.calls[0]
     assert prepared.op == "read_items" and prepared.query is None
-    assert prepared.settings.consistency_level == level
+    assert [request.settings.read_consistency_strategy for request in backend.calls] == [strategy, strategy]
     assert prepared.settings.session_token == "new"
     assert prepared.settings.excluded_locations == ("West US",)
     assert prepared.settings.priority == "High"
@@ -52,7 +52,7 @@ async def test_omitted_options_and_client_defaults_rust(asynchronous, defaults):
     if asynchronous:
         await result
     settings = backend.calls[0].settings
-    assert settings.consistency_level is None and settings.excluded_locations is None
+    assert settings.read_consistency_strategy is None and settings.excluded_locations is None
     assert settings.priority == (None if defaults is None else "Low")
     assert settings.throughput_bucket == (None if defaults is None else 4)
 

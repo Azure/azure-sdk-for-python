@@ -94,6 +94,17 @@ def _reflective_settings_values(cls, kwargs):
             values[name] = tuple(values[name])
     annotations = _reference_annotations(cls)
     for name, annotation in ((member.name, annotations[member.name]) for member in fields(cls)):
+        if cls in (RequestSettings, PreparedClientConfig) and name == "read_consistency_strategy":
+            value = values[name]
+            if value is not None:
+                if not isinstance(value, str):
+                    raise TypeError("read_consistency_strategy must be a string or None.")
+                if value not in ("Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"):
+                    raise ValueError(
+                        "read_consistency_strategy must be one of Default, Eventual, Session, "
+                        "LatestCommitted, GlobalStrong, or None."
+                    )
+            continue
         # utf8_decoding_mode only allows fixed values, so it is checked directly.
         if cls in (RequestSettings, PreparedClientConfig) and name == "utf8_decoding_mode":
             value = values[name]
@@ -264,7 +275,7 @@ def test_invalid_priority_names_public_option_before_client_setup_rust(
     options = {"priority": priority}
     client_type = AsyncCosmosClient if async_mode else CosmosClient
     client = client_type(
-        "https://priority.invalid", "ZmFrZQ==", _backend="rust",
+        "https://priority.invalid", "ZmFrZQ==",
         **(options if client_default else {}),
     )
     container = client.get_database_client("sales").get_container_client("orders")

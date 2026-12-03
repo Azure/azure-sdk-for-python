@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original sync resource-id tests that upsert items, re-run on the Rust path.
+"""Sync resource-id tests that upsert items.
 
-Source: ``tests/test_resource_id.py::TestResourceIds``. Each method keeps the
-original steps and assertions; only setup changed. The key-authenticated setup
-client and the data client both use ``_backend="rust"``. The originals create
-their own uniquely named databases; any that a failed test leaves behind are
-deleted afterwards.
+The key-authenticated setup client and the data client both use Rust. The originals create
+their own uniquely named databases; any that a failed test leaves behind are deleted
+afterwards.
 """
 
 import unittest
@@ -27,9 +25,9 @@ class TestResourceIds(unittest.TestCase):
     last_headers = []
 
     def setUp(self):
-        self.key_client = clients.create_setup_client(_backend="rust")
+        self.key_client = clients.create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = clients.create_data_client(_backend="rust")
+        self.client = clients.create_data_client()
         self.addCleanup(self.client.close)
         self._owned_database_ids = []
         self.addCleanup(self._delete_owned_databases)
@@ -47,7 +45,6 @@ class TestResourceIds(unittest.TestCase):
                 pass
 
     def test_id_unicode_validation_rust(self):
-        # Source: tests/test_resource_id.py::TestResourceIds.test_id_unicode_validation
         resource_id1 = self._unique_database_id(
             "unicode",
             u'\u0939\u093f\u0928\u094d\u0926\u0940 '
@@ -88,7 +85,7 @@ class TestResourceIds(unittest.TestCase):
         assert resource_id2 == item2.get("id")
 
     def test_upsert_unicode_item_id_rust(self):
-        # Source: (new) Check item IDs independently of database and container names.
+        # Check item IDs independently of database and container names.
         database_id = self._unique_database_id("item-ids")
         db = self.key_client.create_database(database_id)
         db.create_container("orders", PartitionKey(path="/id"))
@@ -101,7 +98,6 @@ class TestResourceIds(unittest.TestCase):
                 self.assertEqual((stored["id"], stored["status"]), (item_id, "shipped"))
 
     def test_create_illegal_characters_rust(self):
-        # Source: tests/test_resource_id.py::TestResourceIds.test_create_illegal_characters
         database_id = self._unique_database_id()
         container_id = str(uuid.uuid4())
         partition_key = PartitionKey(path="/id")

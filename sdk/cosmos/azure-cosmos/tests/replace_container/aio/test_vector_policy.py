@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-"""Unchanged legacy policy-replacement methods with isolated Rust setup."""
+"""Policy-replacement methods with isolated Rust setup."""
 
 import uuid
 import pytest
@@ -12,7 +12,7 @@ from replace_container._container_setup import AsyncReplacementCase
 @pytest.mark.cosmosSearchQuery
 class TestVectorPolicyAsync(AsyncReplacementCase):
     def _create_key_client(self):
-        return CosmosClient(self.host, self.key, _backend="rust")
+        return CosmosClient(self.host, self.key)
 
     async def test_replace_vector_indexing_policy_async_rust(self):
         """A vector embedding policy and its vector indexes survive a replace.
@@ -26,7 +26,6 @@ class TestVectorPolicyAsync(AsyncReplacementCase):
         the top level, the indexes inside the indexing policy. A replace that
         rebuilds one and not the other leaves vector search broken.
         """
-        # Source: tests/test_vector_policy_async.py::TestVectorPolicyAsync.test_replace_vector_indexing_policy_async
         # Replace should work so long as the new indexing policy doesn't change the vector indexes, and as long as
         # the previously defined vector embedding policy is also provided.
         vector_embedding_policy = {
@@ -111,7 +110,6 @@ class TestVectorPolicyAsync(AsyncReplacementCase):
 
     async def test_fail_replace_vector_indexing_policy_async_rust(self):
         """Preserve the two original rejection checks for missing or changed embeddings."""
-        # Source: tests/test_vector_policy_async.py::TestVectorPolicyAsync.test_fail_replace_vector_indexing_policy_async
         vector_embedding_policy = {
             "vectorEmbeddings": [
                 {
@@ -166,7 +164,6 @@ class TestVectorPolicyAsync(AsyncReplacementCase):
             await self.test_db.delete_container(container_id)
 
     async def test_replace_vector_index_type_async_rust(self):
-        # Source: tests/test_vector_policy_async.py::TestVectorPolicyAsync.test_replace_vector_index_type_async
         vector_embedding_policy = {
             "vectorEmbeddings": [
                 {

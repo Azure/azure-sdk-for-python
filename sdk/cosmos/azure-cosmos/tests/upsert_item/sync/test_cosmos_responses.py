@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original sync point-operation header test that upserts an item, re-run on the Rust path.
+"""Sync point-operation header test that upserts an item.
 
-Source: ``tests/test_cosmos_responses.py::TestCosmosResponses``. The method keeps
-the original steps and assertions; only setup changed. Both clients use
-``_backend="rust"``: a key-authenticated setup client owns a uniquely named
-database (deleted afterwards) and a data client runs the item operations, like
-the original key/data client pair.
+Both clients use Rust: a key-authenticated setup client owns a uniquely named database
+(deleted afterwards) and a data client runs the item operations, like the original key/data
+client pair.
 """
 
 import unittest
@@ -33,10 +31,10 @@ class TestCosmosResponses(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = unique_database_id("upsert_item_responses")
-        cls.client = clients.create_setup_client(_backend="rust")
+        cls.client = clients.create_setup_client()
         try:
             cls.test_database = cls.client.create_database(cls.TEST_DATABASE_ID)
-            cls.data_client = clients.create_data_client(_backend="rust")
+            cls.data_client = clients.create_data_client()
             cls.data_test_database = cls.data_client.get_database_client(cls.TEST_DATABASE_ID)
         except BaseException:
             cls.tearDownClass()
@@ -53,7 +51,6 @@ class TestCosmosResponses(unittest.TestCase):
             cls.client.close()
 
     def test_point_operation_headers_rust(self):
-        # Source: tests/test_cosmos_responses.py::TestCosmosResponses.test_point_operation_headers
         # Container create stays on key-auth (control-plane); data ops route through AAD.
         container_id = "responses_test" + str(uuid.uuid4())
         self.test_database.create_container(id=container_id,

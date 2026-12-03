@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """The SDK doesn't support containers created without a partition key.
 
 This test sends a create with that kind of key straight to the compiled part of

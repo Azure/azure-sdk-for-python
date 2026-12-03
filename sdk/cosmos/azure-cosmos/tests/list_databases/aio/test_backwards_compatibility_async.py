@@ -20,7 +20,6 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         self.client = CosmosClient(
             self.configs.host,
             self.configs.masterKey,
-            _backend="rust",
         )
         self.addAsyncCleanup(self.client.close)
 
@@ -33,7 +32,6 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_list_databases_session_token_compatibility_async_rust(self):
         """Reject the removed listing option and still list this test's database."""
-        # Source: tests/test_backwards_compatibility_async.py::TestBackwardsCompatibilityAsync.test_session_token_compatibility_async
         database = await self.client.create_database(settings.unique_database_id("backcompat-list"))
         self.addAsyncCleanup(self._delete_test_database, database.id)
         for token in (str(uuid.uuid4()), None):

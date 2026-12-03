@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 _BackendT = TypeVar("_BackendT", "CosmosBackend", "AsyncCosmosBackend")
 
 _READ_MANY_OPTIONS = frozenset({
-    "timeout", "consistencyLevel", "sessionToken", "initialHeaders", "excludedLocations",
+    "timeout", "read_consistency_strategy", "sessionToken", "initialHeaders", "excludedLocations",
     "priorityLevel", "throughputBucket", "availabilityStrategy", "maxItemCount",
     "maxIntegratedCacheStaleness", "utf8DecodingMode",
 })
@@ -66,8 +66,6 @@ class ReadManyRequest(Generic[_BackendT]):  # pylint: disable=too-many-instance-
     ) -> None:
         reject_removed_options(kwargs)
         reject_unsupported_arguments(kwargs)
-        if context.adapter.name == "core-python":
-            raise ValueError("read_items is not supported with this client configuration.")
         self._client_context: CosmosClientContext[_BackendT] = context
         self.backend: _BackendT = context.adapter
         self.container_link = container_link
@@ -82,9 +80,8 @@ class ReadManyRequest(Generic[_BackendT]):  # pylint: disable=too-many-instance-
                 if name in _UNSUPPORTED_HEADERS:
                     raise TypeError(f"read_items does not support initial_headers option '{name}'.")
         options = deepcopy(compose_options_from_kwargs(kwargs))
-        for name, key in (("timeout", "timeout"), ("consistency_level", "consistencyLevel")):
-            if name in kwargs:
-                options[key] = kwargs.pop(name)
+        if "timeout" in kwargs:
+            options["timeout"] = kwargs.pop("timeout")
         if kwargs or set(options) - _READ_MANY_OPTIONS:
             names = sorted(set(kwargs) | (set(options) - _READ_MANY_OPTIONS))
             raise TypeError(f"read_items does not support these options: {', '.join(names)}")

@@ -36,13 +36,13 @@ def client_and_proxy_type(request):
     """
     client_type, proxy_type = request.param
     client = client_type.__new__(client_type)
-    client.client_connection = MagicMock()
-    client.client_connection.url_connection = "https://example.invalid"
+    client._response_state = MagicMock()
+    client._response_state.url_connection = "https://example.invalid"
     client._client_context = CosmosClientContext(MagicMock())
     client._inference_client = MagicMock()
     yield client, proxy_type
 
-    assert client.client_connection.mock_calls == []
+    assert client._response_state.mock_calls == []
     assert client._client_context.adapter.mock_calls == []
     assert client._inference_client.mock_calls == []
 
@@ -67,10 +67,10 @@ def test_properties_id_is_converted_to_string_rust(client_and_proxy_type, databa
     assert not inspect.isawaitable(database)
     assert database.id == str(database_id)
     assert database.database_link == f"dbs/{database_id}"
-    assert database.client_connection is client.client_connection
+    assert database._response_state is client._response_state
     assert database._properties is None
     assert properties == {"id": database_id, "_rid": "unused"}
-    assert client.client_connection.mock_calls == []
+    assert client._response_state.mock_calls == []
 
 
 @pytest.mark.parametrize("database_id", ["Sales", "", "00123"])
@@ -87,9 +87,9 @@ def test_string_name_is_preserved_rust(client_and_proxy_type, database_id):
     assert database is not another_database
     assert database.id == database_id
     assert database.database_link == f"dbs/{database_id}"
-    assert database.client_connection is client.client_connection
+    assert database._response_state is client._response_state
     assert database._properties is None
-    assert client.client_connection.mock_calls == []
+    assert client._response_state.mock_calls == []
 
 
 def test_existing_proxy_creates_new_proxy_on_calling_client_rust(client_and_proxy_type):
@@ -110,14 +110,14 @@ def test_existing_proxy_creates_new_proxy_on_calling_client_rust(client_and_prox
     assert isinstance(database, proxy_type)
     assert database is not original
     assert database.id == original.id
-    assert database.client_connection is client.client_connection
+    assert database._response_state is client._response_state
     assert database._client_context is client._client_context
     assert database._inference_client is client._inference_client
     assert database._properties is None
-    assert original.client_connection is original_connection
+    assert original._response_state is original_connection
     assert original._client_context is original_context
     assert original._properties is original_properties
-    assert client.client_connection.mock_calls == []
+    assert client._response_state.mock_calls == []
     assert original_connection.mock_calls == []
     assert original_context.adapter.mock_calls == []
 
@@ -129,7 +129,7 @@ def test_missing_id_still_raises_key_error_rust(client_and_proxy_type):
     with pytest.raises(KeyError, match="id"):
         client.get_database_client({})
 
-    assert client.client_connection.mock_calls == []
+    assert client._response_state.mock_calls == []
 
 
 @pytest.mark.parametrize("input_form", ["name", "properties", "proxy"])
@@ -155,7 +155,7 @@ def test_calling_client_context_reaches_container_rust(client_and_proxy_type, in
     assert container._client_context is client._client_context
     assert database._inference_client is client._inference_client
     assert container._inference_client is client._inference_client
-    assert container.client_connection is client.client_connection
+    assert container._response_state is client._response_state
 
 
 @pytest.mark.parametrize("database", [None, 123, []])

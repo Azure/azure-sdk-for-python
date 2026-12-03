@@ -14,11 +14,9 @@ from get_container_client._fixtures import SyncContainerCase
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsResponsePayloadOnWriteDisabled(SyncContainerCase):
     def setUp(self):
-        self.prepare_container(clients.create_data_client(_backend="rust", no_response_on_write=True))
+        self.prepare_container(clients.create_data_client(no_response_on_write=True))
 
     def test_get_resource_with_dictionary_and_object_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_get_resource_with_dictionary_and_object
         created_container = self.databaseForTest.get_container_client(self.container_id)
 
         created_item = created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'}, no_response=False)

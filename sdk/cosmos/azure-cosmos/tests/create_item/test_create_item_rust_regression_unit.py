@@ -40,7 +40,7 @@ def test_create_ignores_saved_container_settings_rust(rust_create, legacy_cache_
     saved values can't send the item to the wrong place.
     """
     if legacy_cache_populated:
-        rust_create.connection._container_properties_cache["dbs/db/colls/c"] = {
+        rust_create.proxy._client_context.container_metadata.properties["dbs/db/colls/c"] = {
             "_rid": "stale-python-rid", "partitionKey": {"paths": ["/obsolete"], "kind": "Hash"},
         }
     created = rust_create.call({"id": "item", "pk": "A"})

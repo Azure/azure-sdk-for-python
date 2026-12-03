@@ -50,7 +50,7 @@ def configure_packaged_query_plan_interop(rust_module: Optional[Any]) -> None:
     """Use the packaged query-planning library when no directory is configured.
 
     Leave AZURE_COSMOS_QUERYPLANINTEROP_DIR unchanged if set. If the package has no library
-    directory, let the native extension locate the library.
+    directory, let the Rust extension locate the library.
 
     :param rust_module: The azure.cosmos._rust module, or None when it is not installed.
     :type rust_module: typing.Any
@@ -74,7 +74,7 @@ def configure_packaged_query_plan_interop(rust_module: Optional[Any]) -> None:
 
 
 def _binding_error_type(rust_module: Optional[Any], name: str) -> _BindingErrorMatcher:
-    """Return the named native exception class, or an empty tuple if the extension is absent.
+    """Return the named Rust exception class, or an empty tuple if the extension is absent.
 
     An installed extension must export a valid exception class.
 
@@ -97,7 +97,7 @@ def _binding_error_type(rust_module: Optional[Any], name: str) -> _BindingErrorM
 
 
 def driver_transport_error_type(rust_module: Optional[Any]) -> _BindingErrorMatcher:
-    """Return the native transport exception class, if available.
+    """Return the Rust transport exception class, if available.
 
     A transport error has no HTTP response; the request may still have reached the service.
 
@@ -110,7 +110,7 @@ def driver_transport_error_type(rust_module: Optional[Any]) -> _BindingErrorMatc
 
 
 def driver_unsupported_query_error_type(rust_module: Optional[Any]) -> _BindingErrorMatcher:
-    """Return the native exception class for unsupported queries, if available.
+    """Return the Rust exception class for unsupported queries, if available.
 
     :param rust_module: The azure.cosmos._rust module, or None when it is not installed.
     :type rust_module: typing.Any

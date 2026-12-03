@@ -17,7 +17,23 @@ from azure.cosmos import exceptions
 from azure.cosmos.http_constants import StatusCodes
 
 
-ROOT = Path(__file__).resolve().parents[2]
+TESTS = Path(__file__).resolve().parent
+
+
+def _load_method(asynchronous, name):
+    """Load one method of the CRUD test class from the patch test copy, without its
+    class setup.
+    """
+    folder, filename, cls_name = (
+        ("aio", "test_crud_async.py", "TestCRUDOperationsAsync") if asynchronous
+        else ("sync", "test_crud.py", "TestCRUDOperations")
+    )
+    tree = ast.parse((TESTS / folder / filename).read_text(encoding="utf-8"))
+    cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == cls_name)
+    method = next(node for node in cls.body if getattr(node, "name", None) == name)
+    namespace = {"uuid": uuid, "exceptions": exceptions, "StatusCodes": StatusCodes}
+    exec(compile(ast.Module(body=[method], type_ignores=[]), filename, "exec"), namespace)
+    return namespace[name]
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
@@ -28,13 +44,10 @@ ROOT = Path(__file__).resolve().parents[2]
      "accepted_not_stored", "accepted_id_changed", "accepted_address_changed",
      "accepted_removed_field_retained"],
 )
-def test_original_conditional_patch_checks_state_rust(asynchronous, scenario):
-    filename = "test_crud_async.py" if asynchronous else "test_crud.py"
-    name = "test_conditional_patching_async" if asynchronous else "test_conditional_patching"
-    tree = ast.parse((ROOT / "tests" / filename).read_text(encoding="utf-8"))
-    method = next(node for node in ast.walk(tree) if getattr(node, "name", None) == name)
-    namespace = {"uuid": uuid, "exceptions": exceptions, "StatusCodes": StatusCodes}
-    exec(compile(ast.Module(body=[method], type_ignores=[]), filename, "exec"), namespace)
+def test_conditional_patch_checks_state_rust(asynchronous, scenario):
+    method = _load_method(
+        asynchronous, "test_conditional_patching_async_rust" if asynchronous else "test_conditional_patching_rust"
+    )
     state = {}
     events = []
 
@@ -96,7 +109,7 @@ def test_original_conditional_patch_checks_state_rust(asynchronous, scenario):
     case.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID="orders")
 
     def invoke():
-        result = namespace[name](case)
+        result = method(case)
         if asynchronous:
             asyncio.run(result)
 

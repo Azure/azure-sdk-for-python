@@ -383,11 +383,7 @@ def check_backend_execution(container, prefix: str, run_id: str, allow_unknown_b
             # ran. rust_execute_calls is incremented by a Python-side wrapper
             # around the backend object's execute, so it proves a backend object
             # existed and returned responses -- weaker, and taken on the Python
-            # side of the boundary rather than beyond it. (The run cannot start
-            # with COSMOS_BACKEND=Rust and no extension at all: workload.py
-            # refuses on the backend mismatch check before any row is written.
-            # The difference here is where the count is taken, not whether the
-            # extension loaded.) A row with no binding_calls therefore cannot
+            # side of the boundary rather than beyond it. A row with no binding_calls cannot
             # carry the document's proof, so it fails unless the caller
             # explicitly opts into the weaker evidence.
             known = a["binding_known"] and not a["binding_unknown"]
@@ -552,9 +548,9 @@ def main():
     )
     ap.add_argument(
         "--required-backends",
-        default="core-python,rust",
+        default="rust",
         help="comma-separated backends every operation must contain "
-        "(default core-python,rust)",
+        "(default rust; include core-python for historical comparisons)",
     )
     ap.add_argument("--expected-workloads", help="File listing every planned workload ID, one per line")
     ap.add_argument("--allow-incomplete-history", action="store_true",

@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Copied legacy container lifecycle assertions with _backend="rust".
+"""Legacy container lifecycle assertions on the Rust client.
 
 This sync copy retains the source assertions and owns its setup database.
 Method-level Source comments identify the originals. Cleanup is registered
@@ -38,7 +38,7 @@ KEY = os.environ.get(
 class TestCRUDContainerOperations(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addCleanup(self.key_client.close)
         self._database_id = "query_containers_legacy_" + str(uuid.uuid4())
         self.addCleanup(self._delete_owned_database)
@@ -69,7 +69,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
         that guards container reads against legacy fallback and requires Rust
         binding execution.
         """
-        # Source: tests/test_crud_container.py::TestCRUDContainerOperations.test_collection_crud
         created_db = self.databaseForTest
         collections = list(created_db.list_containers())
         # create a collection
@@ -110,8 +109,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
     @pytest.mark.cosmosAADLong
     def test_collection_crud_with_write_payload_disabled_rust(self):
         """Disabling write response bodies must not suppress queried container properties."""
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_collection_crud
-        client = CosmosClient(HOST, KEY, _backend="rust", no_response_on_write=True)
+        client = CosmosClient(HOST, KEY, no_response_on_write=True)
         self.addCleanup(client.close)
         created_db = client.get_database_client(self._database_id)
         collections = list(created_db.list_containers())
@@ -148,7 +146,6 @@ class TestCRUDContainerOperations(unittest.TestCase):
     @pytest.mark.cosmosAADLong
     def test_collection_crud_subpartition_rust(self):
         """A three-level partition key must survive querying and recreating the container."""
-        # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_collection_crud_subpartition
         created_db = self.databaseForTest
         collections = list(created_db.list_containers())
         before_create_collections_count = len(collections)

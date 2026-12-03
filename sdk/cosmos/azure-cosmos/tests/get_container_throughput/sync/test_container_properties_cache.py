@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original stale-container throughput assertions with test-owned resources."""
+"""Stale-container throughput assertions with test-owned resources."""
 
 from contextlib import ExitStack
 from copy import deepcopy
@@ -20,9 +20,7 @@ from azure.cosmos import CosmosClient, PartitionKey
 class TestContainerPropertiesCache(unittest.TestCase):
     def setUp(self):
         # Throughput calls need key auth, so a key client does all the work.
-        # The original sync test skips in AAD mode; the original async test runs
-        # with a key client there, and this copy follows the async one.
-        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addCleanup(self.client.close)
         cleanup = ExitStack()
         self.addCleanup(cleanup.close)
@@ -33,7 +31,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
     def _check_recreation(self, old_paths, new_paths):
         container_name = "orders"
         self.database.create_container(container_name, partition_key=PartitionKey(path=old_paths), offer_throughput=600)
-        cache = self.client.client_connection._container_properties_cache
+        cache = self.client._client_context.container_metadata.properties
         old_cache = deepcopy(cache)
         self.database.delete_container(container_name)
         created_container = self.database.create_container(
@@ -51,9 +49,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
         self.assertEqual(created_container.get_throughput().offer_throughput, new_throughput)
 
     def test_offer_throughput_container_recreate_rust(self):
-        # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_offer_throughput_container_recreate
         self._check_recreation("/PK", "/partkey")
 
     def test_offer_throughput_container_recreate_sub_partition_rust(self):
-        # Source: tests/test_container_properties_cache.py::TestContainerPropertiesCache.test_offer_throughput_container_recreate_sub_partition
         self._check_recreation(["/country", "/state"], ["/county", "/city"])

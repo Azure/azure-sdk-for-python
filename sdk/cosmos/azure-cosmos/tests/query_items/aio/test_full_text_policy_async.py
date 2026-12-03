@@ -1,13 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-backend copies of the legacy async multi-language full-text query tests.
+"""Async multi-language full-text query tests.
 
-Source: tests/test_full_text_policy_async.py. Only the two originals that call
-``query_items`` are copied; their markers, policies, queries and assertions are
-unchanged. Each test owns a fresh database created through an async key-auth
-client pinned to ``_backend="rust"``, so container create/replace, item writes
-and the full-text ``query_items`` calls all run on the Rust driver. The owned
-database is deleted in async cleanup.
+Each test owns a fresh database created through an async key-auth client, so container
+create/replace, item writes and the full-text ``query_items`` calls all run on the Rust
+driver. The owned database is deleted in async cleanup.
 """
 
 import os
@@ -55,7 +52,7 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
     }
 
     async def asyncSetUp(self):
-        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self.test_db = await self.client.create_database("query_items_full_text_async_" + uuid.uuid4().hex)
@@ -68,12 +65,10 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
             pass
 
     # Skipped upstream until the testing pipeline supports full-text multi-language.
-    @pytest.mark.skip(reason="environment-gap: Query ENV-3 - the original is skipped until the testing pipeline "
-                             "supports full-text multi-language; pt-BR and pt-PT items tie under "
+    @pytest.mark.skip(reason="environment-gap: the test environment does not "
+                             "support multilingual full-text search; pt-BR and pt-PT items tie under "
                              "TOP 1 ORDER BY RANK.")
     async def test_default_language_fallback_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_default_language_fallback_async
         full_text_policy = {
             "defaultLanguage": "en-US",
             "fullTextPaths": [
@@ -116,11 +111,9 @@ class TestFullTextPolicyAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.test_db.delete_container(container.id)
 
-    @pytest.mark.skip(reason="environment-gap: Query ENV-3 - the original is skipped until the testing pipeline "
-                             "supports full-text multi-language.")
+    @pytest.mark.skip(reason="environment-gap: the test environment does not "
+                             "support multilingual full-text search.")
     async def test_multi_path_multi_language_policy_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_full_text_policy_async.py::TestFullTextPolicyAsync.test_multi_path_multi_language_policy_async
         # Create a container with a different language in each path
         full_text_paths_multi = []
         for lang_code in self.supported_languages.values():

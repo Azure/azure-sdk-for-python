@@ -23,10 +23,10 @@ from config.clients import create_data_client_async, create_setup_client_async
 class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        self.key_client = create_setup_client_async(_backend="rust")
+        self.key_client = create_setup_client_async()
         await self.key_client.__aenter__()
         self.addAsyncCleanup(self.key_client.close)
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.client.__aenter__()
         self.addAsyncCleanup(self.client.close)
         self._db_id = "create_none_options_async_" + uuid.uuid4().hex[:8]
@@ -41,7 +41,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         self.container = self.database.get_container_client(self._container_id)
 
     async def test_container_create_item_none_options_async_rust(self):
-        # Source: tests/test_none_options_async.py::TestNoneOptionsAsync.test_container_create_item_none_options_async
         # Trigger settings are left out: create_item refuses them, even when
         # they are None.
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 1}

@@ -3,7 +3,7 @@
 # RESPONSIBILITY: check one completed Rust-backed point read and report the
 # transport observed in its retained request diagnostics.
 #
-# COSMOS_BACKEND=rust states an intention, not runtime evidence.
+# Check runtime evidence rather than assuming a transport from configuration.
 # This script requires the Rust path, reads one known seeded item and checks
 # two independent things about it:
 #
@@ -91,7 +91,7 @@ echo "    item      : ${READ_ITEM}"
 echo "    output    : ${DIAGNOSTICS_FILE}"
 echo
 
-COSMOS_BACKEND=rust PROFILING_CHECK_ITEM_ID="${READ_ITEM}" \
+PROFILING_CHECK_ITEM_ID="${READ_ITEM}" \
 python3 - <<'PY' 2>&1 | tee "${DIAGNOSTICS_FILE}"
 import asyncio
 import os
@@ -133,12 +133,11 @@ async def main() -> int:
 
     async with CosmosClient(
         os.environ["COSMOS_URI"], os.environ["COSMOS_KEY"],
-        preferred_locations=regions, _backend="rust",
+        preferred_locations=regions,
     ) as client:
         backend = type(client._adapter).__name__
         print("runtime backend:", backend)
         if backend != "AsyncBindingAdapter":
-            # Everything below would describe the core-Python path instead.
             print("TRANSPORT VERDICT: invalid sample -- the client is not Rust-backed")
             return 2
 

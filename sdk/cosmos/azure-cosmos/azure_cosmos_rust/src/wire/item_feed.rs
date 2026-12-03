@@ -41,6 +41,7 @@ use tokio::sync::Mutex;
 use super::diagnostics::OPERATION_COUNT;
 #[cfg(test)]
 use super::partition_key_input::partition_key_from_json;
+use super::partition_key_input::{BindingPartitionKey, QueryTarget};
 use super::{
     deadline::{parse_remaining_timeout, with_timeout_error},
     driver_runner::{async_task_error, block_on_with_signals},
@@ -52,7 +53,6 @@ use super::{
     response::{feed_result_diagnostics, tuple_from_item_feed_result, with_attempt_diagnostics},
     AbortOnDrop,
 };
-use super::{partition_key_input::BindingPartitionKey, query::QueryTarget};
 use crate::runtime::require_runtime_context;
 
 /// What a cursor keeps between pages once its plan is built.
@@ -657,7 +657,7 @@ async fn fetch_next_page(
             .is_some_and(|token| !is_sdk_continuation_token(token))
     {
         return Err(PyValueError::new_err(
-            "This continuation token is not supported. Use a token returned by the Rust-backed change feed.",
+            "This continuation token is not supported. Use a token returned by the change feed.",
         ));
     }
     let mut state = state
@@ -1507,7 +1507,7 @@ mod tests {
                 "read_all_items",
                 "query_items_change_feed",
             ] {
-                for level in [None, Some("Eventual"), Some("Session")] {
+                for strategy in [None, Some("Default"), Some("Eventual"), Some("Session")] {
                     observed.0.lock().unwrap().clear();
                     let request = match operation {
                         "query_items" => query_request("SELECT * FROM c"),
@@ -1530,11 +1530,13 @@ mod tests {
                     for _ in 0..10 {
                         let settings = Python::with_gil(|py| {
                             let fields = PyDict::new_bound(py);
-                            fields.set_item("protocol_version", 3).unwrap();
+                            fields.set_item("protocol_version", 4).unwrap();
                             fields.set_item("op", operation).unwrap();
                             fields.set_item("headers", PyDict::new_bound(py)).unwrap();
                             let settings = super::super::settings::test_settings(py);
-                            settings.setattr("consistency_level", level).unwrap();
+                            settings
+                                .setattr("read_consistency_strategy", strategy)
+                                .unwrap();
                             settings
                                 .getattr("query")
                                 .unwrap()
@@ -1577,13 +1579,19 @@ mod tests {
                             Some(_) => {}
                         }
                     }
-                    assert!(finished, "{operation}: {level:?}");
+                    assert!(finished, "{operation}: {strategy:?}");
                     let requests = observed.0.lock().unwrap();
                     assert!(!requests.is_empty(), "{operation}");
-                    let expected = level.or(client_strategy.map(|strategy| strategy.as_str()));
-                    for (strategy, has_token) in requests.iter() {
-                        assert_eq!(strategy.as_deref(), expected, "{operation}: {level:?}");
-                        if level == Some("Eventual") {
+                    let expected = strategy
+                        .or(client_strategy.map(|s| s.as_str()))
+                        .filter(|s| *s != "Default");
+                    for (observed_strategy, has_token) in requests.iter() {
+                        assert_eq!(
+                            observed_strategy.as_deref(),
+                            expected,
+                            "{operation}: {strategy:?}"
+                        );
+                        if strategy == Some("Eventual") {
                             assert!(
                                 !has_token,
                                 "{operation}: Eventual must not select a cached session token"
@@ -2047,7 +2055,7 @@ mod tests {
                 });
                 assert!(error
                     .to_string()
-                    .contains("Use a token returned by the Rust-backed change feed"));
+                    .contains("Use a token returned by the change feed"));
                 assert!(!state.lock().await.started);
             }
         }
@@ -2595,7 +2603,7 @@ mod tests {
             key.setattr("values", PyTuple::new_bound(py, [PyDict::new_bound(py)]))
                 .unwrap();
             let prepared = namespace.call0().unwrap();
-            prepared.setattr("protocol_version", 3).unwrap();
+            prepared.setattr("protocol_version", 4).unwrap();
             prepared.setattr("op", "read_all_items").unwrap();
             prepared.setattr("container_link", "dbs/d/colls/c").unwrap();
             prepared.setattr("partition_key", key).unwrap();
@@ -3136,7 +3144,7 @@ mod tests {
         Python::with_gil(|py| {
             for name in [None, Some("x-ms-continuation"), Some("X-MS-CONTINUATION")] {
                 let kwargs = PyDict::new_bound(py);
-                kwargs.set_item("protocol_version", 3).unwrap();
+                kwargs.set_item("protocol_version", 4).unwrap();
                 kwargs.set_item("op", "query_items_change_feed").unwrap();
                 kwargs.set_item("container_link", "dbs/db/colls/c").unwrap();
                 kwargs
@@ -3689,7 +3697,7 @@ mod tests {
                         .set_item("x-ms-cosmos-throughput-bucket", "2")
                         .unwrap();
                     kwargs.set_item("headers", headers).unwrap();
-                    kwargs.set_item("protocol_version", 3).unwrap();
+                    kwargs.set_item("protocol_version", 4).unwrap();
                     let settings = super::super::settings::test_settings(py);
                     settings.setattr("throughput_bucket", 3).unwrap();
                     settings.setattr("excluded_locations", &exclusions).unwrap();

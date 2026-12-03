@@ -9,11 +9,9 @@
 #
 # USAGE:
 #   source ./your-private-keys.sh      # exports COSMOS_KEY (+ RESULTS_COSMOS_KEY)
-#   ./run_leak_sweep.sh [DURATION_SECONDS] [BACKENDS...]
+#   ./run_leak_sweep.sh [DURATION_SECONDS] [rust]
 #       DURATION_SECONDS  soak length (default 86400 = 24 h)
-#       BACKENDS          which backends to sweep (default: rust core-python).
-#                         Each backend's 6-op batch runs in parallel; batches run
-#                         one after another.
+#       The selected operations run in parallel.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -44,11 +42,8 @@ fi
 
 DURATION_SECONDS="${1:-86400}"
 shift || true
-if [[ "$#" -gt 0 ]]; then
-  BACKENDS=("$@")
-else
-  BACKENDS=(rust core-python)
-fi
+[[ $# -eq 0 || ( $# -eq 1 && $1 == rust ) ]] || { echo "ERROR: only rust is supported." >&2; exit 2; }
+BACKENDS=(rust)
 
 # Which operations to soak. Defaults to all six (the full leak sweep). Override
 # with LEAK_OPERATIONS (space-separated) to soak a SUBSET on the same rig --
@@ -98,7 +93,6 @@ for bk in "${BACKENDS[@]}"; do
     # never share a setting. SIGINT (Ctrl-C equivalent) lets the reporter flush
     # a final RSS row when the soak ends.
     (
-      export COSMOS_BACKEND="${bk}"
       export WORKLOAD_OPERATIONS="${op}"
       export WORKLOAD_ARRIVAL_RATE="0"
       export PERF_WORKLOAD_ID="${wid}"

@@ -49,10 +49,8 @@ def _async_dispatch_backend(response):
     return _CapturingAsyncSender(response)
 
 
-def _connection_with_cache(rid="rid"):
-    """Provide cached routing data for async patch tests."""
+def _legacy_connection():
     cc = MagicMock()
-    cc._container_properties_cache = {"dbs/db/colls/c": {"_rid": rid}}
     cc.PatchItem = AsyncMock(return_value="async-patch-result")
     return cc
 
@@ -62,7 +60,7 @@ class TestAsyncPatchItem(unittest.TestCase):
         """When the backend returns a ``BackendResponse`` (Rust path), the
         helper parses it into a ``CosmosDict`` and never awaits the legacy
         ``PatchItem``."""
-        cc = _connection_with_cache()
+        cc = _legacy_connection()
         response = BackendResponse(
             status_code=200,
             sub_status=0,
@@ -85,7 +83,7 @@ class TestAsyncPatchItem(unittest.TestCase):
 
     def test_async_filter_predicate_uses_rust_without_core_python_rust(self):
         """The body retains the condition without invoking legacy."""
-        cc = _connection_with_cache()
+        cc = _legacy_connection()
         backend = _async_dispatch_backend(
             BackendResponse(status_code=200, sub_status=0, headers=None, body=b"{}")
         )
@@ -115,7 +113,7 @@ class TestAsyncPatchItem(unittest.TestCase):
 
         The legacy ``PatchItem`` must never be awaited on this path.
         """
-        cc = _connection_with_cache()
+        cc = _legacy_connection()
         backend = _async_dispatch_backend(
             BackendResponse(status_code=200, sub_status=0, headers=None, body=b"{}")
         )

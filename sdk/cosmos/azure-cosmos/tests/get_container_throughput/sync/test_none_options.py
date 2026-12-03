@@ -17,7 +17,7 @@ from azure.cosmos import CosmosClient, PartitionKey
 @pytest.mark.cosmosEmulator
 class TestNoneOptions(unittest.TestCase):
     def setUp(self):
-        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.key_client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addCleanup(self.key_client.close)
         cleanup = ExitStack()
         self.addCleanup(cleanup.close)
@@ -29,6 +29,5 @@ class TestNoneOptions(unittest.TestCase):
         )
 
     def test_get_throughput_none_options_rust(self):
-        # Source: tests/test_none_options.py::TestNoneOptions.test_get_throughput_none_options
         tp = self.key_container.get_throughput(response_hook=None)
         assert tp.offer_throughput > 0

@@ -83,7 +83,7 @@ _REQUEST_CONTRACT_ERROR = binding_settings_contract_error(_rust_module) if _rust
 
 # Look up functions per call so tests can install a stand-in module.
 def _binding_function_for_op(op: str) -> Optional[Any]:
-    """Look up the native function for a non-page operation.
+    """Look up the Rust function for a non-page operation.
 
     Return None if the extension, mapping, or export is missing. This lookup does not acquire a
     driver or validate the export.
@@ -100,7 +100,7 @@ def _binding_function_for_op(op: str) -> Optional[Any]:
 
 
 def _binding_function_by_name(binding_function_name: Optional[str]) -> Optional[Any]:
-    """Look up a native export by its resolved name.
+    """Look up a Rust function by its resolved name.
 
     Return None for a missing name, extension, or export.
 
@@ -294,7 +294,7 @@ class BindingAdapter(BindingAdapterShared, CosmosBackend):
         deadline: Optional[float],
         contribution: Any,
     ) -> Any:
-        """Call the native function and translate operation failures.
+        """Call the Rust function and translate operation failures.
 
         :param binding_function: Callable export selected and validated before driver acquisition.
         :type binding_function: typing.Callable

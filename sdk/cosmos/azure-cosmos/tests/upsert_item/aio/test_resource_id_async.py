@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original async resource-id tests that upsert items, re-run on the Rust path.
+"""Async resource-id tests that upsert items.
 
-Source: ``tests/test_resource_id_async.py::TestResourceIdsAsync``. Each method
-keeps the original steps and assertions; only setup changed. The
-key-authenticated setup client and the data client both use
-``_backend="rust"``. The originals create their own uniquely named databases;
-any that a failed test leaves behind are deleted afterwards.
+The key-authenticated setup client and the data client both use Rust. The originals create
+their own uniquely named databases; any that a failed test leaves behind are deleted
+afterwards.
 """
 
 import unittest
@@ -30,8 +28,8 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self._owned_database_ids = []
-        self.key_client = CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust")
-        self.client = clients.create_data_client_async(_backend="rust")
+        self.key_client = CosmosClient(TestSettings.host, TestSettings.masterKey)
+        self.client = clients.create_data_client_async()
         await self.key_client.__aenter__()
         await self.client.__aenter__()
 
@@ -52,7 +50,6 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
         return database_id
 
     async def test_id_unicode_validation_async_rust(self):
-        # Source: tests/test_resource_id_async.py::TestResourceIdsAsync.test_id_unicode_validation_async
         resource_id1 = self._unique_database_id(
             "unicode",
             u'\u0939\u093f\u0928\u094d\u0926\u0940 '
@@ -94,7 +91,7 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
         assert resource_id2 == item2.get("id")
 
     async def test_upsert_unicode_item_id_async_rust(self):
-        # Source: (new) Check item IDs independently of database and container names.
+        # Check item IDs independently of database and container names.
         database_id = self._unique_database_id("item-ids")
         db = await self.key_client.create_database(database_id)
         await db.create_container("orders", PartitionKey(path="/id"))
@@ -107,7 +104,6 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((stored["id"], stored["status"]), (item_id, "shipped"))
 
     async def test_create_illegal_characters_async_rust(self):
-        # Source: tests/test_resource_id_async.py::TestResourceIdsAsync.test_create_illegal_characters_async
         database_id = self._unique_database_id()
         container_id = str(uuid.uuid4())
         partition_key = PartitionKey(path="/id")

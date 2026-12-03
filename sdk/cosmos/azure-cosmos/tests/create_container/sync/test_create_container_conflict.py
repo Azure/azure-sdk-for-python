@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """create_container raises CosmosResourceExistsError (status 409) when the container ID is already taken."""
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ pytestmark = pytest.mark.cosmosLong
 
 def _create_client():
     return CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     )
 
 

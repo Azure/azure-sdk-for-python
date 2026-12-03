@@ -129,7 +129,7 @@ mod tests {
             py,
             r#"
 class OfferRequest:
-    protocol_version = 3
+    protocol_version = 4
     op = "get_throughput"
     headers = {"x-app": "retained"}
     body_bytes = b'{"query":"SELECT * FROM c"}'

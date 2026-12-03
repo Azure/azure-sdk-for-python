@@ -5,7 +5,6 @@
 from typing import Any, Awaitable, Callable, Optional
 
 from azure.core.async_paging import AsyncPageIterator
-from azure.core.utils import CaseInsensitiveDict
 
 from ..._backend.errors import BindingProtocolError
 from ..._helpers._metadata_feed import MetadataFeedConfig, MetadataFeedPageState
@@ -62,10 +61,6 @@ class AsyncMetadataFeedPageIterator(AsyncPageIterator):
         deadline = state.config.deadline()
 
         async def fetch() -> Any:
-            if not state.config.rust:
-                headers = CaseInsensitiveDict()
-                rows = await state.config.legacy_page(state.token, deadline, headers)
-                return rows, headers
             pages = state.config.backend.execute_pages(
                 state.config.prepared(state.token, deadline),
                 deadline=deadline,

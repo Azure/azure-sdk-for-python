@@ -50,7 +50,6 @@ from azure.cosmos.cosmos_client import CosmosClient as SyncCosmosClient
 from azure.cosmos.aio._cosmos_client import CosmosClient as AsyncCosmosClient
 from azure.cosmos.aio._database import DatabaseProxy
 from azure.cosmos.aio._backend import binding_adapter
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 from azure.cosmos import _telemetry as telemetry
 from azure.cosmos import PartitionKey
 from azure.cosmos import _operation_deadline
@@ -254,11 +253,6 @@ def attempt_spans(recording):
 
 
 @pytest.mark.parametrize(
-    "backend",
-    [None, SimpleNamespace(name="core-python"), ASYNC_LEGACY_BACKEND],
-    ids=["missing", "legacy-name", "async-legacy"],
-)
-@pytest.mark.parametrize(
     "operation",
     [
         "create_item",
@@ -270,8 +264,8 @@ def attempt_spans(recording):
     ],
 )
 @pytest.mark.usefixtures("recording")
-def test_non_rust_calls_do_not_create_rust_telemetry_state_rust(backend, operation):
-    container = SimpleNamespace(_client_context=SimpleNamespace(adapter=backend))
+def test_missing_adapter_does_not_create_telemetry_state_rust(operation):
+    container = SimpleNamespace(_client_context=SimpleNamespace(adapter=None))
     assert telemetry._new_operation(container, operation, {}) is None
     assert telemetry._OPERATION.get() is None
 
@@ -321,7 +315,7 @@ def test_create_preserves_result_and_records_exact_sibling_attempts_rust(create,
 
 
 def test_failed_operation_keeps_exception_class_error_type_rust(create, recording):
-    # Legacy parity: the operation span's error.type is the exception class, even without a driver status.
+    # The operation span's error.type is the exception class, even without a driver status.
     create.response_status = 409
     create.transform = lambda result: (result[0], {**result[1], "status_code": None, "failed": True})
     with pytest.raises(CosmosResourceExistsError):
@@ -1976,14 +1970,15 @@ def test_completion_handlers_are_independent_of_trace_recording_rust(
 
 
 @pytest.mark.parametrize("options", [{}, {"tracing_options": {"enabled": False}}])
-def test_disabled_recording_does_not_inspect_backend_rust(sync_create, monkeypatch, options):
+def test_disabled_recording_skips_adapter_lookup_rust(options):
     settings.tracing_enabled = bool(options)
 
-    def unexpected_selection(_backend):
-        raise AssertionError("Disabled recording inspected the backend")
+    class Context:
+        @property
+        def adapter(self):
+            raise AssertionError("Disabled recording inspected the adapter")
 
-    monkeypatch.setattr(telemetry, "is_rust_backend", unexpected_selection)
-    assert telemetry._new_operation(sync_create.container, "create_item", options) is None
+    assert telemetry._new_operation(SimpleNamespace(_client_context=Context()), "create_item", options) is None
 
 
 def test_handler_only_completion_does_not_import_opentelemetry_rust(sync_create, monkeypatch):
@@ -2147,7 +2142,7 @@ def range_discovery_harness(item_runtime, monkeypatch):
     harness = item_runtime
     harness.asynchronous = isinstance(harness.backend, binding_adapter.AsyncBindingAdapter)
     harness.connection = SimpleNamespace(_backend=harness.backend, last_response_headers={"previous": "response"})
-    harness.container.client_connection = harness.connection
+    harness.container._response_state = harness.connection
     harness.body = {
         "PartitionKeyRanges": [
             {"minInclusive": "", "maxExclusive": "3f"},
@@ -2515,7 +2510,7 @@ def range_subset_harness(item_runtime, monkeypatch):
     }
     harness.child_range = {"Range": {**harness.parent_range["Range"], "min": "20", "max": "40"}}
     harness.connection = SimpleNamespace(_backend=harness.backend, last_response_headers={"owned": "unchanged"})
-    harness.container.client_connection = harness.connection
+    harness.container._response_state = harness.connection
     harness.result_body = {"IsSubset": True}
     harness.gate = None
     harness.states = []
@@ -2872,16 +2867,15 @@ def test_range_subset_async_cancellation(range_subset):
 @pytest.fixture(name="partition_key_range")
 def partition_key_range_harness(item_runtime, monkeypatch):
     harness = item_runtime
-    cache = {}
+    metadata = harness.container._client_context.container_metadata
+    metadata.set_properties = Mock(wraps=metadata.set_properties)
     harness.connection = SimpleNamespace(
         _backend=harness.backend,
         default_headers={},
         last_response_headers={},
-        _container_properties_cache=cache,
-        _set_container_properties_cache=Mock(side_effect=cache.__setitem__),
-        ReadContainer=Mock(side_effect=AssertionError("Unexpected legacy read")),
+        ReadContainer=Mock(side_effect=AssertionError("Unexpected connection read")),
     )
-    harness.container.client_connection = harness.connection
+    harness.container._response_state = harness.connection
     harness.properties = deepcopy(CONTAINER_PROPERTIES)
     harness.range_body = {
         "Range": {
@@ -2959,7 +2953,7 @@ def test_partition_key_range_owns_executed_steps(partition_key_range, recording,
     if key_shape == "system":
         harness.properties["partitionKey"]["systemKey"] = True
     if key_shape == "undefined-cached":
-        harness.connection._container_properties_cache[harness.container.container_link] = harness.properties
+        harness.container._client_context.container_metadata.properties[harness.container.container_link] = harness.properties
     seen = []
     harness.container._client_context = replace(
         harness.container._client_context,
@@ -2983,7 +2977,7 @@ def test_partition_key_range_owns_executed_steps(partition_key_range, recording,
     )
     assert all(call[1] == (mode != "disabled") for call in harness.calls)
     assert all(call[2] is None for call in harness.calls)
-    assert harness.connection.last_response_headers["etag"] == "range-etag"
+    assert harness.container._client_context.response_state.last_response_headers["etag"] == "range-etag"
     assert all(state is harness.states[0] and state.closed for state in harness.states)
     assert len(seen) == int(mode != "no-handlers")
     if seen:
@@ -3069,7 +3063,7 @@ def test_partition_key_range_failure_keeps_prior_diagnostics(partition_key_range
 @pytest.mark.parametrize("failure", ["metadata", "preparation", "driver", "parse"])
 def test_partition_key_range_stops_at_failure(partition_key_range, monkeypatch, failure):
     from azure.cosmos.partition_key import NonePartitionKeyValue
-    from azure.cosmos import _feed_ranges_rust_routing
+    from azure.cosmos import _feed_range_requests
 
     harness = partition_key_range
     seen = []
@@ -3095,7 +3089,7 @@ def test_partition_key_range_stops_at_failure(partition_key_range, monkeypatch, 
             raise error
 
         monkeypatch.setattr(
-            _feed_ranges_rust_routing,
+            _feed_range_requests,
             "parse_partition_key_range_payload",
             parse,
         )
@@ -3221,7 +3215,7 @@ def local_token_harness(item_runtime, monkeypatch):
         (deepcopy(harness.target), "0:1#51#3=52"),
     ]
     harness.connection = SimpleNamespace(last_response_headers={"untouched": "response"}, session=Mock())
-    harness.container.client_connection = harness.connection
+    harness.container._response_state = harness.connection
     harness.forbidden = Mock(side_effect=AssertionError("Local calculation accessed backend or metadata"))
     for owner, name in (
         (harness.backend, "_ensure_driver_handle"),
@@ -3483,14 +3477,15 @@ def delete_harness(item_runtime):
 
 @pytest.fixture(name="container_read")
 def container_read_harness(item_runtime):
+    metadata = item_runtime.container._client_context.container_metadata
+    metadata.set_properties = Mock(wraps=metadata.set_properties)
     item_runtime.response_status = 200
     item_runtime.connection = SimpleNamespace(
         _backend=item_runtime.backend,
-        ReadContainer=Mock(side_effect=AssertionError("Unexpected legacy container read")),
-        _set_container_properties_cache=Mock(),
+        ReadContainer=Mock(side_effect=AssertionError("Unexpected connection container read")),
         last_response_headers={},
     )
-    item_runtime.container.client_connection = item_runtime.connection
+    item_runtime.container._response_state = item_runtime.connection
     item_runtime.read_properties = lambda **kwargs: item_runtime.invoke(item_runtime.container.read, **kwargs)
     return item_runtime
 
@@ -3500,7 +3495,7 @@ def container_delete_harness(item_runtime):
     item_runtime.response_status = 204
     item_runtime.connection = SimpleNamespace(
         _backend=item_runtime.backend,
-        DeleteContainer=Mock(side_effect=AssertionError("Unexpected legacy container delete")),
+        DeleteContainer=Mock(side_effect=AssertionError("Unexpected connection container delete")),
         ReadContainer=Mock(side_effect=AssertionError("Unexpected Python metadata read")),
         last_response_headers={},
     )
@@ -3523,7 +3518,7 @@ def database_read_harness(item_runtime):
     item_runtime.response_status = 200
     item_runtime.connection = SimpleNamespace(
         _backend=item_runtime.backend,
-        ReadDatabase=Mock(side_effect=AssertionError("Unexpected legacy database read")),
+        ReadDatabase=Mock(side_effect=AssertionError("Unexpected connection database read")),
         last_response_headers={},
     )
     proxy = (
@@ -3555,7 +3550,7 @@ def database_throughput_harness(database_read, monkeypatch):  # pylint: disable=
     harness.properties = {**DATABASE_PROPERTIES, "_self": "dbs/database-rid/"}
     harness.database._properties = None
     harness.connection.default_headers = {}
-    harness.connection.QueryOffers = Mock(side_effect=AssertionError("Unexpected legacy offer read"))
+    harness.connection.QueryOffers = Mock(side_effect=AssertionError("Unexpected connection offer read"))
     harness.offers = [{"id": "offer", "content": {"offerThroughput": 400}}]
     harness.statuses = {"read_database": 200, "get_throughput": 200}
     harness.errors = {}
@@ -3634,7 +3629,7 @@ def database_throughput_replace_harness(database_throughput):
     harness.offers[0]["_self"] = "offers/offer/"
     harness.offers[0]["offerVersion"] = "V2"
     harness.statuses["replace_throughput"] = 200
-    harness.connection.ReplaceOffer = Mock(side_effect=AssertionError("Unexpected legacy replacement"))
+    harness.connection.ReplaceOffer = Mock(side_effect=AssertionError("Unexpected connection replacement"))
     harness.replace_throughput = lambda throughput=800, **kwargs: harness.invoke(
         harness.database.replace_throughput, throughput, **kwargs
     )
@@ -3715,7 +3710,7 @@ def test_database_throughput_replace_owns_all_executed_steps_rust(  # pylint: di
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "replacement"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "replacement"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "replacement"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
     expected_ops = ([] if cached else ["read_database"]) + [
         "get_throughput",
@@ -3787,7 +3782,7 @@ def test_database_throughput_replace_owns_all_executed_steps_rust(  # pylint: di
             operation_name="replace_throughput",
         )
         if mode == "attributes":
-            assert operation.attributes["test.context"] == operation.attributes["test.legacy"] == "replacement"
+            assert operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "replacement"
     else:
         assert not attempt_spans(recording)
     harness.connection.ReadDatabase.assert_not_called()
@@ -4140,18 +4135,17 @@ def container_throughput_harness(item_runtime, monkeypatch, request):  # pylint:
     harness.gate_stage = None
     harness.native_deadline = False
     harness.drained = []
-    cache = {}
+    metadata = harness.container._client_context.container_metadata
+    metadata.set_properties = Mock(wraps=metadata.set_properties)
     harness.connection = SimpleNamespace(
         _backend=harness.backend,
         default_headers={},
         last_response_headers={},
-        _container_properties_cache=cache,
-        _set_container_properties_cache=Mock(side_effect=cache.__setitem__),
-        ReadContainer=Mock(side_effect=AssertionError("Unexpected legacy container read")),
-        QueryOffers=Mock(side_effect=AssertionError("Unexpected legacy offer query")),
-        ReplaceOffer=Mock(side_effect=AssertionError("Unexpected legacy offer replacement")),
+        ReadContainer=Mock(side_effect=AssertionError("Unexpected connection container read")),
+        QueryOffers=Mock(side_effect=AssertionError("Unexpected connection offer query")),
+        ReplaceOffer=Mock(side_effect=AssertionError("Unexpected connection offer replacement")),
     )
-    harness.container.client_connection = harness.connection
+    harness.container._response_state = harness.connection
     asynchronous = isinstance(harness.backend, binding_adapter.AsyncBindingAdapter)
     module = binding_adapter if asynchronous else sync_binding_adapter
     suffix = "_async" if asynchronous else ""
@@ -4246,7 +4240,7 @@ def configure_container_throughput(harness, cached=False, flow="success"):
 
 def configure_container_offer_lookup(harness, cached, flow):
     if cached:
-        harness.connection._container_properties_cache[harness.container.container_link] = deepcopy(
+        harness.container._client_context.container_metadata.properties[harness.container.container_link] = deepcopy(
             harness.old_properties
         )
     else:
@@ -4341,7 +4335,7 @@ def test_container_throughput_owns_lookup_and_recovery_rust(  # pylint: disable=
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "container-throughput"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "container-throughput"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "container-throughput"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
     original = CosmosResourceNotFoundError(status_code=404, sub_status=10004, message="hook error")
 
@@ -4400,7 +4394,7 @@ def test_container_throughput_owns_lookup_and_recovery_rust(  # pylint: disable=
             operation_name=harness.operation,
         )
         if mode == "attributes":
-            assert operation.attributes["test.context"] == operation.attributes["test.legacy"] == "container-throughput"
+            assert operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "container-throughput"
     else:
         assert not attempt_spans(recording)
     harness.connection.ReadContainer.assert_not_called()
@@ -4479,7 +4473,7 @@ def test_container_throughput_reporting_does_not_replay_rust(container_throughpu
         handlers = (telemetry.CompletionHandler(Mock(side_effect=RuntimeError("reporter"))),) + handlers
     original = ValueError("cache failure")
     if failure == "cache":
-        harness.connection._set_container_properties_cache.side_effect = original
+        harness.container._client_context.container_metadata.set_properties.side_effect = original
     harness.container._client_context = replace(harness.container._client_context, telemetry_handlers=handlers)
     with trace.get_tracer("customer").start_as_current_span("read_budget") as parent:
         if failure == "cache":
@@ -4889,7 +4883,7 @@ def test_database_throughput_owns_only_executed_steps_rust(  # pylint: disable=t
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "database-throughput"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "database-throughput"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "database-throughput"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
     original = ValueError("customer hook error")
 
@@ -4952,7 +4946,7 @@ def test_database_throughput_owns_only_executed_steps_rust(  # pylint: disable=t
             operation_name="get_throughput",
         )
         if mode == "attributes":
-            assert operation.attributes["test.context"] == operation.attributes["test.legacy"] == "database-throughput"
+            assert operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "database-throughput"
     else:
         assert not attempt_spans(recording)
     harness.connection.ReadDatabase.assert_not_called()
@@ -5565,7 +5559,7 @@ def database_create_harness(item_runtime):
     item_runtime.response_status = 201
     item_runtime.connection = SimpleNamespace(
         _backend=item_runtime.backend,
-        CreateDatabase=Mock(side_effect=AssertionError("Unexpected legacy database creation")),
+        CreateDatabase=Mock(side_effect=AssertionError("Unexpected connection database creation")),
         ReadDatabase=Mock(side_effect=AssertionError("Unexpected database existence read")),
         last_response_headers={},
     )
@@ -5576,7 +5570,7 @@ def database_create_harness(item_runtime):
     client._adapter = item_runtime.backend
     client._client_context = item_runtime.container._client_context
     client._inference_client = None
-    client.client_connection = item_runtime.connection
+    client._response_state = item_runtime.connection
     item_runtime.client = client
     item_runtime.create_database = lambda **kwargs: item_runtime.invoke(client.create_database, "sales", **kwargs)
     return item_runtime
@@ -5634,19 +5628,20 @@ def upsert_harness(item_runtime):
 def database_delete_harness(database_create):
     harness = database_create
     harness.response_status = 204
-    harness.connection.DeleteDatabase = Mock(side_effect=AssertionError("Unexpected legacy database deletion"))
+    harness.connection.DeleteDatabase = Mock(side_effect=AssertionError("Unexpected connection database deletion"))
     harness.delete_database = lambda **kwargs: harness.invoke(harness.client.delete_database, "sales", **kwargs)
     return harness
 
 
 @pytest.fixture(name="container_create")
 def container_create_harness(item_runtime):
+    metadata = item_runtime.container._client_context.container_metadata
+    metadata.set_properties = Mock(wraps=metadata.set_properties)
     item_runtime.response_status = 201
     item_runtime.connection = SimpleNamespace(
         _backend=item_runtime.backend,
-        CreateContainer=Mock(side_effect=AssertionError("Unexpected legacy container create")),
+        CreateContainer=Mock(side_effect=AssertionError("Unexpected connection container create")),
         ReadContainer=Mock(side_effect=AssertionError("Unexpected Python metadata read")),
-        _set_container_properties_cache=Mock(),
         last_response_headers={},
     )
     proxy = (
@@ -5728,7 +5723,7 @@ def replacement_harness(item_runtime):
 def container_replace_harness(container_create):
     harness = container_create
     harness.response_status = 200
-    harness.connection.ReplaceContainer = Mock(side_effect=AssertionError("Unexpected legacy container replace"))
+    harness.connection.ReplaceContainer = Mock(side_effect=AssertionError("Unexpected connection container replace"))
     harness.replace_container = lambda **kwargs: harness.invoke(
         harness.database.replace_container,
         "orders",
@@ -5743,7 +5738,7 @@ def container_write_harness(request, item_runtime):  # pylint: disable=unused-ar
     harness = request.getfixturevalue(request.param)
     harness.operation = "create_container" if request.param == "container_create" else "replace_container"
     harness.write_container = getattr(harness, harness.operation)
-    harness.legacy_write = getattr(
+    harness.connection_write = getattr(
         harness.connection,
         ("CreateContainer" if request.param == "container_create" else "ReplaceContainer"),
     )
@@ -5790,7 +5785,7 @@ def assert_item_attempts(harness, recording, parent, status, name, owner="Contai
     operation = operations[0]
     assert operation.parent.span_id == parent.get_span_context().span_id
     assert operation.status.status_code is (trace.StatusCode.UNSET if status < 400 else trace.StatusCode.ERROR)
-    # Legacy parity: error.type is the raised exception's class; the status stays in db.response.status_code.
+    # error.type is the raised exception's class; the status stays in db.response.status_code.
     if status >= 400:
         assert operation.attributes["error.type"] not in (str(status), "_OTHER")
     else:
@@ -5869,7 +5864,7 @@ def test_container_create_owns_returned_proxy_and_properties_rust(  # pylint: di
         assert not telemetry._OPERATION.get().closed and not seen
         assert len(hooks) == 1
 
-    harness.connection._set_container_properties_cache.side_effect = cache
+    harness.container._client_context.container_metadata.set_properties.side_effect = cache
     with trace.get_tracer("customer").start_as_current_span("create_disposable") as parent:
         if status == 201:
             result = harness.create_container(response_hook=hook, **kwargs)
@@ -5880,14 +5875,14 @@ def test_container_create_owns_returned_proxy_and_properties_rust(  # pylint: di
                 # The returned properties are exactly what the service backend sent; the hook edited only its copy.
                 assert result[1] == received[0] and result[1] is not hooks[0]
                 assert hooks[0]["defaultTtl"] == 42
-            harness.connection._set_container_properties_cache.assert_called_once()
+            harness.container._client_context.container_metadata.set_properties.assert_called_once()
         else:
             with pytest.raises(CosmosResourceExistsError if status == 409 else ServiceResponseError) as caught:
                 harness.create_container(response_hook=hook, **kwargs)
             if status == 408:
                 assert caught.value.__cause__ is harness.driver_error
             assert not hooks
-            harness.connection._set_container_properties_cache.assert_not_called()
+            harness.container._client_context.container_metadata.set_properties.assert_not_called()
         assert trace.get_current_span() is parent
     assert len(harness.calls) == 1 and harness.calls[0][0] is collect
     prepared = harness.prepared_requests[0]
@@ -5901,7 +5896,7 @@ def test_container_create_owns_returned_proxy_and_properties_rust(  # pylint: di
     assert seen[0].outcome == ("success" if status == 201 else "error")
     assert (seen[0].diagnostics is not None) is collect
     if status != 408:
-        assert harness.connection.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
+        assert harness.database._client_context.response_state.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
     if mode in ("enabled", "attributes", "enable-call"):
         assert_item_attempts(
             harness,
@@ -5982,7 +5977,7 @@ def test_container_replace_owns_hook_snapshots_and_proxy_completion_rust(  # pyl
         assert not telemetry._OPERATION.get().closed and not seen
         assert len(hooks) == 1
 
-    harness.connection._set_container_properties_cache.side_effect = cache
+    harness.container._client_context.container_metadata.set_properties.side_effect = cache
     with trace.get_tracer("customer").start_as_current_span("replace_disposable") as parent:
         if status == 200:
             result = harness.replace_container(response_hook=hook, **kwargs)
@@ -5994,7 +5989,7 @@ def test_container_replace_owns_hook_snapshots_and_proxy_completion_rust(  # pyl
                 assert result[1]["partitionKey"]["paths"] == ["/customerId"]
                 assert result[1]["indexingPolicy"]["includedPaths"] == [{"path": "/*"}]
                 assert result[1].get_response_headers()["x-ms-request-charge"] == "5.0"
-            harness.connection._set_container_properties_cache.assert_called_once()
+            harness.container._client_context.container_metadata.set_properties.assert_called_once()
         else:
             error_type = {
                 404: CosmosResourceNotFoundError,
@@ -6008,7 +6003,7 @@ def test_container_replace_owns_hook_snapshots_and_proxy_completion_rust(  # pyl
             else:
                 assert caught.value.status_code == status
             assert not hooks
-            harness.connection._set_container_properties_cache.assert_not_called()
+            harness.container._client_context.container_metadata.set_properties.assert_not_called()
         assert trace.get_current_span() is parent
     assert len(harness.calls) == 1 and harness.calls[0][0] is collect
     prepared = harness.prepared_requests[0]
@@ -6023,7 +6018,7 @@ def test_container_replace_owns_hook_snapshots_and_proxy_completion_rust(  # pyl
     assert seen[0].outcome == ("success" if status == 200 else "error")
     assert (seen[0].diagnostics is not None) is collect
     if status != 408:
-        assert harness.connection.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
+        assert harness.database._client_context.response_state.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
     if mode in ("enabled", "attributes", "enable-call"):
         assert_item_attempts(
             harness,
@@ -6081,7 +6076,7 @@ def test_container_write_preserves_errors_when_reporting_fails_rust(
     original = ValueError("public completion failure")
     hook = Mock(side_effect=original if outcome == "hook-error" else None)
     if outcome == "cache-error":
-        harness.connection._set_container_properties_cache.side_effect = original
+        harness.container._client_context.container_metadata.set_properties.side_effect = original
     kwargs = {"tracing_options": {"enabled": False}} if mode == "disabled" else {}
     if mode == "global-disabled":
         settings.tracing_enabled = False
@@ -6110,7 +6105,7 @@ def test_container_write_preserves_errors_when_reporting_fails_rust(
     assert hook.call_count == (0 if outcome == "timeout" else 1)
     assert len(harness.calls) == len(seen) == 1
     assert seen[0].outcome == ("success" if outcome == "success" else "error")
-    harness.legacy_write.assert_not_called()
+    harness.connection_write.assert_not_called()
     if mode != "enabled":
         assert not attempt_spans(recording)
     elif failure in ("none", "handler"):
@@ -6131,9 +6126,8 @@ def test_async_container_write_cancellation_closes_database_operation_rust(creat
     harness = create
     connection = SimpleNamespace(
         _backend=harness.backend,
-        CreateContainer=Mock(side_effect=AssertionError("Unexpected legacy create")),
-        ReplaceContainer=Mock(side_effect=AssertionError("Unexpected legacy replacement")),
-        _set_container_properties_cache=Mock(),
+        CreateContainer=Mock(side_effect=AssertionError("Unexpected connection create")),
+        ReplaceContainer=Mock(side_effect=AssertionError("Unexpected connection replacement")),
     )
     database = DatabaseProxy(connection, "sales", _client_context=harness.container._client_context)
     seen = []
@@ -6166,7 +6160,7 @@ def test_async_container_write_cancellation_closes_database_operation_rust(creat
     hook.assert_not_called()
     connection.CreateContainer.assert_not_called()
     connection.ReplaceContainer.assert_not_called()
-    connection._set_container_properties_cache.assert_not_called()
+    assert not database._client_context.container_metadata.properties
     assert not attempt_spans(recording)
     assert telemetry._OPERATION.get() is None
 
@@ -6208,7 +6202,7 @@ def test_container_delete_owns_database_context_until_completion_rust(  # pylint
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "delete-config"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "delete-config"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "delete-config"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
 
     def hook(headers, body):
@@ -6250,7 +6244,7 @@ def test_container_delete_owns_database_context_until_completion_rust(  # pylint
     assert seen[0].outcome == ("success" if status == 204 else "error")
     assert (seen[0].diagnostics is not None) is collect
     if status != 408:
-        assert harness.connection.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
+        assert harness.database._client_context.response_state.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
     if mode in ("enabled", "attributes", "enable-call"):
         assert_item_attempts(
             harness,
@@ -6266,7 +6260,7 @@ def test_container_delete_owns_database_context_until_completion_rust(  # pylint
                 for span in recording.exporter.get_finished_spans()
                 if span.name == "DatabaseProxy.delete_container"
             )
-            assert operation.attributes["test.context"] == operation.attributes["test.legacy"] == "delete-config"
+            assert operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "delete-config"
     else:
         assert not attempt_spans(recording)
     assert telemetry._OPERATION.get() is None
@@ -6355,7 +6349,7 @@ def test_async_container_delete_cancellation_closes_database_operation_rust(crea
     harness = create
     harness.connection = SimpleNamespace(
         _backend=harness.backend,
-        DeleteContainer=Mock(side_effect=AssertionError("Unexpected legacy delete")),
+        DeleteContainer=Mock(side_effect=AssertionError("Unexpected connection delete")),
     )
     harness.database = DatabaseProxy(harness.connection, "sales", _client_context=harness.container._client_context)
     seen = []
@@ -6421,7 +6415,7 @@ def test_container_read_owns_diagnostics_through_hook_and_cache_rust(  # pylint:
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "read-config"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "read-config"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "read-config"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
 
     def check_open_state():
@@ -6439,7 +6433,7 @@ def test_container_read_owns_diagnostics_through_hook_and_cache_rust(  # pylint:
             body["partitionKey"]["paths"][0] = "/hook-only"
             body["indexingPolicy"].clear()
 
-    harness.connection._set_container_properties_cache.side_effect = lambda *_: check_open_state()
+    harness.container._client_context.container_metadata.set_properties.side_effect = lambda *_: check_open_state()
     with trace.get_tracer("customer").start_as_current_span("inspect_orders") as parent:
         if status < 400:
             result = harness.read_properties(response_hook=hook, **kwargs)
@@ -6447,10 +6441,10 @@ def test_container_read_owns_diagnostics_through_hook_and_cache_rust(  # pylint:
             assert hooks == ([result] if status == 200 else [None])
             assert result.get_response_headers()["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
             if status == 200:
-                cached = harness.connection._set_container_properties_cache.call_args.args[1]
+                cached = harness.container._client_context.container_metadata.set_properties.call_args.args[1]
                 assert cached["partitionKey"] == CONTAINER_PROPERTIES["partitionKey"]
             else:
-                harness.connection._set_container_properties_cache.assert_not_called()
+                harness.container._client_context.container_metadata.set_properties.assert_not_called()
         else:
             error_type = {
                 404: CosmosResourceNotFoundError,
@@ -6464,7 +6458,7 @@ def test_container_read_owns_diagnostics_through_hook_and_cache_rust(  # pylint:
             else:
                 assert caught.value.status_code == status
             assert not hooks
-            harness.connection._set_container_properties_cache.assert_not_called()
+            harness.container._client_context.container_metadata.set_properties.assert_not_called()
         assert trace.get_current_span() is parent
 
     assert len(harness.calls) == 1
@@ -6480,7 +6474,7 @@ def test_container_read_owns_diagnostics_through_hook_and_cache_rust(  # pylint:
             operation = next(
                 span for span in recording.exporter.get_finished_spans() if span.name == "ContainerProxy.read"
             )
-            assert operation.attributes["test.context"] == operation.attributes["test.legacy"] == "read-config"
+            assert operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "read-config"
             assert not any("test." in key or "tracing" in key for key in harness.prepared_requests[0].headers)
     else:
         assert not attempt_spans(recording)
@@ -6517,7 +6511,7 @@ def test_metadata_read_reporting_failures_preserve_execution_rust(metadata_read,
             harness.read_properties(response_hook=hook)
         assert caught.value is (harness.driver_error if outcome == "timeout" else hook_error)
         if harness.read_proxy is harness.container:
-            harness.connection._set_container_properties_cache.assert_not_called()
+            harness.container._client_context.container_metadata.set_properties.assert_not_called()
         else:
             assert harness.read_proxy._properties is previous
     assert hook.call_count == (0 if outcome == "timeout" else 1)
@@ -6558,16 +6552,15 @@ def test_internal_metadata_does_not_contribute_to_public_container_read_rust(con
 @pytest.mark.parametrize("owner", ["container", "database"])
 def test_async_metadata_read_cancellation_completes_without_diagnostics_rust(create, recording, owner):
     create.response_status = 200
-    create.container.client_connection = SimpleNamespace(
+    create.container._response_state = SimpleNamespace(
         _backend=create.backend,
-        _set_container_properties_cache=Mock(),
-        ReadContainer=Mock(side_effect=AssertionError("Unexpected legacy read")),
-        ReadDatabase=Mock(side_effect=AssertionError("Unexpected legacy database read")),
+        ReadContainer=Mock(side_effect=AssertionError("Unexpected connection read")),
+        ReadDatabase=Mock(side_effect=AssertionError("Unexpected connection database read")),
     )
     proxy = create.container
     if owner == "database":
         proxy = DatabaseProxy(
-            create.container.client_connection,
+            create.container._response_state,
             "sales",
             _client_context=create.container._client_context,
         )
@@ -6592,8 +6585,8 @@ def test_async_metadata_read_cancellation_completes_without_diagnostics_rust(cre
     assert seen[0].operation == "read" and seen[0].outcome == "cancelled"
     assert seen[0].diagnostics is None
     hook.assert_not_called()
-    create.container.client_connection._set_container_properties_cache.assert_not_called()
-    create.container.client_connection.ReadDatabase.assert_not_called()
+    assert not create.container._client_context.container_metadata.properties
+    create.container._response_state.ReadDatabase.assert_not_called()
     if owner == "database":
         assert proxy._properties is None
     assert not attempt_spans(recording)
@@ -6644,7 +6637,7 @@ def test_database_read_owns_diagnostics_through_hook_and_properties_rust(  # pyl
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "database-read"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "database-read"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "database-read"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
 
     def hook(headers, body):
@@ -6696,7 +6689,7 @@ def test_database_read_owns_diagnostics_through_hook_and_properties_rust(  # pyl
         assert_item_attempts(harness, recording, parent, status, "read", owner="DatabaseProxy")
         if mode == "attributes":
             operation = next(s for s in recording.exporter.get_finished_spans() if s.name == "DatabaseProxy.read")
-            assert operation.attributes["test.context"] == operation.attributes["test.legacy"] == "database-read"
+            assert operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "database-read"
             assert not any("test." in key or "tracing" in key for key in prepared.headers)
     else:
         assert not attempt_spans(recording)
@@ -6771,7 +6764,7 @@ def test_database_create_owns_diagnostics_through_hook_and_proxy_rust(  # pylint
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "database-create"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "database-create"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "database-create"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
 
     def hook(headers, body):
@@ -6820,7 +6813,7 @@ def test_database_create_owns_diagnostics_through_hook_and_proxy_rust(  # pylint
             operation = next(
                 s for s in recording.exporter.get_finished_spans() if s.name == "CosmosClient.create_database"
             )
-            assert operation.attributes["test.context"] == operation.attributes["test.legacy"] == "database-create"
+            assert operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "database-create"
             assert not any("test." in key or "tracing" in key for key in prepared.headers)
     else:
         assert not attempt_spans(recording)
@@ -6965,7 +6958,7 @@ def test_database_get_or_create_collects_each_executed_step_once_rust(  # pylint
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "database-get-or-create"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "database-get-or-create"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "database-get-or-create"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
 
     def hook(headers, body):
@@ -7019,7 +7012,7 @@ def test_database_get_or_create_collects_each_executed_step_once_rust(  # pylint
         operation = assert_composed_attempts(harness, recording, parent, failed)
         if mode == "attributes":
             assert (
-                operation.attributes["test.context"] == operation.attributes["test.legacy"] == "database-get-or-create"
+                operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "database-get-or-create"
             )
     else:
         assert not attempt_spans(recording)
@@ -7357,7 +7350,7 @@ def test_container_get_or_create_owns_read_and_delegated_creation_rust(  # pylin
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "container-get-or-create"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "container-get-or-create"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "container-get-or-create"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
     expected = {} if statuses[-1] == 304 else deepcopy(CONTAINER_PROPERTIES)
     if statuses[-1] == 201:
@@ -7382,7 +7375,7 @@ def test_container_get_or_create_owns_read_and_delegated_creation_rust(  # pylin
                 harness.get_or_create(response_hook=hook, **kwargs)
             assert caught.value.status_code == statuses[-1]
             assert not hooks
-            harness.connection._set_container_properties_cache.assert_not_called()
+            harness.container._client_context.container_metadata.set_properties.assert_not_called()
         else:
             result = harness.get_or_create(response_hook=hook, **kwargs)
             proxy = result[0] if return_properties else result
@@ -7394,7 +7387,7 @@ def test_container_get_or_create_owns_read_and_delegated_creation_rust(  # pylin
                 assert result[1].get_response_headers()["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
                 if expected:
                     assert hooks[0]["indexingPolicy"]["indexingMode"] == "none"
-            harness.connection._set_container_properties_cache.assert_called_once()
+            harness.container._client_context.container_metadata.set_properties.assert_called_once()
         assert trace.get_current_span() is parent
     assert len(harness.calls) == len(statuses) and len(seen) == 1
     assert all(call[0] is collect and 0 < call[1] <= 10 for call in harness.calls)
@@ -7415,7 +7408,7 @@ def test_container_get_or_create_owns_read_and_delegated_creation_rust(  # pylin
         )
         if mode == "attributes":
             assert (
-                operation.attributes["test.context"] == operation.attributes["test.legacy"] == "container-get-or-create"
+                operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "container-get-or-create"
             )
     else:
         assert not attempt_spans(recording)
@@ -7437,7 +7430,7 @@ def test_container_get_or_create_reporting_preserves_completion_rust(
     original = CosmosResourceNotFoundError(status_code=404, message="customer completion failure")
     hook = Mock(side_effect=original if outcome == "hook-error" else None)
     if outcome == "cache-error":
-        harness.connection._set_container_properties_cache.side_effect = original
+        harness.container._client_context.container_metadata.set_properties.side_effect = original
     elif outcome == "proxy-error":
         module = sys.modules[type(harness.database).__module__]
         proxy_type = module.ContainerProxy
@@ -7531,7 +7524,7 @@ def test_container_get_or_create_failure_retains_available_diagnostics_rust(
         operation_name="create_container_if_not_exists",
     )
     hook.assert_not_called()
-    harness.connection._set_container_properties_cache.assert_not_called()
+    harness.container._client_context.container_metadata.set_properties.assert_not_called()
     harness.connection.ReadContainer.assert_not_called()
     harness.connection.CreateContainer.assert_not_called()
     assert telemetry._OPERATION.get() is None and telemetry._DELEGATED_CALL.get() is None
@@ -7684,7 +7677,7 @@ def test_async_container_get_or_create_cancellation_closes_outer_operation_rust(
         operation_name="create_container_if_not_exists",
     )
     hook.assert_not_called()
-    harness.connection._set_container_properties_cache.assert_not_called()
+    harness.container._client_context.container_metadata.set_properties.assert_not_called()
     assert telemetry._OPERATION.get() is None and telemetry._DELEGATED_CALL.get() is None
 
 
@@ -7735,9 +7728,9 @@ def test_async_database_mutation_cancellation_closes_operation_rust(create, reco
         create.container._client_context,
         telemetry_handlers=(telemetry.CompletionHandler(seen.append),),
     )
-    client.client_connection = SimpleNamespace(
-        CreateDatabase=Mock(side_effect=AssertionError("Unexpected legacy create")),
-        DeleteDatabase=Mock(side_effect=AssertionError("Unexpected legacy delete")),
+    client._response_state = SimpleNamespace(
+        CreateDatabase=Mock(side_effect=AssertionError("Unexpected connection create")),
+        DeleteDatabase=Mock(side_effect=AssertionError("Unexpected connection delete")),
         last_response_headers={},
     )
     hook = Mock()
@@ -7756,8 +7749,8 @@ def test_async_database_mutation_cancellation_closes_operation_rust(create, reco
     assert seen[0].operation == operation and seen[0].outcome == "cancelled"
     assert seen[0].diagnostics is None
     hook.assert_not_called()
-    client.client_connection.CreateDatabase.assert_not_called()
-    client.client_connection.DeleteDatabase.assert_not_called()
+    client._response_state.CreateDatabase.assert_not_called()
+    client._response_state.DeleteDatabase.assert_not_called()
     assert not attempt_spans(recording)
     assert telemetry._OPERATION.get() is None
 
@@ -7799,7 +7792,7 @@ def test_database_delete_owns_diagnostics_through_headers_only_hook_rust(  # pyl
         kwargs["tracing_options"] = {"enabled": True}
     elif mode == "attributes":
         kwargs["tracing_options"] = {"attributes": {"test.context": "database-delete"}}
-        kwargs["tracing_attributes"] = {"test.legacy": "database-delete"}
+        kwargs["tracing_attributes"] = {"test.kwargs": "database-delete"}
     collect = mode in ("enabled", "handler-only", "attributes", "enable-call")
 
     def hook(headers):
@@ -7840,7 +7833,7 @@ def test_database_delete_owns_diagnostics_through_headers_only_hook_rust(  # pyl
     assert seen[0].operation == "delete_database" and seen[0].outcome == ("success" if status == 204 else "error")
     assert (seen[0].diagnostics is not None) is collect
     if status != 408:
-        assert harness.connection.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
+        assert harness.client._client_context.response_state.last_response_headers["x-ms-cosmos-sdk-diagnostics"] == "diagnostic-text"
     harness.connection.DeleteDatabase.assert_not_called()
     harness.connection.ReadDatabase.assert_not_called()
     if mode in ("enabled", "attributes", "enable-call"):
@@ -7849,7 +7842,7 @@ def test_database_delete_owns_diagnostics_through_headers_only_hook_rust(  # pyl
             operation = next(
                 s for s in recording.exporter.get_finished_spans() if s.name == "CosmosClient.delete_database"
             )
-            assert operation.attributes["test.context"] == operation.attributes["test.legacy"] == "database-delete"
+            assert operation.attributes["test.context"] == operation.attributes["test.kwargs"] == "database-delete"
             assert not any("test." in key or "tracing" in key for key in prepared.headers)
     else:
         assert not attempt_spans(recording)
@@ -8270,14 +8263,14 @@ def test_replace_telemetry_preserves_target_and_body_rust(replacement, mapping):
     assert replacement.replacement(item=target, body=body) == body
     prepared = replacement.prepared_requests[0]
     assert prepared.op == "replace_item"
-    assert prepared.item_id == "order-17"
+    assert prepared.item_id == (None if mapping else "order-17")
     assert prepared.item_self_link == (target["_self"] if mapping else None)
     assert json.loads(prepared.body_bytes)["id"] == "different-body-id"
     assert target == original_target and body == original_body
     assert replacement.calls[0][0] is True
 
 
-@pytest.mark.parametrize("defect", ["body-id", "target-link", "target-id"])
+@pytest.mark.parametrize("defect", ["body-id", "target-link", "missing-target-link"])
 def test_replace_invalid_input_completes_before_binding_rust(replacement, defect):
     seen = []
     replacement.container._client_context = replace(
@@ -8287,7 +8280,7 @@ def test_replace_invalid_input_completes_before_binding_rust(replacement, defect
     kwargs = {
         "body-id": {"body": dict(ORDER, id="bad/id")},
         "target-link": {"item": {"id": ORDER["id"], "_self": None}},
-        "target-id": {"item": {"_self": "dbs/sales/colls/orders/docs/order-17/"}},
+        "missing-target-link": {"item": {"id": ORDER["id"]}},
     }[defect]
     with pytest.raises((ValueError, TypeError, KeyError)):
         replacement.replacement(**kwargs)
@@ -8385,7 +8378,7 @@ def test_patch_telemetry_preserves_target_guard_filter_and_snapshot_rust(patch, 
         ({"operations": [1]}, TypeError),
         ({"item": {"id": "order-17"}}, KeyError),
         ({"item": {"_self": None}}, TypeError),
-        ({"if_none_match": "*"}, NotImplementedError),
+        ({"if_none_match": "*"}, TypeError),
         ({"filter_predicate": 7}, TypeError),
     ],
 )

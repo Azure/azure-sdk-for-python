@@ -1,13 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Rust-path copy of the async AAD credential test that runs query_items.
+"""Async AAD credential test that runs query_items.
 
-Source: ``tests/test_aad_async.py::TestAADAsync``. Only ``test_aad_credentials_async`` calls
-query_items, so only it is copied. Its steps and assertions are unchanged. Settings
-come from ``config.settings`` and the client pins ``_backend="rust"``. Like the
-original, it signs requests with a fake emulator credential (localhost audience), so
-it keeps the original's emulator-only gate and is skipped against a live account.
+Settings come from ``config.settings`` and the client uses Rust.
+Like the original, it signs requests with a fake emulator credential (localhost audience),
+so it keeps the original's emulator-only gate and is skipped against a live account.
 """
 import base64
 import json
@@ -79,12 +77,12 @@ class TestAADAsync(unittest.IsolatedAsyncioTestCase):
     credential = CosmosEmulatorCredential()
     _skip_scope_tests_on_non_emulator = pytest.mark.skipif(
         not configs.is_emulator,
-        reason="environment-gap: Query ENV-5 - emulator credential tests are emulator-specific (localhost audience), "
-               "and the target account is not the emulator (original emulator-only gate from tests/test_aad_async.py)."
+        reason="environment-gap: emulator credential tests are emulator-specific (localhost audience), "
+               "and the target account is not the emulator."
     )
 
     async def asyncSetUp(self):
-        self.client = CosmosClient(self.host, self.credential, _backend="rust")
+        self.client = CosmosClient(self.host, self.credential)
         self.database = self.client.get_database_client(self.configs.TEST_DATABASE_ID)
         self.container = self.database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
@@ -93,7 +91,6 @@ class TestAADAsync(unittest.IsolatedAsyncioTestCase):
 
     @_skip_scope_tests_on_non_emulator
     async def test_aad_credentials_async_rust(self):
-        # Source: tests/test_aad_async.py::TestAADAsync.test_aad_credentials_async
         print("Container info: " + str(await self.container.read()))
         await self.container.create_item(get_test_item(0))
         print("Point read result: " + str(await self.container.read_item(item='Item_0', partition_key='pk')))

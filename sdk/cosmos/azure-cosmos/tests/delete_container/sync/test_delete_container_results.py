@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """``delete_container`` removes the container, and deleting a container that doesn't exist raises a 404 error."""
 
 import os
@@ -21,7 +20,7 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosLong]
 
 def _rust_client():
     return CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     )
 
 
@@ -48,7 +47,7 @@ def _target(database, name, kind):
 
 def _fail_on_old_request_path(client):
     return patch.object(
-        client.client_connection,
+        client._response_state,
         "DeleteContainer",
         create=True,
         side_effect=AssertionError("Rust delete_container fell back to the old request path"),
@@ -93,7 +92,7 @@ def test_delete_container_returns_none_and_repeat_delete_raises_not_found_rust(
                 is None
             )
             assert (
-                "x-test-mutation" not in client.client_connection.last_response_headers
+                "x-test-mutation" not in client.last_response_headers
             )
             with pytest.raises(exceptions.CosmosResourceNotFoundError):
                 run_on_rust(

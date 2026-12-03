@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copy of the async full-partition-key feed-range pagination test, which seeds
-items with upsert_item.
+"""Async full-partition-key feed-range pagination test, which seeds items with upsert_item.
 
 The autouse class fixture owns a unique database (``DATABASE_ID``) and always deletes it;
-the test creates its own MultiHash container in it as the original does. The original
-module's 5-partition repro container is not used by this test, so it is not created.
-The test body is unchanged.
+the test creates its own MultiHash container in it. The original module's 5-partition repro
+container is not used by this test, so it is not created. The test body is unchanged.
 """
 
 import unittest
@@ -19,7 +17,7 @@ import pytest_asyncio
 from azure.cosmos import documents
 from azure.cosmos import http_constants
 from azure.cosmos.aio import CosmosClient
-from azure.cosmos._routing.feed_range_continuation import _decode_token
+from query_items._feed_range_helpers import decode_composite_checkpoint
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async
 from config.settings import TestSettings, unique_database_id
@@ -30,12 +28,12 @@ DATABASE_ID = unique_database_id("upsert-feed-range-mp-async")
 def _client() -> CosmosClient:
     """Return a data-plane client. Uses AAD when COSMOS_TEST_DATA_AUTH_MODE=aad,
     key auth otherwise, so the AAD lane actually exercises AAD."""
-    return create_data_client_async(_backend="rust")
+    return create_data_client_async()
 
 
 @pytest_asyncio.fixture(scope="class", autouse=True)
 async def setup_and_teardown_async():
-    client = CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust")
+    client = CosmosClient(TestSettings.host, TestSettings.masterKey)
     try:
         await client.create_database(DATABASE_ID)
         try:
@@ -51,7 +49,7 @@ async def setup_and_teardown_async():
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("setup_and_teardown_async")
 class TestFeedRangeMultiPartitionAsync:
-    """Rust-path copy of tests/test_query_feed_range_multipartition_async.py::TestFeedRangeMultiPartitionAsync."""
+    """Queries scoped to a feed range."""
 
     async def test_full_partition_key_query_pagination_resume_and_count_is_index_only_async_rust(self):
         """Query with a full partition key on a hierarchical container, drain
@@ -60,7 +58,6 @@ class TestFeedRangeMultiPartitionAsync:
         cover the same documents as a baseline scan in the same order. Also
         confirm a partition-scoped aggregate remains index-only.
         """
-        # Source: tests/test_query_feed_range_multipartition_async.py::TestFeedRangeMultiPartitionAsync.test_full_partition_key_query_pagination_resume_and_count_is_index_only_async
         client = _client()
         try:
             db = client.get_database_client(DATABASE_ID)
@@ -169,7 +166,7 @@ class TestFeedRangeMultiPartitionAsync:
                 assert epk_first_page
                 legacy_token = epk_pager.continuation_token
                 assert legacy_token
-                assert _decode_token(legacy_token) is None
+                assert decode_composite_checkpoint(legacy_token) is None
 
                 expected_epk_remaining_ids: List[str] = []
                 async for page in epk_pager:

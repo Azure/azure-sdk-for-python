@@ -45,11 +45,11 @@ class TestTransactionalBatch(unittest.TestCase):
                 "'masterKey' and 'host' at the top of this class to run the "
                 "tests.")
         cls.TEST_DATABASE_ID = settings.unique_database_id("batch-parity")
-        cls.key_client = clients.create_setup_client(_backend="rust")
+        cls.key_client = clients.create_setup_client()
         cls.addClassCleanup(cls.key_client.close)
         cls.key_database = cls.key_client.create_database(cls.TEST_DATABASE_ID)
         cls.addClassCleanup(cls.key_client.delete_database, cls.TEST_DATABASE_ID)
-        cls.client = clients.create_data_client(_backend="rust")
+        cls.client = clients.create_data_client()
         cls.addClassCleanup(cls.client.close)
         cls.test_database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
 

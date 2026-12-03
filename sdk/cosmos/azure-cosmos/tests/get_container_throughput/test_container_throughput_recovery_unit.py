@@ -5,10 +5,11 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos import exceptions
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
@@ -63,12 +64,11 @@ def read(request):
     proxy = AsyncContainerProxy if asynchronous else ContainerProxy
     state.container = proxy.__new__(proxy)
     state.container.container_link = "dbs/sales/colls/orders"
-    state.container.client_connection = SimpleNamespace(
+    state.container._response_state = SimpleNamespace(
         _backend=AsyncBackend() if asynchronous else Backend(),
         default_headers={}, last_response_headers={},
-        QueryOffers=Mock(side_effect=AssertionError("legacy query must not execute")),
-        ReplaceOffer=Mock(side_effect=AssertionError("legacy write must not execute")),
     )
+    state.container._client_context = CosmosClientContext(state.container._response_state._backend)
     mock = AsyncMock if asynchronous else Mock
     state.container._get_properties = mock(return_value={"_rid": "old", "_self": "dbs/db/colls/old/"})
     state.container.read = mock(return_value={"_rid": "new", "_self": "dbs/db/colls/new/"})
@@ -102,8 +102,6 @@ def test_recreated_container_rebuilds_query_once_rust(read, first):
     assert [wire_headers(p)[HttpHeaders.IntendedCollectionRID] for p in read.requests] == ["old", "new"]
     read.container.read.assert_called_once()
     hook.assert_called_once()
-    read.container.client_connection.QueryOffers.assert_not_called()
-    read.container.client_connection.ReplaceOffer.assert_not_called()
     assert len(read.writes) == int(read.replacement)
     if read.replacement:
         assert wire_headers(read.writes[0])[HttpHeaders.IntendedCollectionRID] == "new"
@@ -162,7 +160,7 @@ def test_callback_error_is_not_a_recovery_signal_rust(read):
     read.container.read.assert_not_called()
 
 
-def test_recovery_error_with_unchanged_metadata_is_not_replayed_rust(read):
+def test_recovery_error_with_unchanged_container_is_not_replayed_rust(read):
     read.responses = [response(status=400, substatus=SubStatusCodes.COLLECTION_RID_MISMATCH)]
     read.container.read.return_value = read.container._get_properties.return_value
     with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
@@ -181,54 +179,3 @@ def test_write_failure_is_never_a_recovery_signal_rust(read):
     assert caught.value.sub_status == SubStatusCodes.COLLECTION_RID_MISMATCH
     assert len(read.requests) == len(read.writes) == 1
     read.container.read.assert_not_called()
-
-
-@pytest.mark.parametrize("asynchronous", [False, True])
-def test_outer_core_python_retry_preserves_inner_missing_offer_rust(asynchronous):
-    from azure.cosmos import _retry_utility
-    from azure.cosmos.aio import _retry_utility_async
-    from azure.cosmos.documents import ConnectionPolicy
-
-    error = exceptions.CosmosResourceNotFoundError(
-        status_code=404, sub_status=SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND,
-    )
-    client = SimpleNamespace(
-        connection_policy=ConnectionPolicy(), _container_properties_cache={},
-        last_response_headers={},
-        _refresh_container_properties_cache=Mock(side_effect=AssertionError("no container context")),
-    )
-    with pytest.raises(exceptions.CosmosResourceNotFoundError) as caught:
-        if asynchronous:
-            asyncio.run(_retry_utility_async.ExecuteAsync(client, MagicMock(), AsyncMock(side_effect=error)))
-        else:
-            _retry_utility.Execute(client, MagicMock(), Mock(side_effect=error))
-    assert caught.value is error
-    client._refresh_container_properties_cache.assert_not_called()
-
-
-@pytest.mark.parametrize("asynchronous", [False, True])
-def test_empty_core_python_container_page_with_continuation_is_not_not_found_rust(monkeypatch, asynchronous):
-    from azure.cosmos import _retry_utility, _container_recreate_retry_policy
-    from azure.cosmos.aio import _retry_utility_async
-    from azure.cosmos.documents import ConnectionPolicy
-    from azure.cosmos._request_object import RequestObject
-    from azure.core.pipeline.transport import HttpRequest
-
-    policy = Mock(container_link="dbs/sales/colls/orders")
-    monkeypatch.setattr(_container_recreate_retry_policy, "ContainerRecreateRetryPolicy", Mock(return_value=policy))
-    request = RequestObject(resource_type="offers", operation_type="Query", headers={})
-    http_request = HttpRequest("POST", "https://example.test/offers")
-    client = Mock(connection_policy=ConnectionPolicy(), last_response_headers={})
-    manager = MagicMock()
-    manager.is_per_partition_automatic_failover_applicable.return_value = False
-    manager.is_circuit_breaker_applicable.return_value = False
-    if asynchronous:
-        manager.record_success = AsyncMock()
-    args = (request, client.connection_policy, Mock(), http_request)
-    page = ({"Offers": []}, {HttpHeaders.Continuation: "next"})
-    if asynchronous:
-        result = asyncio.run(_retry_utility_async.ExecuteAsync(client, manager, AsyncMock(return_value=page), *args))
-    else:
-        result = _retry_utility.Execute(client, manager, Mock(return_value=page), *args)
-    assert result is page
-    client._refresh_container_properties_cache.assert_not_called()

@@ -150,7 +150,7 @@ def test_async_creation_returns_initialized_shareable_runtime_rust():
         return first
 
     runtime = asyncio.run(run())
-    client = CosmosClient("https://runtime.invalid", "key", runtime=runtime, _backend="rust")
+    client = CosmosClient("https://runtime.invalid", "key", runtime=runtime)
     try:
         assert client._adapter._runtime is runtime
     finally:
@@ -201,7 +201,7 @@ def test_client_network_settings_are_rejected_rust(
     """
     factory = MagicMock(side_effect=AssertionError("adapter creation must not start"))
     monkeypatch.setattr(factory_path, factory)
-    kwargs = {"_backend": "rust", setting: value}
+    kwargs = {setting: value}
     if include_runtime:
         kwargs["runtime"] = runtime_for_rejection
     with pytest.raises(TypeError, match=setting) as caught:
@@ -222,7 +222,7 @@ def test_request_timeout_error_explains_conversion_to_seconds_rust(client_type):
     how to convert it to seconds for `ConnectionPoolOptions`.
     """
     with pytest.raises(TypeError) as caught:
-        client_type("https://runtime.invalid", "key", _backend="rust", request_timeout=5000)
+        client_type("https://runtime.invalid", "key", request_timeout=5000)
     message = str(caught.value)
     assert "milliseconds" in message
     assert "ConnectionPoolOptions(connection_timeout=value / 1000)" in message
@@ -239,7 +239,7 @@ def test_connection_policy_timeout_is_also_rejected_rust(client_type):
     policy = ConnectionPolicy()
     policy.RequestTimeout = 2
     with pytest.raises(TypeError, match="ConnectionPoolOptions"):
-        client_type("https://runtime.invalid", "key", _backend="rust", connection_policy=policy)
+        client_type("https://runtime.invalid", "key", connection_policy=policy)
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
@@ -249,13 +249,13 @@ def test_invalid_overall_client_timeouts_are_rejected_rust(client_type, timeout)
     2**64, and not a boolean. Other values raise `ValueError`.
     """
     with pytest.raises(ValueError, match="timeout"):
-        client_type("https://runtime.invalid", "key", _backend="rust", timeout=timeout)
+        client_type("https://runtime.invalid", "key", timeout=timeout)
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_overall_timeout_does_not_require_custom_runtime_rust(client_type):
     """Setting `timeout` on the client works without creating a runtime."""
-    client = client_type("https://runtime.invalid", "key", timeout=30, _backend="rust")
+    client = client_type("https://runtime.invalid", "key", timeout=30)
     try:
         assert client._adapter._runtime is None
         assert client._adapter._client_config.operation_timeout_seconds == 30
@@ -273,8 +273,8 @@ def test_chosen_runtime_is_kept_alive_and_used_for_client_setup_rust(client_type
     """
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(connection_timeout=2))
     retained = weakref.ref(runtime)
-    first = client_type("https://runtime.invalid", "key", runtime=runtime, _backend="rust")
-    second = client_type("https://runtime.invalid", "key", runtime=runtime, _backend="rust")
+    first = client_type("https://runtime.invalid", "key", runtime=runtime)
+    second = client_type("https://runtime.invalid", "key", runtime=runtime)
     del runtime
     gc.collect()
     try:
@@ -326,13 +326,10 @@ def test_async_runtime_failure_and_cancellation_propagate_rust(monkeypatch):
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_invalid_runtime_is_rejected_rust(client_type):
-    """`runtime=` must be a `CosmosRuntime`, and it cannot be used on the old request
-    path.
+    """`runtime=` must be a `CosmosRuntime`.
     """
     with pytest.raises(TypeError, match="CosmosRuntime"):
-        client_type("https://runtime.invalid", "key", runtime=object(), _backend="rust")
-    with pytest.raises(ValueError, match="Rust"):
-        client_type("https://runtime.invalid", "key", runtime=CosmosRuntime.create(), _backend="core-python")
+        client_type("https://runtime.invalid", "key", runtime=object())
 
 
 @pytest.mark.parametrize("credential_kind", ["account_key", "sync_token", "async_token"])

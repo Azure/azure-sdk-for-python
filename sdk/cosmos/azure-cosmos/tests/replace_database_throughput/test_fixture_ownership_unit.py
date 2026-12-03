@@ -192,68 +192,6 @@ def test_async_owned_database_cleans_up_after_cancellation_rust(phase):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("failure", [None, "second-create", "second-conflict", "delete", "body-and-delete"])
-def test_pair_fixture_drains_all_resources_and_closes_client_rust(monkeypatch, failure):
-    monkeypatch.setenv("ACCOUNT_HOST", "https://unused.invalid")
-    monkeypatch.setenv("ACCOUNT_KEY", "unused")
-    client = MagicMock()
-    factory = MagicMock(return_value=client)
-    monkeypatch.setattr(_fixtures, "CosmosClient", factory)
-    created = []
-    events = []
-
-    def create(*, id, **kwargs):
-        created.append(id)
-        if len(created) == 2:
-            if failure == "second-create":
-                raise RuntimeError("creation failed")
-            if failure == "second-conflict":
-                raise exceptions.CosmosResourceExistsError(status_code=409)
-        return MagicMock(id=id)
-
-    def delete(database_id):
-        events.append(database_id)
-        if failure in ("delete", "body-and-delete"):
-            raise RuntimeError("cleanup failed")
-
-    client.create_database.side_effect = create
-    client.delete_database.side_effect = delete
-    client.close.side_effect = lambda: events.append("close")
-    fixture = _fixtures.database_per_backend.__wrapped__()
-    make = next(fixture)
-    try:
-        if failure in ("second-create", "second-conflict"):
-            with pytest.raises(RuntimeError if failure == "second-create" else exceptions.CosmosResourceExistsError):
-                make(1000)
-        else:
-            first = make(1000)
-            second = make(None)
-            assert first["rust"] != first["core-python"]
-            assert second["rust"] == second["core-python"]
-            assert len(created) == 3
-    finally:
-        if failure == "body-and-delete":
-            with pytest.raises(RuntimeError, match="cleanup failed") as caught:
-                fixture.throw(AssertionError("original assertion"))
-            chain = []
-            error = caught.value
-            while error is not None:
-                chain.append(str(error))
-                error = error.__context__
-            assert "original assertion" in chain
-        elif failure == "delete":
-            with pytest.raises(RuntimeError, match="cleanup failed"):
-                next(fixture)
-        else:
-            with pytest.raises(StopIteration):
-                next(fixture)
-    expected = set(created[:-1] if failure == "second-conflict" else created)
-    assert set(events[:-1]) == expected
-    assert events[-1] == "close"
-    assert len(events) == len(expected) + 1
-    factory.assert_called_once_with("https://unused.invalid", "unused", _backend="rust")
-
-
 def test_replacement_copies_collect_without_retired_sources_rust():
     script = r'''
 import importlib.util
@@ -277,12 +215,20 @@ def guard(event, args):
         if os.path.normcase(os.path.abspath(os.fsdecode(args[0]))) in paths:
             raise AssertionError("Read retired test source")
 sys.addaudithook(guard)
-from common._throughput_copy_inventory import database_test_files, database_test_targets
-targets = [target for path in database_test_files("replace") for target in database_test_targets(path, "replace")]
+targets = []
+for surface, suffix, cls in (("sync", "", ""), ("aio", "_async", "Async")):
+    replace = root / "tests" / "replace_database_throughput" / surface
+    get = root / "tests" / "get_database_throughput" / surface
+    auto_method = "test_replace_throughput_async_rust" if suffix else "test_autoscale_replace_throughput_rust"
+    targets.extend([
+        f"{replace / 'test_auto_scale.py'}::TestAutoScale{cls}::{auto_method}",
+        f"{replace / 'test_crud_database.py'}::TestCRUDDatabaseOperations{cls}::test_database_level_offer_throughput{suffix}_rust",
+        f"{get / 'test_cosmos_responses.py'}::TestCosmosResponses{cls}::test_database_replace_throughput{suffix}_rust",
+        f"{get / 'test_crud_response_payload_on_write_disabled.py'}::TestCRUDOperations{cls}ResponsePayloadOnWriteDisabled::test_database_level_offer_throughput{suffix}_rust",
+    ])
 class Counts:
     def pytest_collection_finish(self, session):
         assert len(session.items) == 8
-        # Each copy keeps its original lane markers; the migration enforcer compares them with the original.
         assert all(any(mark.name.startswith("cosmos") for mark in item.iter_markers()) for item in session.items)
 import pytest
 raise SystemExit(pytest.main([

@@ -15,6 +15,7 @@ from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.database import DatabaseProxy
+from azure.cosmos._helpers._client_context import CosmosClientContext
 from common.container_backend_stubs import _AsyncFakeBackend, _FakeBackend
 
 
@@ -26,7 +27,7 @@ def make_delete_case(is_async):
     - ``sender``: the fake. It replies "204 No Content". ``sender.execute`` is a
       mock, so a test can check how many requests were sent and what they contained.
     - ``connection``: ``ReadContainer`` and ``DeleteContainer`` fail the test if
-      they are called. ``_set_container_properties_cache`` is a mock.
+      they are called.
     - ``is_async``: whether ``database`` is the async version.
     """
     mock = AsyncMock if is_async else MagicMock
@@ -47,11 +48,13 @@ def make_delete_case(is_async):
             side_effect=AssertionError("delete_container should not read the container first")
         ),
         DeleteContainer=mock(side_effect=AssertionError("DeleteContainer should not be called")),
-        _set_container_properties_cache=MagicMock(),
     )
     proxy_type = AsyncDatabaseProxy if is_async else DatabaseProxy
+    client_context = CosmosClientContext(sender)
+    client_context.container_metadata.set_properties = MagicMock(wraps=client_context.container_metadata.set_properties)
     return SimpleNamespace(
-        database=proxy_type(connection, "db1"),
+        database=proxy_type(connection, "db1", _client_context=client_context),
+        client_context=client_context,
         connection=connection,
         sender=sender,
         is_async=is_async,
@@ -73,4 +76,4 @@ def _assert_no_request_sent(case):
     case.sender.execute.assert_not_called()
     case.connection.DeleteContainer.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
-    case.connection._set_container_properties_cache.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()

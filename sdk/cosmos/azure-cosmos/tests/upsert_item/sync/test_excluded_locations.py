@@ -8,7 +8,8 @@ import pytest
 
 from azure.cosmos import PartitionKey
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
-from common.request_regions import assert_request_regions
+from azure.cosmos import _rust
+from common.attempt_regions import assert_serving_regions, record_attempts, expected_write_region
 from config import clients, settings
 
 CONFIG = settings.TestSettings()
@@ -79,7 +80,7 @@ def read_and_write_item_test_data():
 def orders_database():
     if not L1 or not L2 or L1 == L2:
         pytest.skip("environment-gap: configure two distinct account regions in WRITE_LOCATION and READ_LOCATION.")
-    with clients.create_setup_client(_backend="rust") as client:
+    with clients.create_setup_client() as client:
         db = client.create_database(DATABASE_ID)
         try:
             db.create_container(CONTAINER_ID, PartitionKey(path=CONFIG.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH,
@@ -95,59 +96,41 @@ def orders_database():
 class TestExcludedLocations:
     @pytest.mark.parametrize("test_data", read_and_write_item_test_data())
     def test_upsert_item_result_with_excluded_locations_rust(self, orders_database, test_data):
-        # Source: (new) Check the stored result separately from per-attempt regions.
         self._upsert(orders_database, test_data)
 
-    @pytest.mark.skip(reason="driver-gap: Gap 33 - Python request logs do not show which region handled each attempt.")
-    @pytest.mark.parametrize("test_data", read_and_write_item_test_data())
-    def test_upsert_item_rust(self, orders_database, test_data, caplog):
-        # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_upsert_item
-        caplog.set_level("INFO", logger="azure")
-        self._upsert(orders_database, test_data, caplog)
-
-    def _upsert(self, database_id, test_data, caplog=None):
+    def _upsert(self, database_id, test_data):
         preferred, client_exclusions, request_exclusions, expected = test_data
         options = {} if request_exclusions is None else {"excluded_locations": request_exclusions}
         with clients.create_data_client(
-            _backend="rust", preferred_locations=preferred, excluded_locations=client_exclusions
+            preferred_locations=preferred, excluded_locations=client_exclusions
         ) as client:
             container = client.get_database_client(database_id).get_container_client(CONTAINER_ID)
             item = {"id": str(uuid.uuid4()), **PARTITION_KEY_ITEMS}
-            if caplog is not None:
-                caplog.clear()
+            attempts = record_attempts(container)
             saved = container.upsert_item(item, **options)
-            if caplog is not None:
-                assert_request_regions(caplog.messages, client, expected)
+            region = expected_write_region(_rust._debug_cached_account_regions(client._adapter._ensure_driver_handle()), expected[-1])
+            assert_serving_regions(attempts, [region])
             assert saved["id"] == item["id"]
             stored = container.read_item(item["id"], partition_key=PARTITION_KEY_VALUES)
             assert all(stored[key] == value for key, value in item.items())
 
     @pytest.mark.parametrize("test_data", write_item_test_data())
     def test_delete_item_result_with_excluded_locations_rust(self, orders_database, test_data):
-        # Source: (new) Check the stored result separately from per-attempt regions.
         self._delete(orders_database, test_data)
 
-    @pytest.mark.skip(reason="driver-gap: Gap 33 - Python request logs do not show which region handled each attempt.")
-    @pytest.mark.parametrize("test_data", write_item_test_data())
-    def test_delete_item_rust(self, orders_database, test_data, caplog):
-        # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_delete_item
-        caplog.set_level("INFO", logger="azure")
-        self._delete(orders_database, test_data, caplog)
-
-    def _delete(self, database_id, test_data, caplog=None):
+    def _delete(self, database_id, test_data):
         preferred, client_exclusions, request_exclusions, expected = test_data
         options = {} if request_exclusions is None else {"excluded_locations": request_exclusions}
         with clients.create_data_client(
-            _backend="rust", preferred_locations=preferred, excluded_locations=client_exclusions
+            preferred_locations=preferred, excluded_locations=client_exclusions
         ) as client:
             container = client.get_database_client(database_id).get_container_client(CONTAINER_ID)
             item = {"id": str(uuid.uuid4()), **PARTITION_KEY_ITEMS}
             container.create_item(item, **options)
             container.upsert_item(item)
-            if caplog is not None:
-                caplog.clear()
+            attempts = record_attempts(container)
             container.delete_item(item["id"], partition_key=PARTITION_KEY_VALUES, **options)
-            if caplog is not None:
-                assert_request_regions(caplog.messages, client, expected)
+            region = expected_write_region(_rust._debug_cached_account_regions(client._adapter._ensure_driver_handle()), expected[-1])
+            assert_serving_regions(attempts, [region])
             with pytest.raises(CosmosResourceNotFoundError):
                 container.read_item(item["id"], partition_key=PARTITION_KEY_VALUES)

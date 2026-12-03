@@ -25,11 +25,11 @@ from azure.cosmos import PartitionKey
 @pytest.mark.cosmosAADLong
 class TestCrossPartitionTopOrderBy(unittest.TestCase):
     def setUp(self):
-        # Same split as the original: the key client provisions, the data
+        # The key client provisions, the data
         # client (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         self.database_id = "legacy_query_top_" + uuid.uuid4().hex
         key_db = self.key_client.create_database(self.database_id)
@@ -59,7 +59,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         print(f"\nDeleted owned TOP database: {self.database_id}")
 
     def test_orderby_top_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_top_query
         # test an order by query combined with top
 
         top_count = 9
@@ -79,7 +78,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
     def execute_query_and_validate_results(self, query, expected_ordered_ids):
-        # Source helper: tests/test_orderby.py::TestCrossPartitionTopOrderBy.execute_query_and_validate_results
         page_size = 2
 
         result_iterable = self.created_container.query_items(
@@ -125,7 +123,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
             next(page_iter)
 
     def test_orderby_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_query
         # test a simple order by query
 
         # an order by query
@@ -142,7 +139,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
     def test_orderby_query_as_string_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_query_as_string
         # test a simple order by query as string
 
         # an order by query
@@ -157,7 +153,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
     def test_orderby_asc_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_asc_query
         # test an order by query with explicit ascending ordering
 
         # an ascending order by query (ascending explicitly mentioned in the query)
@@ -174,7 +169,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
     def test_orderby_desc_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_desc_query
         # test an order by query with explicit descending ordering
 
         # a descending order by query
@@ -191,8 +185,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
     def test_orderby_top_query_less_results_than_top_counts_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_top_query_less_results_than_top_counts
         # test an order by query combined with top. where top is greater than the total number of docs
 
         top_count = 30
@@ -224,19 +216,15 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.assertTrue(set(ids) <= expected)
 
     def test_top_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_top_query
         self._check_unordered_top({"query": "SELECT TOP 7 * FROM root r"}, 7)
 
     def test_top_query_as_string_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_top_query_as_string
         self._check_unordered_top("SELECT TOP 7 * FROM root r", 7)
 
     def test_parametrized_top_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_parametrized_top_query
         self._check_unordered_top({"query": "SELECT TOP @n * FROM root r", "parameters": [{"name": "@n", "value": 7}]}, 7)
 
     def test_orderby_query_with_parametrized_top_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_query_with_parametrized_top
         # test an order by query combined with parametrized top
 
         top_count = 9
@@ -260,7 +248,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
     def test_orderby_query_with_parametrized_predicate_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_query_with_parametrized_predicate
         # test an order by query combined with parametrized predicate
 
         # an order by query with parametrized predicate
@@ -281,10 +268,8 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
 
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
-    @pytest.mark.skip(reason='driver-gap: Rust returns rows for ORDER BY over mixed number/string values instead of the legacy ValueError (known gap 30 item 5).')
+    @pytest.mark.skip(reason='driver-gap: Rust returns rows for ORDER BY over mixed number/string values instead of raising ValueError.')
     def test_orderby_query_noncomparable_orderby_item_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_query_noncomparable_orderby_item
-        # Known gap 30 item 10
         # test orderby with different order by item type
 
         # an order by query
@@ -307,7 +292,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
             )
 
     def test_orderby_integer_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_integer_query
         # an order by integer query
         query = {
             'query': 'SELECT * FROM root r order by r.cnt',
@@ -322,7 +306,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
     def test_orderby_floating_point_number_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_floating_point_number_query
         # an orderby by floating point number query
         query = {
             'query': 'SELECT * FROM root r order by r.number',
@@ -337,7 +320,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         self.execute_query_and_validate_results(query, expected_ordered_ids)
 
     def test_orderby_boolean_query_rust(self):
-        # Source: tests/test_orderby.py::TestCrossPartitionTopOrderBy.test_orderby_boolean_query
         # an orderby by floating point number query
         query = {
             'query': 'SELECT * FROM root r order by r.boolVar',

@@ -5,8 +5,7 @@ request work.
 
 The callback is never called. The option is refused in the client constructor and on
 every operation, whether it is passed as a keyword, in `request_options`, or in
-`feed_options`. A client that was set up to use the old request path still accepts
-it.
+`feed_options`.
 """
 
 import asyncio
@@ -16,40 +15,31 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from azure.cosmos._backend.capabilities import prepare_operation_kwargs, reject_unsupported_arguments
-from common.test_connection_policy_unit import client_module, construct_client  # pylint: disable=unused-import
+from azure.cosmos._backend.capabilities import reject_unsupported_arguments
+from common.test_connection_policy_unit import client_module  # pylint: disable=unused-import
 
 ERROR = "network_span_namer is not supported by this SDK"
 
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
-@pytest.mark.parametrize("selection", ["keyword", "environment"])
 @pytest.mark.parametrize("supplied_none", [False, True])
 @pytest.mark.parametrize("tracing_enabled", [False, True])
 def test_constructor_rejects_namer_before_client_setup(
-    client_module, monkeypatch, from_connection_string, selection, supplied_none, tracing_enabled
+    client_module, monkeypatch, from_connection_string, supplied_none, tracing_enabled
 ):
     """The client constructor refuses `network_span_namer` before it builds a request
-    adapter or a connection, and never calls the callback.
+    adapter, and never calls the callback.
 
-    This holds when the current request path is chosen by the `_backend` keyword or
-    by the `COSMOS_BACKEND` environment variable (the keyword wins over the
-    variable), when the value is `None`, with or without tracing, and for
-    `from_connection_string`.
+    This also holds with tracing enabled and when using `from_connection_string`.
     """
     callback = Mock(side_effect=AssertionError("Callback must not be probed"))
     adapter_factory = Mock(side_effect=AssertionError("The request adapter must not be built"))
-    connection = Mock(side_effect=AssertionError("The old connection must not be built"))
     asynchronous = ".aio." in client_module.__name__
     monkeypatch.setattr(client_module, "make_async_backend" if asynchronous else "make_backend", adapter_factory)
-    monkeypatch.setattr(client_module, "CosmosClientConnection", connection)
-    monkeypatch.setenv("COSMOS_BACKEND", "rust" if selection == "environment" else "core-python")
     kwargs = {
         "network_span_namer": None if supplied_none else callback,
         "tracing_options": {"enabled": tracing_enabled},
     }
-    if selection == "keyword":
-        kwargs["_backend"] = "rust"
     with pytest.raises(TypeError, match=ERROR):
         if from_connection_string:
             client_module.CosmosClient.from_connection_string(
@@ -59,15 +49,14 @@ def test_constructor_rejects_namer_before_client_setup(
             client_module.CosmosClient("https://naming.invalid", "ZmFrZQ==", **kwargs)
     callback.assert_not_called()
     adapter_factory.assert_not_called()
-    connection.assert_not_called()
 
 
 @pytest.fixture
 def current_client(client_module, monkeypatch):
-    """Build a client on the current request path whose client setup and send methods
+    """Build a client whose client setup and send methods
     fail the test if they are called.
     """
-    client = client_module.CosmosClient("https://naming.invalid", "ZmFrZQ==", _backend="rust")
+    client = client_module.CosmosClient("https://naming.invalid", "ZmFrZQ==")
     asynchronous = ".aio." in client_module.__name__
     get_handle = (AsyncMock if asynchronous else Mock)(side_effect=AssertionError("Unexpected client setup"))
     execute = (AsyncMock if asynchronous else Mock)(side_effect=AssertionError("Unexpected execution"))
@@ -136,32 +125,10 @@ def test_public_operations_reject_namer_before_work(current_client, location, ta
     assert options["network_span_namer"] is callback
 
 
-@pytest.mark.parametrize("from_connection_string", [False, True])
-def test_old_request_path_constructor_keeps_callback(construct_client, client_module, from_connection_string):
-    """A client set up to use the old request path passes `network_span_namer` to its
-    connection without calling it.
+def test_other_tracing_options_are_allowed():
+    """Leaving `network_span_namer` out is fine, and other tracing options are still
+    accepted.
     """
-    callback = Mock(return_value="orders-get")
-    construct_client(
-        _backend="core-python",
-        network_span_namer=callback,
-        from_connection_string=from_connection_string,
-    )
-    assert client_module.CosmosClientConnection.call_args.kwargs["network_span_namer"] is callback
-    callback.assert_not_called()
-
-
-def test_old_request_path_operation_keeps_callback_and_other_tracing_options_are_allowed():
-    """On the old request path, an operation keeps `network_span_namer` and does not
-    call it. On the current path, leaving the option out is fine, and other tracing
-    options are still accepted.
-    """
-    callback = Mock(return_value="orders-get")
-    kwargs = {"network_span_namer": callback}
-    old_path_client = SimpleNamespace(_client_context=SimpleNamespace(adapter=SimpleNamespace(name="core-python")))
-    prepare_operation_kwargs(old_path_client, kwargs)
-    assert kwargs == {"network_span_namer": callback}
-    callback.assert_not_called()
     reject_unsupported_arguments({})
     reject_unsupported_arguments(
         {"tracing_attributes": {"bank.component": "orders"}, "tracing_options": {"enabled": True}}

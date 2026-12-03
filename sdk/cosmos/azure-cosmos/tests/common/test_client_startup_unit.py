@@ -12,15 +12,8 @@ Terms used in this file:
   module.
 - handle: the object the compiled module returns when the client first
   connects to the account.
-- HTTP pipeline: the Python HTTP sender from ``azure.core``. A few requests
-  still use it, so it is created only the first time one of them runs.
-- partition-map cache: the record of which partition holds which data. All
-  clients for the same account share it, and each client gives back its share
-  when it closes.
 - token helper: the object the async adapter creates when it first connects,
   so the compiled module can get tokens from an async credential.
-- account refresh task: a background task in the async client that re-reads
-  the account's regions and checks they can be reached.
 
 The tests make startup steps fail on purpose and check that the client cleans
 up whatever it already created. No request reaches a real account.
@@ -38,7 +31,6 @@ import pytest
 from azure.core.credentials import AccessToken
 
 import azure.cosmos.cosmos_client as sync_client
-import azure.cosmos._cosmos_client_connection as sync_connection
 import azure.cosmos.aio._cosmos_client as async_client
 from azure.cosmos._backend import binding_adapter as sync_adapter_module
 from azure.cosmos.aio._backend import binding_adapter as async_adapter_module
@@ -51,14 +43,9 @@ from common.sdk_subprocess import sdk_python_command
 
 @pytest.fixture(params=[sync_client, async_client], ids=["sync", "async"])
 def module(request, monkeypatch):
-    """Give each test both the sync and async client module, with the connection replaced.
-
-    The client's connection object is replaced by a mock. A test can then check
-    that the mock was never called, which proves a bad argument was rejected
-    before the client started being built.
-    """
+    """Track whether initialization reached inference client setup."""
     client = request.param
-    monkeypatch.setattr(client, "CosmosClientConnection", MagicMock())
+    monkeypatch.setattr(client, "InferenceClient", MagicMock(wraps=client.InferenceClient))
     return client
 
 
@@ -73,166 +60,8 @@ def close_adapter(adapter):
         asyncio.run(result)
 
 
-@pytest.mark.parametrize("use_with_block", [False, True], ids=["no-with-block", "with-block"])
-def test_sync_client_does_not_create_http_pipeline_when_unused_rust(monkeypatch, use_with_block):
-    """Creating a client, optionally using it in a ``with`` block, and closing it
-    twice never creates the HTTP pipeline. Closing still closes the adapter and
-    gives back the client's partition-map cache share."""
-    make_pipeline = MagicMock(side_effect=AssertionError("unused HTTP pipeline created"))
-    monkeypatch.setattr(sync_connection, "PipelineClient", make_pipeline)
-    client = sync_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    try:
-        if use_with_block:
-            with client:
-                assert "pipeline_client" not in vars(client.client_connection)
-    finally:
-        client.close()
-        client.close()
-    make_pipeline.assert_not_called()
-    assert "pipeline_client" not in vars(client.client_connection)
-    assert client._adapter._closing
-    assert client.client_connection._routing_map_provider._released
-
-
-def test_sync_with_block_error_closes_client_without_creating_http_pipeline_rust(monkeypatch):
-    """An error raised inside the ``with`` block reaches the caller unchanged.
-    The client is closed and no HTTP pipeline is created."""
-    make_pipeline = MagicMock(side_effect=AssertionError("unused HTTP pipeline created"))
-    monkeypatch.setattr(sync_connection, "PipelineClient", make_pipeline)
-    client = sync_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    block_error = RuntimeError("customer block failed")
-    with pytest.raises(RuntimeError) as caught:
-        with client:
-            raise block_error
-    assert caught.value is block_error
-    make_pipeline.assert_not_called()
-    assert client._adapter._closing
-    assert client.client_connection._routing_map_provider._released
-
-
-def test_sync_construction_failure_does_not_create_http_pipeline_rust(monkeypatch):
-    """If building the client fails partway through (here, while setting up the
-    partition-map cache), the error reaches the caller unchanged and no HTTP
-    pipeline is created."""
-    make_pipeline = MagicMock(side_effect=AssertionError("unused HTTP pipeline created"))
-    setup_error = RuntimeError("partition-map cache setup failed")
-    monkeypatch.setattr(sync_connection, "PipelineClient", make_pipeline)
-    monkeypatch.setattr(
-        sync_connection.routing_map_provider, "SmartRoutingMapProvider", MagicMock(side_effect=setup_error),
-    )
-    with pytest.raises(RuntimeError) as caught:
-        sync_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    assert caught.value is setup_error
-    make_pipeline.assert_not_called()
-
-
-def test_sync_http_pipeline_created_on_first_use_and_reused_rust(monkeypatch):
-    """The HTTP pipeline is not created at startup. The first request that needs
-    it creates it, the second request reuses it, and leaving the ``with`` block
-    closes it."""
-    pipeline = MagicMock()
-    make_pipeline = MagicMock(return_value=pipeline)
-    send_request = MagicMock(return_value=({}, {}))
-    monkeypatch.setattr(sync_connection, "PipelineClient", make_pipeline)
-    monkeypatch.setattr(sync_connection.synchronized_request, "SynchronizedRequest", send_request)
-    with sync_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust") as client:
-        make_pipeline.assert_not_called()
-        # Reading account details is one of the requests that still uses the HTTP pipeline.
-        for _ in range(2):
-            client.client_connection.GetDatabaseAccount()
-        assert client.client_connection.pipeline_client is pipeline
-        make_pipeline.assert_called_once()
-        assert send_request.call_count == 2
-        assert send_request.call_args.kwargs["pipeline_client"] is pipeline
-    pipeline.__exit__.assert_called_once()
-
-
-def test_sync_failed_http_pipeline_creation_is_retried_on_next_use_rust(monkeypatch):
-    """If creating the HTTP pipeline fails, the failure is not remembered. The
-    next use tries again and succeeds, and closing the client closes that
-    pipeline."""
-    pipeline = MagicMock()
-    creation_error = RuntimeError("pipeline creation failed")
-    make_pipeline = MagicMock(side_effect=[creation_error, pipeline])
-    monkeypatch.setattr(sync_connection, "PipelineClient", make_pipeline)
-    client = sync_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    try:
-        with pytest.raises(RuntimeError) as caught:
-            _ = client.client_connection.pipeline_client
-        assert caught.value is creation_error
-        # The pipeline is saved on the connection only after it is created successfully.
-        assert "pipeline_client" not in vars(client.client_connection)
-        assert client.client_connection.pipeline_client is pipeline
-        assert make_pipeline.call_count == 2
-    finally:
-        client.close()
-    pipeline.__exit__.assert_called_once()
-
-
-def test_sync_http_pipeline_created_once_when_threads_ask_at_same_time_rust(monkeypatch):
-    """When four threads ask for the HTTP pipeline at the same moment, it is
-    created only once and all four get the same one."""
-    pipeline = MagicMock()
-    make_pipeline = MagicMock(return_value=pipeline)
-    monkeypatch.setattr(sync_connection, "PipelineClient", make_pipeline)
-    # Makes the four threads wait for each other, so they ask at the same moment.
-    all_threads_ready = threading.Barrier(4)
-    with sync_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust") as client:
-        make_pipeline.assert_not_called()
-
-        def get_pipeline():
-            all_threads_ready.wait(timeout=5)
-            return client.client_connection.pipeline_client
-
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as thread_pool:
-            futures = [thread_pool.submit(get_pipeline) for _ in range(4)]
-            assert all(future.result(timeout=5) is pipeline for future in futures)
-        make_pipeline.assert_called_once()
-    pipeline.__exit__.assert_called_once()
-
-
-@pytest.mark.parametrize("use_with_block", [False, True], ids=["no-with-block", "with-block"])
-def test_async_client_does_not_create_http_pipeline_when_unused_rust(monkeypatch, use_with_block):
-    """Creating an async client, optionally using it in an ``async with`` block,
-    and closing it twice never creates the HTTP pipeline."""
-    from azure.cosmos.aio import _cosmos_client_connection_async as connection_module
-
-    class CheckedConnection(connection_module.CosmosClientConnection):
-        """The real connection, plus checks that it received the compiled-module
-        adapter and that the private ``_backend`` option was not passed on to
-        account setup."""
-
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            assert self._backend.name == "rust"
-            assert "_backend" not in self._setup_kwargs
-
-    make_pipeline = MagicMock(side_effect=AssertionError("unused HTTP pipeline created"))
-    monkeypatch.setattr(connection_module, "AsyncPipelineClient", make_pipeline)
-    monkeypatch.setattr(async_client, "CosmosClientConnection", CheckedConnection)
-    client = async_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    # Replaces connecting to the account during async with, so the test stays offline.
-    fake_connect = AsyncMock()
-    monkeypatch.setattr(client._adapter, "initialize", fake_connect)
-
-    async def run():
-        try:
-            if use_with_block:
-                async with client:
-                    assert "pipeline_client" not in vars(client.client_connection)
-        finally:
-            await client.close()
-            await client.close()
-
-    asyncio.run(run())
-    make_pipeline.assert_not_called()
-    assert fake_connect.await_count == int(use_with_block)
-
-
 def test_async_client_startup_does_not_import_aiohttp_rust():
-    """aiohttp is the HTTP library the async HTTP pipeline uses. In a new Python
-    process, so no earlier test has imported it, this test checks that creating,
-    entering and leaving an async client never imports it."""
+    """Rust client construction, entry and exit do not load an async Python HTTP transport."""
     script = """
 import asyncio
 import sys
@@ -240,100 +69,17 @@ from unittest.mock import AsyncMock
 from azure.cosmos.aio import CosmosClient
 assert 'aiohttp' not in sys.modules
 async def run():
-    client = CosmosClient('https://startup.invalid', 'ZmFrZQ==', _backend='rust')
+    client = CosmosClient('https://startup.invalid', 'ZmFrZQ==')
     client._adapter.initialize = AsyncMock()
     async with client:
-        assert 'pipeline_client' not in vars(client.client_connection)
+        client._adapter.initialize.assert_awaited_once()
     assert 'aiohttp' not in sys.modules
-    assert 'pipeline_client' not in vars(client.client_connection)
 asyncio.run(run())
 """
     result = subprocess.run(
         sdk_python_command(script), capture_output=True, text=True, timeout=30
     )
     assert result.returncode == 0, result.stdout + result.stderr
-
-
-@pytest.mark.parametrize(
-    "failure", [RuntimeError("startup failed"), asyncio.CancelledError()], ids=["error", "cancelled"]
-)
-def test_async_startup_failure_closes_client_without_creating_http_pipeline_rust(monkeypatch, failure):
-    """If connecting to the account fails or is cancelled during ``async with``,
-    the same error reaches the caller, the client is closed, and no HTTP
-    pipeline is created."""
-    from azure.cosmos.aio import _cosmos_client_connection_async as connection_module
-
-    make_pipeline = MagicMock(side_effect=AssertionError("unused HTTP pipeline created"))
-    monkeypatch.setattr(connection_module, "AsyncPipelineClient", make_pipeline)
-    client = async_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    monkeypatch.setattr(client._adapter, "initialize", AsyncMock(side_effect=failure))
-
-    async def run():
-        with pytest.raises(type(failure)) as caught:
-            await client.__aenter__()
-        assert caught.value is failure
-        assert client._adapter._closing
-        assert client.client_connection._routing_map_provider._released
-
-    asyncio.run(run())
-    make_pipeline.assert_not_called()
-
-
-def test_async_http_pipeline_created_on_first_use_and_reused_rust(monkeypatch):
-    """The async HTTP pipeline is not created at startup. The first request that
-    needs it creates it, the second request reuses it, and closing the client
-    closes it."""
-    from azure.cosmos.aio import _cosmos_client_connection_async as connection_module
-
-    pipeline = MagicMock()
-    pipeline.__aexit__ = AsyncMock()
-    make_pipeline = MagicMock(return_value=pipeline)
-    send_request = AsyncMock(return_value=({}, {}))
-    monkeypatch.setattr(connection_module, "AsyncPipelineClient", make_pipeline)
-    monkeypatch.setattr(connection_module.asynchronous_request, "AsynchronousRequest", send_request)
-    client = async_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    connection = client.client_connection
-
-    async def run():
-        try:
-            make_pipeline.assert_not_called()
-            # Reading account details is one of the requests that still uses the HTTP pipeline.
-            for _ in range(2):
-                await connection.GetDatabaseAccount()
-            assert connection.pipeline_client is pipeline
-            make_pipeline.assert_called_once()
-            assert send_request.await_count == 2
-            assert send_request.call_args.kwargs["pipeline_client"] is pipeline
-        finally:
-            await client.close()
-        pipeline.__aexit__.assert_awaited_once()
-
-    asyncio.run(run())
-
-
-def test_async_failed_http_pipeline_creation_is_retried_on_next_use_rust(monkeypatch):
-    """If creating the async HTTP pipeline fails, the failure is not remembered.
-    The next use tries again and succeeds, and closing the client closes that
-    pipeline."""
-    from azure.cosmos.aio import _cosmos_client_connection_async as connection_module
-
-    pipeline = MagicMock()
-    pipeline.__aexit__ = AsyncMock()
-    creation_error = RuntimeError("pipeline creation failed")
-    make_pipeline = MagicMock(side_effect=[creation_error, pipeline])
-    monkeypatch.setattr(connection_module, "AsyncPipelineClient", make_pipeline)
-    client = async_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    try:
-        with pytest.raises(RuntimeError) as caught:
-            _ = client.client_connection.pipeline_client
-        assert caught.value is creation_error
-        # The pipeline is saved on the connection only after it is created successfully.
-        assert "pipeline_client" not in vars(client.client_connection)
-        assert client.client_connection.pipeline_client is pipeline
-        assert make_pipeline.call_count == 2
-    finally:
-        asyncio.run(client.close())
-    pipeline.__aexit__.assert_awaited_once()
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
@@ -349,25 +95,20 @@ def test_sync_and_async_adapter_factories_pass_every_option_through_rust(monkeyp
     sync_parameters = inspect.signature(sync_factory.make_backend).parameters
     assert sync_parameters == inspect.signature(async_factory.make_async_backend).parameters
     shared_parameters = inspect.signature(sync_factory._make_backend).parameters
-    # The shared builder also takes the adapter class to create, the adapter used
-    # when the original pure-Python request path is selected, and whether async
-    # credentials are allowed.
+    # The shared builder also takes the adapter class and credential mode.
     assert set(shared_parameters) == set(sync_parameters) | {
         "rust_backend_type",
-        "legacy_backend",
         "allow_async_credential",
     }
     assert shared_parameters["allow_async_credential"].default is False
     # Each option gets its own object, so the test can see it arrive unchanged.
-    option_values = {name: object() for name in sync_parameters if name != "explicit"}
+    option_values = {name: object() for name in sync_parameters}
     shared_builder = MagicMock(return_value=object())
     monkeypatch.setattr(factory_module, "_make_backend", shared_builder)
 
-    assert make_adapter("rust", **option_values) is shared_builder.return_value
+    assert make_adapter(**option_values) is shared_builder.return_value
     shared_builder.assert_called_once_with(
-        "rust",
         rust_backend_type=factory_module.AsyncBindingAdapter if async_mode else factory_module.BindingAdapter,
-        legacy_backend=factory_module.ASYNC_LEGACY_BACKEND if async_mode else factory_module.LEGACY_BACKEND,
         **({"allow_async_credential": True} if async_mode else {}),
         **option_values,
     )
@@ -415,11 +156,11 @@ def test_adapter_factory_passes_credential_through_untouched_rust(monkeypatch, a
         factory_module, "AsyncBindingAdapter" if async_mode else "BindingAdapter", fake_step("adapter", adapter)
     )
     if failing_step is None:
-        assert make_adapter("rust", url="https://startup.invalid", credential=credential) is adapter
+        assert make_adapter(url="https://startup.invalid", credential=credential) is adapter
         assert steps_run == ["settings", "adapter"]
     else:
         with pytest.raises(RuntimeError) as caught:
-            make_adapter("rust", url="https://startup.invalid", credential=credential)
+            make_adapter(url="https://startup.invalid", credential=credential)
         assert caught.value is step_error
         all_steps = ["settings", "adapter"]
         assert steps_run == all_steps[: all_steps.index(failing_step) + 1]
@@ -447,8 +188,8 @@ def test_invalid_retry_count_rejected_before_client_is_built_rust(module, value,
         policy.RetryOptions = RetryOptions(max_retry_attempt_count=value)
         client_options = {"connection_policy": policy}
     with pytest.raises(ValueError, match="retry_throttle_total"):
-        module.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust", **client_options)
-    module.CosmosClientConnection.assert_not_called()
+        module.CosmosClient("https://startup.invalid", "ZmFrZQ==", **client_options)
+    module.InferenceClient.assert_not_called()
 
 
 @pytest.mark.parametrize("option_name", ["preferred_locations", "excluded_locations"])
@@ -463,8 +204,8 @@ def test_invalid_region_list_rejected_before_client_is_built_rust(module, option
     exists.
     """
     with pytest.raises(ValueError, match=option_name):
-        module.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust", **{option_name: value})
-    module.CosmosClientConnection.assert_not_called()
+        module.CosmosClient("https://startup.invalid", "ZmFrZQ==", **{option_name: value})
+    module.InferenceClient.assert_not_called()
 
 
 @pytest.mark.parametrize("value", [-1, True, "30", float("nan"), float("inf"), 2**64 - 1, 2**64])
@@ -480,14 +221,14 @@ def test_invalid_throttle_retry_wait_rejected_rust(value):
         build_client_config(None, throttling_max_retry_wait_time_seconds=value)
 
 
-@pytest.mark.parametrize("failing_step", ["compact-writes-option", "credential", "connection-policy", "connection"])
+@pytest.mark.parametrize("failing_step", ["compact-writes-option", "credential", "connection-policy", "inference"])
 def test_client_construction_failure_closes_adapter_without_opening_handle_rust(module, monkeypatch, failing_step):
     """If building the client fails after its adapter is created, the adapter is
     closed. No handle is opened or released, because the adapter never connected.
 
     Four failure points are covered: an invalid ``enable_compact_utf8_item_writes``
     value, and errors while reading the credential, building the connection
-    policy, and creating the connection object.
+    policy, and creating the inference client.
     """
     # Stands in for the compiled module, so a real handle can't be opened.
     fake_module = SimpleNamespace(acquire_driver_handle=MagicMock(), release_driver_handle=MagicMock())
@@ -509,12 +250,12 @@ def test_client_construction_failure_closes_adapter_without_opening_handle_rust(
         expected_error_type = TypeError
     else:
         failing_function = {"credential": "_build_auth", "connection-policy": "_build_connection_policy",
-                            "connection": "CosmosClientConnection"}[failing_step]
+                            "inference": "InferenceClient"}[failing_step]
         monkeypatch.setattr(module, failing_function, MagicMock(side_effect=step_error))
         expected_error_type = RuntimeError
     try:
         with pytest.raises(expected_error_type) as raised:
-            module.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust", **client_options)
+            module.CosmosClient("https://startup.invalid", "ZmFrZQ==", **client_options)
         if failing_step == "compact-writes-option":
             assert str(raised.value) == "enable_compact_utf8_item_writes must be a bool."
         else:
@@ -538,7 +279,6 @@ def test_construction_error_reaches_caller_when_adapter_cleanup_also_fails_rust(
     monkeypatch.setattr(
         sync_adapter_module if client_module is sync_client else async_adapter_module, "_rust_module", fake_module
     )
-    monkeypatch.setattr(client_module, "CosmosClientConnection", MagicMock())
     startup_error = RuntimeError("client construction failed")
     cleanup_error = RuntimeError("construction cleanup failed")
     failing_cleanup = MagicMock(side_effect=cleanup_error)
@@ -550,7 +290,7 @@ def test_construction_error_reaches_caller_when_adapter_cleanup_also_fails_rust(
 
     with caplog.at_level(logging.WARNING, logger="azure.cosmos._client_lifecycle"):
         with pytest.raises(RuntimeError) as raised:
-            client_module.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
+            client_module.CosmosClient("https://startup.invalid", "ZmFrZQ==")
 
     assert raised.value is startup_error
     failing_cleanup.assert_called_once_with()
@@ -675,7 +415,7 @@ def test_failed_client_does_not_close_token_helper_shared_with_another_client_ru
     stays open and still works. It closes only when the first client closes, and
     closing it does not stop the event loop."""
     credential = FakeAsyncCredential()
-    first_client = async_client.CosmosClient("https://first.invalid", credential, _backend="rust")
+    first_client = async_client.CosmosClient("https://first.invalid", credential)
     failed_adapters = []
     real_make_adapter = async_client.make_async_backend
 
@@ -701,9 +441,9 @@ def test_failed_client_does_not_close_token_helper_shared_with_another_client_ru
             assert token.token == "test-token"
             monkeypatch.setattr(async_client, "make_async_backend", record_adapter)
             startup_error = RuntimeError("startup")
-            monkeypatch.setattr(async_client, "CosmosClientConnection", MagicMock(side_effect=startup_error))
+            monkeypatch.setattr(async_client, "InferenceClient", MagicMock(side_effect=startup_error))
             with pytest.raises(RuntimeError, match="startup") as raised:
-                async_client.CosmosClient("https://second.invalid", credential, _backend="rust")
+                async_client.CosmosClient("https://second.invalid", credential)
             assert raised.value is startup_error
             assert len(failed_adapters) == 1
             # _refcount is the number of clients using this token helper.
@@ -722,36 +462,16 @@ def test_failed_client_does_not_close_token_helper_shared_with_another_client_ru
 
 
 @pytest.mark.parametrize("cancelled", [False, True])
-@pytest.mark.parametrize("pipeline_close_fails", [False, True])
-def test_async_startup_failure_closes_all_resources_rust(
-    monkeypatch, caplog, cancelled, pipeline_close_fails
-):
-    """If connecting fails or is cancelled while ``async with`` starts the client,
-    the client cleans up everything it created.
-
-    It closes the adapter and the HTTP pipeline, stops the account refresh task,
-    and gives back its share of the partition-map cache. If closing the HTTP
-    pipeline also fails, that error is logged as a warning and the caller still
-    gets the original error. The code inside the ``async with`` block never runs.
-    """
+@pytest.mark.parametrize("close_fails", [False, True])
+def test_async_startup_failure_closes_adapter_rust(monkeypatch, caplog, cancelled, close_fails):
+    """Failed or cancelled initialization closes the adapter without masking the original error."""
     startup_error = asyncio.CancelledError() if cancelled else RuntimeError("connect failed")
-    pipeline_close_error = RuntimeError("pipeline close failed")
-    connection = SimpleNamespace(
-        pipeline_client=SimpleNamespace(
-            __aenter__=AsyncMock(),
-            __aexit__=AsyncMock(side_effect=pipeline_close_error if pipeline_close_fails else None),
-        ),
-        _setup=AsyncMock(),
-        _global_endpoint_manager=SimpleNamespace(close=AsyncMock()),
-        _routing_map_provider=SimpleNamespace(release=MagicMock()),
-    )
-    connection._close_pipeline = connection.pipeline_client.__aexit__
-    monkeypatch.setattr(async_client, "CosmosClientConnection", MagicMock(return_value=connection))
+    close_error = RuntimeError("adapter close failed")
     client = async_client.CosmosClient(
-        "https://account.invalid", "ZmFrZQ==", _backend="rust"
+        "https://account.invalid", "ZmFrZQ=="
     )
     monkeypatch.setattr(client._adapter, "initialize", AsyncMock(side_effect=startup_error))
-    adapter_close = AsyncMock(wraps=client._adapter.close)
+    adapter_close = AsyncMock(wraps=client._adapter.close, side_effect=close_error if close_fails else None)
     monkeypatch.setattr(client._adapter, "close", adapter_close)
 
     async def run():
@@ -765,19 +485,14 @@ def test_async_startup_failure_closes_all_resources_rust(
     cleanup_records = [
         record for record in caplog.records
         if record.name == async_client.__name__
-        and record.getMessage() == "Failed cleanup after async client entry"
+        and record.getMessage() == "Failed closing async client backend"
     ]
-    assert len(cleanup_records) == int(pipeline_close_fails)
-    if pipeline_close_fails:
-        assert cleanup_records[0].levelno == logging.WARNING
-        assert cleanup_records[0].exc_info[1] is pipeline_close_error
-    connection.pipeline_client.__aexit__.assert_awaited_once()
-    connection._global_endpoint_manager.close.assert_awaited_once()
-    connection._routing_map_provider.release.assert_called_once()
+    assert len(cleanup_records) == int(close_fails)
+    if close_fails:
+        assert cleanup_records[0].exc_info[1] is close_error
+    else:
+        assert client._adapter._closing
     adapter_close.assert_awaited_once()
-    assert client._adapter._closing
-    connection._setup.assert_not_awaited()
-    connection.pipeline_client.__aenter__.assert_not_awaited()
 
 
 @pytest.fixture
@@ -787,14 +502,6 @@ def async_client_setup(monkeypatch):
     Connecting returns the handle ``"startup-handle"``, and reading an item
     returns item ``order-42``.
     """
-    connection = SimpleNamespace(
-        url_connection="https://startup.invalid",
-        pipeline_client=SimpleNamespace(__aenter__=AsyncMock(), __aexit__=AsyncMock()),
-        _setup=AsyncMock(),
-        _global_endpoint_manager=SimpleNamespace(close=AsyncMock()),
-        _routing_map_provider=SimpleNamespace(release=MagicMock()),
-    )
-    connection._close_pipeline = connection.pipeline_client.__aexit__
     fake_module = SimpleNamespace(
         _DriverResponseError=type("_DriverResponseError", (RuntimeError,), {}),
         _DriverTransportError=type("_DriverTransportError", (RuntimeError,), {}),
@@ -803,9 +510,8 @@ def async_client_setup(monkeypatch):
         read_item_async=AsyncMock(return_value=(200, 0, {}, b'{"id":"order-42"}')),
     )
     monkeypatch.setattr(async_adapter_module, "_rust_module", fake_module)
-    monkeypatch.setattr(async_client, "CosmosClientConnection", MagicMock(return_value=connection))
-    client = async_client.CosmosClient("https://startup.invalid", "ZmFrZQ==", _backend="rust")
-    yield SimpleNamespace(client=client, connection=connection, fake_module=fake_module)
+    client = async_client.CosmosClient("https://startup.invalid", "ZmFrZQ==")
+    yield SimpleNamespace(client=client, fake_module=fake_module)
     asyncio.run(client.close())
 
 
@@ -820,7 +526,6 @@ def test_async_with_waits_for_connect_and_reads_reuse_the_handle_rust(async_clie
     connect_started, let_connect_finish = threading.Event(), threading.Event()
 
     def slow_open_handle(*args):
-        setup.connection.pipeline_client.__aenter__.assert_not_awaited()
         connect_started.set()
         assert let_connect_finish.wait(5)
         return "startup-handle"
@@ -848,7 +553,6 @@ def test_async_with_waits_for_connect_and_reads_reuse_the_handle_rust(async_clie
             setup.fake_module.read_item_async.assert_awaited_once()
             assert setup.fake_module.read_item_async.call_args.args[0] == "startup-handle"
             setup.fake_module.acquire_driver_handle.assert_called_once()
-            setup.connection._setup.assert_not_awaited()
         finally:
             let_connect_finish.set()
             await setup.client.close()
@@ -878,10 +582,6 @@ def test_async_connect_failure_stops_async_with_and_cleans_up_rust(async_client_
 
     asyncio.run(run())
     assert setup.client._adapter._closing
-    setup.connection.pipeline_client.__aexit__.assert_awaited_once()
-    setup.connection._global_endpoint_manager.close.assert_awaited_once()
-    setup.connection._routing_map_provider.release.assert_called_once()
-    setup.connection._setup.assert_not_awaited()
     setup.fake_module.read_item_async.assert_not_called()
     setup.fake_module.release_driver_handle.assert_not_called()
 
@@ -919,9 +619,6 @@ def test_cancelled_async_with_releases_handle_that_arrives_later_rust(async_clie
             assert setup.client._adapter._driver_handle is None
             assert not connect_result.cancelled()
             setup.fake_module.release_driver_handle.assert_not_called()
-            setup.connection.pipeline_client.__aexit__.assert_awaited_once()
-            setup.connection._global_endpoint_manager.close.assert_awaited_once()
-            setup.connection._routing_map_provider.release.assert_called_once()
             let_connect_finish.set()
             with pytest.raises(RuntimeError, match="closed during initialization"):
                 await asyncio.wait_for(asyncio.wrap_future(connect_result), 5)
@@ -946,7 +643,6 @@ def test_cancelled_async_with_releases_handle_that_arrives_later_rust(async_clie
     setup.fake_module.acquire_driver_handle.assert_called_once()
     setup.fake_module.release_driver_handle.assert_called_once_with("late-startup-handle")
     setup.fake_module.read_item_async.assert_not_called()
-    setup.connection._setup.assert_not_awaited()
 
 
 def test_client_priority_defaults_are_captured_rust(module):
@@ -958,23 +654,23 @@ def test_client_priority_defaults_are_captured_rust(module):
     checks they are stored.
     """
     client = module.CosmosClient(
-        "https://account.invalid", "ZmFrZQ==", _backend="rust", priority="Low", throughput_bucket=3
+        "https://account.invalid", "ZmFrZQ==", priority="Low", throughput_bucket=3
     )
     assert client._client_context.defaults.priority == "Low"
     assert client._client_context.defaults.throughput_bucket == 3
     close_adapter(client._adapter)
 
 
+@pytest.mark.parametrize("module", [sync_client, async_client], ids=["sync", "async"])
 def test_client_database_and_container_share_one_adapter_rust(module):
-    """The client, its connection, and the database and container clients made
-    from it all use the same adapter."""
+    """Database and container clients share their parent's adapter and response state."""
     client = module.CosmosClient(
-        "https://account.invalid", "ZmFrZQ==", _backend="rust"
+        "https://account.invalid", "ZmFrZQ=="
     )
     try:
         context = client._client_context
         assert context.adapter is client._adapter
-        assert client.client_connection._backend is client._adapter
+        assert client._response_state is context.response_state
 
         database = client.get_database_client("sales")
         container = database.get_container_client("orders")

@@ -29,7 +29,7 @@ def build_get_throughput_request(
     :keyword str resource_link: Container or database link owning the offer.
     :keyword Mapping[str, Any] offer_query: Parameterized query specification to serialize.
     :keyword Mapping[str, Any] request_options: Internal offer-query options.
-    :keyword Mapping[str, Any] default_headers: Connection defaults used to prepare service settings.
+    :keyword Mapping[str, Any] default_headers: Client defaults used to prepare service settings.
     :return: The account-level offer-query request.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """
@@ -58,7 +58,7 @@ def build_replace_throughput_request(
     :keyword str resource_link: Container or database link owning the offer.
     :keyword Mapping[str, Any] offer_body: Replacement properties containing the offer's self-link.
     :keyword Mapping[str, Any] request_options: Internal offer-replacement options.
-    :keyword Mapping[str, Any] default_headers: Connection defaults used to prepare service settings.
+    :keyword Mapping[str, Any] default_headers: Client defaults used to prepare service settings.
     :return: The account-level request targeting the parsed offer ID.
     :rtype: ~azure.cosmos._backend.contracts.PreparedRequest
     """

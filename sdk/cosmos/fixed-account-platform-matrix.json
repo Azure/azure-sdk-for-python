@@ -10,6 +10,19 @@
   },
   "include": [
     {
+      "GatewayV2TestConfig": {
+        "Cosmos Gateway V2 - Live Tests": {
+          "OSVmImage": "env:LINUXVMIMAGE",
+          "Pool": "env:LINUXPOOL",
+          "PythonVersion": "3.13",
+          "CoverageArg": "--disablecov",
+          "TestSamples": "false",
+          "TestMarkArgument": "cosmosGatewayV2",
+          "AccountSelector": "rust-migration-eastus"
+        }
+      }
+    },
+    {
       "SplitTestConfig": {
         "Ubuntu2404_314_split": {
           "OSVmImage": "env:LINUXVMIMAGE",
@@ -40,7 +53,6 @@
           "CoverageArg": "--disablecov",
           "TestSamples": "false",
           "TestMarkArgument": "cosmosCircuitBreaker",
-          "AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER": "True",
           "AccountSelector": "multimaster-multiregion-session"
         }
       },
@@ -59,7 +71,6 @@
           "CoverageArg": "--disablecov",
           "TestSamples": "false",
           "TestMarkArgument": "cosmosCircuitBreakerMultiRegion",
-          "AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER": "True",
           "AccountSelector": "multiregion-tc-session"
         }
       },

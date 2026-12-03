@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original sync CRUD tests that patch items, re-run on the Rust path.
+"""Sync CRUD tests that patch items.
 
-Source: ``tests/test_crud.py::TestCRUDOperations``. Each method keeps the
-original steps and assertions; only setup changed. Both clients use
-``_backend="rust"``. A key client creates a uniquely named database with the
-``/pk`` multi-partition container the original class setup provided, and
-deletes it afterwards; the data client (AAD in AAD lanes) does the item work.
+Both clients use Rust. A key client creates a uniquely named database with the ``/pk``
+multi-partition container the original class setup provided, and deletes it afterwards; the
+data client (AAD in AAD lanes) does the item work.
 """
 
 import pytest
@@ -27,9 +25,9 @@ class _PatchSetup(unittest.TestCase):
     def setUp(self):
         # Key client owns the database and container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
-        self.key_client = create_setup_client(_backend="rust")
+        self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust", no_response_on_write=self.no_response_on_write)
+        self.client = create_data_client(no_response_on_write=self.no_response_on_write)
         self.addCleanup(self.client.close)
         self._db_id = "patch_item_crud_" + uuid.uuid4().hex
         key_database = self.key_client.create_database(self._db_id)
@@ -43,7 +41,6 @@ class _PatchSetup(unittest.TestCase):
 @pytest.mark.cosmosEmulator
 class TestNoneOptions(_PatchSetup):
     def test_patch_item_none_options_rust(self):
-        # Source: tests/test_none_options.py::TestNoneOptions.test_patch_item_none_options
         orders = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         item = orders.create_item({"id": "order", "pk": "customer"})
         for trigger in ("pre_trigger_include", "post_trigger_include"):
@@ -61,7 +58,6 @@ class TestNoneOptions(_PatchSetup):
 @pytest.mark.cosmosAADCircuitBreaker
 class TestCRUDOperations(_PatchSetup):
     def test_patch_operations_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_patch_operations
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
         pkValue = "patch_item_pk" + str(uuid.uuid4())
@@ -125,7 +121,6 @@ class TestCRUDOperations(_PatchSetup):
         self.assertEqual(caught.exception.status_code, StatusCodes.BAD_REQUEST)
 
     def test_conditional_patching_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_conditional_patching
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # Create item to patch
         pkValue = "patch_item_pk" + str(uuid.uuid4())
@@ -193,7 +188,6 @@ class TestPatchWithoutResponse(_PatchSetup):
     no_response_on_write = True
 
     def test_patch_operations_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_patch_operations
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
         # Create item to patch
@@ -260,7 +254,6 @@ class TestPatchWithoutResponse(_PatchSetup):
             self.assertEqual(e.status_code, StatusCodes.BAD_REQUEST)
 
     def test_conditional_patching_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_conditional_patching
         created_container = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # Create item to patch
         pkValue = "patch_item_pk" + str(uuid.uuid4())

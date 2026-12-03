@@ -4,8 +4,7 @@
 
 The run fails if a required test is not collected, is skipped without an
 allowed reason, or does not pass. Groups: offline (unit tests), telemetry,
-toxiproxy (network faults), cancellation, native (Cargo tests and Clippy), and
-parity (service tests; CI does not run this group).
+toxiproxy (network faults), cancellation, and native (Cargo tests and Clippy).
 """
 
 from __future__ import annotations
@@ -13,7 +12,6 @@ from __future__ import annotations
 import argparse
 import ast
 import importlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -25,8 +23,6 @@ from tempfile import TemporaryDirectory
 import pytest
 
 PACKAGE = Path(__file__).resolve().parents[1]
-# Header line that opts a standalone sync/aio Rust test module into the service lane.
-RUST_BEHAVIOR_TEST_MARKER = "# Rust behavior test"
 TOXIPROXY_CASE_COUNTS = {
     "test_toxiproxy_read.py": 32,
     "test_toxiproxy_write.py": 8,
@@ -60,12 +56,6 @@ TELEMETRY_MODULES = (
     "query_items/test_query_items_telemetry_unit.py",
     "test_change_feed_telemetry_unit.py",
 )
-_COLLECTION_SPEC = importlib.util.spec_from_file_location(
-    "_cosmos_test_collection",
-    PACKAGE / "tests" / "config" / "collection.py",
-)
-test_collection = importlib.util.module_from_spec(_COLLECTION_SPEC)
-_COLLECTION_SPEC.loader.exec_module(test_collection)
 
 # Some tests run every combination of parameters, and a few combinations do not
 # apply. These are the exact skip reasons allowed for them, per file.
@@ -73,28 +63,9 @@ OFFLINE_SKIPS = {
     "common/test_container_metadata_unit.py": {"Async cancellation contract"},
     "common/test_metadata_feed_paging_unit.py": {
         "Synchronous nested operation inside a synchronous response hook",
-        "The explicitly selected legacy backend retains its HTTP retry policy",
         "Scalar rows are a query projection, not a resource listing",
         "Async Rust cancellation",
     },
-    "common/test_list_containers_backend_unit.py": {
-        "Rust-specific option rejection",
-        "Rust-specific binding failure",
-        "Legacy transport timeout checks are bypassed by the fake HTTP response",
-    },
-    "common/test_query_containers_backend_unit.py": {
-        "Rust-specific option rejection",
-        "Rust-specific binding failures",
-        "Fake legacy transport does not enforce socket timeouts",
-    },
-    "common/test_replace_container_backend_unit.py": {
-        "Rust-specific eligibility",
-        "Rust response mapping",
-        "Rust binding failures",
-    },
-    "read_item/test_read_item_contract_unit.py": {"Legacy validates the address in its transport preparation."},
-    "test_change_feed_contract_unit.py": {"async cancellation"},
-    "patch_item/test_patch_item_contract_unit.py": {"Async cancellation contract."},
 }
 
 
@@ -119,9 +90,6 @@ def discover_tests(root: Path, suite: str) -> list[Path]:
     - offline: every ``test_*_unit.py`` file except telemetry files and excluded files.
     - telemetry: the files in TELEMETRY_MODULES plus ``tests/telemetry/test_*_unit.py``.
     - toxiproxy and cancellation: the fixed file lists above.
-    - parity: service test files (not ``*_unit.py``, not in ``auth`` or ``common``)
-      that have "parity" in the name, or sit in a ``sync`` or ``aio`` folder and
-      contain a ``# Source:`` or ``# Rust behavior test`` line.
 
     :param root: Package source directory.
     :type root: pathlib.Path
@@ -155,36 +123,16 @@ def discover_tests(root: Path, suite: str) -> list[Path]:
             for path in tests.rglob("test_*_unit.py")
             if path not in telemetry_paths
             and not path.is_relative_to(tests / "telemetry")
-            and not test_collection.exclude_module(path, tests_root=tests)
         )
     else:
-        files = sorted(
-            path
-            for path in tests.rglob("test_*.py")
-            if not path.name.endswith("_unit.py")
-            and not test_collection.exclude_module(path, tests_root=tests)
-            and path.relative_to(tests).parts[0] not in ("auth", "common")
-            and (
-                "parity" in path.stem
-                or (
-                    path.parent.name in ("sync", "aio")
-                    and any(
-                        line.lstrip().startswith(("# Source:", RUST_BEHAVIOR_TEST_MARKER))
-                        for line in path.read_text(encoding="utf-8").splitlines()
-                    )
-                )
-            )
-        )
-        for surface in ("sync", "aio"):
-            if not any(surface in path.relative_to(tests).parts for path in files):
-                raise RuntimeError(f"Required {surface} parity suite is missing.")
+        raise ValueError(f"Unknown pytest suite: {suite}")
     if not files:
         raise RuntimeError(f"No {suite} test modules found.")
     return files
 
 
 def declared_tests(path: Path) -> set[str]:
-    """Return the test names the file declares, minus excluded tests.
+    """Return the test names the file declares.
 
     Names are read from the source, so the result does not depend on pytest
     selection. Methods are named ``Class::method``.
@@ -198,13 +146,11 @@ def declared_tests(path: Path) -> set[str]:
     names = set()
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
-            if not test_collection.exclude_test(path, node.name):
-                names.add(node.name)
+            names.add(node.name)
         elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
             for method in node.body:
                 if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) and method.name.startswith("test_"):
-                    if not test_collection.exclude_test(path, method.name):
-                        names.add(f"{node.name}::{method.name}")
+                    names.add(f"{node.name}::{method.name}")
     return names
 
 
@@ -249,16 +195,8 @@ class RequiredCoverage:
         self.allow_declared_skips = allow_declared_skips
 
     def pytest_deselected(self, items):
-        unexpected = [
-            item
-            for item in items
-            if not test_collection.exclude_parameters(
-                item.path,
-                getattr(getattr(item, "callspec", None), "params", {}),
-            )
-        ]
-        if unexpected:
-            self.errors.append(f"{len(unexpected)} required tests were deselected.")
+        if items:
+            self.errors.append(f"{len(items)} required tests were deselected.")
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_collection_finish(self, session):
@@ -435,7 +373,7 @@ def run_toxiproxy_worker(results, native):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=("offline", "parity", "native", "toxiproxy", "telemetry", "cancellation"))
+    parser.add_argument("suite", choices=("offline", "native", "toxiproxy", "telemetry", "cancellation"))
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--collect-only", action="store_true")
     parser.add_argument("--require-installed-wheel", action="store_true")
@@ -473,9 +411,7 @@ def main() -> int:
     if args.toxiproxy_worker:
         if args.suite != "toxiproxy" or sys.stdin.buffer.read(1) != b"1":
             raise RuntimeError("Runner did not establish Toxiproxy process-tree ownership.")
-    if args.suite in ("parity", "toxiproxy", "cancellation"):
-        if os.environ.get("COSMOS_BACKEND") != "rust":
-            raise RuntimeError("The service lane requires COSMOS_BACKEND=rust.")
+    if args.suite in ("toxiproxy", "cancellation"):
         if not os.environ.get("ACCOUNT_HOST") or not os.environ.get("ACCOUNT_KEY"):
             raise RuntimeError("The service lane requires emulator endpoint and key.")
     if args.suite == "cancellation" and not hasattr(native, "_AsyncOperationProbe"):

@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live ``read_item`` by name and by saved resource address on the Rust backend."""
 
 from copy import deepcopy
@@ -21,7 +20,7 @@ pytestmark = pytest.mark.cosmosEmulator
 @pytest.fixture(scope="module")
 def saved_order():
     """Own a database holding the target order and a decoy order with the same partition key."""
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.create_database("read_address_" + uuid.uuid4().hex)
         try:
             container = database.create_container("orders", partition_key=PartitionKey(path="/customerId"))
@@ -57,7 +56,7 @@ def test_read_by_name_or_saved_address_returns_stored_item_rust(saved_order, war
     database_id, expected = saved_order
     target = _target(expected, target_kind)
     original = deepcopy(target)
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client("orders")
         if warm:
             container.read_item("order-42", partition_key="customer-17")

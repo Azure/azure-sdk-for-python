@@ -219,7 +219,7 @@ async def regional_case(fault_client, observer, transaction, case, *, require_mu
     writes, reads = _rust._debug_cached_account_regions(handle)
     assert writes, "Native account topology has no writable regions"
     if require_multiple and len(reads) < 2:
-        pytest.skip("environment-gap: Batch ENV-1 - the regional routing matrix needs two readable regions.")
+        pytest.skip("environment-gap: the regional routing matrix needs two readable regions.")
     preferred = list(reads[:2])
     first, second = preferred[0], preferred[-1]
     all_regions = list(dict.fromkeys([*reads, *writes]))

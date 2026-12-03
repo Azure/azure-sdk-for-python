@@ -19,10 +19,10 @@ async def setup():
     #. Rust-backed clients reject the
     # original's multiple_write_locations argument (even False), so it is omitted.
     # Key-auth client for control-plane operations (create/delete containers)
-    key_client = CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust")
+    key_client = CosmosClient(TestSettings.host, TestSettings.masterKey)
     await key_client.__aenter__()
     # Data-plane client (AAD when configured, else key auth)
-    data_client = create_data_client_async(_backend="rust")
+    data_client = create_data_client_async()
     await data_client.__aenter__()
     try:
         key_db = await key_client.create_database(database_id)
@@ -48,7 +48,6 @@ async def setup():
 class TestChangeFeedAsync:
     @pytest.mark.parametrize("change_feed_filter_param", ["partitionKey", "partitionKeyRangeId", "feedRange"])
     async def test_query_change_feed_with_different_filter_async_rust(self, change_feed_filter_param, setup):
-        # Source: tests/test_change_feed_async.py::TestChangeFeedAsync.test_query_change_feed_with_different_filter_async
         # Core test: read the change feed scoped by each filter type (partition key /
         # range id / feed range), from current, from beginning, and from a continuation
         # token, and check new items show up and paging works. Without it, any of these
@@ -79,10 +78,10 @@ class TestChangeFeedAsync:
         query_iterable = created_collection.query_items_change_feed(**filter_param)
         iter_list = [item async for item in query_iterable]
         assert len(iter_list) == 0
-        if 'Etag' in created_collection.client_connection.last_response_headers:
-            assert created_collection.client_connection.last_response_headers['Etag'] != ''
-        elif 'etag' in created_collection.client_connection.last_response_headers:
-            assert created_collection.client_connection.last_response_headers['etag'] != ''
+        if 'Etag' in created_collection.last_response_headers:
+            assert created_collection.last_response_headers['Etag'] != ''
+        elif 'etag' in created_collection.last_response_headers:
+            assert created_collection.last_response_headers['etag'] != ''
         else:
             pytest.fail("No Etag or etag found in last response headers")
 

@@ -9,8 +9,7 @@ for fetching the next page. These tests check that:
 * an empty page is still a successful page, and the feed keeps going after it;
 * the timeout applies to fetching one page, not to the whole walk.
 
-Every test runs on four setups: the sync and async clients, each on the current and
-old request paths. All responses are faked.
+Every test runs on both the sync and async clients. All responses are faked.
 """
 from common.typed_requests import wire_headers, settings_options, settings_from_options
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -30,14 +29,14 @@ from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos import exceptions
 from azure.cosmos.database import DatabaseProxy
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
+from azure.cosmos._helpers._client_context import ClientLastResponseHeaders, CosmosClientContext
 from azure.cosmos._backend.contracts import BackendPage
 from azure.cosmos._backend.errors import PagePreflightError
 from azure.cosmos._backend.operations import OP_LIST_CONTAINERS
-from azure.cosmos._query_rust_routing import can_use_rust_query_containers
+from azure.cosmos._metadata_feed_requests import is_query_containers_supported
 from azure.cosmos.http_constants import ResourceType
 from .container_feed_stubs import (
     _FakePagedBackend, _AsyncFakePagedBackend,
-    _new_sync_connection, _new_async_connection,
 )
 
 
@@ -57,24 +56,22 @@ def _page(ids, continuation=None, status=200):
     )
 
 
-@pytest.fixture(params=["sync-current", "async-current", "sync-old", "async-old"])
+@pytest.fixture(params=["sync", "async"])
 def listing_case(request):
-    """Build a container listing for one of the four setups (sync or async client,
-    current or old request path).
+    """Build a container listing for the sync or async client.
 
     By default the feed has two pages: one container with a continuation token, then
     one more container without a token. Tests can replace either page, for example
     with an empty page or an error page, or set `failure` so the next fetch raises.
 
     Every request is recorded, so tests can check that building a pager sends
-    nothing and that a failure is not retried. On the current request path, the
-    fixture also checks at the end that the old transport was never called.
+    nothing and that a failure is not retried. The fixture also checks at the end
+    that the connection's own HTTP GET was never called.
     """
     is_async = request.param.startswith("async")
-    current_request_path = request.param.endswith("current")
-    conn = _new_async_connection() if is_async else _new_sync_connection()
+    conn = ClientLastResponseHeaders()
     case = SimpleNamespace(
-        connection=conn, is_async=is_async, current_request_path=current_request_path, requests=[], failure=None,
+        connection=conn, is_async=is_async, requests=[], failure=None,
         responses={"": _page(["c1"], "next"), "next": _page(["c2"])},
     )
 
@@ -96,21 +93,9 @@ def listing_case(request):
         async def execute_pages(self, prepared, *, deadline=None):
             yield response(prepared.continuation, prepared)
 
-    if current_request_path:
-        conn._backend = AsyncSender(b"") if is_async else Sender(b"")
-
-    def old_get(_path, _request, headers, **kwargs):
-        page = response(headers.get("x-ms-continuation"), dict(headers))
-        if page.status_code >= 400:
-            raise exceptions.CosmosHttpResponseError(status_code=page.status_code, headers=page.headers)
-        return json.loads(page.body), page.headers.copy()
-
-    case.old_get = (AsyncMock if is_async else MagicMock)(side_effect=old_get)
-    conn._CosmosClientConnection__Get = case.old_get
-    case.database = (AsyncDatabaseProxy if is_async else DatabaseProxy)(conn, "db1")
+    context = CosmosClientContext(AsyncSender(b"") if is_async else Sender(b""), response_state=conn)
+    case.database = (AsyncDatabaseProxy if is_async else DatabaseProxy)(conn, "db1", _client_context=context)
     yield case
-    if case.current_request_path:
-        case.old_get.assert_not_called()
 
 
 def _run(case, sync_call, async_call):
@@ -134,7 +119,7 @@ def test_lazy_pages_and_continuation_resume_rust(listing_case):
     returns a token. A new pager given that token starts at the second container
     instead of starting over, so two requests are sent in total.
 
-    On the current request path, each request is a container listing for this
+    Each request is a container listing for this
     database, carries the caller's page size, and the second request carries the
     token.
     """
@@ -172,11 +157,10 @@ def test_lazy_pages_and_continuation_resume_rust(listing_case):
     assert hooks[0][0]["x-ms-activity-id"] == "c1"
     assert first == [{"id": "c1"}] and rest == [{"id": "c2"}]
     assert len(case.requests) == 2
-    if case.current_request_path:
-        assert all(prepared.op == OP_LIST_CONTAINERS for prepared in case.requests)
-        assert all(prepared.container_link == "dbs/db1" for prepared in case.requests)
-        assert all(prepared.max_item_count == 1 for prepared in case.requests)
-        assert case.requests[1].continuation == "next"
+    assert all(prepared.op == OP_LIST_CONTAINERS for prepared in case.requests)
+    assert all(prepared.container_link == "dbs/db1" for prepared in case.requests)
+    assert all(prepared.max_item_count == 1 for prepared in case.requests)
+    assert case.requests[1].continuation == "next"
 
 
 @pytest.mark.parametrize("empty_first", [False, True])
@@ -293,7 +277,7 @@ def test_options_are_keyword_only_rust(listing_case, args):
 def test_supported_timeout_and_application_headers_rust(listing_case, timeout):
     """A supported timeout and the customer's own header reach every page request.
 
-    On the current request path, both page requests carry the header. With no
+    Both page requests carry the header. With no
     timeout, no page timeout is set. With a timeout, each page gets a remaining time
     that is more than zero and no larger than the timeout the customer gave.
     """
@@ -302,14 +286,13 @@ def test_supported_timeout_and_application_headers_rust(listing_case, timeout):
         timeout=timeout, initial_headers={"x-company-trace": "listing"}
     )
     assert len(_drain(case, pager)) == 2
-    if case.current_request_path:
-        for prepared in case.requests:
-            assert wire_headers(prepared)["x-company-trace"] == "listing"
-            page_timeout = settings_options(prepared).get("timeout_seconds")
-            if timeout is None:
-                assert page_timeout is None
-            else:
-                assert 0 < page_timeout <= timeout
+    for prepared in case.requests:
+        assert wire_headers(prepared)["x-company-trace"] == "listing"
+        page_timeout = settings_options(prepared).get("timeout_seconds")
+        if timeout is None:
+            assert page_timeout is None
+        else:
+            assert 0 < page_timeout <= timeout
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -318,17 +301,14 @@ def test_supported_timeout_and_application_headers_rust(listing_case, timeout):
     {"connection_timeout": 10}, {"unknown_option": None},
 ])
 def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
-    """Options that the current request path does not support raise TypeError without
+    """Options that the Rust driver does not support raise TypeError without
     sending a request.
 
     Building the pager sends nothing. The error is raised when iteration starts,
     still without a request, and the hook does not run. The fixture also checks that
-    the old transport was not used instead. This test runs only on the current
-    request path.
+    the connection's own HTTP GET was not used instead.
     """
     case = listing_case
-    if not case.current_request_path:
-        pytest.skip("Rust-specific option rejection")
     hook = MagicMock()
     pager = case.database.list_containers(response_hook=hook, **kwargs)
     assert case.requests == []
@@ -351,12 +331,9 @@ def test_rejected_container_feed_keywords_are_named_before_any_request_rust(
     """Unknown and unsupported keywords raise TypeError naming the keyword before any
     request is sent.
 
-    Both listing and querying containers are covered. This test runs only on the
-    current request path.
+    Both listing and querying containers are covered.
     """
     case = listing_case
-    if not case.current_request_path:
-        pytest.skip("Rust-specific option rejection")
     kwargs = {name: value, "logging_enable": True}
     if operation == "query_containers":
         kwargs["query"] = "SELECT * FROM c"
@@ -364,7 +341,6 @@ def test_rejected_container_feed_keywords_are_named_before_any_request_rust(
     with pytest.raises(TypeError, match=name):
         _drain(case, pager)
     assert case.requests == []
-    case.old_get.assert_not_called()
 
 
 @pytest.mark.parametrize("error", [
@@ -420,14 +396,12 @@ def test_sender_failures_are_not_retried_rust(listing_case, error):
     one request.
 
     A preflight error, an ordinary error and cancellation each reach the caller as
-    the same exception object. A preflight error must not cause the feed to restart
-    on another request path, which would charge for the same page twice.
+    the same exception object. A preflight error must not cause the feed to send the
+    page again, which would charge for the same page twice.
     Cancellation must pass through unchanged so the caller's request to stop is
-    honored. This test runs only on the current request path.
+    honored.
     """
     case = listing_case
-    if not case.current_request_path:
-        pytest.skip("Rust-specific binding failure")
     case.failure = error
     with pytest.raises(type(error)) as raised:
         _drain(case, case.database.list_containers())
@@ -472,12 +446,9 @@ def test_empty_service_page_does_not_reset_current_page_budget_rust(listing_case
     fetches again on its own. That extra fetch must not restart the timeout. Here
     the hook moves the clock forward two seconds against a one-second timeout, and
     the walk raises a timeout error after one request. Otherwise a run of empty
-    pages could keep the caller waiting much longer than the timeout. This test runs
-    only on the current request path.
+    pages could keep the caller waiting much longer than the timeout.
     """
     case = listing_case
-    if not case.current_request_path:
-        pytest.skip("Legacy transport timeout checks are bypassed by the fake HTTP response")
     clock = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
     case.responses[""] = _page([], "next")
@@ -491,13 +462,13 @@ def test_empty_service_page_does_not_reset_current_page_budget_rust(listing_case
 
 
 def test_query_container_timeout_policy_matches_listing_rust():
-    """A container query with a normal timeout can run on the current request path,
-    just like a container listing.
+    """A container query with a normal timeout can use the Rust driver, just like a
+    container listing.
 
     The two feeds are built by separate code, so this checks that a timeout does not
-    make a query take a different request path than a listing.
+    stop a query from using the Rust driver.
     """
-    assert can_use_rust_query_containers(
+    assert is_query_containers_supported(
         path="/dbs/db1/colls/", query_payload={"query": "SELECT * FROM c"},
         options={"timeout": 10}, kwargs={"timeout": 10},
         is_query_plan=False, resource_type=ResourceType.Collection,

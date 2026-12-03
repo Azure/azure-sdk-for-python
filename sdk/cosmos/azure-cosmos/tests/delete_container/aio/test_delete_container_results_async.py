@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Async ``delete_container`` removes the container, and deleting a container that doesn't exist raises a 404 error."""
 
 import os
@@ -27,7 +26,7 @@ pytestmark = [
 
 def _rust_client():
     return AsyncCosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     )
 
 
@@ -35,7 +34,7 @@ def _rust_client():
 def owned_database():
     name = "rust_delete_container_a_" + uuid.uuid4().hex
     with CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     ) as admin:
         try:
             yield admin.create_database(name)
@@ -56,7 +55,7 @@ def _target(database, name, kind):
 
 def _fail_on_old_request_path(client):
     return patch.object(
-        client.client_connection,
+        client._response_state,
         "DeleteContainer",
         create=True,
         side_effect=AssertionError("Rust delete_container fell back to the old request path"),
@@ -101,7 +100,7 @@ async def test_delete_container_returns_none_and_repeat_delete_raises_not_found_
                 is None
             )
             assert (
-                "x-test-mutation" not in client.client_connection.last_response_headers
+                "x-test-mutation" not in client.last_response_headers
             )
             with pytest.raises(exceptions.CosmosResourceNotFoundError):
                 await run_on_rust_async(

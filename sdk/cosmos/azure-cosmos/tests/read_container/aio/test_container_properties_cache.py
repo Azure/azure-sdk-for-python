@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Main's async cache-versus-fresh-read assertions on Rust."""
+"""Async cache-versus-fresh-read assertions on Rust."""
 
 import uuid
 
@@ -18,7 +18,6 @@ class TestContainerPropertiesCache(AsyncContainerReadCase):
         self.databaseForTest = self.data_db
 
     async def test_container_properties_cache_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_properties_cache_async
         client = self.client
         database_name = self.configs.TEST_DATABASE_ID
         created_db = self.databaseForTest
@@ -29,13 +28,13 @@ class TestContainerPropertiesCache(AsyncContainerReadCase):
                 path="/" + container_pk))
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
-        client.client_connection._CosmosClientConnection__container_properties_cache = {}
-        assert client.client_connection._container_properties_cache == {}
+        client._client_context.container_metadata.properties.clear()
+        assert client._client_context.container_metadata.properties == {}
         await client.get_database_client(database_name).get_container_client(container_name).create_item(
             body={'id': 'item1', container_pk: 'value'})
         # Rust adaptation: item creation no longer warms Python's metadata cache.
         await created_db.get_container_client(container_name)._get_properties()
-        assert client.client_connection._container_properties_cache != {}
+        assert client._client_context.container_metadata.properties != {}
         cached_properties = await created_db.get_container_client(container_name)._get_properties()
         fresh_container_read = await created_db.get_container_client(container_name).read()
         assert cached_properties.get("_rid") == fresh_container_read.get("_rid")
@@ -43,12 +42,12 @@ class TestContainerPropertiesCache(AsyncContainerReadCase):
         await self._delete_container_for_test_async(container_name)
 
     async def test_not_modified_read_preserves_properties_cache_async_rust(self):
-        # Source: (new) Conditional reads preserve warm or absent container properties.
+        # Conditional reads preserve warm or absent container properties.
         container_name = "conditional-read-" + str(uuid.uuid4())
         await self._create_container_for_test_async(id=container_name, partition_key=PartitionKey(path="/pk"))
         container = self.data_db.get_container_client(container_name)
         properties = await container.read()
-        cache = self.client.client_connection._container_properties_cache
+        cache = self.client._client_context.container_metadata.properties
         cached = cache[container.container_link]
 
         for warm_cache in (True, False):

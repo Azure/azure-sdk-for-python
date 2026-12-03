@@ -42,7 +42,7 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(random.setstate, state)
         random.seed(0)
         self.create_data_client_async = partial(
-            create_data_client_async, _backend="rust"
+            create_data_client_async
         )
         self.key_client = create_setup_client_async(runtime=CosmosRuntime.create())
         self.addAsyncCleanup(self.key_client.close)
@@ -61,7 +61,6 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
 
     @pytest.mark.timeout(1500)
     async def test_change_feed_session_token_and_read_items_after_split_async_rust(self):
-        # Source: tests/test_partition_split_scenarios_async.py::TestPartitionSplitScenariosAsync.test_change_feed_session_token_and_read_items_after_split_async
         container_ref = await self.key_database.create_container(
             "test_grouped_partition_split_async_" + str(uuid.uuid4()), PartitionKey(path="/pk"), offer_throughput=400)
         self.addAsyncCleanup(self.key_database.delete_container, container_ref.id)
@@ -180,10 +179,9 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
 
         assert_no_stage_failures(failures)
 
-    @pytest.mark.skip(reason="driver-gap: Gap 21: a resumed poll can stop before checking all split children.")
+    @pytest.mark.skip(reason="driver-gap: a resumed poll can stop before checking all split children.")
     @pytest.mark.timeout(1500)
     async def test_change_feed_resumes_after_split_async_rust(self):
-        # Source: tests/test_partition_split_scenarios_async.py::TestPartitionSplitScenariosAsync.test_change_feed_session_token_and_read_items_after_split_async
         setup = await self.key_database.create_container("resume", PartitionKey(path="/pk"), offer_throughput=400)
         container = self.database.get_container_client(setup.id)
         await container.create_item({"id": "doc1", "pk": "pk1"})

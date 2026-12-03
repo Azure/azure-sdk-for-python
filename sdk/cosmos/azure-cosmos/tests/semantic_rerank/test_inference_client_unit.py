@@ -6,6 +6,7 @@ import asyncio
 import ast
 import inspect
 import json
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -14,14 +15,15 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from urllib3.util.retry import Retry
+from azure.core.pipeline import PipelineContext, PipelineRequest, PipelineResponse
+from azure.core.pipeline.transport import HttpRequest
 
 from azure.cosmos import cosmos_client, database
 from azure.cosmos import _inference_service as sync_service
 from azure.cosmos.aio import _cosmos_client, _database
 from azure.cosmos.aio import _inference_service_async as async_service
-from azure.cosmos._cosmos_client_connection import CosmosClientConnection as SyncConnection
-from azure.cosmos.aio._cosmos_client_connection_async import CosmosClientConnection as AsyncConnection
 from azure.cosmos._inference_client import InferenceClient, InferenceClientSettings
+from azure.cosmos._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
 from azure.cosmos._retry_utility import ConnectionRetryPolicy
 from azure.cosmos.aio._retry_utility_async import _ConnectionRetryPolicy
 from azure.cosmos._utils import get_user_agent, get_user_agent_async
@@ -35,6 +37,26 @@ def _resolve(result):
     return asyncio.run(result) if inspect.isawaitable(result) else result
 
 
+@pytest.mark.parametrize("multi_record", [False, True])
+def test_inference_diagnostics_without_account_topology_rust(caplog, monkeypatch, multi_record):
+    policy = CosmosHttpLoggingPolicy(enable_diagnostics_logging=True)
+    if multi_record:
+        monkeypatch.setenv(policy.MULTI_RECORD_LOG, "1")
+    else:
+        monkeypatch.delenv(policy.MULTI_RECORD_LOG, raising=False)
+    request = HttpRequest("POST", "https://inference.invalid/rerank", headers={"Authorization": "private-token"})
+    context = PipelineContext(None)
+    pipeline_request = PipelineRequest(request, context)
+    response = PipelineResponse(request, SimpleNamespace(status_code=200, headers={}), context)
+    with caplog.at_level(logging.INFO, logger=policy.logger.name):
+        policy.on_request(pipeline_request)
+        policy.on_response(pipeline_request, response)
+    assert "Request URL: 'https://inference.invalid/rerank'" in caplog.text
+    assert "Response status: 200" in caplog.text
+    assert "private-token" not in caplog.text
+    assert "Database Account Settings" not in caplog.text
+
+
 class _ForbiddenConnection:
     def __getattribute__(self, name):
         raise AssertionError(f"Reranking accessed the Cosmos connection: {name}")
@@ -45,7 +67,6 @@ def setup(request, monkeypatch):
     asynchronous = request.param
     module = _cosmos_client if asynchronous else cosmos_client
     service_module = async_service if asynchronous else sync_service
-    monkeypatch.setattr(module, "CosmosClientConnection", MagicMock())
     monkeypatch.delenv(_ENDPOINT, raising=False)
     factory = MagicMock(wraps=service_module._InferenceService)
     monkeypatch.setattr(module, "_InferenceService", factory)
@@ -55,7 +76,6 @@ def setup(request, monkeypatch):
     client = module.CosmosClient(
         "https://account.invalid",
         credential,
-        _backend="rust",
         connection_policy=policy,
         user_agent_suffix="contoso-bank",
         enable_diagnostics_logging=True,
@@ -79,7 +99,7 @@ def test_rerank_is_lazy_shared_and_independent_of_connection_rust(setup, monkeyp
         monkeypatch.setenv("AZURE_HTTP_USER_AGENT", environment_agent)
     setup.factory.assert_not_called()
     client = setup.client
-    client.client_connection = _ForbiddenConnection()
+    client._response_state = _ForbiddenConnection()
     containers = [client.get_database_client(name).get_container_client("documents") for name in ("sales", "support")]
     setup.factory.assert_not_called()
     for container in containers:
@@ -116,12 +136,12 @@ def test_rerank_is_lazy_shared_and_independent_of_connection_rust(setup, monkeyp
     settings = setup.factory.call_args.args[0]
     assert settings.aad_credentials is setup.credential
     assert settings.request_timeout == 17
-    prepared_policy = setup.module.CosmosClientConnection.call_args.kwargs["connection_policy"]
-    assert settings.retry_configuration is prepared_policy.ConnectionRetryConfiguration
     assert settings.enable_diagnostics_logging is True
     expected_agent = (get_user_agent_async if setup.asynchronous else get_user_agent)("contoso-bank")
     assert settings.user_agent == expected_agent
     policies = pipeline_factory.call_args.kwargs["policies"]
+    assert policies[3].total_retries == setup.service_module._InferenceService.TOTAL_RETRIES
+    assert policies[3].backoff_factor == setup.service_module._InferenceService.RETRY_BACKOFF_FACTOR
     expected_policy_agent = expected_agent + ("_inference" if setup.asynchronous else "")
     if environment_agent is not None:
         expected_policy_agent += " " + environment_agent
@@ -148,7 +168,7 @@ def test_rerank_is_lazy_shared_and_independent_of_connection_rust(setup, monkeyp
 
 
 def test_failed_initialization_can_retry_without_connection_rust(setup, monkeypatch):
-    setup.client.client_connection = _ForbiddenConnection()
+    setup.client._response_state = _ForbiddenConnection()
     container = setup.client.get_database_client("sales").get_container_client("documents")
     with pytest.raises(CosmosHttpResponseError, match="Failed to initialize inference service") as caught:
         _resolve(container.semantic_rerank(context="query", documents=["document"]))
@@ -164,9 +184,9 @@ def test_failed_initialization_can_retry_without_connection_rust(setup, monkeypa
 
 @pytest.mark.parametrize("credential", ["ZmFrZQ==", {"masterKey": "ZmFrZQ=="}])
 def test_key_client_preserves_aad_error_without_initialization_rust(setup, credential):
-    client = setup.module.CosmosClient("https://account.invalid", credential, _backend="rust")
+    client = setup.module.CosmosClient("https://account.invalid", credential)
     try:
-        client.client_connection = _ForbiddenConnection()
+        client._response_state = _ForbiddenConnection()
         container = client.get_database_client("sales").get_container_client("documents")
         with pytest.raises(CosmosHttpResponseError, match="Semantic reranking requires AAD credentials"):
             _resolve(container.semantic_rerank(context="query", documents=["document"]))
@@ -182,9 +202,9 @@ def test_service_requires_a_credential_rust(setup, monkeypatch):
         setup.service_module._InferenceService(settings)
 
 
-def test_missing_retry_policy_is_rejected_rust(setup, monkeypatch):
+def test_invalid_retry_policy_is_rejected_rust(setup, monkeypatch):
     monkeypatch.setenv(_ENDPOINT, "https://inference.invalid")
-    settings = replace(setup.client._inference_client._settings, retry_configuration=None)
+    settings = replace(setup.client._inference_client._settings, retry_configuration=object())
     with pytest.raises(TypeError, match="Unsupported retry policy"):
         setup.service_module._InferenceService(settings)
 
@@ -260,8 +280,6 @@ def test_retry_settings_preserved_rust(setup, monkeypatch, configuration):
 
 
 def test_retired_connection_getters_and_proxy_propagation_rust():
-    assert not hasattr(SyncConnection, "_get_inference_service")
-    assert not hasattr(AsyncConnection, "_get_inference_service")
     for module in (cosmos_client, _cosmos_client, database, _database):
         tree = ast.parse(inspect.getsource(module))
         calls = [

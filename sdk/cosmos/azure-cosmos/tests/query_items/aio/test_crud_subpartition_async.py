@@ -1,12 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original async hierarchical-partition CRUD tests that call ``query_items``, re-run on the Rust path.
+"""Async hierarchical-partition CRUD tests that call ``query_items``.
 
-Source: ``tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync``.
-Each method keeps the original steps, query inputs and assertions; only setup
-changed. The client uses ``_backend="rust"`` and each test owns a uniquely
-named database (the originals create their own MultiHash containers inside
-it), deleted afterwards. Known Rust gaps are skipped at the failing step.
+The client uses Rust and each test owns a uniquely named database (the originals create
+their own MultiHash containers inside it), deleted afterwards. Known Rust gaps are skipped
+at the failing step.
 """
 
 import pytest
@@ -17,6 +15,7 @@ import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
+from common.partition_delete import assert_remaining_items_async, partition_delete_enabled
 from config.clients import create_data_client_async, create_setup_client_async
 
 
@@ -25,12 +24,12 @@ from config.clients import create_data_client_async, create_setup_client_async
 class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        # Same split as the original: key_database provisions, database_for_test
+        # Key_database provisions, database_for_test
         # (AAD in the cosmosAAD* lanes) runs the tested operations.
         self.key_client = create_setup_client_async()
         self.addAsyncCleanup(self.key_client.close)
         await self.key_client.__aenter__()
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "qi_crud_subpartition_async_" + uuid.uuid4().hex
@@ -38,9 +37,23 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.key_client.delete_database, self._db_id)
         self.database_for_test = self.client.get_database_client(self._db_id)
 
+    async def test_delete_all_items_by_partition_key_subpartition_async_rust(self):
+        created = await self.key_database.create_container(
+            "hierarchical-" + uuid.uuid4().hex,
+            PartitionKey(path=["/tenant", "/region", "/customer"], kind="MultiHash"),
+        )
+        container = self.database_for_test.get_container_client(created.id)
+        for customer in ("one", "two"):
+            await container.create_item({"id": "order", "tenant": "T", "region": "R", "customer": customer})
+        survivor = await container.read_item("order", partition_key=["T", "R", "two"])
+        with self.assertRaises(exceptions.CosmosHttpResponseError) as error:
+            await container.delete_all_items_by_partition_key(["T", "R"])
+        self.assertEqual(error.exception.status_code, 400)
+        with partition_delete_enabled():
+            await container.delete_all_items_by_partition_key(["T", "R", "one"])
+        await assert_remaining_items_async(container.read_all_items, [survivor])
+
     async def test_partitioned_collection_document_crud_and_query_subpartition_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync.test_partitioned_collection_document_crud_and_query_subpartition_async
         # Container create/delete uses key_database (control-plane).
         created_collection_ref = await self.key_database.create_container(
             id='test_partitioned_collection_partition_document_crud_and_query_MH ' + str(uuid.uuid4()),
@@ -160,8 +173,6 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_database.delete_container(created_collection_ref.id)
 
     async def test_partitioned_collection_prefix_partition_query_subpartition_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync.test_partitioned_collection_prefix_partition_query_subpartition_async
         # Container create/delete uses key_database (control-plane).
         collection_id = 'test_partitioned_collection_partition_key_prefix_query_async ' + str(uuid.uuid4())
         created_collection_ref = await self.key_database.create_container(
@@ -308,8 +319,6 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         await self.key_database.delete_container(created_collection_ref.id)
 
     async def test_partitioned_collection_full_partition_key_pagination_resume_subpartition_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync.test_partitioned_collection_full_partition_key_pagination_resume_subpartition_async
         created_db = self.database_for_test
         collection_id = 'test_partitioned_collection_full_partition_key_resume_MH_async ' + str(uuid.uuid4())
         created_collection = await created_db.create_container(
@@ -361,8 +370,6 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         await created_db.delete_container(created_collection.id)
 
     async def test_partitioned_collection_prefix_partition_key_pagination_resume_subpartition_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync.test_partitioned_collection_prefix_partition_key_pagination_resume_subpartition_async
         created_db = self.database_for_test
         collection_id = 'test_partitioned_collection_prefix_partition_key_resume_MH_async ' + str(uuid.uuid4())
         created_collection = await created_db.create_container(
@@ -421,8 +428,6 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         await created_db.delete_container(created_collection.id)
 
     async def test_partitioned_collection_query_with_tuples_subpartition_async_rust(self):
-        # pylint: disable-next=line-too-long
-        # Source: tests/test_crud_subpartition_async.py::TestSubpartitionCrudAsync.test_partitioned_collection_query_with_tuples_subpartition_async
         # Container create/delete uses key_database (control-plane).
         collection_id = 'test_partitioned_collection_query_with_tuples_MH ' + str(uuid.uuid4())
         created_collection_ref = await self.key_database.create_container(

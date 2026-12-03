@@ -1,12 +1,11 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original null/absent partition-key operation sweeps, on the Rust path.
+"""Null/absent partition-key operation sweeps, on the Rust path.
 
 ``_perform_operations_on_pk`` runs create, read, read_items, change feed,
 query, the replace/upsert cycle, patch, batch, feed ranges and item deletion
 against an item whose partition key is null or absent. Partition deletion is checked
 separately so it does not skip the supported operations.
-These copies are listed for query_items because the sweep runs its query steps.
 """
 
 import uuid
@@ -98,12 +97,12 @@ def _batch_and_assert(container: ContainerProxy, pk_field: PkField = 'pk', pk_va
 @pytest.fixture(scope="class")
 def setup():
     # Key-auth client is used for control-plane operations in this module.
-    with CosmosClient(settings.TestSettings.host, settings.TestSettings.masterKey, _backend="rust") as key_client:
+    with CosmosClient(settings.TestSettings.host, settings.TestSettings.masterKey) as key_client:
         database_id = "query_partition_key_" + uuid.uuid4().hex
         key_db = key_client.create_database(database_id)
         try:
             # AAD (or key) client for data-plane operations
-            with clients.create_data_client(_backend="rust") as data_client:
+            with clients.create_data_client() as data_client:
                 data_db = data_client.get_database_client(database_id)
                 yield {
                     "key_db": key_db,
@@ -158,14 +157,11 @@ class TestPartitionKey:
     """Tests to verify if non-partitioned collections are properly accessed on migration with version 2018-12-31.
     """
 
-    @pytest.mark.skip(reason="driver-gap: gap 19, delete_all_items_by_partition_key unavailable.")
     @pytest.mark.parametrize("version", VERSIONS)
     @pytest.mark.parametrize("pk_field,pk_value", [
         (None, partition_key.NonePartitionKeyValue), ("pk", None), ("pk", partition_key.NullPartitionKeyValue),
     ])
     def test_partition_key_delete_rust(self, setup, version, pk_field, pk_value):
-        # Source: tests/test_partition_key.py::TestPartitionKey.test_with_null_pk
-        # Source: tests/test_partition_key.py::TestPartitionKey.test_multi_partition_collection_read_document_with_no_pk
         name = "partition_key_tail_" + uuid.uuid4().hex
         setup["key_db"].create_container(name, partition_key=PartitionKey(path="/pk", version=version))
         try:
@@ -177,7 +173,6 @@ class TestPartitionKey:
 
     @pytest.mark.parametrize("version", VERSIONS)
     def test_multi_partition_collection_read_document_with_no_pk_rust(self, setup, version) -> None:
-        # Source: tests/test_partition_key.py::TestPartitionKey.test_multi_partition_collection_read_document_with_no_pk
         pk_val: PkField = partition_key.NonePartitionKeyValue  # type: ignore[assignment]
         # Control-plane container creation.
         container_id = "container_with_no_pk" + str(uuid.uuid4())
@@ -194,7 +189,6 @@ class TestPartitionKey:
 
     @pytest.mark.parametrize("version", VERSIONS)
     def test_with_null_pk_rust(self, setup, version) -> None:
-        # Source: tests/test_partition_key.py::TestPartitionKey.test_with_null_pk
         pk_field = 'pk'
         pk_vals = [None, partition_key.NullPartitionKeyValue]
         # Control-plane container creation.

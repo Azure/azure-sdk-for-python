@@ -53,8 +53,7 @@ MEBIBYTE = 1024 * 1024
 def assert_bad_hierarchical_key(error, rust_create):
     assert error.status_code == 400
     assert error.sub_status == SubStatusCodes.PARTITION_KEY_MISMATCH
-    if rust_create is not None:
-        rust_create.assert_called_once()
+    rust_create.assert_called_once()
 
 
 def assert_rust_create_body(rust_create, body, *, compact):
@@ -62,11 +61,8 @@ def assert_rust_create_body(rust_create, body, *, compact):
 
     There must be one call, the bytes must parse to ``body``, and they must equal
     compact ``json.dumps`` output. With ``compact=True`` non-ASCII characters are
-    written as they are; otherwise they are written as ``\\uXXXX`` escapes. Does
-    nothing when ``rust_create`` is ``None``.
+    written as they are; otherwise they are written as ``\\uXXXX`` escapes.
     """
-    if rust_create is None:
-        return
     rust_create.assert_called_once()
     prepared = rust_create.call_args.args[1]
     assert isinstance(prepared.body_bytes, bytes)

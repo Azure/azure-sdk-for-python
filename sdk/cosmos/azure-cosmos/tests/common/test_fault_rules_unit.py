@@ -40,7 +40,7 @@ def test_rules_need_the_test_only_switch_rust(monkeypatch, switch):
     for client_type in (CosmosClient, AsyncCosmosClient):
         with pytest.raises(TypeError):
             client_type(
-                "https://example.documents.azure.com:443/", "a2V5", _backend="rust",
+                "https://example.documents.azure.com:443/", "a2V5",
                 _fault_injection_rules=[_rule()],
             )
     monkeypatch.setenv(FAULT_INJECTION_ENV_VAR, "1")

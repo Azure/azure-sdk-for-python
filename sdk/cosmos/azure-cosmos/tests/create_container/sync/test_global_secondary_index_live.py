@@ -22,7 +22,6 @@ class TestGlobalSecondaryIndexLive(SyncCreationCase):
         return CosmosClient(
             os.environ["GSI_ACCOUNT_HOST"],
             os.environ["GSI_ACCOUNT_KEY"],
-            _backend="rust",
         )
 
     def test_create_gsi_container_rust(self):

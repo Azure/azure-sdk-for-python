@@ -4,6 +4,7 @@
 """Helpers that turn the fault scenarios used by the tests into fault rules passed to the client when it is created."""
 
 import uuid
+from urllib.parse import urlsplit
 
 import pytest
 from azure.core.exceptions import ServiceResponseError
@@ -26,7 +27,7 @@ _DOCUMENT_OPERATION_TYPES = (
 _REGION_DOWN = "region_down"
 
 _PPAF_SKIP_REASON = (
-    "driver-gap: Gap 10 - fault rules cannot change the account details the client reads, so these tests "
+    "driver-gap: fault rules cannot change the account details the client reads, so these tests "
     "cannot turn on per-partition automatic failover (PPAF)."
 )
 
@@ -43,6 +44,14 @@ _FAULT_RULE_OPERATIONS = {
     OperationType.Patch: ("PatchItem",),
     OperationType.Batch: ("BatchItem",),
 }
+
+
+def regional_endpoint(endpoint, region):
+    """Build the regional URL used in availability-test fault and log expectations."""
+    url = urlsplit(endpoint)
+    account = url.hostname.split(".", 1)[0]
+    suffix = "".join(region.lower().split()).replace("-", "").replace("_", "")
+    return url._replace(netloc=url.netloc.lower().replace(account, f"{account}-{suffix}", 1)).geturl()
 
 
 class _RegionFaultRules(object):

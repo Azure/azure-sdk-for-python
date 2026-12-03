@@ -17,9 +17,14 @@ from collections import UserDict
 from dataclasses import FrozenInstanceError, replace
 from types import SimpleNamespace
 import json
+import os
+import subprocess
 
 import pytest
 
+from common.local_cosmos_server import local_cosmos_server
+from common.sdk_subprocess import sdk_python_command
+from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
 from azure.cosmos._backend.contracts import PreparedRequest, PreparedPageRequest
 from azure.cosmos._backend.partition_key_input import (
     BindingPartitionKey,
@@ -87,7 +92,7 @@ def test_write_key_presence_not_truthiness_selects_extraction_rust(operation, op
         "body": {"id": "order-42", "customerId": "customer-17"},
         "request_options": options,
     }
-    if operation != "create_item":
+    if operation == "replace_item":
         arguments["item_id"] = "order-42"
     args, normalized_options = normalize_item_arguments(operation, arguments)
     prepared = build_item_request(operation, args, normalized_options, ClientOperationDefaults())
@@ -221,21 +226,19 @@ async def test_extension_accepts_unicode_key_from_value_and_old_header_rust(key_
     handle, so a TypeError about "_DriverHandle" shows the key was accepted. Single,
     multi-part and query keys are checked, for sync and async.
     """
-    from azure.cosmos._helpers._legacy_partition_key import legacy_partition_key_header
-
     extension = pytest.importorskip("azure.cosmos._rust")
     value = "\ud83d\ude00"
     components = ["tenant", value, None]
     if key_shape == "scalar":
         key = normalize_partition_key(value)
-        old_header_values = json.loads(legacy_partition_key_header(value))
+        old_header_values = json.loads(r'["\ud83d\ude00"]')
     else:
         key = (
             normalize_partition_key(components)
             if key_shape == "hierarchical"
             else query_partition_key_components(components)
         )
-        old_header_values = json.loads(legacy_partition_key_header(components))
+        old_header_values = json.loads(r'["tenant","\ud83d\ude00",null]')
     request = build_read_item_request(
         container_link="dbs/d/colls/c",
         item_id="item",
@@ -355,35 +358,18 @@ def test_customer_header_is_decoded_only_at_the_external_input_boundary_rust():
     assert parse_customer_partition_key_header("[]").kind == "cross_partition"
 
 
-@pytest.mark.parametrize(
-    "resource,options,expected",
-    [
-        (
-            "docs",
-            {"partitionKey": "explicit"},
-            BindingPartitionKey("components", ("explicit",)),
-        ),
-        ("dbs", {}, BindingPartitionKey("cross_partition")),
-        ("colls", {}, BindingPartitionKey("cross_partition")),
-    ],
-)
-def test_unused_raw_headers_are_not_parsed_rust(resource, options, expected):
-    """A partition key header that is not needed is ignored, even if it is invalid
-    JSON.
+@pytest.mark.parametrize("resource", ["databases", "containers"])
+def test_unused_raw_headers_are_not_parsed_rust(resource):
+    """Listing databases or containers ignores an item partition key, even if it is invalid JSON."""
+    from azure.cosmos._metadata_feed_requests import build_list_containers_page, build_list_databases_page
 
-    The key comes from the partitionKey option when given. Listing databases or
-    containers uses no key.
-    """
-    from azure.cosmos._query_rust_routing import _build_prepared_page_request
-
-    request = _build_prepared_page_request(
-        op="read_all_items",
-        container_link="dbs/d/colls/c",
-        resource_type=resource,
-        options=options,
-        req_headers={"x-ms-documentdb-partitionkey": "invalid-json"},
-    )
-    assert request.partition_key == expected
+    headers = {"x-ms-documentdb-partitionkey": "invalid-json"}
+    if resource == "databases":
+        request = build_list_databases_page(options={}, req_headers=headers)
+    else:
+        request = build_list_containers_page(path="dbs/d/colls", options={}, req_headers=headers)
+    assert request.partition_key == BindingPartitionKey("cross_partition")
+    assert "x-ms-documentdb-partitionkey" not in request.headers
 
 
 @pytest.mark.parametrize(
@@ -395,7 +381,6 @@ def test_unused_raw_headers_are_not_parsed_rust(resource, options, expected):
         "read_item",
         "delete_item",
         "patch_item",
-        "query_items",
         "feed_range_from_partition_key",
     ],
 )
@@ -408,7 +393,7 @@ def test_extension_rejects_untyped_key_parts_before_sending_rust(method, async_m
     """
     extension = pytest.importorskip("azure.cosmos._rust")
     request = SimpleNamespace(
-        protocol_version=3,
+        protocol_version=PreparedRequest.protocol_version,
         op=method,
         container_link="dbs/d/colls/c",
         partition_key=SimpleNamespace(kind="components", values=({},)),
@@ -421,6 +406,38 @@ def test_extension_rejects_untyped_key_parts_before_sending_rust(method, async_m
         getattr(extension, method + ("_async" if async_mode else ""))(
             "unused-handle", request
         )
+
+
+@pytest.mark.parametrize("async_mode", [False, True])
+def test_query_cursor_rejects_untyped_key_before_sending_rust(async_mode):
+    with local_cosmos_server() as server:
+        subprocess.run(
+            sdk_python_command(
+                "from common.test_typed_partition_key_unit import _check_cursor_key; "
+                "_check_cursor_key(sys.argv[1], sys.argv[2] == 'True')",
+                server.endpoint, str(async_mode),
+            ),
+            env={**os.environ, "AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED": "false"},
+            check=True, timeout=30,
+        )
+        assert all(request.path == "/" for request in server.requests)
+
+
+def _check_cursor_key(endpoint, async_mode):
+    from azure.cosmos import _rust
+
+    runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
+    with CosmosClient(endpoint, "ZmFrZQ==", runtime=runtime) as client:
+        handle = client._adapter._ensure_driver_handle()
+        request = SimpleNamespace(
+            protocol_version=PreparedRequest.protocol_version, op="query_items",
+            container_link="dbs/d/colls/c", body_bytes=b'{"query":{"query":"SELECT * FROM c"}}',
+            partition_key=SimpleNamespace(kind="components", values=({},)),
+            headers={}, settings=RequestSettings(),
+        )
+        fetch = _rust.fetch_page_with_cursor_async if async_mode else _rust.fetch_page_with_cursor
+        with pytest.raises(TypeError, match="Unsupported partition-key component"):
+            fetch(handle, request, _rust._ItemFeedCursor())
 
 
 @pytest.mark.parametrize(
@@ -515,7 +532,7 @@ def test_feed_range_request_keeps_key_kind_rust(value, kind):
     A container with no partition key, an empty list and a real value stay apart. A
     missing path and None are both real values here. The request has no body.
     """
-    from azure.cosmos._feed_ranges_rust_routing import (
+    from azure.cosmos._feed_range_requests import (
         build_partition_key_range_request,
     )
 

@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original async stale-container throughput assertions with owned resources."""
+"""Async stale-container throughput assertions with owned resources."""
 
 from contextlib import AsyncExitStack
 from copy import deepcopy
@@ -20,7 +20,7 @@ from azure.cosmos.aio import CosmosClient
 @pytest.mark.cosmosAADLong
 class TestContainerPropertiesCacheAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addAsyncCleanup(self.client.close)
         cleanup = AsyncExitStack()
         self.addAsyncCleanup(cleanup.aclose)
@@ -36,7 +36,7 @@ class TestContainerPropertiesCacheAsync(unittest.IsolatedAsyncioTestCase):
             )
         except exceptions.CosmosResourceExistsError:
             assert False, "Container Should not Already Exist."
-        cache = self.client.client_connection._container_properties_cache
+        cache = self.client._client_context.container_metadata.properties
         old_cache = deepcopy(cache)
         await self.database.delete_container(container_name)
         try:
@@ -63,9 +63,7 @@ class TestContainerPropertiesCacheAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await created_container.get_throughput()).offer_throughput, new_throughput)
 
     async def test_offer_throughput_container_recreate_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_offer_throughput_container_recreate_async
         await self._check_recreation("/PK", "/partkey")
 
     async def test_offer_throughput_container_recreate_sub_partition_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_offer_throughput_container_recreate_sub_partition_async
         await self._check_recreation(["/country", "/state"], ["/county", "/city"])

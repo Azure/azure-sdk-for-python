@@ -17,12 +17,9 @@ continuation token. These tests focus on three things.
   setup and any empty pages the service returns first. The next page gets a fresh
   timeout, so time the application spends between pages does not count.
 
-Most tests run on both the current request path and the old request path, using the
-same pager. They check that both paths behave the same way; they do not compare
-against earlier SDK versions.
+These tests do not compare against earlier SDK versions.
 """
 import asyncio
-import json
 import time
 from copy import deepcopy
 from types import SimpleNamespace
@@ -44,26 +41,10 @@ from query_items.test_query_backend_routing_unit import (
 )
 
 
-@pytest.fixture(params=[False, True], ids=["current", "old"])
-def listing(listing_client, request):
-    """Run the same page responses through the current or explicitly selected old path."""
-    client, connection, sender, is_async = listing_client
-    if request.param:
-        from azure.cosmos._backend.legacy import LEGACY_BACKEND
-        from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
-
-        client._adapter = connection._backend = ASYNC_LEGACY_BACKEND if is_async else LEGACY_BACKEND
-        connection._UpdateSessionIfRequired = MagicMock()
-
-        def respond(*_args, **_kwargs):
-            response = sender._response
-            headers = CaseInsensitiveDict(response.headers)
-            connection.last_response_headers = headers
-            return json.loads(response.body), headers
-
-        connection._CosmosClientConnection__Get.side_effect = respond
-        connection._CosmosClientConnection__Post.side_effect = respond
-    return client, connection, sender, is_async, request.param
+@pytest.fixture
+def listing(listing_client):
+    """Return a client whose page requests go to a fake sender."""
+    return listing_client
 
 
 @pytest.mark.parametrize("module,config_type", [
@@ -85,13 +66,8 @@ def test_listing_timeout_accounts_for_option_preparation_rust(monkeypatch, modul
 
 
 def requests(listing):
-    """Return the mock that counts requests for the path being tested.
-
-    The two paths send requests through different methods, so a test that checks
-    "exactly one request was sent" needs the right one.
-    """
-    _, connection, adapter, _, old_path = listing
-    return connection._CosmosClientConnection__Get if old_path else adapter.execute_pages
+    """Return the mock that counts page requests."""
+    return listing[2].execute_pages
 
 
 @pytest.mark.asyncio
@@ -124,8 +100,6 @@ async def test_rejected_database_feed_keywords_are_named_before_any_request_rust
         await _next_listing_page(pager, is_async)
     assert hint in str(raised.value)
     adapter.execute_pages.assert_not_called()
-    connection._CosmosClientConnection__Get.assert_not_called()
-    connection._CosmosClientConnection__Post.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -156,8 +130,6 @@ async def test_rejected_database_feed_dictionary_options_are_named_rust(
     assert hint in str(raised.value)
     assert options == original
     adapter.execute_pages.assert_not_called()
-    connection._CosmosClientConnection__Get.assert_not_called()
-    connection._CosmosClientConnection__Post.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -174,7 +146,7 @@ async def test_pager_keeps_its_own_continuation_token_when_hook_runs_other_work_
     caller would save a position belonging to an unrelated call and resume the
     listing somewhere meaningless, skipping databases without any error.
     """
-    client, connection, _, is_async, _ = listing
+    client, connection, _, is_async = listing
     def hook(headers):
         assert headers["x-ms-continuation"] == "next-db-page"
         headers.clear()
@@ -203,7 +175,7 @@ async def test_callback_service_error_is_not_retried_or_swallowed_rust(listing, 
     correct, so resuming could skip a page. A clear refusal is better than silently
     missing databases.
     """
-    client, _, _, is_async, _ = listing
+    client, _, _, is_async = listing
     error = CosmosHttpResponseError(status_code=status, message="customer hook error")
     hook = MagicMock(side_effect=error)
     pager = client.list_databases(response_hook=hook).by_page()
@@ -231,7 +203,7 @@ async def test_iteration_stop_callback_cannot_hide_results_rust(listing, kind):
     Instead it becomes a plain error with the original attached as its cause, so
     the customer can still see what their callback raised.
     """
-    client, _, _, is_async, _ = listing
+    client, _, _, is_async = listing
     error = kind("customer hook error")
     pager = client.list_databases(response_hook=MagicMock(side_effect=error)).by_page()
     with pytest.raises(RuntimeError, match="iteration-stop") as raised:
@@ -288,14 +260,11 @@ async def test_content_type_forwarded_without_mutating_options_rust(listing, sou
     """A content type given as a keyword or inside the options is sent with the
     request, and an empty value sends none. The caller's input is not changed.
     """
-    client, _, adapter, is_async, old_path = listing
+    client, _, adapter, is_async = listing
     kwargs = {"content_type": content_type} if source == "keyword" else {source: {"contentType": content_type}}
     original = deepcopy(kwargs)
     assert await _next_listing_page(client.list_databases(**kwargs).by_page(), is_async)
-    if old_path:
-        actual = CaseInsensitiveDict(requests(listing).call_args.args[2]).get("content-type")
-    else:
-        actual = adapter.prepared.settings.resource.content_type
+    actual = adapter.prepared.settings.resource.content_type
     assert actual == (content_type or None)
     assert kwargs == original
 
@@ -305,17 +274,14 @@ async def test_named_content_type_overrides_dictionary_and_header_rust(listing):
     """The `content_type` keyword wins over `contentType` in the options and over a
     `Content-Type` header. The SDK does not change the caller's options.
     """
-    client, _, adapter, is_async, old_path = listing
+    client, _, adapter, is_async = listing
     options = {"contentType": "text/plain", "initialHeaders": {"Content-Type": "application/xml"}}
     original = deepcopy(options)
     pager = client.list_databases(content_type="application/json", request_options=options).by_page()
     options["contentType"] = "application/octet-stream"
     assert await _next_listing_page(pager, is_async)
-    if old_path:
-        assert CaseInsensitiveDict(requests(listing).call_args.args[2])["content-type"] == "application/json"
-    else:
-        assert adapter.prepared.settings.resource.content_type == "application/json"
-        assert "content-type" not in adapter.prepared.headers
+    assert adapter.prepared.settings.resource.content_type == "application/json"
+    assert "content-type" not in adapter.prepared.headers
     assert options == {**original, "contentType": "application/octet-stream"}
 
 
@@ -326,10 +292,10 @@ def test_invalid_header_page_size_rejected_before_iteration_rust(listing, source
     created, wherever it comes from: initial headers, options, a raw option key, or
     the client's default headers. No request is sent.
     """
-    client, connection, _, _, _ = listing
+    client, _, _, _ = listing
     headers = {"X-MS-MAX-ITEM-COUNT": value}
     if source == "default":
-        connection.default_headers.update(headers)
+        client._client_context.default_headers.update(headers)
         kwargs = {}
     elif source == "initial_headers":
         kwargs = {source: headers}
@@ -352,8 +318,8 @@ async def test_effective_page_size_is_validated_and_forwarded_rust(listing, coun
     `max_item_count` keyword wins over an invalid header, and edits the caller makes
     to the headers after the pager is created are not used.
     """
-    client, connection, adapter, is_async, old_path = listing
-    connection.default_headers["x-ms-max-item-count"] = "0"
+    client, _, adapter, is_async = listing
+    client._client_context.default_headers["x-ms-max-item-count"] = "0"
     headers = {"X-MS-MAX-ITEM-COUNT": "invalid" if typed else str(count)}
     options = {"initialHeaders": headers}
     kwargs = {"request_options": options, "max_item_count": count} if typed else {"feed_options": options}
@@ -362,12 +328,8 @@ async def test_effective_page_size_is_validated_and_forwarded_rust(listing, coun
     assert kwargs == original
     headers["X-MS-MAX-ITEM-COUNT"] = "-2"
     assert await _next_listing_page(pager, is_async)
-    if old_path:
-        sent = CaseInsensitiveDict(requests(listing).call_args.args[2])
-        assert str(sent["x-ms-max-item-count"]) == str(count)
-    else:
-        assert adapter.prepared.max_item_count == count
-        assert "x-ms-max-item-count" not in adapter.prepared.headers
+    assert adapter.prepared.max_item_count == count
+    assert "x-ms-max-item-count" not in adapter.prepared.headers
     assert options == {"initialHeaders": {"X-MS-MAX-ITEM-COUNT": "-2"}}
 
 
@@ -377,15 +339,12 @@ async def test_raw_option_page_size_overrides_headers_without_mutation_rust(list
     in `initialHeaders` and the client default. The caller's options are not
     changed.
     """
-    client, connection, adapter, is_async, old_path = listing
-    connection.default_headers["x-ms-max-item-count"] = "0"
+    client, _, adapter, is_async = listing
+    client._client_context.default_headers["x-ms-max-item-count"] = "0"
     options = {"initialHeaders": {"X-MS-MAX-ITEM-COUNT": "-2"}, "X-MS-MAX-ITEM-COUNT": "3"}
     original = deepcopy(options)
     assert await _next_listing_page(client.list_databases(request_options=options).by_page(), is_async)
-    if old_path:
-        assert str(CaseInsensitiveDict(requests(listing).call_args.args[2])["x-ms-max-item-count"]) == "3"
-    else:
-        assert adapter.prepared.max_item_count == 3
+    assert adapter.prepared.max_item_count == 3
     assert options == original
 
 
@@ -394,15 +353,13 @@ async def test_default_header_page_size_is_read_when_pager_is_created_rust(listi
     """The client's default page-size header is read when the pager is created.
     Changing it afterwards does not affect that pager.
     """
-    client, connection, adapter, is_async, old_path = listing
-    connection.default_headers["X-MS-MAX-ITEM-COUNT"] = "2"
+    client, connection, adapter, is_async = listing
+    connection.default_headers = {"X-MS-MAX-ITEM-COUNT": "invalid connection default"}
+    client._client_context.default_headers["X-MS-MAX-ITEM-COUNT"] = "2"
     pager = client.list_databases().by_page()
-    connection.default_headers["X-MS-MAX-ITEM-COUNT"] = "0"
+    client._client_context.default_headers["X-MS-MAX-ITEM-COUNT"] = "0"
     assert await _next_listing_page(pager, is_async)
-    if old_path:
-        assert str(CaseInsensitiveDict(requests(listing).call_args.args[2])["x-ms-max-item-count"]) == "2"
-    else:
-        assert adapter.prepared.max_item_count == 2
+    assert adapter.prepared.max_item_count == 2
 
 
 @pytest.mark.asyncio
@@ -412,7 +369,7 @@ async def test_effective_option_overrides_invalid_raw_page_sizes_rust(listing, n
     when given, sets the page size. Other invalid page-size values passed with it
     are ignored, and the caller's options are not changed.
     """
-    client, _, adapter, is_async, old_path = listing
+    client, _, adapter, is_async = listing
     options = {
         "initialHeaders": {"X-MS-MAX-ITEM-COUNT": "invalid"},
         "x-ms-max-item-count": "0",
@@ -424,10 +381,7 @@ async def test_effective_option_overrides_invalid_raw_page_sizes_rust(listing, n
     )
     assert await _next_listing_page(pages.by_page(), is_async)
     count = 2 if named_count is None else named_count
-    if old_path:
-        assert str(CaseInsensitiveDict(requests(listing).call_args.args[2])["x-ms-max-item-count"]) == str(count)
-    else:
-        assert adapter.prepared.max_item_count == count
+    assert adapter.prepared.max_item_count == count
     assert options == original
 
 
@@ -449,7 +403,7 @@ async def test_nested_input_is_copied_before_iteration_rust(listing, option_name
 
     Both names for the same options are checked.
     """
-    client, _, adapter, is_async, old_path = listing
+    client, _, adapter, is_async = listing
     headers = {"x-my-app": "original"}
     options = {"initialHeaders": headers, "maxItemCount": 2}
     pages = client.list_databases(**{option_name: options})
@@ -457,13 +411,8 @@ async def test_nested_input_is_copied_before_iteration_rust(listing, option_name
     headers["x-my-app"] = "changed"
     options["maxItemCount"] = 99
     assert await _next_listing_page(pages.by_page(), is_async)
-    if old_path:
-        sent = requests(listing).call_args.args[2]
-        assert sent["x-my-app"] == "original"
-        assert str(sent["x-ms-max-item-count"]) == "2"
-    else:
-        assert adapter.prepared.headers["x-my-app"] == "original"
-        assert adapter.prepared.max_item_count == 2
+    assert adapter.prepared.headers["x-my-app"] == "original"
+    assert adapter.prepared.max_item_count == 2
     assert "operationStartTime" not in options
     assert "continuation" not in options
 
@@ -482,7 +431,7 @@ async def test_second_pager_from_saved_token_does_not_change_first_pager_rust(li
     the second would overwrite the first, and a caller holding the first would
     resume from somewhere it never reached.
     """
-    client, _, adapter, is_async, _ = listing
+    client, _, adapter, is_async = listing
     items = client.list_databases()
     first = items.by_page()
     await _next_listing_page(first, is_async)
@@ -511,7 +460,7 @@ async def test_empty_service_page_uses_remaining_timeout_rust(listing, monkeypat
     The response hook still runs for the empty page, because it was a real request
     the caller was charged for.
     """
-    client, connection, adapter, is_async, old_path = listing
+    client, connection, adapter, is_async = listing
     clock = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(time, "time", lambda: clock[0])
@@ -526,21 +475,12 @@ async def test_empty_service_page_uses_remaining_timeout_rust(listing, monkeypat
         if len(page_timeouts) == 1:
             clock[0] += spent
         return page
-    if old_path:
-        def old_request(*args, **kwargs):
-            page_timeouts.append(kwargs["timeout"])
-            page = response()
-            headers = CaseInsensitiveDict(page.headers)
-            connection.last_response_headers = headers
-            return json.loads(page.body), headers
-        requests(listing).side_effect = old_request
-    else:
-        def execute(prepared, *, deadline=None):
-            page_timeouts.append(prepared.settings.timeout_seconds)
-            assert deadline == 105
-            adapter._response = response()
-            return original(adapter, prepared, deadline=deadline)
-        requests(listing).side_effect = execute
+    def execute(prepared, *, deadline=None):
+        page_timeouts.append(prepared.settings.timeout_seconds)
+        assert deadline == 105
+        adapter._response = response()
+        return original(adapter, prepared, deadline=deadline)
+    requests(listing).side_effect = execute
     hooks = []
     assert await _next_listing_page(client.list_databases(timeout=5, response_hook=hooks.append).by_page(), is_async)
     assert page_timeouts == [5, 5 - spent]
@@ -595,7 +535,7 @@ async def test_explicit_none_clears_nested_timeout_rust(listing):
     Their options object still reads the same afterwards, so the same object can
     be reused for another call without having been quietly emptied.
     """
-    client, _, _, is_async, _ = listing
+    client, _, _, is_async = listing
     options = {"timeout": 2}
     pager = client.list_databases(request_options=options, timeout=None).by_page()
     assert pager.state.config.timeout is None
@@ -626,8 +566,8 @@ async def test_client_setup_time_counts_against_the_timeout_rust(listing_client,
     module = async_adapter_module if is_async else sync_adapter_module
     adapter_type = module.AsyncBindingAdapter if is_async else module.BindingAdapter
     adapter = adapter_type("https://listing.invalid", master_key="unused")
-    client._adapter = connection._backend = adapter
-    client._client_context = CosmosClientContext(adapter, response_state=connection._response_state)
+    client._adapter = adapter
+    client._client_context = CosmosClientContext(adapter, response_state=connection)
     client_handle = object()
 
     def slow_setup(*, deadline=None):
@@ -663,8 +603,6 @@ async def test_client_setup_time_counts_against_the_timeout_rust(listing_client,
         handle_setup.assert_awaited_once_with()
     else:
         handle_setup.assert_called_once_with(deadline=105)
-    connection._CosmosClientConnection__Get.assert_not_called()
-    connection._CosmosClientConnection__Post.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -756,7 +694,7 @@ async def test_failed_fetch_does_not_advance_continuation_token_rust(listing):
     The pager then refuses further use and the request count stays at two, so
     the refusal is not itself sending more requests.
     """
-    client, _, _, is_async, _ = listing
+    client, _, _, is_async = listing
     pager = client.list_databases().by_page()
     await _next_listing_page(pager, is_async)
     requests(listing).side_effect = CosmosHttpResponseError(status_code=403, message="denied")
@@ -842,7 +780,7 @@ async def test_final_empty_page_clears_continuation_token_rust(listing):
     The callback fired for both pages, including the empty final one, which was
     still a real request the customer paid for.
     """
-    client, _, adapter, is_async, _ = listing
+    client, _, adapter, is_async = listing
     hook = MagicMock()
     pager = client.list_databases(response_hook=hook).by_page()
     await _next_listing_page(pager, is_async)
@@ -871,7 +809,7 @@ async def test_empty_page_with_unchanged_continuation_token_is_an_error_rust(lis
     Exactly one request is made, and then it stops with a message naming the
     lack of progress.
     """
-    client, _, adapter, is_async, _ = listing
+    client, _, adapter, is_async = listing
     adapter._response = BackendResponse(
         status_code=200, headers={"x-ms-continuation": "same"}, body=b'{"Databases":[]}',
     )
@@ -897,7 +835,7 @@ def test_listing_inside_hook_keeps_outer_continuation_token_rust(listing):
 
     Sync only, because it needs the inner listing to finish inside the hook.
     """
-    client, _, adapter, is_async, _ = listing
+    client, _, adapter, is_async = listing
     if is_async:
         return
     def hook(headers):
@@ -925,7 +863,7 @@ def test_concurrent_fetch_is_blocked_until_continuation_token_is_saved_rust(list
 
     Sync only.
     """
-    client, _, _, is_async, _ = listing
+    client, _, _, is_async = listing
     if is_async:
         return
     pager = client.list_databases().by_page()

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Rust-path copy of the async read_items multi-partition test that exercises query_items.
+"""Async read_items multi-partition test that exercises query_items.
 
 The original creates a multi-partition container, checks item distribution with a
 query per physical range, then calls ``read_items`` with a response hook.
@@ -23,14 +23,12 @@ from config.clients import create_data_client_async, create_setup_client_async
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
-    """Rust-path copies of tests/test_read_items_async.py::TestReadItemsAsync."""
-
     async def asyncSetUp(self):
         self.TEST_DATABASE_ID = "query_items_read_items_async_" + uuid.uuid4().hex
         # key-auth client for control-plane operations, and a separate data-plane client,
         # like the original create_test_clients_async pair.
         self.key_client = create_setup_client_async()
-        self.client = create_data_client_async(_backend="rust")
+        self.client = create_data_client_async()
         await self.key_client.__aenter__()
         await self.client.__aenter__()
         self.key_database = None
@@ -50,7 +48,6 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
             await self.key_client.close()
 
     async def test_read_items_multiple_physical_partitions_and_hook_async_rust(self):
-        # Source: tests/test_read_items_async.py::TestReadItemsAsync.test_read_items_multiple_physical_partitions_and_hook_async
         """Tests async read_items on a container with multiple physical partitions and verifies response_hook."""
         # Create a container with high throughput to force multiple physical partitions
         # control-plane container creation

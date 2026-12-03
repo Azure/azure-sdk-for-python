@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy async container-read checks, re-run on the Rust engine.
+"""Async container-read checks.
 
 Why this file exists: the async client is a separate code path from the sync
 client, so it has to be proved separately. ``ContainerProxy.read`` returns the
@@ -9,27 +9,19 @@ and on request its storage usage. If Rust returned a different partition key
 path on the async path only, async applications would break while sync ones
 kept working.
 
-What it does: three original legacy tests copied from
-main's ``tests/test_crud_container_async.py``. Key authentication provisions
-resources; reads use the configured Rust data credential (key or AAD).
-``test_collection_crud_async`` creates a
-container, reads it back and checks the indexing mode and partition key
-survived the round trip. ``test_partitioned_collection_async`` checks the
-partition key on a container created with throughput.
+Key authentication provisions resources; reads use the configured Rust data credential (key
+or AAD). ``test_collection_crud_async`` creates a container, reads it back and checks the
+indexing mode and partition key survived the round trip.
+``test_partitioned_collection_async`` checks the partition key on a container created with
+throughput.
 
 ``test_partitioned_collection_quota_async`` also verifies partition statistics
 and quota usage through Rust. Every container read is guarded by a binding-operation
 counter and a zero-fallback assertion.
 
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: it creates and deletes its own database, so it shares no state
-with any other test. The originals read a shared container named by
-``test_config.TestConfig``; this copy creates that container itself. The class
-name and method names match the source (apart from the method's ``_rust`` suffix), so
-the two test IDs differ by path and method suffix. The file name drops the ``_async``
-suffix because the audit reporter
-pairs sync and async copies by stripping it.
+Self-contained: it creates and deletes its own database, so it shares no state with any
+other test. The originals read a shared container named by ``test_config.TestConfig``; this
+test creates that container itself.
 
 Run with::
 
@@ -78,11 +70,8 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
         A read layer that keeps serving a container that no longer exists is a
         correctness bug a customer would hit immediately.
 
-        The same scenario remains in ``query_containers`` for combined listing
-        and query checks. This copy's setup additionally guards container reads
-        against legacy fallback and requires Rust binding execution.
+        Container reads must go through the Rust binding.
         """
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_collection_crud_async
         created_db = self.database_for_test
         collections = [collection async for collection in created_db.list_containers()]
         # create a collection
@@ -126,10 +115,9 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
         round trip and that ``get_throughput`` reports the value the container
         was created with.
 
-        Unlike the sync copy, this one stops there. The statistics and quota
-        assertions live in ``test_partitioned_collection_quota_async``.
+        Unlike the sync test, this one stops there. The statistics and quota assertions live in
+        ``test_partitioned_collection_quota_async``.
         """
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_partitioned_collection_async
         created_db = self.database_for_test
 
         collection_definition = {'id': 'test_partitioned_collection ' + str(uuid.uuid4()),
@@ -176,7 +164,6 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
         The sync copy folds these assertions into
         ``test_partitioned_collection``; async keeps them separate.
         """
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_partitioned_collection_quota_async
         created_db = self.database_for_test
 
         created_collection = self.database_for_test.get_container_client(
@@ -186,7 +173,7 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
             populate_partition_key_range_statistics=True,
             populate_quota_info=True)
         assert retrieved_collection_properties.get("statistics") is not None
-        assert created_db.client_connection.last_response_headers.get("x-ms-resource-usage") is not None
+        assert created_db.last_response_headers.get("x-ms-resource-usage") is not None
 
 
 if __name__ == "__main__":

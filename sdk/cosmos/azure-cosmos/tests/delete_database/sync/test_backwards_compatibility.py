@@ -17,8 +17,7 @@ from config.settings import TestSettings, unique_database_id
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibility(unittest.TestCase):
     def test_delete_database_etag_match_condition_compatibility_rust(self):
-        # Source: tests/test_backwards_compatibility.py::TestBackwardsCompatibility.test_etag_match_condition_compatibility
-        with CosmosClient(TestSettings.host, TestSettings.masterKey, _backend="rust") as client:
+        with CosmosClient(TestSettings.host, TestSettings.masterKey) as client:
             # ``create_database`` rejects etag and match_condition, so the database is created without them;
             # only ``delete_database`` gets them.
             with owned_database(client, unique_database_id("delete-backcompat")) as database:

@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Async create_container raises CosmosResourceExistsError (status 409) when the container ID is
 already taken.
 """
@@ -31,7 +30,7 @@ def database_id():
     """
     name = "create_container_conflict_a_" + uuid.uuid4().hex[:8]
     with CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     ) as client:
         try:
             client.create_database(id=name)
@@ -47,7 +46,7 @@ async def test_create_existing_container_raises_conflict_async_rust(database_id)
     """Creating a container whose id is already taken raises CosmosResourceExistsError with status 409."""
     taken_id = "already_taken_" + uuid.uuid4().hex[:8]
     async with AsyncCosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust"
+        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
     ) as client:
         database = client.get_database_client(database_id)
         await database.create_container(

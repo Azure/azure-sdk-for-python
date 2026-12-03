@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy autoscale-change check, re-run on the Rust engine.
+"""Autoscale-change check.
 
 Why this file exists: changing a fixed RU/s number and changing an autoscale
 setting are not the same edit. A fixed change writes one number; an autoscale
@@ -10,14 +10,9 @@ this folder never touches that nested part, so without this file Rust could
 send back an autoscale document that keeps the old ceiling and nobody would
 notice until a customer's database stopped scaling to the limit they set.
 
-What it does: the real legacy test copied from ``tests/test_auto_scale.py``,
-with a Rust-pinned client and failure-safe owned-resource setup. It
-creates a database with a 5000 ceiling and 2% step, changes it to a 7000
-ceiling and 20% step, reads it back and checks both new values. It then does
-the same change on a container, which is the neighbouring operation that shares
-the offer document format.
-
-This file runs on Rust only and reuses assertions the team already trusts.
+It creates a database with a 5000 ceiling and 2% step, changes it to a 7000 ceiling and 20%
+step, reads it back and checks both new values. It then does the same change on a container,
+which is the neighbouring operation that shares the offer document format.
 
 Self-contained: it creates and deletes its own database and container.
 
@@ -47,7 +42,7 @@ KEY = os.environ.get(
 class TestAutoScale(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.key_client = CosmosClient(HOST, KEY, _backend="rust")
+        self.key_client = CosmosClient(HOST, KEY)
         self.addCleanup(self.key_client.close)
         self._databases = ExitStack()
         self.addCleanup(self._databases.close)
@@ -66,7 +61,6 @@ class TestAutoScale(unittest.TestCase):
         Starting the container at 0 also means a dropped increment cannot hide
         behind a falsy default.
         """
-        # Source: tests/test_auto_scale.py::TestAutoScale.test_autoscale_replace_throughput
         database_id = "replace_db" + str(uuid.uuid4())
         created_database = self._databases.enter_context(owned_database(
             self.key_client, database_id, offer_throughput=ThroughputProperties(

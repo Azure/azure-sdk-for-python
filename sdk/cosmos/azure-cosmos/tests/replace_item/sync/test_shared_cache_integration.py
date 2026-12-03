@@ -1,9 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Original full CRUD lifecycle from the shared-cache tests, on the Rust path.
-
-The CRUD steps run separately from the legacy cache assertion.
-"""
+"""Verify item results throughout a full CRUD lifecycle."""
 
 import os
 import unittest
@@ -24,7 +21,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.client1 = CosmosClient(cls.host, cls.master_key, _backend="rust")
+        cls.client1 = CosmosClient(cls.host, cls.master_key)
         cls.TEST_DATABASE_ID = "replace_shared_cache_" + uuid.uuid4().hex
         cls.db = cls.client1.create_database(cls.TEST_DATABASE_ID)
         cls.container = cls.db.create_container(
@@ -44,15 +41,8 @@ class TestSharedCacheIntegration(unittest.TestCase):
             pass
         cls.client1.close()
 
-    @pytest.mark.skip(reason="internals-only: LR-05 - Rust does not expose the legacy Python partition-routing cache.")
-    def test_pkrange_survives_full_crud_lifecycle_rust(self):
-        # Source: tests/test_shared_cache_integration.py::TestSharedCacheIntegration.test_pkrange_survives_full_crud_lifecycle
-        self._exercise_crud()
-        cache = self.client1.client_connection._routing_map_provider._collection_routing_map_by_item
-        self.assertTrue(len(cache) > 0)
-
     def test_crud_results_rust(self):
-        # Source: (new) Customer-visible CRUD assertions from the shared-cache test.
+        # Customer-visible CRUD assertions from the shared-cache test.
         self._exercise_crud()
 
     def _exercise_crud(self):

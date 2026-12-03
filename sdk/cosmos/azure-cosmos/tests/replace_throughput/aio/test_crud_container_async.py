@@ -1,6 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""The existing legacy replace-throughput checks (async), re-run on the Rust engine.
+"""Replace-throughput checks (async).
 
 Why this file exists: see the sync sibling
 (``replace_throughput/sync/test_crud_container.py``). This is the async
@@ -8,18 +8,11 @@ surface of the same contract: a customer who changes throughput through the asyn
 client must get the same applied RU/s back, and the same client-side guard when a
 ``ThroughputProperties`` mixes fixed and autoscale settings.
 
-What it does: these tests were copied from ``tests/test_crud_container_async.py``
-and use ``_backend="rust"``. Mixed-setting rejection now expects ``ValueError``
-instead of the original ``KeyError``.
+Mixed-setting rejection now expects ``ValueError`` instead of the original ``KeyError``.
 
-This file runs on Rust only and reuses assertions the team already trusts.
-
-Self-contained: builds its own database + container in ``asyncSetUp`` and deletes
-them in ``asyncTearDown``. The class name and method names match the source (apart from
-the method's ``_rust`` suffix) so the
-two test IDs differ by path and method suffix. The container is created with dedicated throughput
-because ``replace_throughput`` only has an offer to change when the container owns
-one.
+Self-contained: builds its own database + container in ``asyncSetUp`` and deletes them in
+``asyncTearDown``. The container is created with dedicated throughput because
+``replace_throughput`` only has an offer to change when the container owns one.
 
 Run with::
 
@@ -45,17 +38,10 @@ KEY = os.environ.get(
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
 class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
-    """Async surface of the legacy throughput-change checks on the Rust engine (Rust-only).
-
-    Same intent as the sync ``TestCRUDContainerOperations``: build a fresh container
-    at 400 RU/s, change its throughput through the async client, and confirm the
-    change took -- the legacy assertions run with a ``_backend="rust"`` client. The
-    core-python side is guaranteed by the originals in
-    ``tests/test_crud_container_async.py``.
-    """
+    """Change throughput on a fresh container and read it back."""
 
     async def asyncSetUp(self):
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self.addAsyncCleanup(self.client.close)
         await self.client.__aenter__()
         self._db_id = "legacy_replace_tp_async_" + uuid.uuid4().hex[:8]
@@ -77,7 +63,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         This is the shorthand form most callers reach for. It has to end up at
         the same place as the object form below.
         """
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_replace_throughput_offer_with_int
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
@@ -96,7 +81,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         object but reading the wrong field off it would leave the container at
         its original throughput while the call still appeared to succeed.
         """
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_replace_throughput_offer_with_object
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
@@ -117,7 +101,6 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         have no way of knowing which. This guard behaves the same on both
         engines.
         """
-        # Source: tests/test_crud_container_async.py::TestCRUDContainerOperationsAsync.test_negative_replace_throughput_with_all_configs_set
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500, auto_scale_max_throughput=4000, auto_scale_increment_percent=5)

@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 # cspell:ignore Michoac
-"""Main's async recreation assertions through readers warmed before recreation."""
+"""Async recreation assertions through readers warmed before recreation."""
 from contextlib import AsyncExitStack
 import unittest
 import uuid
@@ -19,18 +19,18 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         stack = AsyncExitStack()
         self.addAsyncCleanup(stack.aclose)
-        setup = await stack.enter_async_context(clients.create_setup_client_async(_backend="rust"))
+        setup = await stack.enter_async_context(clients.create_setup_client_async())
         self.database = await stack.enter_async_context(
             owned_database_async(setup, "read-recreate-" + uuid.uuid4().hex)
         )
         self.readers = [
-            await stack.enter_async_context(clients.create_data_client_async(_backend="rust")) for _ in range(2)
+            await stack.enter_async_context(clients.create_data_client_async()) for _ in range(2)
         ]
 
     async def _recreate(self, old_paths, new_paths, old_items, new_items, old_key):
         name = "orders"
         await self.database.create_container(name, partition_key=PartitionKey(path=old_paths))
-        async with clients.create_data_client_async(_backend="rust") as writer:
+        async with clients.create_data_client_async() as writer:
             container = writer.get_database_client(self.database.id).get_container_client(name)
             saved = [await container.create_item(body=item) for item in old_items]
         readers = [client.get_database_client(self.database.id).get_container_client(name) for client in self.readers]
@@ -38,8 +38,8 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             await reader.read_item(saved[0]["id"], partition_key=old_key)
         await self.database.delete_container(name)
         await self.database.create_container(name, partition_key=PartitionKey(path=new_paths))
-        # Explicit setup keys avoid stale-key extraction (gap 22) without resetting the readers.
-        async with clients.create_data_client_async(_backend="rust") as writer:
+        # Explicit setup keys avoid stale-key extraction without resetting the readers.
+        async with clients.create_data_client_async() as writer:
             container = writer.get_database_client(self.database.id).get_container_client(name)
             for item in new_items:
                 key = [item[path[1:]] for path in new_paths] if isinstance(new_paths, list) else item[new_paths[1:]]
@@ -47,7 +47,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         return saved, readers
 
     async def test_container_recreate_read_item_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_recreate_read_item_async
         saved, readers = await self._recreate(
             "/PK", "/partkey",
             [{"id": "item1", "PK": "val"}, {"id": "item2", "PK": "OtherValue"}],
@@ -68,7 +67,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         assert caught.exception.status_code == 404
 
     async def test_container_recreate_read_item_sub_partition_async_rust(self):
-        # Source: tests/test_container_properties_cache_async.py::TestContainerPropertiesCache.test_container_recreate_read_item_sub_partition_async
         saved, readers = await self._recreate(
             ["/country", "/state"], ["/county", "/city"],
             [{"id": "item1", "country": "USA", "state": "CA"},

@@ -10,6 +10,7 @@ cannot interrupt a running synchronous hook or undo a completed write.
 """
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any, Dict, Optional
 
 from ..._helpers._client_context import ClientOperationDefaults, ClientLastResponseHeaders
@@ -18,6 +19,7 @@ from ..._helpers._item_operations import (
     build_item_request, finish_item_response,
 )
 from ..._operation_deadline import run_with_deadline
+from ...partition_key import PartitionKeyType
 from .._backend.cosmos_backend import AsyncCosmosBackend
 
 
@@ -42,7 +44,8 @@ class AsyncItemHelper:
         self._response_state = response_state
 
     async def _run(
-        self, op: str, arguments: Dict[str, Any], *, deadline: Optional[float] = None
+        self, op: str, arguments: Dict[str, Any], *, deadline: Optional[float] = None,
+        resolve_key: Optional[Callable[[PartitionKeyType, Dict[str, Any]], Awaitable[PartitionKeyType]]] = None,
     ) -> Any:
         """Build a prepared request, await execution, and process the backend response.
 
@@ -62,6 +65,10 @@ class AsyncItemHelper:
             deadline=deadline,
         )
         validate_item_options(args, options, operation=op)
+        if resolve_key is not None:
+            options["partitionKey"] = await resolve_key(
+                options["partitionKey"], dict(options, _item_operation_deadline=args["deadline"])
+            )
         self._defaults.apply_to_options(options)
         prepared = build_item_request(op, args, options, self._defaults)
         response_hook = args["kwargs"].get("response_hook")
@@ -99,6 +106,11 @@ class AsyncItemHelper:
         :rtype: ~azure.cosmos.CosmosDict
         """
         return await self._run("read_item", kwargs)
+
+    async def delete_all_items_by_partition_key(
+        self, resolve_key: Callable[[PartitionKeyType, Dict[str, Any]], Awaitable[PartitionKeyType]], /, **kwargs: Any
+    ) -> None:
+        await self._run("delete_all_items_by_partition_key", kwargs, resolve_key=resolve_key)
 
     async def delete_item(self, **kwargs: Any) -> Any:
         """Delete an item; parse its backend response for headers and return None.

@@ -479,7 +479,7 @@ mod tests {
                 let settings = super::super::settings::test_settings(py);
                 settings.setattr("priority", priority).unwrap();
                 settings.setattr("throughput_bucket", bucket).unwrap();
-                kwargs.set_item("protocol_version", 3).unwrap();
+                kwargs.set_item("protocol_version", 4).unwrap();
                 kwargs.set_item("headers", PyDict::new_bound(py)).unwrap();
                 kwargs.set_item("settings", settings).unwrap();
                 let prepared = py
@@ -524,8 +524,8 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "driver-gap: Gap 22 - retry does not re-extract the partition key after container recreation"]
-    async fn recreated_container_refresh_reextracts_missing_body_key() {
+    #[ignore = "driver-gap: retry does not re-extract the partition key after container recreation"]
+    async fn recreated_container_refresh_extracts_missing_body_key_again() {
         #[derive(Debug, Default)]
         struct WriteKeys(Mutex<Vec<String>>);
 
@@ -1972,7 +1972,7 @@ mod tests {
     #[tokio::test]
     async fn read_consistency_override_controls_strategy_and_session_token() {
         #[derive(Debug, Default)]
-        struct Requests(Mutex<Vec<(String, bool)>>);
+        struct Requests(Mutex<Vec<(Option<String>, bool)>>);
         impl RequestObserver for Requests {
             fn on_request(&self, request: &Request) {
                 if request.method() == Method::Get && request.url().path().contains("/docs/") {
@@ -1983,9 +1983,7 @@ mod tests {
                     };
                     assert!(header("x-ms-consistency-level").is_none());
                     self.0.lock().unwrap().push((
-                        header("x-ms-cosmos-read-consistency-strategy")
-                            .unwrap()
-                            .to_owned(),
+                        header("x-ms-cosmos-read-consistency-strategy").map(str::to_owned),
                         header("x-ms-session-token").is_some(),
                     ));
                 }
@@ -2041,31 +2039,19 @@ mod tests {
         .await
         .unwrap()
         .unwrap();
-        for (consistency, retain_header) in [
-            (Some("Eventual"), true),
-            (Some("ConsistentPrefix"), true),
-            (Some("BoundedStaleness"), true),
-            (Some("Strong"), true),
-            (Some("Session"), true),
-            (None, true),
-            (Some("Eventual"), false),
-            (Some("ConsistentPrefix"), false),
-            (Some("BoundedStaleness"), false),
+        for strategy in [
+            Some("Eventual"),
+            Some("LatestCommitted"),
+            Some("GlobalStrong"),
+            Some("Session"),
+            Some("Default"),
+            None,
         ] {
             let mut settings = RequestHeadersAndOptions::for_tests();
-            if let Some(level) = consistency {
-                settings.custom_headers.insert(
-                    HeaderName::from_static("x-ms-consistency-level"),
-                    HeaderValue::from_static(level),
-                );
-            }
-            settings.read_consistency_strategy = settings.parse_read_consistency().unwrap();
-            if !retain_header {
-                // Execution must use the parsed value, not parse the header again.
-                settings
-                    .custom_headers
-                    .remove(&HeaderName::from_static("x-ms-consistency-level"));
-            }
+            settings.read_consistency_strategy = strategy
+                .map(crate::runtime::read_consistency_from_str)
+                .transpose()
+                .unwrap();
             execute_item_on_driver(
                 driver.clone(),
                 "db".into(),
@@ -2085,15 +2071,12 @@ mod tests {
         assert_eq!(
             *observed.0.lock().unwrap(),
             vec![
-                ("Eventual".into(), false),
-                ("Eventual".into(), false),
-                ("LatestCommitted".into(), false),
-                ("GlobalStrong".into(), false),
-                ("Session".into(), true),
-                ("Session".into(), true),
-                ("Eventual".into(), false),
-                ("Eventual".into(), false),
-                ("LatestCommitted".into(), false),
+                (Some("Eventual".into()), false),
+                (Some("LatestCommitted".into()), false),
+                (Some("GlobalStrong".into()), false),
+                (Some("Session".into()), true),
+                (None, false),
+                (Some("Session".into()), true),
             ]
         );
     }
@@ -2128,10 +2111,7 @@ mod tests {
             }
         }
         crate::test_support::prepare_python();
-        for (level, expected) in [
-            ("ConsistentPrefix", "Eventual"),
-            ("BoundedStaleness", "LatestCommitted"),
-        ] {
+        for expected in ["Eventual", "LatestCommitted"] {
             let url = Url::parse("https://consistency-default.emulator.local").unwrap();
             let observed = Arc::new(Requests::default());
             let emulator = Arc::new(
@@ -2149,7 +2129,7 @@ mod tests {
                 PartitionKeyDefinition::from("/customerId"),
             );
             let runtime = emulator.runtime_builder().build().await.unwrap();
-            let strategy = crate::runtime::read_consistency_from_str(level).unwrap();
+            let strategy = crate::runtime::read_consistency_from_str(expected).unwrap();
             let driver = runtime
                 .create_driver(
                     DriverOptions::builder(AccountReference::with_account_key(
@@ -2182,10 +2162,12 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-            for override_level in [None, Some("Session"), None] {
+            for override_strategy in [None, Some("Session"), None] {
                 let mut settings = RequestHeadersAndOptions::for_tests();
-                settings.read_consistency_strategy =
-                    override_level.and_then(crate::runtime::read_consistency_from_str);
+                settings.read_consistency_strategy = override_strategy
+                    .map(crate::runtime::read_consistency_from_str)
+                    .transpose()
+                    .unwrap();
                 execute_item_on_driver(
                     driver.clone(),
                     "db".into(),

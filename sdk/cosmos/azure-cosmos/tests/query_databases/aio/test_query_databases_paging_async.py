@@ -3,7 +3,6 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-# Rust behavior test
 """Live async ``query_databases`` continuation behavior on the Rust backend.
 
 The account is shared; the query selects only the three databases this module
@@ -28,7 +27,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.cosmosEmulator]
 @pytest.fixture(scope="module")
 def database_ids():
     ids = ["rust_query_db_aio_{}_{}".format(index, uuid.uuid4().hex[:12]) for index in range(3)]
-    client = SyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+    client = SyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
     try:
         for database_id in ids:
             client.create_database(database_id)
@@ -45,14 +44,14 @@ def database_ids():
 async def test_continuation_token_replays_second_page_async_rust(database_ids):
     """With one database per page, the token saved after page one fetches the same second page again."""
     assert len(database_ids) == 3
-    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         page_headers = []
 
         async def consume(page):
             rows = [item async for item in page]
             assert (
                 page_headers[-1]["x-ms-activity-id"]
-                == client.client_connection.last_response_headers["x-ms-activity-id"]
+                == client.last_response_headers["x-ms-activity-id"]
             )
             return rows
 

@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Self-contained feed-range builders copied from tests/test_config.py."""
+"""Self-contained feed-range builders."""
 
 import base64
 import binascii

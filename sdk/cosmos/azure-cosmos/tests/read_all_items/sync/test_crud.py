@@ -1,12 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 """Sync ``test_query_iterable_functionality`` test against the
-``_backend="rust"`` path.
+Rust path.
 
 Self-contained: builds its own database + container in ``setUp`` and
-deletes them in ``tearDown``. The class name and method name match the
-source (apart from the method's ``_rust`` suffix) at ``tests/test_crud.py`` so test IDs
-differ by path and method suffix.
+deletes them in ``tearDown``.
 
 Run with::
 
@@ -29,8 +27,8 @@ class TestCRUDOperations(unittest.TestCase):
     def setUp(self) -> None:
         # Key client owns the database and container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
-        self.key_client = create_setup_client(_backend="rust", timeout=30)
-        self.client = create_data_client(_backend="rust", timeout=30)
+        self.key_client = create_setup_client(timeout=30)
+        self.client = create_data_client(timeout=30)
         self._db_id = "rust_read_all_crud_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         key_database = self.key_client.create_database(self._db_id)
@@ -64,7 +62,6 @@ class TestCRUDOperations(unittest.TestCase):
         partition key, so it is a whole-container read served through a live
         Rust read-many cursor. No continuation token is required between pages.
         """
-        # Source: tests/test_crud.py::TestCRUDOperations.test_query_iterable_functionality
         doc1 = self.container.create_item(body={"id": "doc1", "prop1": "value1", "pk": "pk"})
         doc2 = self.container.create_item(body={"id": "doc2", "prop1": "value2", "pk": "pk"})
         doc3 = self.container.create_item(body={"id": "doc3", "prop1": "value3", "pk": "pk"})

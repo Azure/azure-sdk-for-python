@@ -16,10 +16,9 @@ from create_container._setup import AsyncCreationCase
 @pytest.mark.cosmosEmulator
 class TestBackwardsCompatibilityAsync(AsyncCreationCase):
     def _create_client(self):
-        return create_setup_client_async(_backend="rust")
+        return create_setup_client_async()
 
     async def test_etag_match_condition_compatibility_async_rust(self):
-        # Source: tests/test_backwards_compatibility_async.py::TestBackwardsCompatibilityAsync.test_etag_match_condition_compatibility_async
         container = await self.test_db.create_container_if_not_exists(
             str(uuid.uuid4()),
             PartitionKey(path="/pk"),

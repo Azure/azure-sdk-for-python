@@ -19,6 +19,7 @@ the compiled module itself and are skipped when it is not built.
 from __future__ import annotations
 import ast
 from contextlib import contextmanager
+from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos._backend.capabilities import OperationRouting
 from common.request_preparation import call_create_item_helper
 from common.sdk_subprocess import sdk_python_command
@@ -76,18 +77,15 @@ from azure.cosmos._backend._binding_adapter_shared import (
     driver_transport_error_type,
     driver_unsupported_query_error_type,
 )
-from azure.cosmos._backend.constants import BACKEND_ENV_VAR, BACKEND_NAME_CORE_PYTHON, BACKEND_NAME_RUST
+from azure.cosmos._backend.constants import BACKEND_NAME_RUST
 from azure.cosmos._backend.client_config import build_client_config
 from azure.cosmos._backend import client_config as client_config_module
 from azure.cosmos._backend.credentials import resolve_credential
-from azure.cosmos._backend.factory import make_backend, resolve_backend_name
-from azure.cosmos._backend.legacy import LEGACY_BACKEND
+from azure.cosmos._backend.factory import make_backend
 from azure.cosmos._backend._async_credential_bridge import AsyncTokenCredentialBridge
 from azure.cosmos._backend.binding_adapter import BindingAdapter
-from azure.cosmos._helpers._item_arguments import get_selected_backend
 from azure.cosmos._helpers._item_operations import ItemHelper
 from azure.cosmos.aio._backend.factory import make_async_backend
-from azure.cosmos.aio._backend.legacy import ASYNC_LEGACY_BACKEND
 from azure.cosmos.aio._backend.binding_adapter import AsyncBindingAdapter
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -152,7 +150,7 @@ def test_client_headers_are_copied_and_call_headers_win_rust(factory):
     from azure.core.utils import CaseInsensitiveDict
 
     client_headers = {"X-Application": "client", "x-default-only": "retained"}
-    adapter = factory("rust", url="https://headers.example", credential="key", headers=client_headers)
+    adapter = factory(url="https://headers.example", credential="key", headers=client_headers)
     try:
         client_headers["X-Application"] = "next_request-mutation"
         prepared = PreparedRequest(
@@ -205,7 +203,7 @@ def test_client_headers_reach_single_and_paged_requests_rust(monkeypatch, asynch
 
     factory = make_async_backend if asynchronous else make_backend
     adapter = factory(
-        "rust", url="https://headers.example", credential="key",
+        url="https://headers.example", credential="key",
         headers={"X-Application": "client", "x-default-only": "retained"},
     )
     module = importlib.import_module(type(adapter).__module__)
@@ -275,7 +273,7 @@ def test_read_item_sends_client_and_call_headers_rust(monkeypatch, asynchronous,
     module = async_cosmos_client_module if asynchronous else sync_cosmos_client_module
     client_headers = {"x-application": "client"} if scope != "per_call" else {}
     call_headers = {"X-Application": "call"} if scope != "client_default" else {}
-    client = module.CosmosClient("https://headers.invalid", "ZmFrZQ==", _backend="rust", headers=client_headers)
+    client = module.CosmosClient("https://headers.invalid", "ZmFrZQ==", headers=client_headers)
     adapter = client._adapter
     compiled_module = importlib.import_module(type(adapter).__module__)._rust_module
     fake = AsyncMock if asynchronous else MagicMock
@@ -744,122 +742,245 @@ def test_only_allowed_files_import_guarded_names_rust(guarded_name, allowed_file
 
 
 # ---------------------------------------------------------------------------
-# Choosing a backend, and how bad input is rejected
+# Backend construction and public client configuration
 # ---------------------------------------------------------------------------
-#
-# The factory picks the backend in this order: the constructor argument, then
-# the COSMOS_BACKEND environment variable, then the default. The value must be
-# "core-python" or "rust"; anything else fails at construction so a typo does
-# not quietly fall back to the default.
 
 @pytest.mark.parametrize("factory,adapter_type", [
     (make_backend, BindingAdapter), (make_async_backend, AsyncBindingAdapter),
 ])
-def test_factory_default_returns_rust_backend_rust(monkeypatch, factory, adapter_type):
-    """With nothing set, both factories construct Rust adapters."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    backend = factory(None, url="https://default.invalid", credential="ZmFrZQ==")
+def test_factory_returns_rust_adapter(factory, adapter_type):
+    adapter = factory(url="https://default.invalid", credential="ZmFrZQ==")
     try:
-        assert isinstance(backend, adapter_type)
+        assert isinstance(adapter, adapter_type)
     finally:
-        closed = backend.close()
+        closed = adapter.close()
         if inspect.isawaitable(closed):
             asyncio.run(closed)
 
 
-@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
 @pytest.mark.parametrize("connection_string", [False, True])
-@pytest.mark.parametrize("environment,explicit,expected", [
-    (None, None, "rust"),
-    ("core-python", None, "core-python"),
-    ("rust", "core-python", "core-python"),
-    ("core-python", "rust", "rust"),
-    ("core-python", "", "rust"),
-])
-def test_public_client_default_and_private_selection_rust(
-    monkeypatch, asynchronous, connection_string, environment, explicit, expected,
-):
-    module = async_cosmos_client_module if asynchronous else sync_cosmos_client_module
-    if environment is None:
-        monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    else:
-        monkeypatch.setenv(BACKEND_ENV_VAR, environment)
-    connection = MagicMock()
-    monkeypatch.setattr(module, "CosmosClientConnection", connection)
-    options = {} if explicit is None else {"_backend": explicit}
+@pytest.mark.parametrize("value", [None, "rust", "unknown", "", object()])
+def test_public_client_rejects_backend_before_setup(monkeypatch, module, connection_string, value):
+    factory = MagicMock()
+    name = "make_backend" if module is sync_cosmos_client_module else "make_async_backend"
+    monkeypatch.setattr(module, name, factory)
+    with pytest.raises(TypeError, match="_backend"):
+        if connection_string:
+            module.CosmosClient.from_connection_string(
+                "AccountEndpoint=https://default.invalid;AccountKey=ZmFrZQ==;", _backend=value,
+            )
+        else:
+            module.CosmosClient("https://default.invalid", "ZmFrZQ==", _backend=value)
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
+@pytest.mark.parametrize("connection_string", [False, True])
+@pytest.mark.parametrize("environment", ["rust", "unknown"])
+def test_public_client_ignores_backend_environment(monkeypatch, module, connection_string, environment):
+    monkeypatch.setenv("COSMOS_BACKEND", environment)
     if connection_string:
-        client = module.CosmosClient.from_connection_string(
-            "AccountEndpoint=https://default.invalid;AccountKey=ZmFrZQ==;", **options
-        )
+        client = module.CosmosClient.from_connection_string("AccountEndpoint=https://default.invalid;AccountKey=ZmFrZQ==;")
     else:
-        client = module.CosmosClient("https://default.invalid", "ZmFrZQ==", **options)
+        client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
     try:
-        assert client._adapter.name == expected
-        assert connection.call_args.kwargs["_backend"] is client._adapter
+        assert client._adapter.name == "rust"
+        assert client._response_state is client._client_context.response_state
     finally:
         closed = client._adapter.close()
         if inspect.isawaitable(closed):
             asyncio.run(closed)
 
 
-def test_factory_env_var_picks_rust(monkeypatch):
-    """Setting the environment variable to "rust" builds a Rust backend.
-
-    It needs an endpoint and key, passed the same way the client passes them.
-    """
-    monkeypatch.setenv(BACKEND_ENV_VAR, BACKEND_NAME_RUST)
-    backend = make_backend(None, url="https://x.documents.azure.com", credential="k")
-    assert isinstance(backend, BindingAdapter)
-    assert backend.name == BACKEND_NAME_RUST
-
-
-def test_factory_kwarg_overrides_env_rust(monkeypatch):
-    """The constructor argument wins over the environment variable."""
-    monkeypatch.setenv(BACKEND_ENV_VAR, BACKEND_NAME_RUST)
-    backend = make_backend(BACKEND_NAME_CORE_PYTHON)
-    assert backend is LEGACY_BACKEND
-
-
-def test_factory_invalid_value_fails_loud_rust(monkeypatch):
-    """An unknown constructor value fails at construction."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    with pytest.raises(ValueError, match="Invalid backend"):
-        make_backend("turbo")
-
-
-def test_factory_invalid_env_var_fails_loud_rust(monkeypatch):
-    """An unknown environment-variable value fails at construction."""
-    monkeypatch.setenv(BACKEND_ENV_VAR, "turbo")
-    with pytest.raises(ValueError, match="Invalid backend"):
-        make_backend(None)
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
+def test_partition_delete_sends_full_key_and_reports_acceptance_rust(module, monkeypatch):
+    client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
+    try:
+        container = client.get_database_client("sales").get_container_client("orders")
+        mock_type = AsyncMock if module is async_cosmos_client_module else MagicMock
+        execute = mock_type(return_value=BackendResponse(202, headers={"x-ms-activity-id": "accepted"}))
+        monkeypatch.setattr(client._adapter, "execute", execute)
+        hook = MagicMock()
+        result = container.delete_all_items_by_partition_key(
+            ["customer-17", 0], response_hook=hook, excluded_locations=["West US"], throughput_bucket=3,
+        )
+        if inspect.isawaitable(result):
+            result = asyncio.run(result)
+        assert result is None
+        request = execute.call_args.args[0]
+        assert request.op == "delete_all_items_by_partition_key"
+        assert request.container_link == "dbs/sales/colls/orders"
+        assert json.loads(partition_key_header_text(request)) == ["customer-17", 0]
+        assert request.settings.excluded_locations == ("West US",)
+        assert request.settings.throughput_bucket == 3
+        hook.assert_called_once()
+        headers, body = hook.call_args.args
+        assert headers["x-ms-activity-id"] == "accepted" and body is None
+    finally:
+        closed = client.close()
+        if inspect.isawaitable(closed):
+            asyncio.run(closed)
 
 
-def test_client_without_credential_raises_rust(monkeypatch):
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
+@pytest.mark.parametrize(("kwargs", "timeout", "regions"), [
+    ({}, 30, None),
+    ({"feed_options": {"timeout": 12, "excludedLocations": ["West US"]}}, 12, ("West US",)),
+    ({"feed_options": {"timeout": 12, "excludedLocations": ["West US"]},
+      "request_options": {"timeout": 8, "excludedLocations": ["East US"]}}, 8, ("East US",)),
+    ({"request_options": {"timeout": 8, "excludedLocations": ["East US"]},
+      "timeout": 4, "excluded_locations": []}, 4, ()),
+])
+def test_cold_partition_delete_shares_deadline_and_regions_rust(module, kwargs, timeout, regions, monkeypatch):
+    client = module.CosmosClient("https://default.invalid", "ZmFrZQ==", timeout=30)
+    try:
+        container = client.get_database_client("sales").get_container_client("orders")
+        mock_type = AsyncMock if module is async_cosmos_client_module else MagicMock
+        execute = mock_type(side_effect=[
+            BackendResponse(200, body=b'{"partitionKey":{"paths":["/customer"]}}'),
+            BackendResponse(202),
+        ])
+        monkeypatch.setattr(client._adapter, "execute", execute)
+        hook = MagicMock()
+        start = time.monotonic()
+        result = container.delete_all_items_by_partition_key(NonePartitionKeyValue, response_hook=hook, **kwargs)
+        if inspect.isawaitable(result):
+            asyncio.run(result)
+        read, delete = execute.call_args_list
+        assert [read.args[0].op, delete.args[0].op] == ["read_container", "delete_all_items_by_partition_key"]
+        for call in (read, delete):
+            assert call.args[0].settings.timeout_seconds == timeout
+            assert call.args[0].settings.excluded_locations == regions
+        assert start + timeout <= read.kwargs["deadline"] == delete.kwargs["deadline"] <= time.monotonic() + timeout
+        hook.assert_called_once()
+    finally:
+        closed = client.close()
+        if inspect.isawaitable(closed):
+            asyncio.run(closed)
+
+
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
+def test_cold_partition_delete_stops_after_metadata_exhausts_timeout_rust(module, monkeypatch):
+    from azure.cosmos import _operation_deadline
+    from azure.cosmos.exceptions import CosmosClientTimeoutError
+
+    client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
+    try:
+        container = client.get_database_client("sales").get_container_client("orders")
+        mock_type = AsyncMock if module is async_cosmos_client_module else MagicMock
+
+        def late_read(request, *, deadline):
+            assert request.op == "read_container"
+            monkeypatch.setattr(_operation_deadline, "time", SimpleNamespace(monotonic=lambda: time.monotonic() + 10))
+            return BackendResponse(200, body=b'{"partitionKey":{"paths":["/customer"]}}')
+
+        execute = mock_type(side_effect=late_read)
+        monkeypatch.setattr(client._adapter, "execute", execute)
+        hook = MagicMock()
+        with pytest.raises(CosmosClientTimeoutError):
+            result = container.delete_all_items_by_partition_key(NonePartitionKeyValue, timeout=1, response_hook=hook)
+            if inspect.isawaitable(result):
+                asyncio.run(result)
+        execute.assert_called_once()
+        hook.assert_not_called()
+    finally:
+        closed = client.close()
+        if inspect.isawaitable(closed):
+            asyncio.run(closed)
+
+
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
+def test_partition_delete_match_conditions_rust(module, monkeypatch):
+    from azure.core import MatchConditions
+
+    client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
+    try:
+        container = client.get_database_client("sales").get_container_client("orders")
+        mock_type = AsyncMock if module is async_cosmos_client_module else MagicMock
+        execute = mock_type(return_value=BackendResponse(202))
+        monkeypatch.setattr(client._adapter, "execute", execute)
+
+        def delete(**kwargs):
+            result = container.delete_all_items_by_partition_key("customer", **kwargs)
+            return asyncio.run(result) if inspect.isawaitable(result) else result
+
+        delete(etag=None, match_condition=None)
+        settings = execute.call_args.args[0].settings.item
+        assert (settings.if_match, settings.if_none_match) == (None, None)
+        for condition, expected in (
+            (MatchConditions.IfNotModified, ('"v1"', None)),
+            (MatchConditions.IfModified, (None, '"v1"')),
+        ):
+            with pytest.warns(DeprecationWarning) as warnings:
+                delete(etag='"v1"', match_condition=condition)
+            assert len(warnings) == 2
+            settings = execute.call_args.args[0].settings.item
+            assert (settings.if_match, settings.if_none_match) == expected
+
+        execute.reset_mock()
+        with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="without 'match_condition'"):
+            delete(etag='"v1"')
+        execute.assert_not_called()
+    finally:
+        closed = client.close()
+        if inspect.isawaitable(closed):
+            asyncio.run(closed)
+
+
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
+@pytest.mark.parametrize(("kwargs", "option"), [
+    ({"availability_strategy": True}, "availability_strategy"),
+    ({"request_options": {"retry_write": 1}}, "retry_write"),
+    ({"feed_options": {"raw_response_hook": None}}, "raw_response_hook"),
+    ({"raw_request_hook": None}, "raw_request_hook"),
+    ({"initial_headers": {"X-MS-DocumentDB-Pre-Trigger-Include": "audit"}}, "(?i)pre-trigger"),
+    ({"transport": object()}, "transport"),
+])
+def test_partition_delete_rejects_options_before_metadata_rust(module, kwargs, option, monkeypatch):
+    from azure.cosmos.partition_key import NonePartitionKeyValue
+
+    client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
+    try:
+        container = client.get_database_client("sales").get_container_client("orders")
+        no_io = MagicMock(side_effect=AssertionError("Unsupported options must not send a request"))
+        monkeypatch.setattr(container, "_get_properties", no_io)
+        monkeypatch.setattr(client._adapter, "execute", no_io)
+        with pytest.raises(TypeError, match=option):
+            result = container.delete_all_items_by_partition_key(NonePartitionKeyValue, **kwargs)
+            if inspect.isawaitable(result):
+                asyncio.run(result)
+        no_io.assert_not_called()
+    finally:
+        closed = client.close()
+        if inspect.isawaitable(closed):
+            asyncio.run(closed)
+
+
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
+@pytest.mark.parametrize("missing_module", [False, True])
+def test_partition_delete_requires_native_export_rust(module, missing_module, monkeypatch):
+    client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
+    try:
+        container = client.get_database_client("sales").get_container_client("orders")
+        adapter_module = importlib.import_module(type(client._adapter).__module__)
+        monkeypatch.setattr(adapter_module, "_rust_module", None if missing_module else SimpleNamespace())
+        with pytest.raises(ImportError if missing_module else RuntimeError,
+                           match=r"compiled.*azure\.cosmos\._rust") as error:
+            result = container.delete_all_items_by_partition_key("customer-17")
+            if inspect.isawaitable(result):
+                asyncio.run(result)
+        assert not isinstance(error.value, NotImplementedError)
+    finally:
+        closed = client.close()
+        if inspect.isawaitable(closed):
+            asyncio.run(closed)
+
+
+def test_client_without_credential_raises_rust():
     """Creating a client with no credential raises ValueError."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     with pytest.raises(ValueError, match="master-key credential"):
-        make_backend(BACKEND_NAME_RUST, url="https://x.documents.azure.com", credential=None)
-
-
-def test_async_factory_returns_async_backends_rust(monkeypatch):
-    """The async factory returns concrete legacy and Rust backends."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    assert make_async_backend(BACKEND_NAME_CORE_PYTHON) is ASYNC_LEGACY_BACKEND
-    assert isinstance(
-        make_async_backend(
-            BACKEND_NAME_RUST,
-            url="https://x.documents.azure.com",
-            credential="k",
-        ),
-        AsyncBindingAdapter,
-    )
-
-
-def test_async_factory_invalid_value_fails_loud_rust(monkeypatch):
-    """The async factory rejects bad input the same way the sync one does."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    with pytest.raises(ValueError, match="Invalid backend"):
-        make_async_backend("turbo")
+        make_backend(url="https://x.documents.azure.com", credential=None)
 
 
 # ---------------------------------------------------------------------------
@@ -946,11 +1067,10 @@ def test_container_metadata_raises_when_function_missing_rust(monkeypatch):
 
 
 def test_query_items_sends_query_to_compiled_module_rust(monkeypatch):
-    """A query sent through execute_pages reaches query_items in the compiled
-    module, and the page and continuation token come back."""
+    """Fetch an item query page with its cursor and return the continuation."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
-    fake_module.query_items.return_value = (
+    fake_module.fetch_page_with_cursor.return_value = (
         200,
         0,
         {"x-ms-continuation": "ct-1"},
@@ -963,12 +1083,14 @@ def test_query_items_sends_query_to_compiled_module_rust(monkeypatch):
         op=OP_QUERY_ITEMS,
         container_link="dbs/d/colls/c",
         query="SELECT * FROM c",
+        cursor=SimpleNamespace(has_more=True, continuation_supported=True),
         partition_key=key_from_header_text('["a"]', extract=False),
         headers={},
     )
     pages = list(adapter.execute_pages(prepared))
 
-    sent_request = fake_module.query_items.call_args.args[1]
+    _, sent_request, cursor = fake_module.fetch_page_with_cursor.call_args.args
+    assert cursor is prepared.cursor
     assert sent_request.op == OP_QUERY_ITEMS
     assert sent_request.body_bytes == b'{"query":"SELECT * FROM c"}'
     assert pages[0].status_code == 200
@@ -980,7 +1102,7 @@ def test_paged_operations_are_not_single_response_operations_rust():
     """Operations that return pages are only sent through execute_pages, never
     through execute.
 
-    read_items, read_all_items and change feed always use a saved position
+    Item queries, read_items, read_all_items and change feed always use a saved position
     (cursor) between pages, so they only use fetch_page_with_cursor.
     """
     assert OP_QUERY_ITEMS not in OP_TO_BINDING_FUNCTION_NAME
@@ -992,7 +1114,6 @@ def test_paged_operations_are_not_single_response_operations_rust():
     assert OP_QUERY_CONTAINERS not in OP_TO_BINDING_FUNCTION_NAME
     assert "query_items_change_feed" not in OP_TO_BINDING_FUNCTION_NAME
     assert STATELESS_PAGE_BINDING_FUNCTION_NAMES == {
-        OP_QUERY_ITEMS: "query_items",
         OP_LIST_DATABASES: "list_databases",
         OP_QUERY_DATABASES: "query_databases",
         OP_LIST_CONTAINERS: "list_containers",
@@ -1017,7 +1138,7 @@ def test_unsupported_query_raises_unsupported_query_error_rust(monkeypatch):
 
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
-    fake_module.query_items.side_effect = _UnsupportedQueryFeatureError(
+    fake_module.fetch_page_with_cursor.side_effect = _UnsupportedQueryFeatureError(
         "unsupported query feature"
     )
     monkeypatch.setattr("azure.cosmos._backend.binding_adapter._rust_module", fake_module)
@@ -1031,15 +1152,16 @@ def test_unsupported_query_raises_unsupported_query_error_rust(monkeypatch):
         op=OP_QUERY_ITEMS,
         container_link="dbs/d/colls/c",
         query="SELECT VALUE COUNT(1) FROM c",
+        cursor=SimpleNamespace(has_more=False, continuation_supported=True),
     )
 
     with pytest.raises(UnsupportedQueryError):
         list(adapter.execute_pages(prepared))
 
 
-@pytest.mark.parametrize("op", [OP_READ_ITEMS, OP_READ_ALL_ITEMS])
-def test_read_items_without_cursor_is_rejected_rust(monkeypatch, op):
-    """read_items and read_all_items must use a cursor.
+@pytest.mark.parametrize("op", [OP_QUERY_ITEMS, OP_READ_ITEMS, OP_READ_ALL_ITEMS])
+def test_item_feed_without_cursor_is_rejected_rust(monkeypatch, op):
+    """Item feeds must use a cursor.
 
     Without one, the adapter raises PagePreflightError and calls nothing in the
     compiled module, even if an older build still has a function with that name.
@@ -1393,11 +1515,10 @@ def test_async_container_metadata_raises_when_function_missing_rust(monkeypatch)
 
 # The async versions of the tests above.
 def test_async_query_items_sends_query_to_compiled_module_rust(monkeypatch):
-    """A query sent through the async execute_pages reaches query_items_async in
-    the compiled module, and the page and continuation token come back."""
+    """Fetch an async item query page with its cursor and return the continuation."""
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
-    fake_module.query_items_async = AsyncMock(
+    fake_module.fetch_page_with_cursor_async = AsyncMock(
         return_value=(200, 0, {"x-ms-continuation": "ct-1"}, b'{"Documents":[{"id":"x"}]}')
     )
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
@@ -1408,11 +1529,13 @@ def test_async_query_items_sends_query_to_compiled_module_rust(monkeypatch):
             op=OP_QUERY_ITEMS,
             container_link="dbs/d/colls/c",
             query="SELECT * FROM c",
+            cursor=SimpleNamespace(has_more=True, continuation_supported=True),
             partition_key=key_from_header_text('["a"]', extract=False),
             headers={},
         )
         pages = [page async for page in adapter.execute_pages(prepared)]
-        sent_request = fake_module.query_items_async.await_args.args[1]
+        _, sent_request, cursor = fake_module.fetch_page_with_cursor_async.await_args.args
+        assert cursor is prepared.cursor
         assert sent_request.op == OP_QUERY_ITEMS
         assert sent_request.body_bytes == b'{"query":"SELECT * FROM c"}'
         assert pages[0].status_code == 200
@@ -1422,10 +1545,9 @@ def test_async_query_items_sends_query_to_compiled_module_rust(monkeypatch):
     asyncio.run(_run())
 
 
-@pytest.mark.parametrize("op", [OP_READ_ITEMS, OP_READ_ALL_ITEMS])
-def test_async_read_items_without_cursor_is_rejected_rust(monkeypatch, op):
-    """The async adapter also rejects read_items and read_all_items without a
-    cursor, and calls nothing in the compiled module."""
+@pytest.mark.parametrize("op", [OP_QUERY_ITEMS, OP_READ_ITEMS, OP_READ_ALL_ITEMS])
+def test_async_item_feed_without_cursor_is_rejected_rust(monkeypatch, op):
+    """The async adapter rejects cursor-less item feeds before calling the binding."""
     fake_module = MagicMock()
     setattr(fake_module, f"{op}_async", AsyncMock())
     fake_module.fetch_page_with_cursor_async = AsyncMock()
@@ -1458,7 +1580,7 @@ def test_async_unsupported_query_raises_unsupported_query_error_rust(monkeypatch
 
     fake_module = MagicMock()
     fake_module.acquire_driver_handle.return_value = "handle-1"
-    fake_module.query_items_async = AsyncMock(
+    fake_module.fetch_page_with_cursor_async = AsyncMock(
         side_effect=_UnsupportedQueryFeatureError("unsupported query feature")
     )
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
@@ -1475,6 +1597,7 @@ def test_async_unsupported_query_raises_unsupported_query_error_rust(monkeypatch
             op=OP_QUERY_ITEMS,
             container_link="dbs/d/colls/c",
             query="SELECT * FROM c ORDER BY c.ts",
+            cursor=SimpleNamespace(has_more=False, continuation_supported=True),
         )
         with pytest.raises(UnsupportedQueryError):
             [page async for page in adapter.execute_pages(prepared)]
@@ -2448,12 +2571,10 @@ def test_client_config_cannot_be_changed_rust():
         setattr(config, "preferred_locations", ("East US",))
 
 
-def test_factory_passes_preferred_locations_to_adapter_rust(monkeypatch):
+def test_factory_passes_preferred_locations_to_adapter_rust():
     """make_backend puts preferred_locations into the adapter's client config.
     With no locations, the config is None."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     with_locations = make_backend(
-        BACKEND_NAME_RUST,
         url="https://x.documents.azure.com",
         credential="k",
         preferred_locations=["West US", "East US"],
@@ -2464,17 +2585,15 @@ def test_factory_passes_preferred_locations_to_adapter_rust(monkeypatch):
     )
 
     without_locations = make_backend(
-        BACKEND_NAME_RUST, url="https://y.documents.azure.com", credential="k"
+        url="https://y.documents.azure.com", credential="k"
     )
     assert isinstance(without_locations, BindingAdapter)
     assert without_locations._client_config is None
 
 
-def test_async_factory_passes_preferred_locations_to_adapter_rust(monkeypatch):
+def test_async_factory_passes_preferred_locations_to_adapter_rust():
     """The async factory carries preferred_locations the same way."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     adapter = make_async_backend(
-        BACKEND_NAME_RUST,
         url="https://x.documents.azure.com",
         credential="k",
         preferred_locations=["West US"],
@@ -2485,14 +2604,12 @@ def test_async_factory_passes_preferred_locations_to_adapter_rust(monkeypatch):
     )
 
 
-def test_factory_passes_runtime_to_adapter_rust(monkeypatch):
+def test_factory_passes_runtime_to_adapter_rust():
     """make_backend gives the adapter the runtime that was passed in. Connection
     settings such as timeouts stay on the runtime, so the client config stays None."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
         connection_timeout=2.5, data_http_request_timeout=45))
     adapter = make_backend(
-        BACKEND_NAME_RUST,
         url="https://timeouts-sync.documents.azure.com",
         credential="k",
         runtime=runtime,
@@ -2503,14 +2620,12 @@ def test_factory_passes_runtime_to_adapter_rust(monkeypatch):
     adapter.close()
 
 
-def test_async_factory_passes_runtime_to_adapter_rust(monkeypatch):
+def test_async_factory_passes_runtime_to_adapter_rust():
     """make_async_backend also gives the adapter the runtime that was passed in,
     and the client config stays None."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
         connection_timeout=1.5, data_http_request_timeout=30))
     adapter = make_async_backend(
-        BACKEND_NAME_RUST,
         url="https://timeouts-async.documents.azure.com",
         credential="k",
         runtime=runtime,
@@ -2527,24 +2642,22 @@ def test_async_factory_passes_runtime_to_adapter_rust(monkeypatch):
 async def test_client_construction_logs_only_at_debug_rust(monkeypatch, caplog, asynchronous, log_level):
     """Creating a client writes one log line at DEBUG level, and nothing at INFO level."""
     module = async_cosmos_client_module if asynchronous else sync_cosmos_client_module
-    monkeypatch.setattr(module, "CosmosClientConnection", MagicMock())
     with caplog.at_level(log_level, logger=module.__name__):
         client = module.CosmosClient(
             "https://client-logging.documents.azure.com",
             "key",
-            _backend=BACKEND_NAME_RUST,
         )
     try:
         records = [
             record for record in caplog.records
             if record.name == module.__name__
-            and record.msg == "Cosmos client constructed with default backend=%s"
+            and record.msg == "Cosmos client constructed with backend=%s"
         ]
         if log_level == logging.DEBUG:
             assert len(records) == 1
             assert records[0].levelno == logging.DEBUG
             assert records[0].getMessage() == (
-                f"Cosmos client constructed with default backend={client._adapter.name}"
+                f"Cosmos client constructed with backend={client._adapter.name}"
             )
         else:
             assert records == []
@@ -2557,13 +2670,9 @@ async def test_client_construction_logs_only_at_debug_rust(monkeypatch, caplog, 
 
 def test_client_without_settings_has_no_client_config_rust(monkeypatch):
     """A client created with no extra settings has no client config (None)."""
-    monkeypatch.setattr(
-        sync_cosmos_client_module, "CosmosClientConnection", MagicMock()
-    )
     client = sync_cosmos_client_module.CosmosClient(
         "https://client-sync.documents.azure.com",
         "key",
-        _backend=BACKEND_NAME_RUST,
     )
     assert client._adapter._client_config is None
     client._adapter.close()
@@ -2573,15 +2682,11 @@ def test_client_without_settings_has_no_client_config_rust(monkeypatch):
 async def test_async_client_keeps_runtime_passed_in_rust(monkeypatch):
     """An async client created with runtime= keeps that runtime, and its client
     config stays None."""
-    monkeypatch.setattr(
-        async_cosmos_client_module, "CosmosClientConnection", MagicMock()
-    )
     runtime = await CosmosRuntime.create_async(connection_pool=ConnectionPoolOptions(
         connection_timeout=2, data_http_request_timeout=30))
     client = async_cosmos_client_module.CosmosClient(
         "https://client-async.documents.azure.com",
         "key",
-        _backend=BACKEND_NAME_RUST,
         runtime=runtime,
     )
     assert client._adapter._runtime is runtime
@@ -2808,11 +2913,10 @@ def test_client_keeps_hedging_setting_rust(module, extra_options, options, thres
     threshold unset, which means hedging is off. preferred_locations is kept too,
     and no handle is opened.
     """
-    monkeypatch.setattr(module, "CosmosClientConnection", MagicMock())
     strategy_validator = MagicMock(wraps=client_config_module.CrossRegionHedgingStrategy)
     monkeypatch.setattr(client_config_module, "CrossRegionHedgingStrategy", strategy_validator)
     client = module.CosmosClient(
-        "https://hedging.invalid", "ZmFrZQ==", _backend="rust", **extra_options, **options
+        "https://hedging.invalid", "ZmFrZQ==", **extra_options, **options
     )
     try:
         config = client._adapter._client_config
@@ -2844,7 +2948,7 @@ def test_build_client_config_combines_all_settings_rust():
         throttling_max_retry_wait_time_seconds=12,
         availability_strategy={"threshold_ms": 25},
         user_agent_suffix="checkout-westus2",
-        consistency_level="Eventual",
+        read_consistency_strategy="Eventual",
         operation_timeout_seconds=2.5,
     )
     assert config == PreparedClientConfig(
@@ -2854,7 +2958,7 @@ def test_build_client_config_combines_all_settings_rust():
         throttling_max_retry_wait_time_seconds=12,
         hedging_threshold_ms=25,
         user_agent_suffix="checkout-westus2",
-        consistency_level="Eventual",
+        read_consistency_strategy="Eventual",
         operation_timeout_seconds=2.5,
     )
 
@@ -2887,24 +2991,9 @@ def test_build_client_config_empty_user_agent_suffix_is_none_rust():
     assert build_client_config(None, user_agent_suffix=None) is None
 
 
-@pytest.mark.parametrize("level", ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"])
-def test_build_client_config_carries_supported_consistency_level_rust(level):
-    """Each supported consistency level is stored in the config."""
-    config = build_client_config(None, consistency_level=level)
-    assert config == PreparedClientConfig(consistency_level=level)
-
-
-def test_build_client_config_only_consistency_still_builds_config_rust():
-    """A consistency setting alone produces a config rather than None."""
-    config = build_client_config(None, consistency_level="Session")
-    assert isinstance(config, PreparedClientConfig)
-    assert config.consistency_level == "Session"
-
-
 def test_build_client_config_no_consistency_carries_nothing_rust():
-    """A missing or empty consistency level gives no config (None)."""
-    assert build_client_config(None, consistency_level=None) is None
-    assert build_client_config(None, consistency_level="") is None
+    """Omitting the strategy leaves the driver's setting untouched."""
+    assert build_client_config(None, read_consistency_strategy=None) is None
 
 
 @pytest.mark.parametrize(
@@ -2955,35 +3044,37 @@ def test_settings_check_error_is_raised_unchanged_rust(monkeypatch):
     settings_check.assert_called_once_with(config)
 
 
-@pytest.mark.parametrize("level", ["Nonsense", "LatestCommitted", "GlobalStrong", "Default", "eventual"])
-def test_build_client_config_rejects_unknown_consistency_level_rust(level):
-    """An unknown consistency level raises ValueError. Names are case-sensitive,
-    so "eventual" is rejected."""
-    with pytest.raises(ValueError, match="not a recognized Cosmos consistency level"):
-        build_client_config(None, consistency_level=level)
+@pytest.mark.parametrize("strategy,error", [
+    ("ConsistentPrefix", ValueError), ("BoundedStaleness", ValueError), ("Strong", ValueError),
+    ("eventual", ValueError), ("", ValueError), (False, TypeError), ([], TypeError),
+])
+def test_build_client_config_rejects_invalid_read_consistency_strategy_rust(strategy, error):
+    with pytest.raises(error, match="read_consistency_strategy"):
+        build_client_config(None, read_consistency_strategy=strategy)
 
 
-@pytest.mark.parametrize("factory", [make_backend, make_async_backend])
-@pytest.mark.parametrize("level", ["Eventual", "ConsistentPrefix", "Session", "BoundedStaleness", "Strong"])
-def test_factories_keep_consistency_level_rust(factory, level):
-    """Both factories store the consistency level in the client config without
-    opening a handle."""
-    adapter = factory(
-        BACKEND_NAME_RUST,
-        url="https://consistency.documents.azure.com",
-        credential="key",
-        consistency_level=level,
+@pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
+@pytest.mark.parametrize("strategy", ["Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
+def test_clients_keep_read_consistency_strategy_rust(module, strategy):
+    """Client defaults go to the driver, never into default request headers."""
+    client = module.CosmosClient(
+        "https://consistency.documents.azure.com", "key", read_consistency_strategy=strategy,
     )
-    assert adapter._client_config.consistency_level == level
-    assert adapter._driver_handle is None
+    try:
+        assert client._adapter._client_config.read_consistency_strategy == strategy
+        assert client._adapter._driver_handle is None
+        assert "x-ms-consistency-level" not in client._client_context.default_headers
+        assert "x-ms-cosmos-read-consistency-strategy" not in client._client_context.default_headers
+    finally:
+        result = client.close()
+        if inspect.isawaitable(result):
+            asyncio.run(result)
 
 
-def test_factory_passes_all_settings_to_adapter_rust(monkeypatch):
+def test_factory_passes_all_settings_to_adapter_rust():
     """make_backend puts every supported client setting into the adapter's
     client config."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     adapter = make_backend(
-        BACKEND_NAME_RUST,
         url="https://x.documents.azure.com",
         credential="k",
         excluded_locations=["Central US"],
@@ -2991,7 +3082,7 @@ def test_factory_passes_all_settings_to_adapter_rust(monkeypatch):
         throttling_max_retry_wait_time_seconds=20,
         availability_strategy=True,
         user_agent_suffix="checkout-westus2",
-        consistency_level="Eventual",
+        read_consistency_strategy="Eventual",
     )
     assert isinstance(adapter, BindingAdapter)
     assert adapter._client_config == PreparedClientConfig(
@@ -3000,49 +3091,44 @@ def test_factory_passes_all_settings_to_adapter_rust(monkeypatch):
         throttling_max_retry_wait_time_seconds=20,
         hedging_threshold_ms=500,
         user_agent_suffix="checkout-westus2",
-        consistency_level="Eventual",
+        read_consistency_strategy="Eventual",
     )
 
 
-def test_async_factory_passes_all_settings_to_adapter_rust(monkeypatch):
+def test_async_factory_passes_all_settings_to_adapter_rust():
     """The async factory carries the same settings the same way."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     adapter = make_async_backend(
-        BACKEND_NAME_RUST,
         url="https://x.documents.azure.com",
         credential="k",
         excluded_locations=["Central US", "East US"],
         availability_strategy={"threshold_ms": 15},
         user_agent_suffix="reporting-eastus",
-        consistency_level="Session",
+        read_consistency_strategy="Session",
     )
     assert isinstance(adapter, AsyncBindingAdapter)
     assert adapter._client_config == PreparedClientConfig(
         excluded_locations=("Central US", "East US"),
         hedging_threshold_ms=15,
         user_agent_suffix="reporting-eastus",
-        consistency_level="Session",
+        read_consistency_strategy="Session",
     )
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-@pytest.mark.parametrize("backend", [BACKEND_NAME_CORE_PYTHON, BACKEND_NAME_RUST])
-async def test_client_has_no_get_database_account_rust(monkeypatch, asynchronous, backend):
+async def test_client_has_no_get_database_account_rust(monkeypatch, asynchronous):
     """CosmosClient has no get_database_account or _get_database_account method, and
     creating a client does not read the account."""
     module = async_cosmos_client_module if asynchronous else sync_cosmos_client_module
-    connection = MagicMock()
-    monkeypatch.setattr(module, "CosmosClientConnection", MagicMock(return_value=connection))
     client = module.CosmosClient(
-        "https://account-surface.documents.azure.com", "key", _backend=backend,
+        "https://account-surface.documents.azure.com", "key",
     )
     try:
         for name in ("get_database_account", "_get_database_account"):
             assert not hasattr(module.CosmosClient, name)
             with pytest.raises(AttributeError, match=name):
                 getattr(client, name)
-        connection.GetDatabaseAccount.assert_not_called()
+        assert client._adapter._driver_handle is None
     finally:
         if asynchronous:
             await client._adapter.close()
@@ -3277,12 +3363,10 @@ def test_resolve_credential_permission_list_is_rejected_rust():
     assert "intentionally excluded" in str(error.value)
 
 
-def test_factory_passes_sync_token_credential_to_adapter_rust(monkeypatch):
+def test_factory_passes_sync_token_credential_to_adapter_rust():
     """make_backend gives the adapter the sync token credential and no account key."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     credential = _SyncTokenCredential()
     adapter = make_backend(
-        BACKEND_NAME_RUST,
         url="https://x.documents.azure.com",
         credential=credential,
     )
@@ -3291,12 +3375,10 @@ def test_factory_passes_sync_token_credential_to_adapter_rust(monkeypatch):
     assert adapter._token_credential is credential
 
 
-def test_async_factory_passes_sync_token_credential_to_adapter_rust(monkeypatch):
+def test_async_factory_passes_sync_token_credential_to_adapter_rust():
     """The async factory carries a sync token credential the same way."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     credential = _SyncTokenCredential()
     adapter = make_async_backend(
-        BACKEND_NAME_RUST,
         url="https://x.documents.azure.com",
         credential=credential,
     )
@@ -3305,25 +3387,21 @@ def test_async_factory_passes_sync_token_credential_to_adapter_rust(monkeypatch)
     assert adapter._token_credential is credential
 
 
-def test_factory_rejects_async_token_credential_rust(monkeypatch):
+def test_factory_rejects_async_token_credential_rust():
     """make_backend (used by the sync client) raises TypeError for an async credential."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     credential = _AsyncTokenCredential()
     with pytest.raises(TypeError, match="Synchronous CosmosClient"):
         make_backend(
-            BACKEND_NAME_RUST,
             url="https://x.documents.azure.com",
             credential=credential,
         )
 
 
-def test_async_factory_keeps_async_credential_rust(monkeypatch):
+def test_async_factory_keeps_async_credential_rust():
     """make_async_backend keeps an async credential as it is, even when no event loop
     is running yet."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
     credential = _AsyncTokenCredential()
     adapter = make_async_backend(
-        BACKEND_NAME_RUST,
         url="https://x.documents.azure.com",
         credential=credential,
     )
@@ -3384,7 +3462,6 @@ def _make_container_with_adapter(adapter):
     """Build a ContainerProxy that uses the given adapter and a fake connection."""
     fake_connection = MagicMock()
     fake_connection._backend = adapter
-    from azure.cosmos._helpers._client_context import CosmosClientContext
     return ContainerProxy(fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(adapter))
 
 
@@ -3420,7 +3497,7 @@ def test_container_without_client_context_raises_rust():
     is used."""
     fake_connection = MagicMock(spec=[])  # a connection with no adapter
     container = ContainerProxy(fake_connection, "dbs/test", "test")
-    with pytest.raises(RuntimeError, match="context supplied by CosmosClient"):
+    with pytest.raises(RuntimeError, match="obtained from a CosmosClient"):
         container.create_item(body={"id": "x", "pk": "a"})
 
 
@@ -3435,7 +3512,6 @@ def test_async_container_call_reaches_compiled_module_rust(monkeypatch):
     fake_connection = MagicMock()
     fake_connection._backend = _new_async_adapter()
     try:
-        from azure.cosmos._helpers._client_context import CosmosClientContext
         container = AsyncContainerProxy(
             fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
         )
@@ -3467,13 +3543,10 @@ def test_container_read_feed_ranges_sends_request_rust(monkeypatch):
 
     container = _make_container_with_adapter(_new_adapter())
     try:
-        container.client_connection._routing_map_provider = MagicMock()
 
         feed_ranges = list(container.read_feed_ranges(force_refresh=True))
         assert len(feed_ranges) == 1
         assert fake_module.read_feed_ranges.called
-        assert not container.client_connection.refresh_routing_map_provider.called
-        assert not container.client_connection._routing_map_provider.get_overlapping_ranges.called
 
         sent_request = fake_module.read_feed_ranges.call_args.args[1]
         assert sent_request.op == OP_READ_FEED_RANGES
@@ -3498,10 +3571,6 @@ def test_container_read_feed_ranges_with_unsupported_option_raises_rust(monkeypa
 
     container = _make_container_with_adapter(_new_adapter())
     try:
-        container.client_connection._routing_map_provider = MagicMock()
-        container.client_connection._routing_map_provider.get_overlapping_ranges.return_value = [
-            {"id": "0", "minInclusive": "", "maxExclusive": "FF"}
-        ]
         container._get_properties_with_options = MagicMock(return_value={})
         setattr(
             container,
@@ -3513,8 +3582,6 @@ def test_container_read_feed_ranges_with_unsupported_option_raises_rust(monkeypa
             list(container.read_feed_ranges(force_refresh=True, excluded_locations=["West US"]))
         assert not fake_module.read_feed_ranges.called
         container._get_properties_with_options.assert_not_called()
-        container.client_connection.refresh_routing_map_provider.assert_not_called()
-        container.client_connection._routing_map_provider.get_overlapping_ranges.assert_not_called()
     finally:
         container._client_context.adapter.close()
 
@@ -3552,13 +3619,9 @@ def test_async_container_read_feed_ranges_sends_request_rust(monkeypatch):
     fake_connection = MagicMock()
     fake_connection._backend = _new_async_adapter()
     try:
-        fake_connection._routing_map_provider = MagicMock()
-        fake_connection.refresh_routing_map_provider = AsyncMock()
-        container = AsyncContainerProxy.__new__(AsyncContainerProxy)
-        container.client_connection = fake_connection
-        container.id = "test"
-        container.database_link = "dbs/test"
-        container.container_link = "dbs/test/colls/test"
+        container = AsyncContainerProxy(
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+        )
 
         async def _run():
             return [feed_range async for feed_range in container.read_feed_ranges(force_refresh=True)]
@@ -3566,8 +3629,6 @@ def test_async_container_read_feed_ranges_sends_request_rust(monkeypatch):
         feed_ranges = asyncio.run(_run())
         assert len(feed_ranges) == 1
         assert fake_module.read_feed_ranges_async.await_count == 1
-        fake_connection.refresh_routing_map_provider.assert_not_awaited()
-        assert not fake_connection._routing_map_provider.get_overlapping_ranges.called
 
         sent_request = fake_module.read_feed_ranges_async.await_args.args[1]
         assert sent_request.op == OP_READ_FEED_RANGES
@@ -3594,16 +3655,9 @@ def test_async_container_read_feed_ranges_with_unsupported_option_raises_rust(mo
     fake_connection = MagicMock()
     fake_connection._backend = _new_async_adapter()
     try:
-        fake_connection._routing_map_provider = MagicMock()
-        fake_connection._routing_map_provider.get_overlapping_ranges = AsyncMock(
-            return_value=[{"id": "0", "minInclusive": "", "maxExclusive": "FF"}]
+        container = AsyncContainerProxy(
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
         )
-        fake_connection.refresh_routing_map_provider = AsyncMock()
-        container = AsyncContainerProxy.__new__(AsyncContainerProxy)
-        container.client_connection = fake_connection
-        container.id = "test"
-        container.database_link = "dbs/test"
-        container.container_link = "dbs/test/colls/test"
         container._get_properties_with_options = AsyncMock(return_value={})
         setattr(
             container,
@@ -3623,8 +3677,6 @@ def test_async_container_read_feed_ranges_with_unsupported_option_raises_rust(mo
             asyncio.run(_run())
         assert fake_module.read_feed_ranges_async.await_count == 0
         container._get_properties_with_options.assert_not_called()
-        fake_connection.refresh_routing_map_provider.assert_not_awaited()
-        fake_connection._routing_map_provider.get_overlapping_ranges.assert_not_awaited()
     finally:
         asyncio.run(fake_connection._backend.close())
 
@@ -3639,11 +3691,9 @@ def test_async_container_read_feed_ranges_reply_without_ranges_raises_rust(monke
     fake_connection = MagicMock()
     fake_connection._backend = _new_async_adapter()
     try:
-        container = AsyncContainerProxy.__new__(AsyncContainerProxy)
-        container.client_connection = fake_connection
-        container.id = "test"
-        container.database_link = "dbs/test"
-        container.container_link = "dbs/test/colls/test"
+        container = AsyncContainerProxy(
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+        )
 
         async def _run():
             return [feed_range async for feed_range in container.read_feed_ranges()]
@@ -3784,11 +3834,9 @@ def test_async_container_feed_range_from_partition_key_sends_request_rust(monkey
     fake_connection = MagicMock()
     fake_connection._backend = _new_async_adapter()
     try:
-        container = AsyncContainerProxy.__new__(AsyncContainerProxy)
-        container.client_connection = fake_connection
-        container.id = "test"
-        container.database_link = "dbs/test"
-        container.container_link = "dbs/test/colls/test"
+        container = AsyncContainerProxy(
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+        )
 
         async def _run():
             return await container.feed_range_from_partition_key("pk-a")
@@ -3819,11 +3867,9 @@ def test_async_container_feed_range_from_partition_key_reply_without_range_raise
     fake_connection = MagicMock()
     fake_connection._backend = _new_async_adapter()
     try:
-        container = AsyncContainerProxy.__new__(AsyncContainerProxy)
-        container.client_connection = fake_connection
-        container.id = "test"
-        container.database_link = "dbs/test"
-        container.container_link = "dbs/test/colls/test"
+        container = AsyncContainerProxy(
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+        )
 
         async def _run():
             return await container.feed_range_from_partition_key("pk-a")
@@ -3851,11 +3897,9 @@ def test_async_container_feed_range_from_none_partition_key_value_rust(monkeypat
     fake_connection = MagicMock()
     fake_connection._backend = _new_async_adapter()
     try:
-        container = AsyncContainerProxy.__new__(AsyncContainerProxy)
-        container.client_connection = fake_connection
-        container.id = "test"
-        container.database_link = "dbs/test"
-        container.container_link = "dbs/test/colls/test"
+        container = AsyncContainerProxy(
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+        )
         container._get_properties = AsyncMock(
             return_value={"partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2, "systemKey": True}}
         )
@@ -3892,11 +3936,9 @@ def test_async_container_feed_range_from_empty_list_partition_key_rust(monkeypat
     fake_connection = MagicMock()
     fake_connection._backend = _new_async_adapter()
     try:
-        container = AsyncContainerProxy.__new__(AsyncContainerProxy)
-        container.client_connection = fake_connection
-        container.id = "test"
-        container.database_link = "dbs/test"
-        container.container_link = "dbs/test/colls/test"
+        container = AsyncContainerProxy(
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+        )
         container._get_properties_with_options = AsyncMock(
             return_value={
                 "partitionKey": {"paths": ["/tenant", "/region"], "kind": "MultiHash", "version": 2}
@@ -3916,49 +3958,6 @@ def test_async_container_feed_range_from_empty_list_partition_key_rust(monkeypat
         assert partition_key_header_text(sent_request) == "[[]]"
     finally:
         asyncio.run(fake_connection._backend.close())
-
-
-# ---------------------------------------------------------------------------
-# Reading the adapter from the connection (get_selected_backend)
-# ---------------------------------------------------------------------------
-#
-# Some SDK code reads the adapter from the connection's ``_backend`` attribute.
-# get_selected_backend looks in the connection's ``__dict__`` (the attributes
-# actually set on it) first, and uses getattr for connections without one.
-# A connection with no adapter raises RuntimeError.
-
-
-class _PlainConnection:
-    """A fake connection that keeps its attributes in ``__dict__``, like a normal object."""
-
-
-class _SlotsConnection:
-    """A fake connection that keeps its attributes in ``__slots__``, so it has no
-    ``__dict__``."""
-
-    __slots__ = ("_backend",)
-
-
-def test_get_selected_backend_returns_adapter_rust():
-    """get_selected_backend returns the adapter stored as ``_backend`` on the connection."""
-    connection = _PlainConnection()
-    adapter = object()
-    connection._backend = adapter
-    assert get_selected_backend(connection) is adapter
-
-
-def test_get_selected_backend_without_adapter_raises_rust():
-    """A connection with no ``_backend`` raises RuntimeError."""
-    with pytest.raises(RuntimeError, match="concrete Cosmos backend"):
-        get_selected_backend(_PlainConnection())
-
-
-def test_get_selected_backend_reads_slots_connection_rust():
-    """A connection with no ``__dict__`` (it uses ``__slots__``) is read with getattr."""
-    connection = _SlotsConnection()
-    adapter = object()
-    connection._backend = adapter
-    assert get_selected_backend(connection) is adapter
 
 
 # ---------------------------------------------------------------------------
@@ -4110,15 +4109,6 @@ def test_async_close_twice_releases_handle_once_rust(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("bad", [123, 1.5, True, ["rust"], {"name": "rust"}, object()])
-def test_resolve_backend_name_non_string_raises_valueerror_rust(monkeypatch, bad):
-    """A non-string _backend= must raise a clear ValueError, not an opaque
-    AttributeError from calling .strip() on a non-string."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    with pytest.raises(ValueError, match="Invalid backend"):
-        resolve_backend_name(bad)
-
-
 @pytest.mark.parametrize("arg_name", ["preferred_locations", "excluded_locations"])
 def test_client_config_rejects_single_string_region_rust(arg_name):
     """A single string such as ``"West US"`` for preferred_locations or excluded_locations
@@ -4165,41 +4155,6 @@ def test_resolve_credential_generator_gets_general_error_rust():
 
     with pytest.raises(ValueError, match="requires a master-key credential"):
         resolve_credential(_generator())
-
-
-def test_resolve_backend_name_normalizes_case_and_whitespace_rust(monkeypatch):
-    """Case and surrounding whitespace are tolerated (env vars and copy-paste
-    routinely add a trailing newline or odd case); the canonical name comes back."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    for variant in ("rust", "RUST", "Rust", " rust", "rust\n", "  rust  "):
-        assert resolve_backend_name(variant) == BACKEND_NAME_RUST
-    for variant in ("core-python", "CORE-PYTHON", " Core-Python "):
-        assert resolve_backend_name(variant) == BACKEND_NAME_CORE_PYTHON
-    # Same normalization on the env-var path.
-    monkeypatch.setenv(BACKEND_ENV_VAR, "  RUST\n")
-    assert resolve_backend_name(None) == BACKEND_NAME_RUST
-
-
-def test_resolve_backend_name_empty_means_default_rust(monkeypatch):
-    """An empty or whitespace-only value counts as 'not specified' and uses the
-    default rather than raising."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    assert resolve_backend_name(None) == BACKEND_NAME_RUST
-    assert resolve_backend_name("") == BACKEND_NAME_RUST
-    assert resolve_backend_name("   ") == BACKEND_NAME_RUST
-    monkeypatch.setenv(BACKEND_ENV_VAR, "")
-    assert resolve_backend_name(None) == BACKEND_NAME_RUST
-    monkeypatch.setenv(BACKEND_ENV_VAR, "   ")
-    assert resolve_backend_name(None) == BACKEND_NAME_RUST
-
-
-def test_resolve_backend_name_still_rejects_genuine_typos_rust(monkeypatch):
-    """Normalization is only case/whitespace -- a real typo (and underscore
-    spelling, which is not an alias) still fails loud."""
-    monkeypatch.delenv(BACKEND_ENV_VAR, raising=False)
-    for bad in ("turbo", "rustt", "core_python", "python"):  # cspell:disable-line
-        with pytest.raises(ValueError, match="Invalid backend"):
-            resolve_backend_name(bad)
 
 
 # ---------------------------------------------------------------------------
@@ -4292,8 +4247,7 @@ def test_async_network_failure_raises_service_response_error_rust(monkeypatch):
 
 
 def test_list_databases_network_failure_raises_service_response_error_rust(monkeypatch):
-    """A network failure while listing databases also raises ServiceResponseError, and the
-    fallback function passed in is not called."""
+    """A network failure while listing databases raises ServiceResponseError."""
     from azure.core.exceptions import ServiceResponseError
     import azure.cosmos._backend.binding_adapter as adapter_module
 
@@ -4309,7 +4263,6 @@ def test_list_databases_network_failure_raises_service_response_error_rust(monke
         raise network_error_type("Listing databases failed: transport closed")
 
     monkeypatch.setattr(adapter_module, "_binding_function_by_name", lambda _op: fail_with_network_error)
-    fallback_calls = []
 
     try:
         with pytest.raises(ServiceResponseError):
@@ -4318,10 +4271,8 @@ def test_list_databases_network_failure_raises_service_response_error_rust(monke
                     op=OP_LIST_DATABASES, container_link="", headers={}
                 ),
                 routing=OperationRouting(OP_LIST_DATABASES, True),
-                legacy_call=lambda: fallback_calls.append("called"),
                 process_response=lambda page: page,
             )
-        assert fallback_calls == []
     finally:
         adapter.close()
 
@@ -4343,7 +4294,6 @@ def test_async_list_databases_network_failure_raises_service_response_error_rust
         raise network_error_type("Listing databases failed: transport closed")
 
     monkeypatch.setattr(async_adapter_module, "_binding_function_by_name", lambda _op: fail_with_network_error)
-    fallback_calls = []
 
     async def run():
         def build_request():
@@ -4354,10 +4304,8 @@ def test_async_list_databases_network_failure_raises_service_response_error_rust
                 await adapter.run_page_operation(
                     build_request=build_request,
                     routing=OperationRouting(OP_LIST_DATABASES, True),
-                    legacy_call=lambda: fallback_calls.append("called"),
                     process_response=lambda page: page,
                 )
-            assert fallback_calls == []
         finally:
             await adapter.close()
 
@@ -4415,7 +4363,7 @@ class _FakeAsyncCredential:
 @pytest.mark.parametrize(
     "bad_kwargs",
     [
-        {"consistency_level": "Unknown"},
+        {"read_consistency_strategy": "Unknown"},
         {"operation_timeout": 0.5},
         {"preferred_locations": "West US"},
     ],
@@ -4428,7 +4376,6 @@ def test_failed_async_client_creation_leaves_no_token_helper_rust(bad_kwargs):
     credential = _FakeAsyncCredential()
     with pytest.raises(ValueError):
         make_async_backend(
-            BACKEND_NAME_RUST,
             url="https://failed-create.documents.azure.com",
             credential=credential,
             **bad_kwargs,

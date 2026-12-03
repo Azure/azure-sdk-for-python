@@ -18,10 +18,8 @@ from list_databases._throttling_timeout import delayed_throttling_rule, snapshot
 class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.timeout(90)
     async def test_timeout_on_throttling_error_async_rust(self):
-        # Source: tests/test_crud_async.py::TestCRUDOperationsAsync.test_timeout_on_throttling_error_async
         rule = delayed_throttling_rule()
         async with clients.create_data_client_async(
-            _backend="rust",
             _fault_injection_rules=[rule],
         ) as client:
             handle = await client._adapter._ensure_driver_handle()

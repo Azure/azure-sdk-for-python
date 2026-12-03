@@ -1,6 +1,39 @@
 ```py
 namespace azure.cosmos
 
+    @dataclass(frozen=True, kw_only=True)
+    class azure.cosmos.ConnectionPoolOptions:
+        connection_timeout: Optional[float]
+        data_http_request_timeout: Optional[float]
+        idle_connection_timeout: Optional[float]
+        max_idle_connections_per_endpoint: Optional[int]
+        metadata_http_request_timeout: Optional[float]
+        proxy_allowed: Optional[bool]
+
+        def __delattr__() -> None: ...
+
+        def __eq__() -> None: ...
+
+        def __hash__() -> None: ...
+
+        def __init__(
+                self, 
+                *, 
+                connection_timeout: Optional[float] = ..., 
+                data_http_request_timeout: Optional[float] = ..., 
+                idle_connection_timeout: Optional[float] = ..., 
+                max_idle_connections_per_endpoint: Optional[int] = ..., 
+                metadata_http_request_timeout: Optional[float] = ..., 
+                proxy_allowed: Optional[bool] = ...
+            ) -> None: ...
+
+        def __post_init__(self) -> None: ...
+
+        def __repr__() -> None: ...
+
+        def __setattr__() -> None: ...
+
+
     class azure.cosmos.ConnectionRetryPolicy(RetryPolicy):
         BACKOFF_MAX = 120
 
@@ -17,18 +50,20 @@ namespace azure.cosmos
         Strong: Literal["Strong"] = Strong
 
 
-    class azure.cosmos.ContainerProxy:
+    class azure.cosmos.ContainerProxy(_HasLastResponseHeaders):
+        property last_response_headers: CaseInsensitiveDict    # Read-only
         container_link: str
         id: str
 
         def __init__(
                 self, 
-                client_connection: CosmosClientConnection, 
+                response_state: ClientLastResponseHeaders, 
                 database_link: str, 
                 id: str, 
                 properties: Optional[dict[str, Any]] = None, 
                 *, 
-                _client_context: Optional[CosmosClientContext[CosmosBackend]] = ...
+                _client_context: Optional[CosmosClientContext[CosmosBackend]] = ..., 
+                _inference_client: Optional[InferenceClient[TokenCredential, _InferenceService]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
@@ -53,12 +88,11 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='delete_all_items_by_partition_key')
         def delete_all_items_by_partition_key(
                 self, 
                 partition_key: PartitionKeyType, 
                 *, 
-                excluded_locations: Optional[Sequence[str]] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], None], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -85,7 +119,7 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> None: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='execute_item_batch')
         def execute_item_batch(
                 self, 
                 batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ]], Tuple[str, Tuple[Any, ], dict[str, Any]]]], 
@@ -101,29 +135,33 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> CosmosList: ...
 
+        @trace_operation(binding_operation=BindingAlternatives((('read_container', 'feed_range_from_partition_key'), ('feed_range_from_partition_key', ))))
         def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
 
+        @trace_operation(binding_operation=())
         def get_latest_session_token(
                 self, 
                 feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]], 
                 target_feed_range: dict[str, Any]
             ) -> str: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=BindingAlternatives((('read_container', 'get_throughput', 'read_container', 'get_throughput'), ('get_throughput', 'read_container', 'get_throughput'))))
         def get_throughput(
                 self, 
                 *, 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
                 **kwargs: Any
             ) -> ThroughputProperties: ...
 
+        @trace_operation(binding_operation='is_feed_range_subset')
         def is_feed_range_subset(
                 self, 
                 parent_feed_range: dict[str, Any], 
                 child_feed_range: dict[str, Any]
             ) -> bool: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='patch_item')
         def patch_item(
                 self, 
                 item: Union[str, dict[str, Any]], 
@@ -163,6 +201,7 @@ namespace azure.cosmos
                 populate_index_metrics: Optional[bool] = ..., 
                 populate_query_advice: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -188,6 +227,7 @@ namespace azure.cosmos
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -203,6 +243,7 @@ namespace azure.cosmos
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 partition_key: PartitionKeyType, 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
@@ -217,6 +258,7 @@ namespace azure.cosmos
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
@@ -230,6 +272,7 @@ namespace azure.cosmos
                 continuation: str, 
                 max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[dict[str, Any]]: ...
@@ -242,12 +285,13 @@ namespace azure.cosmos
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[dict[str, Any]]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='read_container')
         def read(
                 self, 
                 *, 
@@ -255,7 +299,8 @@ namespace azure.cosmos
                 populate_partition_key_range_statistics: Optional[bool] = ..., 
                 populate_quota_info: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = ..., 
                 **kwargs: Any
             ) -> CosmosDict: ...
 
@@ -269,6 +314,7 @@ namespace azure.cosmos
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -281,6 +327,7 @@ namespace azure.cosmos
                 self, 
                 *, 
                 force_refresh: bool = False, 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> CosmosItemPaged: ...
 
@@ -297,6 +344,7 @@ namespace azure.cosmos
                 match_condition: Optional[MatchConditions] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -304,18 +352,16 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=RepeatedBinding('read_items'))
         def read_items(
                 self, 
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                consistency_level: Optional[str] = ..., 
                 excluded_locations: Optional[list[str]] = ..., 
-                executor: Optional[ThreadPoolExecutor] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                max_concurrency: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -323,7 +369,7 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> CosmosList: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='replace_item')
         def replace_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
@@ -344,7 +390,7 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=BindingAlternatives((('read_container', 'get_throughput', 'replace_throughput'), ('read_container', 'get_throughput', 'read_container', 'get_throughput', 'replace_throughput'), ('get_throughput', 'replace_throughput'), ('get_throughput', 'read_container', 'get_throughput', 'replace_throughput'))))
         def replace_throughput(
                 self, 
                 throughput: Union[int, ThroughputProperties], 
@@ -365,7 +411,7 @@ namespace azure.cosmos
         @trace_operation(binding_operation='upsert_item')
         def upsert_item(
                 self, 
-                body: dict[str, Any], 
+                body: Mapping[str, Any], 
                 populate_query_metrics: Optional[bool] = None, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
@@ -383,14 +429,17 @@ namespace azure.cosmos
             ) -> CosmosDict: ...
 
 
-    class azure.cosmos.CosmosClient: implements ContextManager 
+    class azure.cosmos.CosmosClient(_HasLastResponseHeaders): implements ContextManager 
+        property last_response_headers: CaseInsensitiveDict    # Read-only
 
         @unwind_client_construction
         def __init__(
                 self, 
                 url: str, 
                 credential: Union[TokenCredential, str, dict[str, Any]], 
-                consistency_level: Optional[str] = None, 
+                *, 
+                read_consistency_strategy: Optional[str] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
                 **kwargs
             ) -> None: ...
 
@@ -401,7 +450,7 @@ namespace azure.cosmos
                 cls, 
                 conn_str: str, 
                 *, 
-                consistency_level: Optional[str] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 **kwargs: Any
             ) -> CosmosClient: ...
 
@@ -485,7 +534,7 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='delete_database')
         def delete_database(
                 self, 
                 database: Union[str, DatabaseProxy, Mapping[str, Any]], 
@@ -495,6 +544,7 @@ namespace azure.cosmos
                 match_condition: MatchConditions = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -504,8 +554,10 @@ namespace azure.cosmos
         def list_databases(
                 self, 
                 *, 
+                content_type: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
@@ -520,6 +572,7 @@ namespace azure.cosmos
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, Any]]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
@@ -553,6 +606,33 @@ namespace azure.cosmos
         def get_response_headers(self) -> CaseInsensitiveDict: ...
 
 
+    @dataclass(frozen=True, init=False, eq=False)
+    class azure.cosmos.CosmosRuntime:
+        connection_pool: ConnectionPoolOptions
+
+        def __delattr__() -> None: ...
+
+        def __init__(self) -> None: ...
+
+        def __repr__() -> None: ...
+
+        def __setattr__() -> None: ...
+
+        @classmethod
+        def create(
+                cls, 
+                *, 
+                connection_pool: Optional[ConnectionPoolOptions] = ...
+            ) -> CosmosRuntime: ...
+
+        @classmethod
+        async def create_async(
+                cls, 
+                *, 
+                connection_pool: Optional[ConnectionPoolOptions] = ...
+            ) -> CosmosRuntime: ...
+
+
     class azure.cosmos.DataType:
         LineString: Literal["LineString"] = LineString
         MultiPolygon: Literal["MultiPolygon"] = MultiPolygon
@@ -575,16 +655,18 @@ namespace azure.cosmos
         def __init__(self) -> None: ...
 
 
-    class azure.cosmos.DatabaseProxy:
+    class azure.cosmos.DatabaseProxy(_HasLastResponseHeaders):
+        property last_response_headers: CaseInsensitiveDict    # Read-only
         id
 
         def __init__(
                 self, 
-                client_connection: CosmosClientConnection, 
+                response_state: ClientLastResponseHeaders, 
                 id: str, 
                 properties: Optional[dict[str, Any]] = None, 
                 *, 
-                _client_context: Optional[CosmosClientContext[CosmosBackend]] = ...
+                _client_context: Optional[CosmosClientContext[CosmosBackend]] = ..., 
+                _inference_client: Optional[InferenceClient[TokenCredential, _InferenceService]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
@@ -677,7 +759,7 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> tuple[ContainerProxy, CosmosDict]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='delete_container')
         def delete_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
@@ -685,18 +767,20 @@ namespace azure.cosmos
                 etag: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
-                response_hook: Optional[Callable] = ..., 
+                response_hook: Callable[[Mapping[str, str], None], None] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
         def get_container_client(self, container: Union[str, ContainerProxy, Mapping[str, Any]]) -> ContainerProxy: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=BindingAlternatives((('read_database', 'get_throughput'), ('get_throughput', ))))
         def get_throughput(
                 self, 
                 *, 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> ThroughputProperties: ...
 
@@ -706,6 +790,7 @@ namespace azure.cosmos
                 *, 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
@@ -719,18 +804,20 @@ namespace azure.cosmos
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, Any]]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[Any]], None]] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+            ) -> ItemPaged[Any]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='read_database')
         def read(
                 self, 
                 *, 
                 etag: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: MatchConditions = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Callable[[Mapping[str, Any], Optional[dict[str, Any]]], None] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
@@ -774,7 +861,7 @@ namespace azure.cosmos
                 **kwargs: Any
             ) -> tuple[ContainerProxy, CosmosDict]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=BindingAlternatives((('read_database', 'get_throughput', 'replace_throughput'), ('get_throughput', 'replace_throughput'))))
         def replace_throughput(
                 self, 
                 throughput: Union[int, ThroughputProperties], 
@@ -870,18 +957,20 @@ namespace azure.cosmos
 
 namespace azure.cosmos.aio
 
-    class azure.cosmos.aio.ContainerProxy:
+    class azure.cosmos.aio.ContainerProxy(_HasLastResponseHeaders):
+        property last_response_headers: CaseInsensitiveDict    # Read-only
         id: str
         session_token: str
 
         def __init__(
                 self, 
-                client_connection: CosmosClientConnection, 
+                response_state: ClientLastResponseHeaders, 
                 database_link: str, 
                 id: str, 
                 properties: Optional[dict[str, Any]] = None, 
                 *, 
-                _client_context: Optional[CosmosClientContext[AsyncCosmosBackend]] = ...
+                _client_context: Optional[CosmosClientContext[AsyncCosmosBackend]] = ..., 
+                _inference_client: Optional[InferenceClient[AsyncTokenCredential, _InferenceService]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
@@ -906,13 +995,12 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation='delete_all_items_by_partition_key')
         async def delete_all_items_by_partition_key(
                 self, 
                 partition_key: PartitionKeyType, 
                 *, 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                response_hook: Optional[Callable] = ..., 
+                response_hook: Optional[Callable[[Mapping[str, str], None], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 **kwargs: Any
@@ -937,7 +1025,7 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> None: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation='execute_item_batch')
         async def execute_item_batch(
                 self, 
                 batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ]], Tuple[str, Tuple[Any, ], dict[str, Any]]]], 
@@ -953,29 +1041,33 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> CosmosList: ...
 
+        @trace_operation_async(binding_operation=BindingAlternatives((('read_container', 'feed_range_from_partition_key'), ('feed_range_from_partition_key', ))))
         async def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
 
+        @trace_operation_async(binding_operation=())
         async def get_latest_session_token(
                 self, 
                 feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]], 
                 target_feed_range: dict[str, Any]
             ) -> str: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation=BindingAlternatives((('read_container', 'get_throughput', 'read_container', 'get_throughput'), ('get_throughput', 'read_container', 'get_throughput'))))
         async def get_throughput(
                 self, 
                 *, 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
                 **kwargs: Any
             ) -> ThroughputProperties: ...
 
+        @trace_operation_async(binding_operation='is_feed_range_subset')
         async def is_feed_range_subset(
                 self, 
                 parent_feed_range: dict[str, Any], 
                 child_feed_range: dict[str, Any]
             ) -> bool: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation='patch_item')
         async def patch_item(
                 self, 
                 item: Union[str, dict[str, Any]], 
@@ -1014,6 +1106,7 @@ namespace azure.cosmos.aio
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1038,6 +1131,7 @@ namespace azure.cosmos.aio
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1061,6 +1155,7 @@ namespace azure.cosmos.aio
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1076,6 +1171,7 @@ namespace azure.cosmos.aio
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 partition_key: PartitionKeyType, 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
@@ -1090,6 +1186,7 @@ namespace azure.cosmos.aio
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
@@ -1103,6 +1200,7 @@ namespace azure.cosmos.aio
                 continuation: str, 
                 max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[dict[str, Any]]: ...
@@ -1115,12 +1213,13 @@ namespace azure.cosmos.aio
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
             ) -> AsyncItemPaged[dict[str, Any]]: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation='read_container')
         async def read(
                 self, 
                 *, 
@@ -1128,7 +1227,8 @@ namespace azure.cosmos.aio
                 populate_partition_key_range_statistics: Optional[bool] = ..., 
                 populate_quota_info: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = ..., 
                 **kwargs: Any
             ) -> CosmosDict: ...
 
@@ -1142,6 +1242,7 @@ namespace azure.cosmos.aio
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1154,6 +1255,7 @@ namespace azure.cosmos.aio
                 self, 
                 *, 
                 force_refresh: bool = False, 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> CosmosAsyncItemPaged: ...
 
@@ -1170,6 +1272,7 @@ namespace azure.cosmos.aio
                 match_condition: Optional[MatchConditions] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1177,17 +1280,16 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation=RepeatedBinding('read_items'))
         async def read_items(
                 self, 
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                consistency_level: Optional[str] = ..., 
                 excluded_locations: Optional[list[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                max_concurrency: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1195,7 +1297,7 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> CosmosList: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation='replace_item')
         async def replace_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
@@ -1215,7 +1317,7 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation=BindingAlternatives((('read_container', 'get_throughput', 'replace_throughput'), ('read_container', 'get_throughput', 'read_container', 'get_throughput', 'replace_throughput'), ('get_throughput', 'replace_throughput'), ('get_throughput', 'read_container', 'get_throughput', 'replace_throughput'))))
         async def replace_throughput(
                 self, 
                 throughput: Union[int, ThroughputProperties], 
@@ -1236,7 +1338,7 @@ namespace azure.cosmos.aio
         @trace_operation_async(binding_operation='upsert_item')
         async def upsert_item(
                 self, 
-                body: dict[str, Any], 
+                body: Mapping[str, Any], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 etag: Optional[str] = ..., 
@@ -1253,7 +1355,8 @@ namespace azure.cosmos.aio
             ) -> CosmosDict: ...
 
 
-    class azure.cosmos.aio.CosmosClient: implements AsyncContextManager 
+    class azure.cosmos.aio.CosmosClient(_HasLastResponseHeaders): implements AsyncContextManager 
+        property last_response_headers: CaseInsensitiveDict    # Read-only
 
         @unwind_client_construction
         def __init__(
@@ -1262,8 +1365,8 @@ namespace azure.cosmos.aio
                 credential: Union[str, dict[str, str], AsyncTokenCredential], 
                 *, 
                 availability_strategy: Union[bool, dict[str, Any]] = False, 
-                availability_strategy_max_concurrency: Optional[int] = ..., 
-                consistency_level: Optional[str] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1274,7 +1377,7 @@ namespace azure.cosmos.aio
                 cls, 
                 conn_str: str, 
                 *, 
-                consistency_level: Optional[str] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 **kwargs: Any
             ) -> CosmosClient: ...
 
@@ -1358,7 +1461,7 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation='delete_database')
         async def delete_database(
                 self, 
                 database: Union[str, DatabaseProxy, dict[str, Any]], 
@@ -1368,6 +1471,7 @@ namespace azure.cosmos.aio
                 match_condition: MatchConditions = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -1377,8 +1481,10 @@ namespace azure.cosmos.aio
         def list_databases(
                 self, 
                 *, 
+                content_type: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
@@ -1393,6 +1499,7 @@ namespace azure.cosmos.aio
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, Any]]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
@@ -1400,16 +1507,18 @@ namespace azure.cosmos.aio
             ) -> AsyncItemPaged[Any]: ...
 
 
-    class azure.cosmos.aio.DatabaseProxy:
+    class azure.cosmos.aio.DatabaseProxy(_HasLastResponseHeaders):
+        property last_response_headers: CaseInsensitiveDict    # Read-only
         id
 
         def __init__(
                 self, 
-                client_connection: CosmosClientConnection, 
+                response_state: ClientLastResponseHeaders, 
                 id: str, 
                 properties: Optional[dict[str, Any]] = None, 
                 *, 
-                _client_context: Optional[CosmosClientContext[AsyncCosmosBackend]] = ...
+                _client_context: Optional[CosmosClientContext[AsyncCosmosBackend]] = ..., 
+                _inference_client: Optional[InferenceClient[AsyncTokenCredential, _InferenceService]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
@@ -1502,7 +1611,7 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> tuple[ContainerProxy, CosmosDict]: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation='delete_container')
         async def delete_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
@@ -1517,11 +1626,13 @@ namespace azure.cosmos.aio
 
         def get_container_client(self, container: Union[str, ContainerProxy, Mapping[str, Any]]) -> ContainerProxy: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation=BindingAlternatives((('read_database', 'get_throughput'), ('get_throughput', ))))
         async def get_throughput(
                 self, 
                 *, 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> ThroughputProperties: ...
 
@@ -1531,6 +1642,7 @@ namespace azure.cosmos.aio
                 *, 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
@@ -1544,18 +1656,20 @@ namespace azure.cosmos.aio
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, Any]]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[Any]], None]] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+            ) -> AsyncItemPaged[Any]: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation='read_database')
         async def read(
                 self, 
                 *, 
                 etag: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: MatchConditions = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Callable[[Mapping[str, Any], Optional[dict[str, Any]]], None] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
@@ -1599,7 +1713,7 @@ namespace azure.cosmos.aio
                 **kwargs: Any
             ) -> tuple[ContainerProxy, CosmosDict]: ...
 
-        @distributed_trace_async
+        @trace_operation_async(binding_operation=BindingAlternatives((('read_database', 'get_throughput', 'replace_throughput'), ('get_throughput', 'replace_throughput'))))
         async def replace_throughput(
                 self, 
                 throughput: Union[int, ThroughputProperties], 
@@ -1624,18 +1738,20 @@ namespace azure.cosmos.auth
 
 namespace azure.cosmos.container
 
-    class azure.cosmos.container.ContainerProxy:
+    class azure.cosmos.container.ContainerProxy(_HasLastResponseHeaders):
+        property last_response_headers: CaseInsensitiveDict    # Read-only
         container_link: str
         id: str
 
         def __init__(
                 self, 
-                client_connection: CosmosClientConnection, 
+                response_state: ClientLastResponseHeaders, 
                 database_link: str, 
                 id: str, 
                 properties: Optional[dict[str, Any]] = None, 
                 *, 
-                _client_context: Optional[CosmosClientContext[CosmosBackend]] = ...
+                _client_context: Optional[CosmosClientContext[CosmosBackend]] = ..., 
+                _inference_client: Optional[InferenceClient[TokenCredential, _InferenceService]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
@@ -1660,12 +1776,11 @@ namespace azure.cosmos.container
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='delete_all_items_by_partition_key')
         def delete_all_items_by_partition_key(
                 self, 
                 partition_key: PartitionKeyType, 
                 *, 
-                excluded_locations: Optional[Sequence[str]] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], None], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1692,7 +1807,7 @@ namespace azure.cosmos.container
                 **kwargs: Any
             ) -> None: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='execute_item_batch')
         def execute_item_batch(
                 self, 
                 batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ]], Tuple[str, Tuple[Any, ], dict[str, Any]]]], 
@@ -1708,29 +1823,33 @@ namespace azure.cosmos.container
                 **kwargs: Any
             ) -> CosmosList: ...
 
+        @trace_operation(binding_operation=BindingAlternatives((('read_container', 'feed_range_from_partition_key'), ('feed_range_from_partition_key', ))))
         def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
 
+        @trace_operation(binding_operation=())
         def get_latest_session_token(
                 self, 
                 feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]], 
                 target_feed_range: dict[str, Any]
             ) -> str: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=BindingAlternatives((('read_container', 'get_throughput', 'read_container', 'get_throughput'), ('get_throughput', 'read_container', 'get_throughput'))))
         def get_throughput(
                 self, 
                 *, 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
                 **kwargs: Any
             ) -> ThroughputProperties: ...
 
+        @trace_operation(binding_operation='is_feed_range_subset')
         def is_feed_range_subset(
                 self, 
                 parent_feed_range: dict[str, Any], 
                 child_feed_range: dict[str, Any]
             ) -> bool: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='patch_item')
         def patch_item(
                 self, 
                 item: Union[str, dict[str, Any]], 
@@ -1770,6 +1889,7 @@ namespace azure.cosmos.container
                 populate_index_metrics: Optional[bool] = ..., 
                 populate_query_advice: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1795,6 +1915,7 @@ namespace azure.cosmos.container
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1810,6 +1931,7 @@ namespace azure.cosmos.container
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 partition_key: PartitionKeyType, 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
@@ -1824,6 +1946,7 @@ namespace azure.cosmos.container
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
@@ -1837,6 +1960,7 @@ namespace azure.cosmos.container
                 continuation: str, 
                 max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[dict[str, Any]]: ...
@@ -1849,12 +1973,13 @@ namespace azure.cosmos.container
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
                 **kwargs: Any
             ) -> ItemPaged[dict[str, Any]]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='read_container')
         def read(
                 self, 
                 *, 
@@ -1862,7 +1987,8 @@ namespace azure.cosmos.container
                 populate_partition_key_range_statistics: Optional[bool] = ..., 
                 populate_quota_info: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = ..., 
                 **kwargs: Any
             ) -> CosmosDict: ...
 
@@ -1876,6 +2002,7 @@ namespace azure.cosmos.container
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1888,6 +2015,7 @@ namespace azure.cosmos.container
                 self, 
                 *, 
                 force_refresh: bool = False, 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> CosmosItemPaged: ...
 
@@ -1904,6 +2032,7 @@ namespace azure.cosmos.container
                 match_condition: Optional[MatchConditions] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1911,18 +2040,16 @@ namespace azure.cosmos.container
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=RepeatedBinding('read_items'))
         def read_items(
                 self, 
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                consistency_level: Optional[str] = ..., 
                 excluded_locations: Optional[list[str]] = ..., 
-                executor: Optional[ThreadPoolExecutor] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                max_concurrency: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
@@ -1930,7 +2057,7 @@ namespace azure.cosmos.container
                 **kwargs: Any
             ) -> CosmosList: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='replace_item')
         def replace_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
@@ -1951,7 +2078,7 @@ namespace azure.cosmos.container
                 **kwargs: Any
             ) -> CosmosDict: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=BindingAlternatives((('read_container', 'get_throughput', 'replace_throughput'), ('read_container', 'get_throughput', 'read_container', 'get_throughput', 'replace_throughput'), ('get_throughput', 'replace_throughput'), ('get_throughput', 'read_container', 'get_throughput', 'replace_throughput'))))
         def replace_throughput(
                 self, 
                 throughput: Union[int, ThroughputProperties], 
@@ -1972,7 +2099,7 @@ namespace azure.cosmos.container
         @trace_operation(binding_operation='upsert_item')
         def upsert_item(
                 self, 
-                body: dict[str, Any], 
+                body: Mapping[str, Any], 
                 populate_query_metrics: Optional[bool] = None, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
@@ -1992,14 +2119,17 @@ namespace azure.cosmos.container
 
 namespace azure.cosmos.cosmos_client
 
-    class azure.cosmos.cosmos_client.CosmosClient: implements ContextManager 
+    class azure.cosmos.cosmos_client.CosmosClient(_HasLastResponseHeaders): implements ContextManager 
+        property last_response_headers: CaseInsensitiveDict    # Read-only
 
         @unwind_client_construction
         def __init__(
                 self, 
                 url: str, 
                 credential: Union[TokenCredential, str, dict[str, Any]], 
-                consistency_level: Optional[str] = None, 
+                *, 
+                read_consistency_strategy: Optional[str] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
                 **kwargs
             ) -> None: ...
 
@@ -2010,7 +2140,7 @@ namespace azure.cosmos.cosmos_client
                 cls, 
                 conn_str: str, 
                 *, 
-                consistency_level: Optional[str] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 **kwargs: Any
             ) -> CosmosClient: ...
 
@@ -2094,7 +2224,7 @@ namespace azure.cosmos.cosmos_client
                 **kwargs: Any
             ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='delete_database')
         def delete_database(
                 self, 
                 database: Union[str, DatabaseProxy, Mapping[str, Any]], 
@@ -2104,6 +2234,7 @@ namespace azure.cosmos.cosmos_client
                 match_condition: MatchConditions = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
@@ -2113,8 +2244,10 @@ namespace azure.cosmos.cosmos_client
         def list_databases(
                 self, 
                 *, 
+                content_type: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
@@ -2129,6 +2262,7 @@ namespace azure.cosmos.cosmos_client
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, Any]]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
@@ -2138,16 +2272,18 @@ namespace azure.cosmos.cosmos_client
 
 namespace azure.cosmos.database
 
-    class azure.cosmos.database.DatabaseProxy:
+    class azure.cosmos.database.DatabaseProxy(_HasLastResponseHeaders):
+        property last_response_headers: CaseInsensitiveDict    # Read-only
         id
 
         def __init__(
                 self, 
-                client_connection: CosmosClientConnection, 
+                response_state: ClientLastResponseHeaders, 
                 id: str, 
                 properties: Optional[dict[str, Any]] = None, 
                 *, 
-                _client_context: Optional[CosmosClientContext[CosmosBackend]] = ...
+                _client_context: Optional[CosmosClientContext[CosmosBackend]] = ..., 
+                _inference_client: Optional[InferenceClient[TokenCredential, _InferenceService]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
@@ -2240,7 +2376,7 @@ namespace azure.cosmos.database
                 **kwargs: Any
             ) -> tuple[ContainerProxy, CosmosDict]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='delete_container')
         def delete_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
@@ -2248,18 +2384,20 @@ namespace azure.cosmos.database
                 etag: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
-                response_hook: Optional[Callable] = ..., 
+                response_hook: Callable[[Mapping[str, str], None], None] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> None: ...
 
         def get_container_client(self, container: Union[str, ContainerProxy, Mapping[str, Any]]) -> ContainerProxy: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=BindingAlternatives((('read_database', 'get_throughput'), ('get_throughput', ))))
         def get_throughput(
                 self, 
                 *, 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
+                timeout: Optional[float] = ..., 
                 **kwargs: Any
             ) -> ThroughputProperties: ...
 
@@ -2269,6 +2407,7 @@ namespace azure.cosmos.database
                 *, 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
@@ -2282,18 +2421,20 @@ namespace azure.cosmos.database
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, Any]]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[Any]], None]] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+            ) -> ItemPaged[Any]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation='read_database')
         def read(
                 self, 
                 *, 
                 etag: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: MatchConditions = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 response_hook: Callable[[Mapping[str, Any], Optional[dict[str, Any]]], None] = ..., 
                 timeout: Optional[float] = ..., 
                 **kwargs: Any
@@ -2337,7 +2478,7 @@ namespace azure.cosmos.database
                 **kwargs: Any
             ) -> tuple[ContainerProxy, CosmosDict]: ...
 
-        @distributed_trace
+        @trace_operation(binding_operation=BindingAlternatives((('read_database', 'get_throughput', 'replace_throughput'), ('get_throughput', 'replace_throughput'))))
         def replace_throughput(
                 self, 
                 throughput: Union[int, ThroughputProperties], 
@@ -2356,14 +2497,14 @@ namespace azure.cosmos.documents
     class azure.cosmos.documents.ConnectionPolicy:
         ConnectionMode: ConnectionMode
         ConnectionRetryConfiguration: Union[int, ConnectionRetryPolicy]
-        EnableEndpointDiscovery: boolean
+        EnableEndpointDiscovery: bool = True
         ExcludedLocations: list[str]
         PreferredLocations: list[str]
         RequestTimeout: int
         ResponsePayloadOnWriteDisabled: boolean
         RetryNonIdempotentWrites: int
         RetryOptions: RetryOptions
-        UseMultipleWriteLocations: boolean
+        UseMultipleWriteLocations: bool = False
 
         def __init__(self) -> None: ...
 
@@ -2849,7 +2990,6 @@ namespace azure.cosmos.http_constants
     class azure.cosmos.http_constants.ResourceType:
         Attachment = attachments
         Collection = colls
-        Conflict = conflicts
         Database = dbs
         DatabaseAccount = databaseaccount
         Document = docs
@@ -2994,6 +3134,68 @@ namespace azure.cosmos.partition_key
             ) -> None: ...
 
         def __repr__(self) -> str: ...
+
+
+namespace azure.cosmos.runtime
+
+    @dataclass(frozen=True, kw_only=True)
+    class azure.cosmos.runtime.ConnectionPoolOptions:
+        connection_timeout: Optional[float]
+        data_http_request_timeout: Optional[float]
+        idle_connection_timeout: Optional[float]
+        max_idle_connections_per_endpoint: Optional[int]
+        metadata_http_request_timeout: Optional[float]
+        proxy_allowed: Optional[bool]
+
+        def __delattr__() -> None: ...
+
+        def __eq__() -> None: ...
+
+        def __hash__() -> None: ...
+
+        def __init__(
+                self, 
+                *, 
+                connection_timeout: Optional[float] = ..., 
+                data_http_request_timeout: Optional[float] = ..., 
+                idle_connection_timeout: Optional[float] = ..., 
+                max_idle_connections_per_endpoint: Optional[int] = ..., 
+                metadata_http_request_timeout: Optional[float] = ..., 
+                proxy_allowed: Optional[bool] = ...
+            ) -> None: ...
+
+        def __post_init__(self) -> None: ...
+
+        def __repr__() -> None: ...
+
+        def __setattr__() -> None: ...
+
+
+    @dataclass(frozen=True, init=False, eq=False)
+    class azure.cosmos.runtime.CosmosRuntime:
+        connection_pool: ConnectionPoolOptions
+
+        def __delattr__() -> None: ...
+
+        def __init__(self) -> None: ...
+
+        def __repr__() -> None: ...
+
+        def __setattr__() -> None: ...
+
+        @classmethod
+        def create(
+                cls, 
+                *, 
+                connection_pool: Optional[ConnectionPoolOptions] = ...
+            ) -> CosmosRuntime: ...
+
+        @classmethod
+        async def create_async(
+                cls, 
+                *, 
+                connection_pool: Optional[ConnectionPoolOptions] = ...
+            ) -> CosmosRuntime: ...
 
 
 ```

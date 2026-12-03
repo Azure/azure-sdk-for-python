@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original hierarchical-container throughput and partition-definition assertions."""
+"""Hierarchical-container throughput and partition-definition assertions."""
 
 from contextlib import ExitStack
 import os
@@ -19,7 +19,7 @@ from azure.cosmos.http_constants import StatusCodes
 @pytest.mark.cosmosAADLong
 class TestCRUDOperationsSubPartition(unittest.TestCase):
     def setUp(self):
-        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust")
+        self.client = CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"])
         self.addCleanup(self.client.close)
         cleanup = ExitStack()
         self.addCleanup(cleanup.close)
@@ -28,7 +28,6 @@ class TestCRUDOperationsSubPartition(unittest.TestCase):
         ))
 
     def test_partitioned_collection_subpartition_rust(self):
-        # Source: tests/test_crud_subpartition.py::TestSubpartitionCrud.test_partitioned_collection_subpartition
         created_db = self.database
         collection_definition = {
             "id": "hierarchical",

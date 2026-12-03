@@ -31,7 +31,7 @@ async def test_throws_injected_error_async_rust(owned_target, inject):
     rule_id = "create-502-" + uuid.uuid4().hex
     async with CosmosClient(
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
-        _backend="rust", consistency_level="Session",
+        read_consistency_strategy="Session",
         _fault_injection_rules=[create_rule(rule_id, owned_container.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(owned_container.id)

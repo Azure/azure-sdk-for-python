@@ -71,7 +71,7 @@ def _session(
         _session(collect_only=True),
         _session(failures=1),
         _session(names=()),
-        _session(names=("test_fault_rules_unit.py", "test_known_failures_check_unit.py")),
+        _session(names=("test_fault_rules_unit.py", "test_test_configuration_unit.py")),
         _session(names=("test_customer_wheel.py",), customer_wheel_names=("test_customer_wheel.py",)),
         _session(
             names=("test_fault_rules_unit.py", "test_customer_wheel.py"),

@@ -7,10 +7,9 @@ Three things are checked:
 
 * Each item call is prepared only once. Preparing twice could restart the timeout
   from a later moment or apply defaults twice.
-* Items are addressed correctly. On the old request path, a string id is turned into
-  a link built from the container address. On the current request path, the id is
-  sent as is. For an item given as a mapping, both paths use the item's own `_self`
-  address.
+* Items are addressed correctly. A string id is sent as is, and an item given as a
+  mapping is sent with its own `_self` address. No item link is built from the
+  container address.
 * A helper that is reused across calls keeps nothing from any one call and does not
   keep the container alive.
 """
@@ -33,12 +32,7 @@ from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._helpers import _item_prep, _response_parse
 from azure.cosmos._helpers._client_context import CosmosClientContext, ClientOperationDefaults
 from azure.cosmos._helpers._item_operations import ItemHelper, normalize_item_arguments
-from azure.cosmos._helpers._legacy_item_operations import (
-    LegacyItemHelper,
-    prepare_legacy_item_arguments,
-)
 from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
-from azure.cosmos.aio._helpers._legacy_item_operations import AsyncLegacyItemHelper
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos._backend import binding_adapter as sync_adapter_module
@@ -76,15 +70,11 @@ def test_create_prepares_once_even_without_a_timeout_rust(
     assert options == {"initialHeaders": {"x-app": "original"}}
 
 
-@pytest.mark.parametrize(
-    "helper_type",
-    [ItemHelper, AsyncItemHelper, LegacyItemHelper, AsyncLegacyItemHelper],
-)
+@pytest.mark.parametrize("helper_type", [ItemHelper, AsyncItemHelper])
 def test_create_helper_requires_the_deadline_by_name_rust(helper_type):
     """Every item helper requires the deadline as a named argument with no default.
 
-    All four helpers are covered: sync and async, on both request paths. The
-    deadline may be None, but it must be passed, and leaving it out raises
+    Both the sync and async helpers are covered. The deadline may be None, but it must be passed, and leaving it out raises
     TypeError. Without this, a caller that forgot to pass the remaining time would
     quietly send a request with no deadline.
     """
@@ -97,28 +87,21 @@ def test_create_helper_requires_the_deadline_by_name_rust(helper_type):
         )
 
 
-@pytest.mark.parametrize(
-    "normalize", [normalize_item_arguments, prepare_legacy_item_arguments]
-)
 @pytest.mark.parametrize("deadline", [None, 101.0])
-def test_create_uses_the_given_deadline_not_a_leftover_value_rust(normalize, deadline):
+def test_create_uses_the_given_deadline_not_a_leftover_value_rust(deadline):
     """Create uses the deadline it is given, not an internal deadline value left in the
     arguments.
 
-    On the current request path, a leftover `_item_operation_deadline` argument is
-    rejected with TypeError. On the old request path it is dropped. In both cases
-    the prepared request uses the deadline passed in, and the leftover value is not
-    kept in the options.
+    A leftover `_item_operation_deadline` argument is rejected with TypeError. The
+    prepared request uses the deadline passed in, and no leftover value is kept in
+    the options.
     """
     arguments = {"container_link": "dbs/d/colls/c", "body": {"id": "item"}}
-    if normalize is normalize_item_arguments:
-        with pytest.raises(TypeError, match="_item_operation_deadline"):
-            normalize(
-                "create_item", {**arguments, "_item_operation_deadline": 999.0}, deadline=deadline,
-            )
-    else:
-        arguments["_item_operation_deadline"] = 999.0
-    args, _ = normalize(
+    with pytest.raises(TypeError, match="_item_operation_deadline"):
+        normalize_item_arguments(
+            "create_item", {**arguments, "_item_operation_deadline": 999.0}, deadline=deadline,
+        )
+    args, _ = normalize_item_arguments(
         "create_item",
         arguments,
         deadline=deadline,
@@ -193,22 +176,6 @@ def test_helper_is_reused_until_settings_change_and_does_not_keep_container_aliv
     del proxy
     gc.collect()
     assert reference() is None
-
-
-def test_old_request_path_helpers_are_not_cached_rust(point_read):
-    """On the old request path, a new helper is built for each call and nothing is
-    cached.
-
-    The old-path helper holds a callback tied to its container, so caching it on the
-    container would create a reference loop between them. On the current request
-    path this test checks nothing.
-    """
-    if point_read.current_path:
-        return
-    first = point_read.proxy._get_item_helper()
-    second = point_read.proxy._get_item_helper()
-    assert first is not second
-    assert point_read.proxy._item_helper_cache is None
 
 
 @pytest.mark.parametrize("async_mode", [False, True])
@@ -294,24 +261,19 @@ def call_target(proxy, operation, item, **kwargs):
     (operation, target_kind)
     for operation in ("read_item", "delete_item", "replace_item", "patch_item")
     for target_kind in ("id", "mapping", "address-only")
-    if operation != "replace_item" or target_kind != "address-only"
 ])
-def test_links_are_built_only_on_old_request_path_and_mapping_fields_are_read_once_rust(
+def test_item_target_is_sent_as_given_and_mapping_fields_are_read_once_rust(
     point_read, monkeypatch, operation, target_kind
 ):
-    """Only the old request path builds an item link, and the fields of an item given
-    as a mapping are read only once.
+    """No item link is built, and the fields of an item given as a mapping are read
+    only once.
 
     Four operations are covered. The item is given as a string id, as a mapping with
-    an `id` and a `_self` address, or as a mapping with only `_self` (not for
-    replace, which needs both).
+    an `id` and a `_self` address, or as a mapping with only `_self`.
 
-    * On the old request path, a string id is turned into a link from the container
-      address and the id. A mapping's `_self` address is used as the link.
-    * On the current request path, no link is built. A string id is sent as the item
-      id, and a mapping's `_self` address is sent as is.
-    * Read, delete and patch read only `_self` from a mapping. Replace reads `_self`
-      and then `id`.
+    * A string id is sent as the item id, and a mapping's `_self` address is sent
+      as is.
+    * All four operations read only `_self` from a mapping.
 
     Field reads are counted because a mapping may compute its values, so reading a
     field twice could give different answers. The test also checks that the
@@ -345,74 +307,43 @@ def test_links_are_built_only_on_old_request_path_and_mapping_fields_are_read_on
             return len(item_fields)
 
     capture = mock(return_value=(200, 0, {}, b"{}", None))
-    if context.current_path:
-        module = async_adapter_module if async_mode else sync_adapter_module
-        monkeypatch.setattr(
-            module._rust_module,
-            operation + ("_async" if async_mode else ""),
-            capture,
-            raising=False,
-        )
-    else:
-        capture = mock(return_value=CosmosDict({}, response_headers={}))
-        monkeypatch.setattr(
-            context.connection,
-            {
-                "read_item": "ReadItem",
-                "delete_item": "DeleteItem",
-                "replace_item": "ReplaceItem",
-                "patch_item": "PatchItem",
-            }[operation],
-            capture,
-        )
+    module = async_adapter_module if async_mode else sync_adapter_module
+    monkeypatch.setattr(
+        module._rust_module,
+        operation + ("_async" if async_mode else ""),
+        capture,
+        raising=False,
+    )
     call_target(context.proxy, operation, Reference() if mapping else ItemId("target"))
     capture.assert_called_once()
     assert not hasattr(context.proxy, "_get_document_link")
     if mapping:
-        assert lookups == (["_self", "id"] if operation == "replace_item" else ["_self"])
-    assert len(formatted) == (0 if context.current_path or mapping else 1)
-    if context.current_path:
-        prepared = capture.call_args.args[1]
-        assert prepared.item_id == (None if mapping and operation != "replace_item" else "target")
-        assert prepared.item_self_link == (resource_address if mapping else None)
-        assert prepared.container_link == context.proxy.container_link
-    else:
-        expected = (
-            resource_address
-            if mapping
-            else context.proxy.container_link + "/docs/target"
-        )
-        assert capture.call_args.kwargs["document_link"] == expected
+        assert lookups == ["_self"]
+    assert formatted == []
+    prepared = capture.call_args.args[1]
+    assert prepared.item_id == (None if mapping else "target")
+    assert prepared.item_self_link == (resource_address if mapping else None)
+    assert prepared.container_link == context.proxy.container_link
 
 
 @pytest.mark.parametrize(
-    "operation,item,missing",
-    [
-        (operation, item, missing)
-        for operation in ("read_item", "delete_item", "replace_item", "patch_item")
-        for item, missing in (({"id": "target"}, "_self"), ({"_self": "opaque"}, "id"))
-        if operation == "replace_item" or missing == "_self"
-    ],
+    "operation", ["read_item", "delete_item", "replace_item", "patch_item"],
 )
 def test_mapping_validation_still_precedes_item_io_rust(
-    point_read, operation, item, missing
+    point_read, operation
 ):
     """An item mapping that is missing a required field is rejected before anything is
-    sent.
-
-    The KeyError names the missing field. Read, delete and patch need only `_self`;
-    replace needs both `_self` and `id`. No request is sent on either request path.
+    sent. The KeyError names the missing address.
     """
     with pytest.raises(KeyError) as raised:
-        call_target(point_read.proxy, operation, item)
-    assert raised.value.args == (missing,)
+        call_target(point_read.proxy, operation, {"id": "target"})
+    assert raised.value.args == ("_self",)
     assert point_read.events == []
     assert point_read.compiled_calls == 0
 
 
-def test_current_request_path_does_not_build_an_item_link_rust():
-    """Preparing a read on the current request path does not build an old-style item
-    link.
+def test_read_preparation_does_not_build_an_item_link_rust():
+    """Preparing a read does not build an item link from the container address.
 
     No `document_link` is created, and the `_item_self_link` value passed in is
     taken out of the remaining options.

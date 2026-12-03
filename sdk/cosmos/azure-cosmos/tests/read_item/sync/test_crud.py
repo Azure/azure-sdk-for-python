@@ -1,11 +1,8 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Copy the two item-read assertions from the original dictionary/object CRUD test.
+"""Read items by dictionary and object reference.
 
-Source: tests/test_crud.py::TestCRUDOperations::
-test_get_resource_with_dictionary_and_object. Only its item setup and reads
-are copied; database/container/script/conflict assertions belong to other APIs.
-The original source is unchanged. The fixture owns its database and client.
+The fixture owns its database and client.
 """
 
 import unittest
@@ -24,9 +21,9 @@ class TestCRUDOperations(unittest.TestCase):
     def setUp(self):
         # Key client owns the database and container; the data client (AAD in
         # AAD lanes) does item work, as in the original.
-        self.key_client = create_setup_client(_backend="rust")
+        self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust")
+        self.client = create_data_client()
         self.addCleanup(self.client.close)
         key_database = self.key_client.create_database("read_dictionary_" + uuid.uuid4().hex)
         self.addCleanup(self.key_client.delete_database, key_database.id)
@@ -35,7 +32,6 @@ class TestCRUDOperations(unittest.TestCase):
         self.container = self.client.get_database_client(key_database.id).get_container_client("orders")
 
     def test_get_resource_with_dictionary_and_object_rust(self):
-        # Source: tests/test_crud.py::TestCRUDOperations.test_get_resource_with_dictionary_and_object
         created_container = self.container
         created_item = created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'})
 

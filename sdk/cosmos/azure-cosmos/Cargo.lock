@@ -200,7 +200,7 @@ dependencies = [
 [[package]]
 name = "azure_data_cosmos_driver"
 version = "1.1.0-beta.3"
-source = "git+https://github.com/Azure/azure-sdk-for-rust?rev=36c6f191ffe45ef44e5ef4efa26c59f0d71c3300#36c6f191ffe45ef44e5ef4efa26c59f0d71c3300"
+source = "git+https://github.com/Azure/azure-sdk-for-rust?rev=e23a46d7c6623fa423555d2678ca444372a33b24#e23a46d7c6623fa423555d2678ca444372a33b24"
 dependencies = [
  "arc-swap",
  "async-lock",
@@ -232,7 +232,7 @@ dependencies = [
 [[package]]
 name = "azure_data_cosmos_macros"
 version = "1.1.0-beta.3"
-source = "git+https://github.com/Azure/azure-sdk-for-rust?rev=36c6f191ffe45ef44e5ef4efa26c59f0d71c3300#36c6f191ffe45ef44e5ef4efa26c59f0d71c3300"
+source = "git+https://github.com/Azure/azure-sdk-for-rust?rev=e23a46d7c6623fa423555d2678ca444372a33b24#e23a46d7c6623fa423555d2678ca444372a33b24"
 dependencies = [
  "proc-macro2",
  "quote",

@@ -22,7 +22,7 @@ import sys
 from azure.cosmos import CosmosClient
 
 expected_pk, expected_throughput = sys.argv[1], int(sys.argv[2])
-with CosmosClient(os.environ["COSMOS_URI"], os.environ["COSMOS_KEY"], _backend="core-python") as client:
+with CosmosClient(os.environ["COSMOS_URI"], os.environ["COSMOS_KEY"]) as client:
     container = client.get_database_client(os.environ["COSMOS_DATABASE"]).get_container_client(
         os.environ["COSMOS_CONTAINER"])
     properties = container.read()
@@ -45,7 +45,7 @@ import os
 from azure.cosmos import CosmosClient
 
 client = CosmosClient(
-    os.environ["RESULTS_COSMOS_URI"], os.environ["RESULTS_COSMOS_KEY"], _backend="core-python",
+    os.environ["RESULTS_COSMOS_URI"], os.environ["RESULTS_COSMOS_KEY"],
 )
 try:
     container = client.get_database_client(os.environ["RESULTS_COSMOS_DATABASE"]).get_container_client(

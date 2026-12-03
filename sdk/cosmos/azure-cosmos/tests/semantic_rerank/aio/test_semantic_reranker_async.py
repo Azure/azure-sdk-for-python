@@ -1,13 +1,10 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # cspell:ignore rerank reranker reranking
-"""Original async semantic reranker tests, re-run with the new test configuration.
+"""Async semantic reranker tests.
 
-Source: ``tests/test_semantic_reranker_async.py::TestSemanticRerankerAsync``.
-Each method keeps the original steps and assertions; only setup changed.
-``semantic_rerank`` itself is a Python wrapper around the external inference
-service and has no Rust implementation. The ``_backend="rust"`` pin only
-selects the client used to own the test database and container.
+``semantic_rerank`` itself is a Python wrapper around the external inference service and has
+no Rust implementation. The Cosmos client owns the test database and container.
 """
 import json
 import unittest
@@ -29,8 +26,8 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         """Async setup for each test."""
         self.TEST_DATABASE_ID = unique_database_id("semantic_rerank_async")
-        self.key_client = clients.create_data_client_async(settings=_KeySettings, _backend="rust")
-        self.client = clients.create_data_client_async(_backend="rust")
+        self.key_client = clients.create_data_client_async(settings=_KeySettings)
+        self.client = clients.create_data_client_async()
         await self.key_client.__aenter__()
         await self.client.__aenter__()
         self.key_db = await self.key_client.create_database_if_not_exists(id=self.TEST_DATABASE_ID)
@@ -53,7 +50,6 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_semantic_reranker_async_rust(self):
         """Test async semantic reranking functionality."""
-        # Source: tests/test_semantic_reranker_async.py::TestSemanticRerankerAsync.test_semantic_reranker_async
         documents = self._get_documents(document_type="string")
         results = await self.test_container.semantic_rerank(
             context="What is the capital of France?",
@@ -69,7 +65,6 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
         assert results["Scores"][0]["document"] == "Paris is the capital of France."
 
     async def test_semantic_reranker_async_json_documents_rust(self):
-        # Source: tests/test_semantic_reranker_async.py::TestSemanticRerankerAsync.test_semantic_reranker_async_json_documents
         documents = self._get_documents(document_type="json")
         results = await self.test_container.semantic_rerank(
             context="What is the capital of France?",
@@ -89,7 +84,6 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
         assert returned_document["text"] == "Paris is the capital of France."
 
     async def test_semantic_reranker_async_nested_json_documents_rust(self):
-        # Source: tests/test_semantic_reranker_async.py::TestSemanticRerankerAsync.test_semantic_reranker_async_nested_json_documents
         documents = self._get_documents(document_type="nested_json")
         results = await self.test_container.semantic_rerank(
             context="What is the capital of France?",

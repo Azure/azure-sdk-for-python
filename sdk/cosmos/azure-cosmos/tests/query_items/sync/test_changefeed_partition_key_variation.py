@@ -1,15 +1,14 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Rust-path copies of the sync change-feed partition-key-variation tests that run query_items.
+"""Sync change-feed partition-key-variation tests that run query_items.
 
-Source: ``tests/test_changefeed_partition_key_variation.py::TestChangeFeedPKVariation``.
-Each copied test reads the change feed and runs ``query_items`` for the same partition
-key, then compares the counts. Hash V1, Hash V2 and hierarchical keys are covered, on
-single- and multi-partition containers. Steps and assertions are unchanged. Setup is
-test-owned: the class creates its own database with a key-auth Rust client, and data
-operations go through a Rust data client from ``config.clients``. Tests that never call
-query_items (EPK hashing, version-1 properties) are not copied.
+Each copied test reads the change feed and runs ``query_items`` for the same partition key,
+then compares the counts. Hash V1, Hash V2 and hierarchical keys are covered, on single- and
+multi-partition containers. Setup is test-owned: the class creates its own database with a
+key-auth Rust client, and data operations go through a Rust data client from
+``config.clients``. Tests that never call query_items (EPK hashing, version-1 properties)
+are not copied.
 """
 
 import unittest
@@ -60,10 +59,10 @@ class TestChangeFeedPKVariation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # Key-auth setup client is used for container lifecycle (control-plane) in this test.
-        cls.key_client = clients.create_setup_client(_backend="rust")
+        cls.key_client = clients.create_setup_client()
         cls.key_db = cls.key_client.create_database_if_not_exists(cls.TEST_DATABASE_ID)
         # AAD (or key) client for data-plane operations
-        cls.client = clients.create_data_client(_backend="rust")
+        cls.client = clients.create_data_client()
         cls.db = cls.client.get_database_client(cls.TEST_DATABASE_ID)
 
     @classmethod
@@ -134,7 +133,6 @@ class TestChangeFeedPKVariation(unittest.TestCase):
             )
 
     def test_hash_v1_partition_key_rust(self):
-        # Source: tests/test_changefeed_partition_key_variation.py::TestChangeFeedPKVariation.test_hash_v1_partition_key
         """Test changefeed with Hash V1 partition key."""
         container_id = f"container_test_hash_V1_{uuid.uuid4()}"
         container = self.create_container(container_id, "/pk", version=1)
@@ -144,7 +142,6 @@ class TestChangeFeedPKVariation(unittest.TestCase):
         self.key_db.delete_container(container_id)
 
     def test_hash_v2_partition_key_rust(self):
-        # Source: tests/test_changefeed_partition_key_variation.py::TestChangeFeedPKVariation.test_hash_v2_partition_key
         """Test changefeed with Hash V2 partition key."""
         container_id = f"container_test_hash_V2_{uuid.uuid4()}"
         container = self.create_container(container_id, "/pk", version=2)
@@ -154,7 +151,6 @@ class TestChangeFeedPKVariation(unittest.TestCase):
         self.key_db.delete_container(container_id)
 
     def test_hpk_partition_key_rust(self):
-        # Source: tests/test_changefeed_partition_key_variation.py::TestChangeFeedPKVariation.test_hpk_partition_key
         """Test changefeed with hierarchical partition key."""
         container_id = f"container_test_hpk_{uuid.uuid4()}"
         container = self.create_container(container_id, ["/pk1", "/pk2"])
@@ -164,7 +160,6 @@ class TestChangeFeedPKVariation(unittest.TestCase):
         self.key_db.delete_container(container_id)
 
     def test_multiple_physical_partitions_rust(self):
-        # Source: tests/test_changefeed_partition_key_variation.py::TestChangeFeedPKVariation.test_multiple_physical_partitions
         """Test change feed with a container having multiple physical partitions."""
         # Test for Hash V1 partition key
         container_id_v1 = f"container_test_multiple_partitions_hash_v1_{uuid.uuid4()}"

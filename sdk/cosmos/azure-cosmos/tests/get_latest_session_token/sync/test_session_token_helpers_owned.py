@@ -1,10 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original helper assertions with an explicitly selected, closed client.
+"""Helper assertions with an explicitly selected, closed client.
 
-The test methods retain tests/test_session_token_helpers.py inputs and
-assertions. The utility needs no existing database or container. Only account
-initialization occurs outside the measured utility calls.
+The utility needs no existing database or container. Only account initialization occurs
+outside the measured utility calls.
 """
 
 import os
@@ -23,7 +22,7 @@ COLLECTION = "created_collection"
 
 @pytest.fixture(scope="class")
 def setup():
-    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"], _backend="rust") as client:
+    with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         yield {COLLECTION: client.get_database_client("unused").get_container_client("orders")}
 
 
@@ -42,7 +41,6 @@ def deterministic_observations():
 @pytest.mark.usefixtures("setup")
 class TestSessionTokenHelpers:
     def test_get_session_token_update_rust(self, setup):
-        # Source: tests/test_session_token_helpers.py::TestSessionTokenHelpers.test_get_session_token_update
         feed_range = FeedRangeInternalEpk(
             Range("AA", "BB", True, False)).to_dict()
         session_token = "0:1#54#3=50"
@@ -53,7 +51,6 @@ class TestSessionTokenHelpers:
         assert session_token == "0:1#54#3=52"
 
     def test_many_session_tokens_update_same_range_rust(self, setup):
-        # Source: tests/test_session_token_helpers.py::TestSessionTokenHelpers.test_many_session_tokens_update_same_range
         feed_range = FeedRangeInternalEpk(
             Range("AA", "BB", True, False)).to_dict()
         feed_ranges_and_session_tokens = []
@@ -67,7 +64,6 @@ class TestSessionTokenHelpers:
         assert updated_session_token == session_token
 
     def test_many_session_tokens_update_rust(self, setup):
-        # Source: tests/test_session_token_helpers.py::TestSessionTokenHelpers.test_many_session_tokens_update
         feed_range = FeedRangeInternalEpk(
             Range("AA", "BB", True, False)).to_dict()
         feed_ranges_and_session_tokens = []
@@ -92,7 +88,6 @@ class TestSessionTokenHelpers:
 
     @pytest.mark.parametrize("split_ranges, target_feed_range, expected_session_token", create_split_ranges())
     def test_simulated_splits_merges_rust(self, setup, split_ranges, target_feed_range, expected_session_token):
-        # Source: tests/test_session_token_helpers.py::TestSessionTokenHelpers.test_simulated_splits_merges
         actual_split_ranges = []
         for feed_range, session_token in split_ranges:
             actual_split_ranges.append((FeedRangeInternalEpk(Range(feed_range[0], feed_range[1],
@@ -103,7 +98,6 @@ class TestSessionTokenHelpers:
         assert updated_session_token == expected_session_token
 
     def test_invalid_feed_range_rust(self, setup):
-        # Source: tests/test_session_token_helpers.py::TestSessionTokenHelpers.test_invalid_feed_range
         feed_range = FeedRangeInternalEpk(
             Range("AA", "BB", True, False)).to_dict()
         session_token = "0:1#54#3=50"

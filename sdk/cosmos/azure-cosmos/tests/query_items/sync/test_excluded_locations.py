@@ -1,17 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Legacy query exclusion matrix, run through the real Rust query_items call.
-
-Rust-path copies of the query_items tests in tests/test_excluded_locations.py. Uses
-the shared test database and prefix-key container, like the original. The original
-verified each request's region from Python request logs, which Rust requests never
-reach, so that final check is skipped after the query.
-"""
+"""Query results and request-region expectations with excluded locations."""
 
 import time
 
 import pytest
 
+from common.attempt_regions import assert_serving_regions, record_attempts
 from config import clients, settings
 
 CONFIG = settings.TestSettings()
@@ -34,7 +29,7 @@ L2 = settings.TestSettings.READ_LOCATION
 def _require_configured_regions():
     # Account inspection is excluded from the client API; use configured test regions.
     if not L1 or not L2:
-        pytest.skip("environment-gap: Query ENV-2 - excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
+        pytest.skip("environment-gap: excluded-locations tests need WRITE_LOCATION and READ_LOCATION set to account "
                     "regions.")
 L3 = "East US 2"
 
@@ -58,13 +53,6 @@ CLIENT_AND_REQUEST_TEST_DATA = [
     [[L1, L2], [L1, L2], []],
 ]
 
-# Known gap 33: serving region not visible. Rust logs and diagnostics do not name the region that served each attempt.
-REGION_NOT_OBSERVABLE = (
-    "driver-gap: the Rust query_items binding does not report the region of each attempt; "
-    "the original read request URLs from a Python logging handler that Rust requests never "
-    "reach, and client.client_connection._global_endpoint_manager does not exist on Rust. "
-    "The query above ran with these exclusions and succeeded (known gap 33)."
-)
 
 
 def get_test_data_with_expected_output(_client_only_output_data, _client_and_request_output_data):
@@ -99,7 +87,6 @@ def read_and_write_item_test_data():
 
 def init_container(preferred_locations, client_excluded_locations):
     client = clients.create_data_client(
-        _backend="rust",
         preferred_locations=preferred_locations,
         excluded_locations=client_excluded_locations,
     )
@@ -110,7 +97,7 @@ def init_container(preferred_locations, client_excluded_locations):
 
 @pytest.fixture(scope="class", autouse=True)
 def setup_and_teardown():
-    with clients.create_data_client(_backend="rust") as client:
+    with clients.create_data_client() as client:
         container = client.get_database_client(DATABASE_ID).get_container_client(CONTAINER_ID)
         container.upsert_item(body=TEST_ITEM)
     # Waiting some time for the new items to be replicated to other regions
@@ -124,41 +111,38 @@ def setup_and_teardown():
 class TestExcludedLocations:
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_query_items_with_partition_key_rust(self, test_data):
-        # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_query_items_with_partition_key
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # Client setup and create an item
         client, db, container = init_container(preferred_locations, client_excluded_locations)
         with client:
+            attempts = record_attempts(container)
             # API call: query_items
             query = 'select * from c'
             if request_excluded_locations is None:
-                list(container.query_items(query, partition_key=PREFIX_PARTITION_KEY))
+                all_items = list(container.query_items(query, partition_key=PREFIX_PARTITION_KEY))
             else:
-                list(container.query_items(query, partition_key=PREFIX_PARTITION_KEY, excluded_locations=request_excluded_locations))
+                all_items = list(container.query_items(query, partition_key=PREFIX_PARTITION_KEY, excluded_locations=request_excluded_locations))
 
-            # Verify endpoint locations
-            # Known gap 33: the region that served each attempt is not observable on Rust.
-            pytest.skip(REGION_NOT_OBSERVABLE)
+            assert any(item["id"] == ITEM_ID for item in all_items)
+            assert_serving_regions(attempts, expected_locations)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_query_items_with_query_plan_rust(self, test_data):
-        # Source: tests/test_excluded_locations.py::TestExcludedLocations.test_query_items_with_query_plan
         # Init test variables
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # Client setup and create an item
         client, db, container = init_container(preferred_locations, client_excluded_locations)
         with client:
+            attempts = record_attempts(container)
             # API call: query_items
             query = 'Select top 10 value count(c.id) from c'
             if request_excluded_locations is None:
-                list(container.query_items(query, enable_cross_partition_query=True))
-                # list(container.query_items(query))
+                all_items = list(container.query_items(query, enable_cross_partition_query=True))
             else:
-                list(container.query_items(query, enable_cross_partition_query=True, excluded_locations=request_excluded_locations))
+                all_items = list(container.query_items(query, enable_cross_partition_query=True, excluded_locations=request_excluded_locations))
 
-            # Verify endpoint locations
-            # Known gap 33: the region that served each attempt is not observable on Rust.
-            pytest.skip(REGION_NOT_OBSERVABLE)
+            assert len(all_items) == 1 and all_items[0] >= 1
+            assert_serving_regions(attempts, expected_locations)

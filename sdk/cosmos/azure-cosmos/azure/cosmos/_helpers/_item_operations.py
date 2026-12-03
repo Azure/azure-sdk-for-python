@@ -6,15 +6,16 @@
 """Validate arguments, prepare requests and handle responses for single-item operations."""
 from __future__ import annotations
 
+import time
 import warnings
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from typing import Any, Dict, Optional
 
 from .._backend.cosmos_backend import CosmosBackend
 from .._backend.contracts import BackendResponse, PreparedRequest
 from ..partition_key import (
-    _Empty, NonePartitionKeyValue, NullPartitionKeyValue,
+    _Empty, NonePartitionKeyValue, NullPartitionKeyValue, PartitionKeyType,
     _return_undefined_or_empty_partition_key,
 )
 from . import _request_item
@@ -24,6 +25,7 @@ from ._request_settings import (
     overrides_driver_owned_header,
 )
 from ._item_prep import (
+    prepare_item_deadline,
     prepare_patch_item_kwargs,
     prepare_replace_item_kwargs,
     serialize_patch_body,
@@ -55,12 +57,19 @@ def normalize_item_arguments(
     :rtype: tuple[dict, dict]
     """
     validate_item_arguments(op, arguments)
-    if op == "delete_item":
+    if op == "delete_all_items_by_partition_key":
+        for name in ("etag", "match_condition"):
+            if arguments.get(name) is not None:
+                warnings.warn(f"'{name}' is deprecated for {op}.", DeprecationWarning, stacklevel=3)
+    if op in ("delete_item", "delete_all_items_by_partition_key"):
         hook = arguments.get("response_hook")
         if hook is not None and not callable(hook):
-            raise TypeError("delete_item response_hook must be callable.")
+            raise TypeError(f"{op} response_hook must be callable.")
         validate_response_hook_is_synchronous(hook, op)
     kwargs = dict(arguments)
+    if op == "delete_all_items_by_partition_key":
+        kwargs.setdefault("request_options", kwargs.get("feed_options"))
+        deadline = prepare_item_deadline(kwargs, op, time.monotonic())
     if (
         op in ("read_item", "replace_item", "patch_item", "delete_item")
         and "_item_self_link" in kwargs
@@ -234,6 +243,8 @@ def build_item_request(
         return _request_item.build_read_item_request(
             item_id=args["item_id"], item_self_link=args["item_self_link"], **common
         )
+    if op == "delete_all_items_by_partition_key":
+        return _request_item.build_partition_delete_request(**common)
     return _request_item.build_delete_item_request(
         item_id=args["item_id"], item_self_link=args["item_self_link"], **common
     )
@@ -271,7 +282,7 @@ def finish_item_response(
         return complete_item_response(parsed, response_hook, deadline)
     if op == "replace_item":
         remaining_timeout(deadline)
-    if op == "delete_item":
+    if op in ("delete_item", "delete_all_items_by_partition_key"):
         return process_delete_response(response, response_state=response_state, response_hook=response_hook)
     return process_backend_response(response, response_state=response_state, response_hook=response_hook)
 
@@ -296,7 +307,8 @@ class ItemHelper:
         self._response_state = response_state
 
     def _run(
-        self, op: str, arguments: Dict[str, Any], *, deadline: Optional[float] = None
+        self, op: str, arguments: Dict[str, Any], *, deadline: Optional[float] = None,
+        resolve_key: Optional[Callable[[PartitionKeyType, Dict[str, Any]], PartitionKeyType]] = None,
     ) -> Any:
         """Prepare, send, and interpret one operation.
 
@@ -311,6 +323,10 @@ class ItemHelper:
             deadline=deadline,
         )
         validate_item_options(args, options, operation=op)
+        if resolve_key is not None:
+            options["partitionKey"] = resolve_key(
+                options["partitionKey"], dict(options, _item_operation_deadline=args["deadline"])
+            )
         self._defaults.apply_to_options(options)
         prepared = build_item_request(op, args, options, self._defaults)
         response = self._backend.execute(prepared, deadline=args["deadline"])
@@ -339,6 +355,11 @@ class ItemHelper:
         :rtype: ~azure.cosmos.CosmosDict
         """
         return self._run("read_item", kwargs)
+
+    def delete_all_items_by_partition_key(
+        self, resolve_key: Callable[[PartitionKeyType, Dict[str, Any]], PartitionKeyType], /, **kwargs: Any
+    ) -> None:
+        self._run("delete_all_items_by_partition_key", kwargs, resolve_key=resolve_key)
 
     def delete_item(self, **kwargs: Any) -> Any:
         """Delete an item. Returns nothing; the reply is read for its headers.

@@ -1,13 +1,10 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Original document CRUD tests with write responses disabled that upsert items, run on the Rust path.
+"""Document CRUD tests with write responses disabled that upsert items.
 
-Source: ``tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled``.
-Each method keeps the original steps and assertions; only setup changed. The
-client uses ``_backend="rust"`` with ``no_response_on_write=True`` like the
-original clients. Each test owns a uniquely named database. The multi-partition
-container mirrors the shared ``TEST_MULTI_PARTITION_CONTAINER_ID`` container
-(``/pk``, 30000 RU/s).
+The client uses Rust with ``no_response_on_write=True`` like the original clients. Each test
+owns a uniquely named database. The multi-partition container mirrors the shared
+``TEST_MULTI_PARTITION_CONTAINER_ID`` container (``/pk``, 30000 RU/s).
 
 The shared ``test_partitioned_collection_document_crud_and_query_rust`` scenario
 is retained in ``tests/query_items/sync/test_crud_response_payload_on_write_disabled.py``.
@@ -19,6 +16,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
 import pytest
+from common.partition_delete import assert_remaining_items
 from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
@@ -47,9 +45,9 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             self.assertEqual(inst.status_code, status_code)
 
     def setUp(self):
-        self.key_client = create_setup_client(_backend="rust", no_response_on_write=True)
+        self.key_client = create_setup_client(no_response_on_write=True)
         self.addCleanup(self.key_client.close)
-        self.client = create_data_client(_backend="rust", no_response_on_write=True)
+        self.client = create_data_client(no_response_on_write=True)
         self.addCleanup(self.client.close)
         self._db_id = "upsert_noresponse_" + uuid.uuid4().hex
         self.key_databaseForTest = self.key_client.create_database(self._db_id)
@@ -70,7 +68,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             pass
 
     def test_document_upsert_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_document_upsert
         # create database
         created_db = self.key_databaseForTest
 
@@ -186,7 +183,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             'number of documents should remain same')
 
     def test_delete_all_items_by_partition_key_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_delete_all_items_by_partition_key
         key_db = self.key_databaseForTest
         data_db = self.databaseForTest
 
@@ -212,7 +208,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         try:
             # delete all items for partition key 1
-            # Known gap 19: `delete_all_items_by_partition_key()`: driver support requested; issue filed. The Rust driver has no partition-key delete; the call still reaches the service, which rejects it here when the account feature is disabled.
             data_collection.delete_all_items_by_partition_key(partition_key1)
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
@@ -221,14 +216,10 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             ).lower()
             if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
                 key_db.delete_container(created_collection.id)
-                pytest.skip("environment-gap: Gap 19 - partition-key deletion is disabled on this account.")
+                pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
             raise
 
-        # check that only items from partition key 1 have been deleted
-        items = list(data_collection.read_all_items())
-
-        # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        assert_remaining_items(data_collection.read_all_items, [pk2_item])
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
@@ -238,12 +229,11 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         items = list(data_collection.read_all_items())
 
         # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        self.assertEqual([pk2_item], items)
 
         key_db.delete_container(created_collection.id)
 
     def test_priority_level_rust(self):
-        # Source: tests/test_crud_response_payload_on_write_disabled.py::TestCRUDOperationsResponsePayloadOnWriteDisabled.test_priority_level
         container = self.databaseForTest.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
         )

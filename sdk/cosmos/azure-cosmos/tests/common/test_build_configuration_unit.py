@@ -207,7 +207,7 @@ def test_driver_library_is_pinned_with_expected_features_rust():
     driver = workspace["workspace"]["dependencies"]["azure_data_cosmos_driver"]
     assert driver == {
         "git": "https://github.com/Azure/azure-sdk-for-rust",
-        "rev": "36c6f191ffe45ef44e5ef4efa26c59f0d71c3300",
+        "rev": "e23a46d7c6623fa423555d2678ca444372a33b24",
     }
     for group in ("dependencies", "dev-dependencies"):
         dependency = binding[group]["azure_data_cosmos_driver"]
@@ -229,8 +229,8 @@ def test_driver_library_is_pinned_with_expected_features_rust():
     locked_drivers = [package for package in lock["package"] if package["name"] == "azure_data_cosmos_driver"]
     assert len(locked_drivers) == 1
     assert locked_drivers[0]["source"] == (
-        "git+https://github.com/Azure/azure-sdk-for-rust?rev=36c6f191ffe45ef44e5ef4efa26c59f0d71c3300"
-        "#36c6f191ffe45ef44e5ef4efa26c59f0d71c3300"
+        "git+https://github.com/Azure/azure-sdk-for-rust?rev=e23a46d7c6623fa423555d2678ca444372a33b24"
+        "#e23a46d7c6623fa423555d2678ca444372a33b24"
     )
 
 

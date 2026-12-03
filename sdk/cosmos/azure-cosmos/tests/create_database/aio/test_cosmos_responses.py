@@ -26,7 +26,7 @@ KEY = os.environ.get(
 class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        self.client = CosmosClient(HOST, KEY, _backend="rust")
+        self.client = CosmosClient(HOST, KEY)
         self.addAsyncCleanup(self.client.close)
 
     async def test_create_database_headers_async_rust(self):
@@ -35,7 +35,6 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         The second half of the returned pair is what a customer reads the
         request unit charge from, so it must not be empty.
         """
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_database_headers_async
         database_id = "responses_test" + str(uuid.uuid4())
         self.addAsyncCleanup(self.client.delete_database, database_id)
         first_response = await self.client.create_database(id=database_id, return_properties=True)
@@ -49,7 +48,6 @@ class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
         into creating containers. Returning the pair here instead would break
         every existing caller.
         """
-        # Source: tests/test_cosmos_responses_async.py::TestCosmosResponsesAsync.test_create_database_returns_database_proxy_async
         database_id = "responses_test" + str(uuid.uuid4())
         self.addAsyncCleanup(self.client.delete_database, database_id)
         database = await self.client.create_database(id=database_id)

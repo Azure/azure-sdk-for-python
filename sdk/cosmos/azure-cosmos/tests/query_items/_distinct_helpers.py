@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Self-contained DISTINCT helpers copied from tests/test_config.py."""
+"""Self-contained DISTINCT helpers."""
 
 import collections
 from contextlib import contextmanager
@@ -30,7 +30,6 @@ def distinct_query_diagnostics(query):
 class DistinctConfig:
     @classmethod
     async def _validate_distinct_on_different_types_and_field_orders(cls, collection, query, expected_results):
-        # Source helper: tests/test_config.py::TestConfig._validate_distinct_on_different_types_and_field_orders
         query_iterable = collection.query_items(query)
         results = [item async for item in query_iterable]
         for i in range(len(expected_results)):
@@ -38,13 +37,11 @@ class DistinctConfig:
 
     @classmethod
     async def _validate_distinct_offset_limit(cls, created_collection, query, results):
-        # Source helper: tests/test_config.py::TestConfig._validate_distinct_offset_limit
         query_iterable = created_collection.query_items(query=query)
         assert list(map(lambda doc: doc['value'], [item async for item in query_iterable])) == results
 
     @classmethod
     async def _validate_offset_limit(cls, created_collection, query, results):
-        # Source helper: tests/test_config.py::TestConfig._validate_offset_limit
         query_iterable = created_collection.query_items(query=query)
         assert list(map(lambda doc: doc['pk'], [item async for item in query_iterable])) == results
 

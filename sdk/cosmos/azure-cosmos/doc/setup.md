@@ -51,23 +51,22 @@ However, the emulator is not ready on MAC OSX yet. Please follow the instruction
 2. Run emulator
 
 ##### On MAC
-**<u>NOTE:</u>** Unfortunately, Azure Cosmos DB Emulator is not supported on Mac OS. Alternatively, you can manually modify some config variables in `azure-cosmos/test/test_config.py` from your personal Cosmos DB accounts to run unit tests.
+**<u>NOTE:</u>** Unfortunately, Azure Cosmos DB Emulator is not supported on Mac OS. Instead, point the tests at your own Azure Cosmos DB account. Create a new account if you don't have one.
 
-**<u>WARNING:</u>** Do not commit your updated `test_config.py`. Always revert the changes before pushing your commit.
+The tests read the account details from two environment variables. When they are not set, the tests use the local emulator.
 
-1. Open `test_config.py`
-2. Replace the default values of `ACCOUNT_KEY` and `ACCOUNT_HOST` to the values from Azure Cosmos DB account(Create new Cosmos DB account if you don't have any)
-![test_config](https://github.com/user-attachments/assets/39574123-43bc-48dd-bd85-31097b6625ff)
-
-    - `ACCOUNT_KEY`: Primary key from the keys from `Settings` in Azure Cosmos DB account home
-![key](https://github.com/user-attachments/assets/145971bc-c28a-4df7-9e88-196fa15254b6)
-
-    - `ACCOUNT_HOST`: URI from the overview page of Azure Cosmos DB account
+1. Set `ACCOUNT_HOST` to the URI from the overview page of your Azure Cosmos DB account.
 ![uri](https://github.com/user-attachments/assets/034a700d-47c7-41ee-90cd-afd534729d37)
 
-3. Update the usage of `credential` in the `setUpClass` in `test_query.py`
-    - `cls.credential` -> `cls.config.masterKey`
-![Screenshot 2024-09-26 at 3 07 40 PM](https://github.com/user-attachments/assets/146cb09e-2123-4784-831b-4e731376ea92)
+2. Set `ACCOUNT_KEY` to the primary key from `Settings` > `Keys` in your Azure Cosmos DB account.
+![key](https://github.com/user-attachments/assets/145971bc-c28a-4df7-9e88-196fa15254b6)
+
+    ```shell
+    export ACCOUNT_HOST='<account URI>'
+    export ACCOUNT_KEY='<primary key>'
+    ```
+
+The tests use this key by default. To use Microsoft Entra ID (AAD) instead, also set `COSMOS_TEST_DATA_AUTH_MODE=aad`.
 
 To run aad tests, follow the steps below to create `RoleAssignment` that uses the `RoleDefinition`
 1. Save the following content into a JSON file named `expandedAction.json`
