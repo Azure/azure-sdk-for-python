@@ -1,0 +1,11 @@
+{
+  "apiVersion": "2026-11-01-preview",
+  "apiVersions": {
+    "Microsoft.Windows365": "2026-11-01-preview"
+  },
+  "commit": "cdde7b7d48f561ed419177a22eab05f90274f650",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/windows365/resource-manager/Microsoft.Windows365/Windows365",
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
+}
