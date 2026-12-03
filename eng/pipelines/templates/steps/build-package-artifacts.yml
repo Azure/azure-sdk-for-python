@@ -181,17 +181,17 @@ steps:
       ${{ if parameters.InstallMsRustToolchain }}:
         RUST_ENVIRONMENT_PASS: MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
 
-  # Linux Rust builds: keep Cargo target directories between runs so unchanged dependencies
-  # aren't recompiled (aarch64 compiles under QEMU). Packages opt in by setting
-  # CARGO_TARGET_DIR = "/cargo-cache/target-$(uname -m)" in their cibuildwheel Linux environment;
-  # a per-architecture directory stops x86_64 and aarch64 builds from overwriting each other.
-  # Internal (release) builds always compile from scratch.
+  # Linux Rust builds: keep the Cargo target directory between runs so unchanged dependencies
+  # aren't recompiled (aarch64 compiles under QEMU). Every build container gets
+  # CARGO_TARGET_DIR on the cache mount; x86_64 and aarch64 can share it because Cargo
+  # hashes the host triple into each artifact's name. Internal (release) builds always
+  # compile from scratch.
   - ${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}:
     - pwsh: |
         $cache = Join-Path "$(Pipeline.Workspace)" "cargo-target-cache"
         New-Item -ItemType Directory -Force -Path $cache | Out-Null
         Write-Host "##vso[task.setvariable variable=CARGO_TARGET_CACHE]$cache"
-        Write-Host "##vso[task.setvariable variable=CIBW_CONTAINER_ENGINE_LINUX]docker; create_args: '--volume=${cache}:/cargo-cache'"
+        Write-Host "##vso[task.setvariable variable=CIBW_CONTAINER_ENGINE_LINUX]docker; create_args: '--volume=${cache}:/cargo-cache' --env=CARGO_TARGET_DIR=/cargo-cache/target"
       displayName: 'Mount Cargo target cache into build containers'
       condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
 
