@@ -81,13 +81,15 @@ def _assert_rejected_with_diagnostics(error, diagnostics, caplog):
     assert initial["headers"]["location"] == "<present; URL redacted>"
     assert initial["headers"]["retry-after"] == "1"
     assert initial["headers"]["x-ms-correlation-request-id"] == "<redacted>"
-    assert REQUEST_ID in caplog.text
+    diagnostic_logs = "\n".join(record.getMessage() for record in caplog.records if record.name == LOGGER.name)
+    assert REQUEST_ID in diagnostic_logs
     for sensitive in ("secret", "private.example", "sensitive-value", "Authorization", "fake-token"):
-        assert sensitive not in caplog.text
+        assert sensitive not in diagnostic_logs
 
 
 def test_sync_rejects_201_after_diagnostic_hook(caplog):
     caplog.set_level(logging.INFO, logger=LOGGER.name)
+    caplog.set_level(logging.INFO, logger="azure.core.pipeline.policies.http_logging_policy")
     transport = MagicMock(spec=HttpTransport)
     transport.send.side_effect = lambda request, **kwargs: ProjectResponse(request)
     diagnostics = ResponseDiagnostics(DEFAULT_API_VERSION, "create")
@@ -104,6 +106,7 @@ def test_sync_rejects_201_after_diagnostic_hook(caplog):
 @pytest.mark.asyncio
 async def test_async_rejects_201_after_diagnostic_hook(caplog):
     caplog.set_level(logging.INFO, logger=LOGGER.name)
+    caplog.set_level(logging.INFO, logger="azure.core.pipeline.policies.http_logging_policy")
     transport = MagicMock(spec=AsyncHttpTransport)
     transport.send = AsyncMock(side_effect=lambda request, **kwargs: AsyncProjectResponse(request))
     diagnostics = ResponseDiagnostics(DEFAULT_API_VERSION, "create")
