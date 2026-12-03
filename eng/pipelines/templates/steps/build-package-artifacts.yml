@@ -233,14 +233,19 @@ steps:
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
 
-  # Build containers write the cache as root. Give it back to the agent user so the cache task
-  # can save it and the workspace can be cleaned, and drop wheel outputs that aren't reusable.
+  # Build containers write the cache as root. Give root-owned entries back to the agent so the
+  # workspace can be cleaned. Cargo incremental state is disposable and can make the cache large.
   - ${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}:
     - script: |
+        set -eu
+        if [ -d "$CACHE/target" ]; then
+          uid="$(id -u)"
+          gid="$(id -g)"
+          sudo -n find "$CACHE/target" -xdev ! -uid "$uid" -exec chown "$uid:$gid" {} +
+          find "$CACHE/target" -type d -name incremental -prune -exec rm -rf -- {} +
+        fi
         if [ -d "$CACHE" ]; then
-          sudo -n chown -R "`id -u`:`id -g`" "$CACHE"
-          find "$CACHE" -mindepth 2 -maxdepth 2 -type d -name wheels -exec rm -rf {} +
-          du -sh "$CACHE"/* || true
+          du -sh "$CACHE" || true
         fi
       displayName: 'Prepare Cargo target cache'
       condition: and(always(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))

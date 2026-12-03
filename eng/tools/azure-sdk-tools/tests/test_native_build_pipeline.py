@@ -163,7 +163,39 @@ def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
     assert cache["inputs"]["path"] == "$(CARGO_TARGET_CACHE)"
     assert "Cargo.lock" in cache["inputs"]["key"] and "rust-toolchain.toml" in cache["inputs"]["key"]
     assert prepare["env"] == {"CACHE": "$(CARGO_TARGET_CACHE)"}
-    assert "sudo -n chown -R" in prepare["script"]
+    assert "set -eu" in prepare["script"]
+    assert 'sudo -n find "$CACHE/target" -xdev ! -uid "$uid" -exec chown "$uid:$gid" {} +' in prepare["script"]
+    assert 'find "$CACHE/target" -type d -name incremental -prune -exec rm -rf -- {} +' in prepare["script"]
+    assert "-name wheels" not in prepare["script"]
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or not shutil.which("bash"), reason="Bash is required to exercise the cleanup script"
+)
+def test_cargo_cache_cleanup_fails_when_ownership_change_fails(tmp_path):
+    build = load_template("steps/build-package-artifacts.yml")
+    cache_gate = "${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}"
+    prepare = next(
+        nested_step
+        for step in build["steps"]
+        if cache_gate in step
+        for nested_step in step[cache_gate]
+        if nested_step.get("displayName") == "Prepare Cargo target cache"
+    )
+    cache_path = tmp_path / "cargo-target-cache"
+    (cache_path / "target").mkdir(parents=True)
+
+    script = "sudo() { return 1; }\n" + prepare["script"]
+    result = subprocess.run(
+        ["bash", "-c", script],
+        env={**os.environ, "CACHE": str(cache_path)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert result.returncode != 0
 
 
 @pytest.mark.parametrize("rust", ["true", "false"])
