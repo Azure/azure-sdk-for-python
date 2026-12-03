@@ -64,15 +64,21 @@ _environments = {
     },
 }
 
+# Clouds loaded from the ARM metadata URL. They are kept apart from _environments, so that a cloud that was loaded
+# from ARM can still be added later with explicit metadata, which then takes precedence.
+_arm_clouds: Dict[str, Dict[str, str]] = {}
+
 
 def _get_cloud(cloud: str) -> Dict[str, str]:
     if cloud in _environments:
         return _environments[cloud]
+    if cloud in _arm_clouds:
+        return _arm_clouds[cloud]
     arm_url = os.environ.get(ArmConstants.METADATA_URL_ENV_NAME, ArmConstants.DEFAULT_URL)
     arm_clouds = _get_clouds_by_metadata_url(arm_url)
     try:
         new_cloud = arm_clouds[cloud]
-        _environments[cloud] = new_cloud
+        _arm_clouds[cloud] = new_cloud
         return new_cloud
     except KeyError as e:
         msg = 'Unknown cloud environment "{0}".'.format(cloud)

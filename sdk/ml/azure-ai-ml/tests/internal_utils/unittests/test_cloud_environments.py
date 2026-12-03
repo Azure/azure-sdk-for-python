@@ -6,7 +6,10 @@ from mock import MagicMock, patch
 
 from azure.ai.ml._azure_environments import (
     AzureEnvironments,
+    CloudArgumentKeys,
     EndpointURLS,
+    _add_cloud_to_environments,
+    _arm_clouds,
     _environments,
     _get_azure_portal_id_from_metadata,
     _get_base_url_from_metadata,
@@ -203,7 +206,7 @@ class TestCloudEnvironments:
     def test_is_trusted_aml_api_url_for_custom_cloud(self, registry_discovery_url, trusted_url, untrusted_url):
         if registry_discovery_url:
             os.environ[ArmConstants.REGISTRY_ENV_URL] = registry_discovery_url
-        with mock.patch.dict(_environments), mock.patch(
+        with mock.patch.dict(_environments), mock.patch.dict(_arm_clouds, clear=True), mock.patch(
             "azure.mgmt.core.ARMPipelineClient.send_request", side_effect=mocked_send_request_get
         ):
             _environments.pop("TEST_ENV2", None)
@@ -212,10 +215,25 @@ class TestCloudEnvironments:
 
     @mock.patch.dict(os.environ, {}, clear=True)
     def test_custom_cloud_metadata_is_cached(self):
-        with mock.patch.dict(_environments), mock.patch(
+        with mock.patch.dict(_environments), mock.patch.dict(_arm_clouds, clear=True), mock.patch(
             "azure.mgmt.core.ARMPipelineClient.send_request", side_effect=mocked_send_request_get
         ) as mock_send_request:
             _environments.pop("TEST_ENV2", None)
             cloud_details = _get_cloud_details("TEST_ENV2")
             assert _get_cloud_details("TEST_ENV2") == cloud_details
             assert mock_send_request.call_count == 1
+
+    @mock.patch.dict(os.environ, {}, clear=True)
+    def test_cloud_metadata_is_used_for_cloud_loaded_from_arm(self):
+        with mock.patch.dict(_environments), mock.patch.dict(_arm_clouds, clear=True), mock.patch(
+            "azure.mgmt.core.ARMPipelineClient.send_request", side_effect=mocked_send_request_get
+        ):
+            arm_cloud = _get_cloud_details("TEST_ENV2")
+            cloud_metadata = dict(arm_cloud)
+            cloud_metadata[EndpointURLS.REGISTRY_DISCOVERY_ENDPOINT] = "https://westus.api.ml.example.test/"
+
+            # Explicit metadata for a cloud that was already loaded from ARM, for example by an earlier client.
+            _add_cloud_to_environments({"cloud": "TEST_ENV2", CloudArgumentKeys.CLOUD_METADATA: cloud_metadata})
+
+            assert _get_cloud_details("TEST_ENV2") == cloud_metadata
+            assert _is_trusted_aml_api_url("https://westus.api.ml.example.test/discovery", "TEST_ENV2")
