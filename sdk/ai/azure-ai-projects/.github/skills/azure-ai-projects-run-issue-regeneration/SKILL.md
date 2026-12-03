@@ -82,6 +82,9 @@ themselves to apply these overrides.
 - **`azure-ai-projects-emit-from-typespec` Step 5 (emit SDK from TypeSpec):** the bare
   `tsp-client update --debug` command is not on `PATH` either. From `sdk/ai/azure-ai-projects`,
   run `npm exec --prefix ../../../eng/common/tsp-client --no -- tsp-client update --debug`.
+  Otherwise follow Step 5 as written, including its `tsp-location.yaml.saved` fallback and name
+  restore. The Step 1g firewall note covers Python package indexes only, not the GitHub clone of
+  the upstream spec; run the command and stop only if it actually fails.
 - **`azure-ai-projects-emit-from-typespec` Steps 7, 9, and 14 (commit message quoting):** each
   step's `git commit -m "..."` snippet closes its quote after the title instead of after the
   trailer, leaving a stray unmatched quote on the `Co-authored-by` line; executed as shown, this
