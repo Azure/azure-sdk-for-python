@@ -36,5 +36,5 @@
         "azure.mgmt.windows365serviceconnector.operations.ServiceConnectorOperations.list_by_subscription": "Microsoft.Windows365.ServiceConnectors.listBySubscription",
         "azure.mgmt.windows365serviceconnector.aio.operations.ServiceConnectorOperations.list_by_subscription": "Microsoft.Windows365.ServiceConnectors.listBySubscription"
     },
-    "CrossLanguageVersion": "414e7017c556"
+    "CrossLanguageVersion": "34c8d46166e4"
 }
