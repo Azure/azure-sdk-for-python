@@ -1,5 +1,21 @@
 # Release History
 
+## 1.4.0b1 (2026-12-02)
+
+### Bugs Fixed
+
+- Omit exception details from streaming and HTTP invocation error telemetry when
+  sensitive-data capture is disabled. Use Core's configured capture policy when
+  available, with an environment-variable fallback for older Core versions.
+
+### Other Changes
+
+- Require Core `2.4.0b1` or later for memory snapshot task integration:
+  with `FOUNDRY_MEMORY_SNAPSHOT_ENABLED=true`, resilient tasks enabled through
+  `set_resilient_tasks_enabled(True)` defer startup until after-restore and can
+  be submitted from `after_restore_handler`. Absent or `false` keeps ordinary
+  cold startup. Publish that Core version before this package.
+
 ## 1.3.0 (2026-10-29)
 
 ### Other Changes
