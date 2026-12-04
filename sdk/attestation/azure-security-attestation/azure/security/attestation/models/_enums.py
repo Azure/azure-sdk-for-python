@@ -27,6 +27,16 @@ class AttestationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Intel TDX Virtual Machine."""
 
 
+class CertificateModification(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The result of the operation."""
+
+    IS_PRESENT = "IsPresent"
+    """After the operation was performed, the certificate is in the set of certificates."""
+    IS_ABSENT = "IsAbsent"
+    """After the operation was performed, the certificate is no longer present in the set of
+    certificates."""
+
+
 class DataType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Specifies the type of the data encoded contained within the \"data\" field of a \"RuntimeData\" or
     \"InitTimeData\" object.
@@ -37,6 +47,15 @@ class DataType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     JSON = "JSON"
     """The field's content should be treated as UTF-8 JSON text that may be further interpreted by
     MAA. Refer to RFC 8259 for a description of JSON serialization standards for interoperability."""
+
+
+class PolicyModification(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The result of the operation."""
+
+    UPDATED = "Updated"
+    """The specified policy object was updated."""
+    REMOVED = "Removed"
+    """The specified policy object was removed."""
 
 
 class SigningCertificatesContentType(str, Enum, metaclass=CaseInsensitiveEnumMeta):

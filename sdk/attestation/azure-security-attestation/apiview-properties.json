@@ -1,22 +1,32 @@
 {
     "CrossLanguagePackageId": "AttestationService",
     "CrossLanguageDefinitionId": {
+        "azure.security.attestation.models.AttestationCertificateManagementBody": "AttestationService.AttestationCertificateManagementBody",
         "azure.security.attestation.models.AttestationResponse": "AttestationService.AttestationResponse",
+        "azure.security.attestation.models.AttestationResult": "AttestationService.AttestationResult",
+        "azure.security.attestation.models.AttestOpenEnclaveRequest": "AttestationService.AttestOpenEnclaveRequest",
+        "azure.security.attestation.models.AttestSgxEnclaveRequest": "AttestationService.AttestSgxEnclaveRequest",
         "azure.security.attestation.models.InitTimeData": "AttestationService.InitTimeData",
         "azure.security.attestation.models.JsonWebKey": "AttestationService.JsonWebKey",
         "azure.security.attestation.models.JsonWebKeySet": "AttestationService.JsonWebKeySet",
         "azure.security.attestation.models.OpenIDConfigurationResponse": "AttestationService.OpenIDConfigurationResponse",
+        "azure.security.attestation.models.PolicyCertificatesModificationResult": "AttestationService.PolicyCertificatesModificationResult",
         "azure.security.attestation.models.PolicyCertificatesModifyResponse": "AttestationService.PolicyCertificatesModifyResponse",
         "azure.security.attestation.models.PolicyCertificatesResponse": "AttestationService.PolicyCertificatesResponse",
+        "azure.security.attestation.models.PolicyCertificatesResult": "AttestationService.PolicyCertificatesResult",
         "azure.security.attestation.models.PolicyResponse": "AttestationService.PolicyResponse",
+        "azure.security.attestation.models.PolicyResult": "AttestationService.PolicyResult",
         "azure.security.attestation.models.RuntimeData": "AttestationService.RuntimeData",
         "azure.security.attestation.models.SealedAttestationResponse": "AttestationService.SealedAttestationResponse",
+        "azure.security.attestation.models.StoredAttestationPolicy": "AttestationService.StoredAttestationPolicy",
         "azure.security.attestation.models.TcbBaseline": "AttestationService.TcbBaseline",
         "azure.security.attestation.models.TcbBaselineResult": "AttestationService.TcbBaselineResult",
         "azure.security.attestation.models.TpmAttestationResponse": "AttestationService.TpmAttestationResponse",
         "azure.security.attestation.models.AttestationType": "AttestationService.AttestationType",
         "azure.security.attestation.models.DataType": "AttestationService.DataType",
         "azure.security.attestation.models.SigningCertificatesContentType": "AttestationService.SigningCertificatesContentType",
+        "azure.security.attestation.models.CertificateModification": "AttestationService.CertificateModification",
+        "azure.security.attestation.models.PolicyModification": "AttestationService.PolicyModification",
         "azure.security.attestation.operations.PolicyOperations.get": "AttestationService.Policy.get",
         "azure.security.attestation.aio.operations.PolicyOperations.get": "AttestationService.Policy.get",
         "azure.security.attestation.operations.PolicyOperations.set": "AttestationService.Policy.set",
@@ -48,5 +58,5 @@
         "azure.security.attestation.operations.MetadataConfigurationOperations.get": "AttestationService.MetadataConfiguration.get",
         "azure.security.attestation.aio.operations.MetadataConfigurationOperations.get": "AttestationService.MetadataConfiguration.get"
     },
-    "CrossLanguageVersion": "8cd6b77f7288"
+    "CrossLanguageVersion": "744d8c07cd46"
 }

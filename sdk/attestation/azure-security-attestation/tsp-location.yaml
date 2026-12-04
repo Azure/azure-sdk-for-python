@@ -1,4 +1,4 @@
 directory: specification/attestation/data-plane/Attestation
-commit: 24ad99a502b2520a03e780b7861bcc1a56c604d3
+commit: d870dd6c4e9ae1a6a019bd0baf01a59c606f46bf
 repo: Azure/azure-rest-api-specs
 additionalDirectories: 

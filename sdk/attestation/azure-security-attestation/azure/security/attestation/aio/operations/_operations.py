@@ -729,7 +729,7 @@ class AttestationOperations:  # pylint: disable=docstring-missing-param
 
     @overload
     async def attest_open_enclave(
-        self, body: _types.AttestOpenEnclaveRequest, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AttestOpenEnclaveRequest1, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
@@ -737,7 +737,7 @@ class AttestationOperations:  # pylint: disable=docstring-missing-param
         dependent upon attestation policy.
 
         :param body: Required.
-        :type body: ~azure.security.attestation.types.AttestOpenEnclaveRequest
+        :type body: ~azure.security.attestation.types.AttestOpenEnclaveRequest1
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -768,7 +768,7 @@ class AttestationOperations:  # pylint: disable=docstring-missing-param
     @distributed_trace_async
     async def attest_open_enclave(
         self,
-        body: Union[JSON, _types.AttestOpenEnclaveRequest, IO[bytes]] = _Unset,
+        body: Union[JSON, _types.AttestOpenEnclaveRequest1, IO[bytes]] = _Unset,
         *,
         report: Optional[bytes] = None,
         runtime_data: Optional[_models.RuntimeData] = None,
@@ -782,8 +782,9 @@ class AttestationOperations:  # pylint: disable=docstring-missing-param
         Processes an OpenEnclave report , producing an artifact. The type of artifact produced is
         dependent upon attestation policy.
 
-        :param body: Is one of the following types: JSON, AttestOpenEnclaveRequest, IO[bytes] Required.
-        :type body: JSON or ~azure.security.attestation.types.AttestOpenEnclaveRequest or IO[bytes]
+        :param body: Is one of the following types: JSON, AttestOpenEnclaveRequest1, IO[bytes]
+         Required.
+        :type body: JSON or ~azure.security.attestation.types.AttestOpenEnclaveRequest1 or IO[bytes]
         :keyword report: OpenEnclave report from the enclave to be attested. Default value is None.
         :paramtype report: bytes
         :keyword runtime_data: Runtime data provided by the enclave at the time of report generation.
@@ -924,7 +925,7 @@ class AttestationOperations:  # pylint: disable=docstring-missing-param
 
     @overload
     async def attest_sgx_enclave(
-        self, body: _types.AttestSgxEnclaveRequest, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AttestSgxEnclaveRequest1, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
@@ -932,7 +933,7 @@ class AttestationOperations:  # pylint: disable=docstring-missing-param
         dependent upon attestation policy.
 
         :param body: Required.
-        :type body: ~azure.security.attestation.types.AttestSgxEnclaveRequest
+        :type body: ~azure.security.attestation.types.AttestSgxEnclaveRequest1
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -963,7 +964,7 @@ class AttestationOperations:  # pylint: disable=docstring-missing-param
     @distributed_trace_async
     async def attest_sgx_enclave(
         self,
-        body: Union[JSON, _types.AttestSgxEnclaveRequest, IO[bytes]] = _Unset,
+        body: Union[JSON, _types.AttestSgxEnclaveRequest1, IO[bytes]] = _Unset,
         *,
         quote: Optional[bytes] = None,
         runtime_data: Optional[_models.RuntimeData] = None,
@@ -977,8 +978,8 @@ class AttestationOperations:  # pylint: disable=docstring-missing-param
         Processes an SGX enclave quote, producing an artifact. The type of artifact produced is
         dependent upon attestation policy.
 
-        :param body: Is one of the following types: JSON, AttestSgxEnclaveRequest, IO[bytes] Required.
-        :type body: JSON or ~azure.security.attestation.types.AttestSgxEnclaveRequest or IO[bytes]
+        :param body: Is one of the following types: JSON, AttestSgxEnclaveRequest1, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.AttestSgxEnclaveRequest1 or IO[bytes]
         :keyword quote: Quote of the enclave to be attested. Default value is None.
         :paramtype quote: bytes
         :keyword runtime_data: Runtime data provided by the enclave at the time of quote generation.

@@ -14,16 +14,24 @@ if TYPE_CHECKING:
 
 
 from ._models import (  # type: ignore
+    AttestOpenEnclaveRequest,
+    AttestSgxEnclaveRequest,
+    AttestationCertificateManagementBody,
     AttestationResponse,
+    AttestationResult,
     InitTimeData,
     JsonWebKey,
     JsonWebKeySet,
     OpenIDConfigurationResponse,
+    PolicyCertificatesModificationResult,
     PolicyCertificatesModifyResponse,
     PolicyCertificatesResponse,
+    PolicyCertificatesResult,
     PolicyResponse,
+    PolicyResult,
     RuntimeData,
     SealedAttestationResponse,
+    StoredAttestationPolicy,
     TcbBaseline,
     TcbBaselineResult,
     TpmAttestationResponse,
@@ -31,7 +39,9 @@ from ._models import (  # type: ignore
 
 from ._enums import (  # type: ignore
     AttestationType,
+    CertificateModification,
     DataType,
+    PolicyModification,
     SigningCertificatesContentType,
 )
 from ._patch import __all__ as _patch_all
@@ -39,21 +49,31 @@ from ._patch import *
 from ._patch import patch_sdk as _patch_sdk
 
 __all__ = [
+    "AttestOpenEnclaveRequest",
+    "AttestSgxEnclaveRequest",
+    "AttestationCertificateManagementBody",
     "AttestationResponse",
+    "AttestationResult",
     "InitTimeData",
     "JsonWebKey",
     "JsonWebKeySet",
     "OpenIDConfigurationResponse",
+    "PolicyCertificatesModificationResult",
     "PolicyCertificatesModifyResponse",
     "PolicyCertificatesResponse",
+    "PolicyCertificatesResult",
     "PolicyResponse",
+    "PolicyResult",
     "RuntimeData",
     "SealedAttestationResponse",
+    "StoredAttestationPolicy",
     "TcbBaseline",
     "TcbBaselineResult",
     "TpmAttestationResponse",
     "AttestationType",
+    "CertificateModification",
     "DataType",
+    "PolicyModification",
     "SigningCertificatesContentType",
 ]
 __all__.extend([p for p in _patch_all if p not in __all__])  # pyright: ignore

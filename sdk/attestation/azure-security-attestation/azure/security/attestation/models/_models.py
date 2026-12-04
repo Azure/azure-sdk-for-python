@@ -1,3 +1,4 @@
+# pylint: disable=too-many-lines
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -16,6 +17,36 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
+class AttestationCertificateManagementBody(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The body of the JWT used for the PolicyCertificates APIs.
+
+    :ivar policy_certificate: RFC 7517 Json Web Key describing the certificate.
+    :vartype policy_certificate: ~azure.security.attestation.models.JsonWebKey
+    """
+
+    policy_certificate: Optional["_models.JsonWebKey"] = rest_field(
+        name="policyCertificate", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """RFC 7517 Json Web Key describing the certificate."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        policy_certificate: Optional["_models.JsonWebKey"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class AttestationResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of an attestation operation.
 
@@ -31,6 +62,383 @@ class AttestationResponse(_Model):  # pylint: disable=docstring-keyword-should-m
         self,
         *,
         token: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AttestationResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A Microsoft Azure Attestation response token body - the body of a response token issued by MAA.
+
+    :ivar jti: Unique Identifier for the token.
+    :vartype jti: str
+    :ivar iss: The Principal who issued the token.
+    :vartype iss: str
+    :ivar iat: The time at which the token was issued, in the number of seconds since
+     1970-01-0T00:00:00Z UTC.
+    :vartype iat: ~datetime.datetime
+    :ivar exp: The expiration time after which the token is no longer valid, in the number of
+     seconds since 1970-01-0T00:00:00Z UTC.
+    :vartype exp: ~datetime.datetime
+    :ivar nbf: The not before time before which the token cannot be considered valid, in the number
+     of seconds since 1970-01-0T00:00:00Z UTC.
+    :vartype nbf: ~datetime.datetime
+    :ivar cnf: An RFC 7800 Proof of Possession Key.
+    :vartype cnf: dict[str, str]
+    :ivar nonce: The Nonce input to the attestation request, if provided.
+    :vartype nonce: str
+    :ivar version: The Schema version of this structure. Current Value: 1.0.
+    :vartype version: str
+    :ivar runtime_claims: Runtime Claims.
+    :vartype runtime_claims: dict[str, str]
+    :ivar inittime_claims: Inittime Claims.
+    :vartype inittime_claims: dict[str, str]
+    :ivar policy_claims: Policy Generated Claims.
+    :vartype policy_claims: dict[str, str]
+    :ivar verifier_type: The Attestation type being attested.
+    :vartype verifier_type: str
+    :ivar policy_signer: The certificate used to sign the policy object, if specified.
+    :vartype policy_signer: ~azure.security.attestation.models.JsonWebKey
+    :ivar policy_hash: The SHA256 hash of the BASE64URL encoded policy text used for attestation.
+    :vartype policy_hash: bytes
+    :ivar is_debuggable: True if the enclave is debuggable, false otherwise.
+    :vartype is_debuggable: bool
+    :ivar product_id: The SGX Product ID for the enclave.
+    :vartype product_id: float
+    :ivar mr_enclave: The HEX encoded SGX MRENCLAVE value for the enclave.
+    :vartype mr_enclave: str
+    :ivar mr_signer: The HEX encoded SGX MRSIGNER value for the enclave.
+    :vartype mr_signer: str
+    :ivar x_ms_sgx_svn: The SGX SVN value for the enclave.
+    :vartype x_ms_sgx_svn: float
+    :ivar enclave_held_data: A copy of the RuntimeData specified as an input to the attest call.
+    :vartype enclave_held_data: bytes
+    :ivar sgx_collateral: The SGX SVN value for the enclave.
+    :vartype sgx_collateral: dict[str, str]
+    :ivar deprecated_version: DEPRECATED: Private Preview version of x-ms-ver claim.
+    :vartype deprecated_version: str
+    :ivar deprecated_is_debuggable: DEPRECATED: Private Preview version of x-ms-sgx-is-debuggable
+     claim.
+    :vartype deprecated_is_debuggable: bool
+    :ivar deprecated_sgx_collateral: DEPRECATED: Private Preview version of x-ms-sgx-collateral
+     claim.
+    :vartype deprecated_sgx_collateral: dict[str, str]
+    :ivar deprecated_enclave_held_data: DEPRECATED: Private Preview version of x-ms-sgx-ehd claim.
+    :vartype deprecated_enclave_held_data: bytes
+    :ivar deprecated_enclave_held_data2: DEPRECATED: Private Preview version of x-ms-sgx-ehd claim.
+    :vartype deprecated_enclave_held_data2: bytes
+    :ivar deprecated_product_id: DEPRECATED: Private Preview version of x-ms-sgx-product-id.
+    :vartype deprecated_product_id: float
+    :ivar deprecated_mr_enclave: DEPRECATED: Private Preview version of x-ms-sgx-mrenclave.
+    :vartype deprecated_mr_enclave: str
+    :ivar deprecated_mr_signer: DEPRECATED: Private Preview version of x-ms-sgx-mrsigner.
+    :vartype deprecated_mr_signer: str
+    :ivar svn: DEPRECATED: Private Preview version of x-ms-sgx-svn.
+    :vartype svn: float
+    :ivar deprecated_tee: DEPRECATED: Private Preview version of x-ms-tee.
+    :vartype deprecated_tee: str
+    :ivar deprecated_policy_signer: DEPRECATED: Private Preview version of x-ms-policy-signer.
+    :vartype deprecated_policy_signer: ~azure.security.attestation.models.JsonWebKey
+    :ivar deprecated_policy_hash: DEPRECATED: Private Preview version of x-ms-policy-hash.
+    :vartype deprecated_policy_hash: bytes
+    :ivar deprecated_rp_data: DEPRECATED: Private Preview version of nonce.
+    :vartype deprecated_rp_data: str
+    """
+
+    jti: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Unique Identifier for the token."""
+    iss: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The Principal who issued the token."""
+    iat: Optional[datetime.datetime] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"], format="unix-timestamp"
+    )
+    """The time at which the token was issued, in the number of seconds since 1970-01-0T00:00:00Z UTC."""
+    exp: Optional[datetime.datetime] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"], format="unix-timestamp"
+    )
+    """The expiration time after which the token is no longer valid, in the number of seconds since
+     1970-01-0T00:00:00Z UTC."""
+    nbf: Optional[datetime.datetime] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"], format="unix-timestamp"
+    )
+    """The not before time before which the token cannot be considered valid, in the number of seconds
+     since 1970-01-0T00:00:00Z UTC."""
+    cnf: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """An RFC 7800 Proof of Possession Key."""
+    nonce: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The Nonce input to the attestation request, if provided."""
+    version: Optional[str] = rest_field(name="x-ms-ver", visibility=["read", "create", "update", "delete", "query"])
+    """The Schema version of this structure. Current Value: 1.0."""
+    runtime_claims: Optional[dict[str, str]] = rest_field(
+        name="x-ms-runtime", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Runtime Claims."""
+    inittime_claims: Optional[dict[str, str]] = rest_field(
+        name="x-ms-inittime", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Inittime Claims."""
+    policy_claims: Optional[dict[str, str]] = rest_field(
+        name="x-ms-policy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Policy Generated Claims."""
+    verifier_type: Optional[str] = rest_field(
+        name="x-ms-attestation-type", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The Attestation type being attested."""
+    policy_signer: Optional["_models.JsonWebKey"] = rest_field(
+        name="x-ms-policy-signer", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The certificate used to sign the policy object, if specified."""
+    policy_hash: Optional[bytes] = rest_field(
+        name="x-ms-policy-hash", visibility=["read", "create", "update", "delete", "query"], format="base64url"
+    )
+    """The SHA256 hash of the BASE64URL encoded policy text used for attestation."""
+    is_debuggable: Optional[bool] = rest_field(
+        name="x-ms-sgx-is-debuggable", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """True if the enclave is debuggable, false otherwise."""
+    product_id: Optional[float] = rest_field(
+        name="x-ms-sgx-product-id", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The SGX Product ID for the enclave."""
+    mr_enclave: Optional[str] = rest_field(
+        name="x-ms-sgx-mrenclave", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The HEX encoded SGX MRENCLAVE value for the enclave."""
+    mr_signer: Optional[str] = rest_field(
+        name="x-ms-sgx-mrsigner", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The HEX encoded SGX MRSIGNER value for the enclave."""
+    x_ms_sgx_svn: Optional[float] = rest_field(
+        name="x-ms-sgx-svn", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The SGX SVN value for the enclave."""
+    enclave_held_data: Optional[bytes] = rest_field(
+        name="x-ms-sgx-ehd", visibility=["read", "create", "update", "delete", "query"], format="base64url"
+    )
+    """A copy of the RuntimeData specified as an input to the attest call."""
+    sgx_collateral: Optional[dict[str, str]] = rest_field(
+        name="x-ms-sgx-collateral", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The SGX SVN value for the enclave."""
+    deprecated_version: Optional[str] = rest_field(
+        name="ver", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """DEPRECATED: Private Preview version of x-ms-ver claim."""
+    deprecated_is_debuggable: Optional[bool] = rest_field(
+        name="is-debuggable", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """DEPRECATED: Private Preview version of x-ms-sgx-is-debuggable claim."""
+    deprecated_sgx_collateral: Optional[dict[str, str]] = rest_field(
+        name="maa-attestationcollateral", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """DEPRECATED: Private Preview version of x-ms-sgx-collateral claim."""
+    deprecated_enclave_held_data: Optional[bytes] = rest_field(
+        name="aas-ehd", visibility=["read", "create", "update", "delete", "query"], format="base64url"
+    )
+    """DEPRECATED: Private Preview version of x-ms-sgx-ehd claim."""
+    deprecated_enclave_held_data2: Optional[bytes] = rest_field(
+        name="maa-ehd", visibility=["read", "create", "update", "delete", "query"], format="base64url"
+    )
+    """DEPRECATED: Private Preview version of x-ms-sgx-ehd claim."""
+    deprecated_product_id: Optional[float] = rest_field(
+        name="product-id", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """DEPRECATED: Private Preview version of x-ms-sgx-product-id."""
+    deprecated_mr_enclave: Optional[str] = rest_field(
+        name="sgx-mrenclave", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """DEPRECATED: Private Preview version of x-ms-sgx-mrenclave."""
+    deprecated_mr_signer: Optional[str] = rest_field(
+        name="sgx-mrsigner", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """DEPRECATED: Private Preview version of x-ms-sgx-mrsigner."""
+    svn: Optional[float] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """DEPRECATED: Private Preview version of x-ms-sgx-svn."""
+    deprecated_tee: Optional[str] = rest_field(name="tee", visibility=["read", "create", "update", "delete", "query"])
+    """DEPRECATED: Private Preview version of x-ms-tee."""
+    deprecated_policy_signer: Optional["_models.JsonWebKey"] = rest_field(
+        name="policy_signer", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """DEPRECATED: Private Preview version of x-ms-policy-signer."""
+    deprecated_policy_hash: Optional[bytes] = rest_field(
+        name="policy_hash", visibility=["read", "create", "update", "delete", "query"], format="base64"
+    )
+    """DEPRECATED: Private Preview version of x-ms-policy-hash."""
+    deprecated_rp_data: Optional[str] = rest_field(
+        name="rp_data", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """DEPRECATED: Private Preview version of nonce."""
+
+    @overload
+    def __init__(  # pylint: disable=too-many-locals
+        self,
+        *,
+        jti: Optional[str] = None,
+        iss: Optional[str] = None,
+        iat: Optional[datetime.datetime] = None,
+        exp: Optional[datetime.datetime] = None,
+        nbf: Optional[datetime.datetime] = None,
+        cnf: Optional[dict[str, str]] = None,
+        nonce: Optional[str] = None,
+        version: Optional[str] = None,
+        runtime_claims: Optional[dict[str, str]] = None,
+        inittime_claims: Optional[dict[str, str]] = None,
+        policy_claims: Optional[dict[str, str]] = None,
+        verifier_type: Optional[str] = None,
+        policy_signer: Optional["_models.JsonWebKey"] = None,
+        policy_hash: Optional[bytes] = None,
+        is_debuggable: Optional[bool] = None,
+        product_id: Optional[float] = None,
+        mr_enclave: Optional[str] = None,
+        mr_signer: Optional[str] = None,
+        x_ms_sgx_svn: Optional[float] = None,
+        enclave_held_data: Optional[bytes] = None,
+        sgx_collateral: Optional[dict[str, str]] = None,
+        deprecated_version: Optional[str] = None,
+        deprecated_is_debuggable: Optional[bool] = None,
+        deprecated_sgx_collateral: Optional[dict[str, str]] = None,
+        deprecated_enclave_held_data: Optional[bytes] = None,
+        deprecated_enclave_held_data2: Optional[bytes] = None,
+        deprecated_product_id: Optional[float] = None,
+        deprecated_mr_enclave: Optional[str] = None,
+        deprecated_mr_signer: Optional[str] = None,
+        svn: Optional[float] = None,
+        deprecated_tee: Optional[str] = None,
+        deprecated_policy_signer: Optional["_models.JsonWebKey"] = None,
+        deprecated_policy_hash: Optional[bytes] = None,
+        deprecated_rp_data: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AttestOpenEnclaveRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Attestation request for Intel SGX enclaves.
+
+    :ivar report: OpenEnclave report from the enclave to be attested.
+    :vartype report: bytes
+    :ivar runtime_data: Runtime data provided by the enclave at the time of report generation. The
+     MAA will verify that the first 32 bytes of the report_data field of the quote contains the
+     SHA256 hash of the decoded "data" field of the runtime data.
+    :vartype runtime_data: ~azure.security.attestation.models.RuntimeData
+    :ivar init_time_data: Base64Url encoded "InitTime data". The MAA will verify that the init data
+     was known to the enclave. Note that InitTimeData is invalid for CoffeeLake processors.
+    :vartype init_time_data: ~azure.security.attestation.models.InitTimeData
+    :ivar draft_policy_for_attestation: Attest against the provided draft policy. Note that the
+     resulting token cannot be validated.
+    :vartype draft_policy_for_attestation: str
+    :ivar nonce: Nonce for incoming request - emitted in the generated attestation token.
+    :vartype nonce: str
+    """
+
+    report: Optional[bytes] = rest_field(visibility=["read", "create", "update", "delete", "query"], format="base64url")
+    """OpenEnclave report from the enclave to be attested."""
+    runtime_data: Optional["_models.RuntimeData"] = rest_field(
+        name="runtimeData", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Runtime data provided by the enclave at the time of report generation. The MAA will verify that
+     the first 32 bytes of the report_data field of the quote contains the SHA256 hash of the
+     decoded \"data\" field of the runtime data."""
+    init_time_data: Optional["_models.InitTimeData"] = rest_field(
+        name="initTimeData", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Base64Url encoded \"InitTime data\". The MAA will verify that the init data was known to the
+     enclave. Note that InitTimeData is invalid for CoffeeLake processors."""
+    draft_policy_for_attestation: Optional[str] = rest_field(
+        name="draftPolicyForAttestation", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Attest against the provided draft policy. Note that the resulting token cannot be validated."""
+    nonce: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Nonce for incoming request - emitted in the generated attestation token."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        report: Optional[bytes] = None,
+        runtime_data: Optional["_models.RuntimeData"] = None,
+        init_time_data: Optional["_models.InitTimeData"] = None,
+        draft_policy_for_attestation: Optional[str] = None,
+        nonce: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AttestSgxEnclaveRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Attestation request for Intel SGX enclaves.
+
+    :ivar quote: Quote of the enclave to be attested.
+    :vartype quote: bytes
+    :ivar runtime_data: Runtime data provided by the enclave at the time of quote generation. The
+     MAA will verify that the first 32 bytes of the report_data field of the quote contains the
+     SHA256 hash of the decoded "data" field of the runtime data.
+    :vartype runtime_data: ~azure.security.attestation.models.RuntimeData
+    :ivar init_time_data: Initialization data provided when the enclave is created. MAA will verify
+     that the init data was known to the enclave. Note that InitTimeData is invalid for CoffeeLake
+     processors.
+    :vartype init_time_data: ~azure.security.attestation.models.InitTimeData
+    :ivar draft_policy_for_attestation: Attest against the provided draft policy. Note that the
+     resulting token cannot be validated.
+    :vartype draft_policy_for_attestation: str
+    :ivar nonce: Nonce for incoming request - emitted in the generated attestation token.
+    :vartype nonce: str
+    """
+
+    quote: Optional[bytes] = rest_field(visibility=["read", "create", "update", "delete", "query"], format="base64url")
+    """Quote of the enclave to be attested."""
+    runtime_data: Optional["_models.RuntimeData"] = rest_field(
+        name="runtimeData", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Runtime data provided by the enclave at the time of quote generation. The MAA will verify that
+     the first 32 bytes of the report_data field of the quote contains the SHA256 hash of the
+     decoded \"data\" field of the runtime data."""
+    init_time_data: Optional["_models.InitTimeData"] = rest_field(
+        name="initTimeData", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Initialization data provided when the enclave is created. MAA will verify that the init data
+     was known to the enclave. Note that InitTimeData is invalid for CoffeeLake processors."""
+    draft_policy_for_attestation: Optional[str] = rest_field(
+        name="draftPolicyForAttestation", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Attest against the provided draft policy. Note that the resulting token cannot be validated."""
+    nonce: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Nonce for incoming request - emitted in the generated attestation token."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        quote: Optional[bytes] = None,
+        runtime_data: Optional["_models.RuntimeData"] = None,
+        init_time_data: Optional["_models.InitTimeData"] = None,
+        draft_policy_for_attestation: Optional[str] = None,
+        nonce: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -327,6 +735,46 @@ class OpenIDConfigurationResponse(_Model):  # pylint: disable=docstring-keyword-
         super().__init__(*args, **kwargs)
 
 
+class PolicyCertificatesModificationResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The result of a policy certificate modification.
+
+    :ivar certificate_thumbprint: Hex encoded SHA1 Hash of the binary representation certificate
+     which was added or removed.
+    :vartype certificate_thumbprint: str
+    :ivar certificate_resolution: The result of the operation. Known values are: "IsPresent" and
+     "IsAbsent".
+    :vartype certificate_resolution: str or
+     ~azure.security.attestation.models.CertificateModification
+    """
+
+    certificate_thumbprint: Optional[str] = rest_field(
+        name="x-ms-certificate-thumbprint", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Hex encoded SHA1 Hash of the binary representation certificate which was added or removed."""
+    certificate_resolution: Optional[Union[str, "_models.CertificateModification"]] = rest_field(
+        name="x-ms-policycertificates-result", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The result of the operation. Known values are: \"IsPresent\" and \"IsAbsent\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        certificate_thumbprint: Optional[str] = None,
+        certificate_resolution: Optional[Union[str, "_models.CertificateModification"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class PolicyCertificatesModifyResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response to an attestation policy management API.
 
@@ -387,6 +835,37 @@ class PolicyCertificatesResponse(_Model):  # pylint: disable=docstring-keyword-s
         super().__init__(*args, **kwargs)
 
 
+class PolicyCertificatesResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The result of a call to retrieve policy certificates.
+
+    :ivar policy_certificates: SHA256 Hash of the binary representation certificate which was added
+     or removed.
+    :vartype policy_certificates: ~azure.security.attestation.models.JsonWebKeySet
+    """
+
+    policy_certificates: Optional["_models.JsonWebKeySet"] = rest_field(
+        name="x-ms-policy-certificates", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """SHA256 Hash of the binary representation certificate which was added or removed."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        policy_certificates: Optional["_models.JsonWebKeySet"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class PolicyResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response to an attestation policy operation.
 
@@ -402,6 +881,57 @@ class PolicyResponse(_Model):  # pylint: disable=docstring-keyword-should-match-
         self,
         *,
         token: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class PolicyResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The result of a policy certificate modification.
+
+    :ivar policy_resolution: The result of the operation. Known values are: "Updated" and
+     "Removed".
+    :vartype policy_resolution: str or ~azure.security.attestation.models.PolicyModification
+    :ivar policy_token_hash: The SHA256 hash of the policy object modified.
+    :vartype policy_token_hash: bytes
+    :ivar policy_signer: The certificate used to sign the policy object, if specified.
+    :vartype policy_signer: ~azure.security.attestation.models.JsonWebKey
+    :ivar policy: A JSON Web Token containing a StoredAttestationPolicy object with the attestation
+     policy.
+    :vartype policy: str
+    """
+
+    policy_resolution: Optional[Union[str, "_models.PolicyModification"]] = rest_field(
+        name="x-ms-policy-result", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The result of the operation. Known values are: \"Updated\" and \"Removed\"."""
+    policy_token_hash: Optional[bytes] = rest_field(
+        name="x-ms-policy-token-hash", visibility=["read", "create", "update", "delete", "query"], format="base64url"
+    )
+    """The SHA256 hash of the policy object modified."""
+    policy_signer: Optional["_models.JsonWebKey"] = rest_field(
+        name="x-ms-policy-signer", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The certificate used to sign the policy object, if specified."""
+    policy: Optional[str] = rest_field(name="x-ms-policy", visibility=["read", "create", "update", "delete", "query"])
+    """A JSON Web Token containing a StoredAttestationPolicy object with the attestation policy."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        policy_resolution: Optional[Union[str, "_models.PolicyModification"]] = None,
+        policy_token_hash: Optional[bytes] = None,
+        policy_signer: Optional["_models.JsonWebKey"] = None,
+        policy: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -475,6 +1005,36 @@ class SealedAttestationResponse(_Model):  # pylint: disable=docstring-keyword-sh
         self,
         *,
         token: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class StoredAttestationPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """StoredAttestationPolicy.
+
+    :ivar attestation_policy: Policy text to set as a sequence of UTF-8 encoded octets.
+    :vartype attestation_policy: bytes
+    """
+
+    attestation_policy: Optional[bytes] = rest_field(
+        name="AttestationPolicy", visibility=["read", "create", "update", "delete", "query"], format="base64url"
+    )
+    """Policy text to set as a sequence of UTF-8 encoded octets."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        attestation_policy: Optional[bytes] = None,
     ) -> None: ...
 
     @overload

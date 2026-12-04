@@ -86,8 +86,8 @@ class RemoveRequest(TypedDict, total=False):
     """The certificate to remove, as a string (e.g., PEM or JWK). Required."""
 
 
-class AttestOpenEnclaveRequest(TypedDict, total=False):
-    """AttestOpenEnclaveRequest.
+class AttestOpenEnclaveRequest1(TypedDict, total=False):
+    """AttestOpenEnclaveRequest1.
 
     :ivar report: OpenEnclave report from the enclave to be attested.
     :vartype report: str
@@ -120,8 +120,8 @@ class AttestOpenEnclaveRequest(TypedDict, total=False):
     """Nonce for incoming request - emitted in the generated attestation token."""
 
 
-class AttestSgxEnclaveRequest(TypedDict, total=False):
-    """AttestSgxEnclaveRequest.
+class AttestSgxEnclaveRequest1(TypedDict, total=False):
+    """AttestSgxEnclaveRequest1.
 
     :ivar quote: Quote of the enclave to be attested.
     :vartype quote: str
