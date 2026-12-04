@@ -801,7 +801,7 @@ def _exporter_http_sessions(exporter: Any, *, open_transport: bool = False) -> I
     yield getattr(transport, "session", None)
 
 
-def reset_telemetry_connections(*, keep_alive: bool = True) -> int:
+def reset_telemetry_connections(*, keep_alive: Optional[bool] = True) -> int:
     """Drop pooled HTTP connections held by the global telemetry exporters.
 
     A memory snapshot captures pooled keep-alive sockets. After restore the peer
@@ -814,8 +814,10 @@ def reset_telemetry_connections(*, keep_alive: bool = True) -> int:
     :keyword keep_alive: When ``False``, exports send ``Connection: close`` until
         a later call restores keep-alive, so exports that run before the snapshot
         is captured do not leave a pooled socket behind. This also applies to
-        exporters that have not exported yet. Defaults to ``True``.
-    :paramtype keep_alive: bool
+        exporters that have not exported yet. When ``True``, keep-alive is
+        restored. When ``None``, only the pools are cleared and the current
+        ``Connection`` header is left unchanged. Defaults to ``True``.
+    :paramtype keep_alive: bool or None
     :return: The number of HTTP sessions whose connection pools were cleared.
     :rtype: int
     """
@@ -826,7 +828,7 @@ def reset_telemetry_connections(*, keep_alive: bool = True) -> int:
     sessions: dict[int, Any] = {}
     try:
         for exporter in _iter_global_exporters():
-            for session in _exporter_http_sessions(exporter, open_transport=not keep_alive):
+            for session in _exporter_http_sessions(exporter, open_transport=keep_alive is False):
                 if isinstance(session, requests.Session):
                     sessions.setdefault(id(session), session)
     except Exception:  # pylint: disable=broad-exception-caught
@@ -834,7 +836,8 @@ def reset_telemetry_connections(*, keep_alive: bool = True) -> int:
     reset = 0
     for session in sessions.values():
         try:
-            session.headers["Connection"] = "keep-alive" if keep_alive else "close"
+            if keep_alive is not None:
+                session.headers["Connection"] = "keep-alive" if keep_alive else "close"
             session.close()
             reset += 1
         except Exception:  # pylint: disable=broad-exception-caught

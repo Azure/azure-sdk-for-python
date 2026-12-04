@@ -956,8 +956,8 @@ class AgentServerHost(Starlette):  # pylint: disable=too-many-instance-attribute
             )
 
         # Pooled exporter sockets restored from the snapshot are dead; drop them
-        # before restore hooks emit telemetry.
-        _tracing.reset_telemetry_connections()
+        # now, but change keep-alive only under the lock for an accepted restore.
+        _tracing.reset_telemetry_connections(keep_alive=None)
 
         async with self._lifecycle.lock:
             assigned_session_id = self._lifecycle.assigned_session_id
@@ -1054,6 +1054,8 @@ class AgentServerHost(Starlette):  # pylint: disable=too-many-instance-attribute
                 if task_manager is not None:
                     task_manager._rehydrate_session_state(context.restore_id)  # pylint: disable=protected-access
 
+                # Accepted restore: re-enable keep-alive before restore hooks emit telemetry.
+                _tracing.reset_telemetry_connections(keep_alive=True)
                 current_request_context = get_request_context()
                 request_context_token = set_request_context(
                     FoundryAgentRequestContext(

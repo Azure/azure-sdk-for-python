@@ -297,6 +297,74 @@ async def test_capture_window_covers_exporter_that_has_not_exported_yet(
     assert not telemetry.stored_files()
 
 
+@pytest.mark.asyncio
+async def test_accepted_restore_reenables_keep_alive(
+    ingestion: _FakeIngestion, telemetry: _Telemetry, lifecycle_client: httpx.AsyncClient
+) -> None:
+    assert (await lifecycle_client.post("/_agent/before-snapshot", json={})).status_code == 200
+    assert telemetry.log_session.headers["Connection"] == "close"
+
+    assert (await lifecycle_client.post("/_agent/after-restore", json=_AFTER_RESTORE)).status_code == 200
+    telemetry.log("after-restore")
+
+    assert telemetry.log_session.headers["Connection"] == "keep-alive"
+    assert ingestion.connection_headers == ["keep-alive"]
+
+
+@pytest.mark.asyncio
+async def test_retried_completed_restore_after_new_before_snapshot_keeps_connection_close(
+    ingestion: _FakeIngestion, telemetry: _Telemetry, lifecycle_client: httpx.AsyncClient
+) -> None:
+    assert (await lifecycle_client.post("/_agent/before-snapshot", json={})).status_code == 200
+    assert (await lifecycle_client.post("/_agent/after-restore", json=_AFTER_RESTORE)).status_code == 200
+    assert (await lifecycle_client.post("/_agent/before-snapshot", json={})).status_code == 200
+
+    # A delayed retry of the completed restore must not re-enable keep-alive for the next capture.
+    assert (await lifecycle_client.post("/_agent/after-restore", json=_AFTER_RESTORE)).status_code == 200
+    telemetry.log("capture-window")
+
+    assert telemetry.log_session.headers["Connection"] == "close"
+    assert ingestion.connection_headers == ["close"]
+    assert _pooled_connections(telemetry.log_session) == 0
+
+
+@pytest.mark.asyncio
+async def test_rejected_restore_leaves_connection_header_unchanged(
+    ingestion: _FakeIngestion, telemetry: _Telemetry, lifecycle_client: httpx.AsyncClient
+) -> None:
+    assert (await lifecycle_client.post("/_agent/before-snapshot", json={})).status_code == 200
+    assert (await lifecycle_client.post("/_agent/after-restore", json=_AFTER_RESTORE)).status_code == 200
+    assert (await lifecycle_client.post("/_agent/before-snapshot", json={})).status_code == 200
+
+    other_session = {"session_context": {"session_id": "session-2", "restore_id": "restore-2"}}
+    response = await lifecycle_client.post("/_agent/after-restore", json=other_session)
+    telemetry.log("capture-window")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "session_mismatch"
+    assert telemetry.log_session.headers["Connection"] == "close"
+    assert ingestion.connection_headers == ["close"]
+
+
+def test_reset_without_keep_alive_mode_clears_pools_and_keeps_header(
+    ingestion: _FakeIngestion, telemetry: _Telemetry
+) -> None:
+    telemetry.log("keep-alive")
+    assert _pooled_connections(telemetry.log_session) == 1
+
+    assert _tracing.reset_telemetry_connections(keep_alive=None) == 1
+    assert _pooled_connections(telemetry.log_session) == 0
+    assert telemetry.log_session.headers["Connection"] == "keep-alive"
+
+    _tracing.reset_telemetry_connections(keep_alive=False)
+    telemetry.log("close")
+    assert _tracing.reset_telemetry_connections(keep_alive=None) == 3
+    telemetry.log("still-close")
+
+    assert telemetry.log_session.headers["Connection"] == "close"
+    assert ingestion.connection_headers == ["keep-alive", "close", "close"]
+
+
 def test_reset_clears_every_azure_monitor_exporter_session(telemetry: _Telemetry) -> None:
     telemetry.export_all_signals()
 
