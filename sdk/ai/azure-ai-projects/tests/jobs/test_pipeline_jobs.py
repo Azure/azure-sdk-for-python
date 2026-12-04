@@ -807,7 +807,7 @@ def _source_dsl_job(monkeypatch: pytest.MonkeyPatch, *, nested: bool = False) ->
 def _dsl_components(jobs: dict[str, Any], prefix: str = "") -> dict[str, dict[str, Any]]:
     components: dict[str, dict[str, Any]] = {}
     for name, node in jobs.items():
-        component = node["component"]
+        component = node.get("component")
         if not isinstance(component, dict):
             continue
         qualified_name = f"{prefix}{name}"
@@ -1088,7 +1088,11 @@ async def test_dsl_nested_pipeline_resolves_code_and_cleans_all_submission_paths
         async_transport = _AsyncTransport([_response("Pipeline")])
         requests = async_transport.requests
 
+        original_send_async = async_transport.send
+
         async def send_async(request: HttpRequest, **kwargs: Any) -> AsyncHttpResponse:
+            if "/components/" in urlparse(request.url).path:
+                return await original_send_async(request, **kwargs)
             requests.append(request)
             raise RuntimeError("submit_failed")
 
@@ -1109,7 +1113,11 @@ async def test_dsl_nested_pipeline_resolves_code_and_cleans_all_submission_paths
         sync_transport = _Transport([_response("Pipeline")])
         requests = sync_transport.requests
 
+        original_send = sync_transport.send
+
         def send(request: HttpRequest, **kwargs: Any) -> HttpResponse:
+            if "/components/" in urlparse(request.url).path:
+                return original_send(request, **kwargs)
             requests.append(request)
             raise RuntimeError("submit_failed")
 
@@ -1136,14 +1144,25 @@ async def test_dsl_nested_pipeline_resolves_code_and_cleans_all_submission_paths
     if outcome == "upload_failed":
         assert requests == []
     else:
-        assert len(requests) == 1
-        request = requests[0]
+        component_requests = [r for r in requests if "/components/" in urlparse(r.url).path]
+        job_requests = [r for r in requests if r not in component_requests]
+        assert len(job_requests) == 1
+        request = job_requests[0]
         assert request.method == "PUT"
         assert urlparse(request.url).path.endswith("/jobs/nested")
         assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
         assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
         properties = json.loads(request.body)["properties"]
         components = _dsl_components(properties["jobs"])
+        # Only top-level inline Commands are registered; nested Pipeline Commands stay inline.
+        registered_nodes = [name for name, node in properties["jobs"].items() if "componentId" in node]
+        assert len(registered_nodes) == len(component_requests) == 1
+        for node_name, component_request in zip(registered_nodes, component_requests):
+            spec = json.loads(component_request.body)["properties"]["componentSpec"]
+            assert properties["jobs"][node_name]["componentId"] == _registered_component_id(
+                spec["name"], spec["version"]
+            )
+            components[node_name] = spec
         assert len(components) == 3
         assert {component["code"] for component in components.values()} == {
             _code_uri(name, version) for name, version in lookups

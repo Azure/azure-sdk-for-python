@@ -80,9 +80,9 @@ def authored_job() -> Iterator[PipelineJob]:
             directory.cleanup()
 
 
-def _job_path(surface: str) -> str:
-    collection = "pipeline_jobs" if surface == "pipeline_jobs" else "jobs"
-    return f"{urlparse(_ENDPOINT).path}/{collection}/{_JOB_NAME}"
+def _job_path(surface: str) -> str:  # pylint: disable=unused-argument
+    # Both surfaces submit through the /jobs collection.
+    return f"{urlparse(_ENDPOINT).path}/jobs/{_JOB_NAME}"
 
 
 class _RegistrationScenario:
