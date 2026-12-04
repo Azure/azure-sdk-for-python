@@ -26,7 +26,7 @@ Version selection follows `--version`, then `AZURE_AI_PROJECTS_VERSION`, then
 the manifest's `latest`. Pin an exact version listed in the manifest with:
 
 ```powershell
-python install_rle_sdk.py --version 2.7.10b1
+python install_rle_sdk.py --version 2.7.16b1
 ```
 
 Unavailable versions and checksum mismatches fail installation; there is no
@@ -327,32 +327,186 @@ remains `2.7.10b1`. Select `--version 2.7.11b1` explicitly after this artifact
 PR is merged. This is not a PyPI publication, backend deployment or consumer
 image rebuild.
 
-## Version 2.7.12b1
+## Version 2.7.13b1
 
-This preview adds optional rollout-level `group_number` to synchronous and
-asynchronous HTTP Execute Rollout and shared legacy/V3/V4 WebSocket clients.
-It accepts nonnegative signed Int64 values, including zero; omitted or null
-values remain unknown. GRPO siblings share the trainer's group number within
-a sampling step. The field is rollout metadata, not a model sampling parameter
-or a Capture Proxy request change.
+This preview increases shared rollout-client admission to **128 concurrent calls
+per client**, and the default V4 HTTP result-download budget to **64 MiB
+(67,108,864 bytes)**. The existing 90-minute default post-admission timeout,
+explicit timeout/response-size overrides, authentication, original-ID recovery
+and no-execution-replay behavior are preserved. Legacy/V3 response budgets and
+the 8 MiB WebSocket frame limit are unchanged.
 
-The candidate wheel is built from SDK source commit
-[`32430ac7d2961ca8cc721c8a3030f106b61fa9c5`](https://github.com/sujit-kamireddy/azure-sdk-for-python/commit/32430ac7d2961ca8cc721c8a3030f106b61fa9c5)
-in [source PR #21](https://github.com/sujit-kamireddy/azure-sdk-for-python/pull/21),
-with only the staged package version overridden to `2.7.12b1`.
-Source PR #21 must receive human review and merge before this candidate is
-published.
+The wheel is built from merged source commit
+[`122db8d9d508c058832939a21223b0c557c912d5`](https://github.com/sujit-kamireddy/azure-sdk-for-python/commit/122db8d9d508c058832939a21223b0c557c912d5)
+in [source PR #22](https://github.com/sujit-kamireddy/azure-sdk-for-python/pull/22),
+with only the staged package version overridden to `2.7.13b1`.
+It retains the changes already included in 2.7.10b1/2.7.11b1, without including
+the unmerged optional `group_number` change. Version `2.7.12b1` is reserved by
+[a separate release PR](https://github.com/Azure/azure-sdk-for-python/pull/49997).
 
-The wheel is 614313 bytes with SHA-256
-`f704076796c603b1971afc13a211dfb11d063c5aca9fc0574b0eaca8367939fd`.
-All 63 packaged Python files match the pinned source except for the release
-version. Dependency requirements are unchanged, all 13 registry wheels pass
-integrity and checksum validation, and all 12 previous registry entries are
-preserved. An isolated Python 3.12 installation passed all 449 offline
-HTTP/WebSocket/queued regression cases, and all 92 release-tool tests passed.
+SHA-256:
+`96f21104f215da6486dcec4fb9ba9203186f28bbfbc40824441b677e1e7d3324`.
+An isolated installation passed 527 offline rollout/release-tool tests. All
+63 packaged Python files match the merged source except for the release version,
+dependency requirements are unchanged, and all 13 registry wheels pass integrity
+and checksum validation. All 12 historical entries and wheels are preserved.
 
-Merging this artifact change into `rle-releases` selects `2.7.12b1` as `latest`.
-The 64-call admission limit, 90-minute default post-admission timeout,
-explicit timeout overrides and no-execution-replay behavior are retained.
-Matching service support and consumer image rebuilds are separate prerequisites;
-publishing this preview does not deploy the backend or qualify live training.
+Merging this artifact change into `rle-releases` selects `2.7.13b1` as `latest`.
+This is an RLE preview distribution, not a PyPI publication, backend deployment
+or live training qualification. Existing environments and consumer images must
+install this wheel to receive the new defaults.
+
+## Version 2.7.14b1
+
+This preview adds optional typed `HarnessConfiguration.opencode` settings for
+Harbor OpenCode rollouts: package version, context/output limits, temperature,
+compaction and built-in web tools. Settings survive synchronous/asynchronous HTTP
+and shared-session requests. Invalid settings fail before submission; omitted
+settings preserve existing behavior. Explicit `false` and zero temperature are
+retained. Web-tool switches are not a network-isolation policy.
+
+The wheel is built from merged source commit
+[`3b5b08277bc0ad7e1f943483f614cfc8f9ed5299`](https://github.com/sujit-kamireddy/azure-sdk-for-python/commit/3b5b08277bc0ad7e1f943483f614cfc8f9ed5299)
+in [source PR #23](https://github.com/sujit-kamireddy/azure-sdk-for-python/pull/23),
+with only the staged package version overridden to `2.7.14b1`.
+It retains the 128-call admission limit, 90-minute default post-admission timeout,
+64 MiB V4 result-download budget and explicit caller overrides.
+
+The wheel is 611286 bytes with SHA-256
+`080f5837574a9ada452847721944b3807b1bc1a6468bd0f18318e6d426cf17c1`.
+An isolated installation passed 734 offline rollout/model tests; all 92
+release-tool tests passed. All 63 packaged Python files match the pinned merged
+source except for the release version, dependencies are unchanged, and all 14
+registry wheels pass metadata, integrity and checksum validation. The 13
+historical entries and wheels are preserved.
+
+The new settings require matching service and Harbor worker support in the
+selected region, including all serving replicas. An SDK upgrade alone does not
+enable that support. Older HTTP backends reject the unknown `opencode` field;
+there is no automatic region detection or fallback. Training support for these
+harness settings is deferred.
+
+Merging this artifact change into `rle-releases` selects `2.7.14b1` as `latest`.
+This is an RLE preview distribution, not a PyPI publication, backend deployment
+or live Harbor/training qualification. Existing Python environments and consumer
+images must install the new wheel to consume it.
+
+## Version 2.7.15b1
+
+This preview adds typed OpenCode provider timeout settings through
+`rle.OpenCodeProviderOptionsConfiguration`:
+
+```toml
+[harness.opencode.options]
+header_timeout = false
+chunk_timeout = 60000
+```
+
+Each optional timer accepts `false` to disable it, or positive integer
+milliseconds up to `2147483647`. Omitted timers retain the configured adapter's
+disabled defaults. Explicit settings override task/image provider options and
+survive sync/async HTTP and queued/WebSocket requests. Invalid values and unknown
+keys fail before submission. Overall rollout and agent deadlines are unchanged.
+Legacy runs without OpenCode configuration and other provider options are
+unchanged.
+
+The wheel is built from merged SDK source
+`4fd10fee5eeaeb83c3be7e785f6aec1d3288be94` in
+`sujit-kamireddy/azure-sdk-for-python`, including source PR #24. Only the staged
+package version is overridden to `2.7.15b1`; historical wheels remain available.
+The wheel is 611875 bytes with SHA-256
+`ea576faaa8ce5d584783fc2f1f9b56513ae7ee9d1eec43d46e7438a927d52a3f`.
+
+The installed-wheel offline rollout/model suite and release-tool suite passed
+all 857 tests. All 63 packaged Python files match the pinned source except for
+the release version; dependencies are unchanged. All 15 registry wheels pass
+metadata, integrity and checksum validation, and all 14 historical entries and
+wheels are preserved.
+
+The selected region requires matching service and Harbor worker support.
+Installing this SDK does not deploy that support or modify existing Python
+environments or consumer images. Training support for these harness settings
+remains deferred. Merging this artifact change into `rle-releases` selects
+`2.7.15b1` as `latest`. This is an RLE preview distribution, not a PyPI
+publication or live backend qualification.
+
+## Version 2.7.16b1
+
+This preview adds optional `OpenCodeConfiguration.steps`, the native OpenCode
+primary-agent iteration allowance. Values must be positive integers up to
+`2147483647`; booleans, zero and other invalid values fail before submission.
+The value survives synchronous/asynchronous HTTP and queued/WebSocket requests.
+Omitting it preserves existing behavior.
+
+This is not a hard rollout-wide model-call cap. Native final-step behavior
+depends on the OpenCode version, and new user input starts a fresh allowance.
+Training support for these harness settings remains deferred.
+
+The wheel is built from merged source commit
+[`a96c824ae17eee477b40dcdbf6212ec204de8ec5`](https://github.com/sujit-kamireddy/azure-sdk-for-python/commit/a96c824ae17eee477b40dcdbf6212ec204de8ec5),
+including [source PR #25](https://github.com/sujit-kamireddy/azure-sdk-for-python/pull/25).
+Only the staged package version is overridden to `2.7.16b1`.
+It retains the existing OpenCode configuration/provider timers, 128-call
+admission limit, 90-minute default post-admission timeout, 64 MiB V4
+result-download budget, explicit caller overrides and no-execution-replay behavior.
+
+The wheel is 616690 bytes with SHA-256
+`17bcb6e2eb134874d7cbdbfbcd9825821e5b96712ea02cfaa10292ddf149fa3e`.
+The isolated installed-wheel rollout/model and release-tool suites passed all
+1014 tests. All 63 packaged Python files match the pinned source except for
+the release version; dependencies are unchanged. All 16 registry wheels pass
+metadata, integrity and checksum validation, and all 15 historical entries and
+wheel bytes are preserved.
+
+Matching service and Harbor worker support is required in the selected region.
+This artifact-only release does not deploy that support, rebuild consumer images,
+or qualify live rollouts/training. Static analysis was not rerun and this does not
+claim source-hosted checks passed. Merging this change into `rle-releases` selects
+`2.7.16b1` as `latest`; existing environments must install the new wheel to use it.
+This is an RLE preview distribution, not a PyPI publication.
+
+## Version 2.7.17b1
+
+This preview raises V4 rollout admission from 128 to 256 outstanding calls
+per client. To use the full limit, the target deployment must support
+header-less V4 and have matching WebSocket attachment and execution capacity.
+The low-level recipe does not need a run ID for this change.
+
+The asynchronous rollout client now uses V4 only and retrieves completed
+results over HTTP. Remove the `protocol_version` and
+`server_managed_token_renewal` arguments when upgrading. Direct HTTP rollout
+operations are unchanged.
+
+The wheel is built from merged source commit
+`97391af6945451976241303019b5b1601f4fbbc0`, with only the staged SDK package
+version overridden. This release becomes `latest` when merged to
+`rle-releases`. Verify backend support in your region before upgrading;
+`2.7.16b1` remains available as an explicit pin.
+
+## Version 2.7.18b1
+
+This preview adds optional top-level `group_number` to synchronous/asynchronous
+HTTP Execute Rollout and shared V4 sessions. Nonnegative signed-64-bit integers,
+including zero, are preserved; omission and `None` do not send the field. This is
+rollout metadata, not a model sampling parameter or a Capture Proxy change.
+
+The candidate is built from source PR #21 commit
+`6891afd742b146262e28e183ed3c613420179225`, which integrates current fork main.
+That source PR remains unmerged; only the staged package version is overridden.
+The wheel retains headerless V4-only sessions, 256-call admission, the 90-minute
+post-admission timeout, 64 MiB result downloads, and OpenCode configuration,
+provider timers and native step allowances from the current source.
+
+The wheel is 609831 bytes with SHA-256
+`7480d8affb4bd73540d04a79a9388e9618f3a69e88f79c0c26ea10232e6bad64`.
+All 63 packaged Python files match the pinned source except the version override.
+The isolated installed-wheel HTTP, V4, queued and socket suites passed 438 tests,
+including group metadata together with OpenCode settings. All 17 previously
+published registry entries and wheel bytes are preserved; this replaces the
+unpublished 2.7.12b1 candidate from the same release PR.
+
+Merge the source PR and qualify the consuming recipe before production use.
+Merging this artifact PR selects `2.7.18b1` as `latest`; it is not a PyPI release,
+backend deployment, image rebuild or live training qualification. The regional
+service must support headerless V4; remove the obsolete `protocol_version` and
+`server_managed_token_renewal` arguments when upgrading.

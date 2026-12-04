@@ -2,7 +2,7 @@
   "schema_version": 1,
   "package": "azure-ai-projects",
   "channel": "rle",
-  "latest": "2.7.12b1",
+  "latest": "2.7.18b1",
   "versions": {
     "2.7.0b1": {
       "filename": "azure_ai_projects-2.7.0b1-py3-none-any.whl",
@@ -64,10 +64,35 @@
       "url": "https://raw.githubusercontent.com/Azure/azure-sdk-for-python/rle-releases/sdk/ai/azure-ai-projects/rle/wheels/2.7.11b1/azure_ai_projects-2.7.11b1-py3-none-any.whl",
       "sha256": "f1214543c48ff13996e04b31800134410ce97967da585d7cecb660cf673422a9"
     },
-    "2.7.12b1": {
-      "filename": "azure_ai_projects-2.7.12b1-py3-none-any.whl",
-      "url": "https://raw.githubusercontent.com/Azure/azure-sdk-for-python/rle-releases/sdk/ai/azure-ai-projects/rle/wheels/2.7.12b1/azure_ai_projects-2.7.12b1-py3-none-any.whl",
-      "sha256": "f704076796c603b1971afc13a211dfb11d063c5aca9fc0574b0eaca8367939fd"
+    "2.7.13b1": {
+      "filename": "azure_ai_projects-2.7.13b1-py3-none-any.whl",
+      "url": "https://raw.githubusercontent.com/Azure/azure-sdk-for-python/rle-releases/sdk/ai/azure-ai-projects/rle/wheels/2.7.13b1/azure_ai_projects-2.7.13b1-py3-none-any.whl",
+      "sha256": "96f21104f215da6486dcec4fb9ba9203186f28bbfbc40824441b677e1e7d3324"
+    },
+    "2.7.14b1": {
+      "filename": "azure_ai_projects-2.7.14b1-py3-none-any.whl",
+      "url": "https://raw.githubusercontent.com/Azure/azure-sdk-for-python/rle-releases/sdk/ai/azure-ai-projects/rle/wheels/2.7.14b1/azure_ai_projects-2.7.14b1-py3-none-any.whl",
+      "sha256": "080f5837574a9ada452847721944b3807b1bc1a6468bd0f18318e6d426cf17c1"
+    },
+    "2.7.15b1": {
+      "filename": "azure_ai_projects-2.7.15b1-py3-none-any.whl",
+      "url": "https://raw.githubusercontent.com/Azure/azure-sdk-for-python/rle-releases/sdk/ai/azure-ai-projects/rle/wheels/2.7.15b1/azure_ai_projects-2.7.15b1-py3-none-any.whl",
+      "sha256": "ea576faaa8ce5d584783fc2f1f9b56513ae7ee9d1eec43d46e7438a927d52a3f"
+    },
+    "2.7.16b1": {
+      "filename": "azure_ai_projects-2.7.16b1-py3-none-any.whl",
+      "url": "https://raw.githubusercontent.com/Azure/azure-sdk-for-python/rle-releases/sdk/ai/azure-ai-projects/rle/wheels/2.7.16b1/azure_ai_projects-2.7.16b1-py3-none-any.whl",
+      "sha256": "17bcb6e2eb134874d7cbdbfbcd9825821e5b96712ea02cfaa10292ddf149fa3e"
+    },
+    "2.7.17b1": {
+      "filename": "azure_ai_projects-2.7.17b1-py3-none-any.whl",
+      "url": "https://raw.githubusercontent.com/Azure/azure-sdk-for-python/rle-releases/sdk/ai/azure-ai-projects/rle/wheels/2.7.17b1/azure_ai_projects-2.7.17b1-py3-none-any.whl",
+      "sha256": "22502a1d09101073796b75d92472a3e5d937c81a5d2fe1c7b47ab72153897fe9"
+    },
+    "2.7.18b1": {
+      "filename": "azure_ai_projects-2.7.18b1-py3-none-any.whl",
+      "url": "https://raw.githubusercontent.com/Azure/azure-sdk-for-python/rle-releases/sdk/ai/azure-ai-projects/rle/wheels/2.7.18b1/azure_ai_projects-2.7.18b1-py3-none-any.whl",
+      "sha256": "7480d8affb4bd73540d04a79a9388e9618f3a69e88f79c0c26ea10232e6bad64"
     }
   }
 }
