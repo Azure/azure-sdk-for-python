@@ -177,7 +177,7 @@ class _PipelineContext:
         self.code_dirs: List[TemporaryDirectory] = []
         self.code_dirs_by_root: Dict[Path, TemporaryDirectory] = {}
 
-    def add(
+    def add(  # pylint: disable=too-many-statements
         self,
         func: Callable[..., Any],
         inputs: List[_Port],
@@ -353,7 +353,7 @@ def component(
 command_component = component
 
 
-def pipeline(
+def pipeline(  # pylint: disable=too-many-statements
     *,
     compute_id: str,
     environment_image_reference: str,
@@ -379,12 +379,14 @@ def pipeline(
     :rtype: callable
     """
 
-    def decorate(func: Callable[..., Any]) -> Callable[..., Any]:
+    def decorate(func: Callable[..., Any]) -> Callable[..., Any]:  # pylint: disable=too-many-statements
         signature = inspect.signature(func)
         annotations = get_type_hints(func)
 
         @wraps(func)
-        def build(*args: Any, **kwargs: Any) -> Union[PipelineJob, SimpleNamespace]:
+        def build(  # pylint: disable=too-many-branches,too-many-statements
+            *args: Any, **kwargs: Any
+        ) -> Union[PipelineJob, SimpleNamespace]:
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
             parent = _ACTIVE_PIPELINE.get()
@@ -412,8 +414,8 @@ def pipeline(
                     port_type: str = AssetTypes.URI_FILE
                     conversion = "str"
                 elif annotation in _PRIMITIVES and (
-                    parent is not None or type(value) is annotation
-                ):  # pylint: disable=unidiomatic-typecheck
+                    parent is not None or type(value) is annotation  # pylint: disable=unidiomatic-typecheck
+                ):
                     if parent is None:
                         job_inputs[name] = Input(type=AssetTypes.LITERAL, value=str(value))
                     port_type, conversion = _PRIMITIVES[annotation]
