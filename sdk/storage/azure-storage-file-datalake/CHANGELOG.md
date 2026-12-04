@@ -6,6 +6,9 @@
 - Added `disable_etag_lock` keyword to `download_file` to allow downloading a file that is being modified during the download, such as a file that is actively being written to. Set `disable_etag_lock=True` to enable this behavior (defaults to `False`).
 - Added `streaming_retry_total` and `streaming_retry_backoff` keywords to `download_file` to configure how many times, and how many seconds apart, a failed read of the download response body is retried (defaults to 2 retries, 1 second apart).
 
+### Bugs Fixed
+- Fixed an issue where a `DataLakeLeaseClient` passed to `rename_file` or `rename_directory` continued to target the original path, causing `release` to fail with `BlobNotFound` and leaving the renamed path leased.
+
 ## 12.27.0b1 (2026-11-05)
 
 ### Breaking Changes

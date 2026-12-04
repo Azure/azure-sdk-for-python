@@ -267,3 +267,13 @@ class DataLakeLeaseClient:  # pylint: disable=client-accepts-api-version-keyword
         self.id = self._blob_lease_client.id
         self.last_modified = self._blob_lease_client.last_modified
         self.etag = self._blob_lease_client.etag
+
+    def _update_client(
+        self, client: Union["FileSystemClient", "DataLakeDirectoryClient", "DataLakeFileClient"]
+    ) -> None:
+        if hasattr(client, "_blob_client"):
+            _client = client._blob_client
+        elif hasattr(client, "_container_client"):
+            _client = client._container_client
+
+        self._blob_lease_client = BlobLeaseClient(_client, lease_id=self.id)

@@ -1894,6 +1894,22 @@ class TestFile(StorageRecordedTestCase):
         tags = file_client.get_tags(etag=first_resp["etag"], match_condition=MatchConditions.IfModified)
         assert tags == second_tags
 
+    @DataLakePreparer()
+    @recorded_by_proxy
+    def test_rename_file_with_lease_context_manager(self, **kwargs):
+        datalake_storage_account_name = kwargs.pop("datalake_storage_account_name")
+        datalake_storage_account_key = kwargs.pop("datalake_storage_account_key")
+
+        self._setUp(datalake_storage_account_name, datalake_storage_account_key)
+        file_client = self._create_file_and_return_client()
+
+        with file_client.acquire_lease() as lease:
+            new_client = file_client.rename_file(
+                file_client.file_system_name + "/" + "newname", source_lease=lease
+            )
+
+        props = new_client.get_file_properties()
+        assert props.lease.status == "unlocked"
 
 # ------------------------------------------------------------------------------
 if __name__ == "__main__":
