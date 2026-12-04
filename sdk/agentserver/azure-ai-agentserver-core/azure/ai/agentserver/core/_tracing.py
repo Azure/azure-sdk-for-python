@@ -34,8 +34,9 @@ OpenTelemetry is a required dependency — these functions always create
 real spans.  Azure Monitor export is optional (auto-configured by the distro).
 """
 import asyncio  # pylint: disable=do-not-import-asyncio
-from collections.abc import AsyncIterable, AsyncIterator  # pylint: disable=import-error
+from collections.abc import AsyncIterable, AsyncIterator, Iterator  # pylint: disable=import-error
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 import logging
 import os
 import threading
@@ -63,6 +64,7 @@ _ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name"
 _ATTR_GEN_AI_CONVERSATION_ID = "gen_ai.conversation.id"
 _ATTR_FOUNDRY_PROJECT_ID = "microsoft.foundry.project.id"
 _ATTR_SESSION_ID = "microsoft.session.id"
+_ATTR_MICROSOFT_FOUNDRY = "microsoft.foundry"
 
 # Baggage keys consumed by tracing.
 # Currently, the invocations package sets the session-id baggage key.
@@ -74,10 +76,12 @@ _BAGGAGE_CONVERSATION_ID = "azure.ai.agentserver.conversation_id"
 _BAGGAGE_INVOCATION_ID = "azure.ai.agentserver.invocation_id"
 
 _ATTR_INVOCATION_ID = "azure.ai.agentserver.invocations.invocation_id"
+_A2A_INSTRUMENTATION_SCOPE = "Azure.AI.AgentServer.A2A"
 
 _SERVICE_NAME_VALUE = "azure.ai.agentserver"
 _GEN_AI_SYSTEM_VALUE = "azure.ai.agentserver"
 _GEN_AI_PROVIDER_NAME_VALUE = "AzureAI Hosted Agents"
+_MICROSOFT_FOUNDRY_VALUE = "True"
 
 logger = logging.getLogger("azure.ai.agentserver")
 
@@ -106,6 +110,27 @@ _OTLP_ENV_VARS = (
 _DISTRO_OTLP_SUPPRESSION_LOCK = threading.RLock()
 _DISTRO_OTLP_SUPPRESSION_STATE = threading.local()
 _DISABLED_INSTRUMENTATIONS = ("azure_sdk", "httpx", "requests", "urllib", "urllib3")
+_configured_sensitive_data_capture: Optional[bool] = None
+_sensitive_data_capture: ContextVar[Optional[bool]] = ContextVar("agentserver_sensitive_data_capture", default=None)
+
+
+def _is_sensitive_data_enabled() -> bool:
+    scoped = _sensitive_data_capture.get()
+    if scoped is not None:
+        return scoped
+    if _configured_sensitive_data_capture is not None:
+        return _configured_sensitive_data_capture
+    value = os.environ.get(Constants.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT, "true")
+    return value.lower() not in ("false", "0")
+
+
+@contextmanager
+def _sensitive_data_capture_scope(enabled: bool) -> Iterator[None]:
+    token = _sensitive_data_capture.set(enabled)
+    try:
+        yield
+    finally:
+        _sensitive_data_capture.reset(token)
 
 
 # ======================================================================
@@ -147,7 +172,8 @@ def configure_observability(
     :paramtype log_level: str or None
     :keyword enable_sensitive_data: Enable sensitive data recording
         (prompts, tool arguments, results) for Agent Framework SDK
-        instrumentation. Defaults to False.
+        instrumentation and SDK exception spans. HTTP invocation error logs
+        follow the same policy. Defaults to False.
     :paramtype enable_sensitive_data: bool
     :keyword instrumentation_options: Per-library OpenTelemetry instrumentation
         options. Azure SDK, HTTPX, Requests, urllib, and urllib3 instrumentation
@@ -155,8 +181,14 @@ def configure_observability(
         to enable it.
     :paramtype instrumentation_options: dict[str, dict[str, Any]] or None
     """
-    # Console logging on the root logger so user logs are also visible.
+    global _configured_sensitive_data_capture  # pylint: disable=global-statement
     resolved_level = _config.resolve_log_level(log_level)
+    _configured_sensitive_data_capture = enable_sensitive_data
+    if _sensitive_data_capture.get() is not None:
+        # Capture explicit overrides made by a host's observability callback.
+        _sensitive_data_capture.set(enable_sensitive_data)
+
+    # Console logging on the root logger so user logs are also visible.
     root = logging.getLogger()
     root.setLevel(resolved_level)
     # Only add a console handler if root doesn't already have one.
@@ -705,8 +737,8 @@ def schedule_flush_spans(timeout_millis: int = 5000) -> None:
 def record_error(span: Any, exc: BaseException) -> None:
     """Record an exception and ERROR status on a span.
 
-    Sets ``error.type`` and ``otel.status.description`` per OTel
-    semantic conventions.
+    Always sets ``error.type``. Exception messages and tracebacks are recorded
+    only when sensitive-data capture is enabled.
 
     :param span: The OTel span, or ``None``.
     :type span: any
@@ -714,9 +746,12 @@ def record_error(span: Any, exc: BaseException) -> None:
     :type exc: BaseException
     """
     if span is not None:
-        span.set_status(trace.StatusCode.ERROR, str(exc))
+        if _is_sensitive_data_enabled():
+            span.set_status(trace.StatusCode.ERROR, str(exc))
+            span.record_exception(exc)
+        else:
+            span.set_status(trace.StatusCode.ERROR)
         span.set_attribute("error.type", type(exc).__name__)
-        span.record_exception(exc)
 
 
 def set_current_span(span: Any) -> Any:
@@ -812,6 +847,7 @@ class _FoundryEnrichmentSpanProcessor:
         self.agent_tenant_id = agent_tenant_id
 
     def on_start(self, span: Any, parent_context: Any = None) -> None:
+        span.set_attribute(_ATTR_MICROSOFT_FOUNDRY, _MICROSOFT_FOUNDRY_VALUE)
         if self.project_id:
             span.set_attribute(_ATTR_FOUNDRY_PROJECT_ID, self.project_id)
 
@@ -829,8 +865,9 @@ class _FoundryEnrichmentSpanProcessor:
             span.set_attribute(_ATTR_INVOCATION_ID, invocation_id)
 
     def _on_ending(self, span: Any) -> None:
-        # Set agent identity attributes at span end so they cannot be
-        # overwritten by underlying frameworks (e.g. LangChain, Semantic Kernel).
+        # Set the microsoft.foundry marker and agent identity attributes at span
+        # end so they cannot be overwritten by underlying frameworks (e.g.
+        # LangChain, Semantic Kernel).
         #
         # Workaround: opentelemetry-sdk sets _end_time before calling
         # _on_ending, which causes set_attribute() to silently no-op despite the
@@ -847,10 +884,15 @@ class _FoundryEnrichmentSpanProcessor:
             return
         try:
             target = getattr(attrs, "_dict", attrs)
+            target[_ATTR_MICROSOFT_FOUNDRY] = _MICROSOFT_FOUNDRY_VALUE
+            scope = getattr(span, "instrumentation_scope", None)
+            preserve_agent_card_metadata = getattr(scope, "name", "") == _A2A_INSTRUMENTATION_SCOPE
             if self.agent_name:
-                target[_ATTR_GEN_AI_AGENT_NAME] = self.agent_name
+                if not preserve_agent_card_metadata or _ATTR_GEN_AI_AGENT_NAME not in target:
+                    target[_ATTR_GEN_AI_AGENT_NAME] = self.agent_name
             if self.agent_version:
-                target[_ATTR_GEN_AI_AGENT_VERSION] = self.agent_version
+                if not preserve_agent_card_metadata or _ATTR_GEN_AI_AGENT_VERSION not in target:
+                    target[_ATTR_GEN_AI_AGENT_VERSION] = self.agent_version
             if self.agent_id:
                 target[_ATTR_GEN_AI_AGENT_ID] = self.agent_id
             if self.agent_blueprint_id:
@@ -871,7 +913,7 @@ class _FoundryEnrichmentSpanProcessor:
 
 
 class _BaggageLogRecordProcessor:
-    """OTel log record processor that copies W3C Baggage entries into log attributes.
+    """Enrich OTel log records with Foundry identity and W3C Baggage.
 
     Per container-image-spec §6.1, all baggage key-value pairs from the
     current span context should appear as attributes on every log record
@@ -899,6 +941,8 @@ class _BaggageLogRecordProcessor:
             if not hasattr(log_data, "log_record") or not log_data.log_record:
                 return
 
+            if log_data.log_record.attributes is None:
+                log_data.log_record.attributes = {}
             attrs = log_data.log_record.attributes  # type: ignore[assignment]
 
             ctx = _otel_context.get_current()
@@ -907,13 +951,18 @@ class _BaggageLogRecordProcessor:
                 for key, value in entries.items():
                     attrs[key] = value  # type: ignore[index]
 
+            attrs[_ATTR_MICROSOFT_FOUNDRY] = _MICROSOFT_FOUNDRY_VALUE
             if self.agent_name and _ATTR_GEN_AI_AGENT_NAME not in attrs:
                 attrs[_ATTR_GEN_AI_AGENT_NAME] = self.agent_name
             if self.agent_version and _ATTR_GEN_AI_AGENT_VERSION not in attrs:
                 attrs[_ATTR_GEN_AI_AGENT_VERSION] = self.agent_version
 
             bag_session = _otel_baggage.get_baggage(_BAGGAGE_SESSION_ID, context=ctx)
-            resolved_session = bag_session or self.session_id
+            resolved_session = (
+                bag_session
+                or _config.resolve_session_id()
+                or self.session_id
+            )
             if resolved_session and _ATTR_SESSION_ID not in attrs:
                 attrs[_ATTR_SESSION_ID] = resolved_session
         except Exception:  # pylint: disable=broad-except

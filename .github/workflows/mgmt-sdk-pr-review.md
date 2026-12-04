@@ -1,49 +1,56 @@
 ---
 checkout: false
 concurrency:
-  # Keep concurrency enabled for label runs and temporarily enabled manual tests.
-  group: mgmt-sdk-pr-review-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
-  job-discriminator: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+  group: mgmt-sdk-pr-review-${{ github.event.inputs.pr_number }}
+  job-discriminator: ${{ github.event.inputs.pr_number }}
 description: Review Python management SDK pull requests against the current repository rules and report actionable findings.
 engine: copilot
 if: >-
-  (github.event_name == 'workflow_dispatch' || github.event.label.name == 'mgmt-review-needed') &&
-  (github.event_name != 'workflow_dispatch' || (github.actor == 'msyyc' && github.triggering_actor == 'msyyc'))
+  github.repository == 'Azure/azure-sdk-for-python' && github.ref == 'refs/heads/main' &&
+  ((github.actor == 'msyyc' && github.triggering_actor == 'msyyc') ||
+   (github.actor == 'github-actions[bot]' && github.event.inputs.request_run_id != '' &&
+    (github.triggering_actor == 'github-actions[bot]' || github.triggering_actor == 'msyyc')))
 jobs:
   agent:
-    if: github.event_name != 'workflow_dispatch' || (github.actor == 'msyyc' && github.triggering_actor == 'msyyc')
+    if: &review_access >-
+      github.repository == 'Azure/azure-sdk-for-python' && github.ref == 'refs/heads/main' &&
+      ((github.actor == 'msyyc' && github.triggering_actor == 'msyyc') ||
+       (github.actor == 'github-actions[bot]' && github.event.inputs.request_run_id != '' &&
+        (github.triggering_actor == 'github-actions[bot]' || github.triggering_actor == 'msyyc')))
   conclusion:
-    if: github.event_name != 'workflow_dispatch' || (github.actor == 'msyyc' && github.triggering_actor == 'msyyc')
+    if: *review_access
   detection:
-    if: github.event_name != 'workflow_dispatch' || (github.actor == 'msyyc' && github.triggering_actor == 'msyyc')
+    if: *review_access
   manual_access_notice:
     name: Explain manual review access policy
-    if: always() && (github.event_name == 'workflow_dispatch' || github.event.label.name == 'mgmt-review-needed')
+    if: always() && github.event_name == 'workflow_dispatch'
     permissions: {}
     runs-on: ubuntu-slim
     steps:
       - name: Explain manual trigger policy
         run: |
-          echo "Only msyyc may manually trigger or rerun this workflow. Label-trigger eligibility is unchanged."
+          echo "Only msyyc may manually trigger or rerun this workflow. Automated requests require verified label provenance. Reviews run from main only."
         shell: bash
       - name: Skip unauthorized manual review
-        if: github.event_name == 'workflow_dispatch' && (github.actor != 'msyyc' || github.triggering_actor != 'msyyc')
+        if: >-
+          github.actor != 'github-actions[bot]' &&
+          (github.actor != 'msyyc' || github.triggering_actor != 'msyyc')
         run: |
           echo "::notice::Skipping management SDK review: only msyyc may manually trigger or rerun this workflow."
           echo "## Management SDK review skipped" >> "$GITHUB_STEP_SUMMARY"
           echo "Only msyyc may manually trigger or rerun this workflow. No SDK evidence is collected, no agent runs, and no review comment is published or hidden." >> "$GITHUB_STEP_SUMMARY"
         shell: bash
   review_context:
-    if: >-
-      (github.event_name == 'workflow_dispatch' || github.event.label.name == 'mgmt-review-needed') &&
-      (github.event_name != 'workflow_dispatch' || (github.actor == 'msyyc' && github.triggering_actor == 'msyyc'))
+    if: *review_access
     needs: activation
     outputs:
       artifact_id: ${{ steps.snapshot.outputs.artifact-id }}
       pr_number: ${{ steps.target.outputs.pr_number }}
       head_sha: ${{ steps.target.outputs.head_sha }}
     permissions:
+      actions: read
       contents: read
+      issues: read
       pull-requests: read
     runs-on: ubuntu-latest
     steps:
@@ -70,9 +77,11 @@ jobs:
         run: |
           mkdir review-snapshot
           cp .github/workflows/scripts/mgmt_sdk_review_context.py review-snapshot/
+          cp .github/workflows/scripts/mgmt_sdk_review_routing.py review-snapshot/
           cp .github/workflows/scripts/mgmt_sdk_review_contract.py review-snapshot/
           cp .github/workflows/scripts/mgmt_sdk_review_evidence.py review-snapshot/
           cp .github/workflows/scripts/mgmt_sdk_review_service.py review-snapshot/
+          cp .github/workflows/scripts/mgmt_sdk_review_request.jq review-snapshot/
           cd review-snapshot
           python mgmt_sdk_review_context.py
           python mgmt_sdk_review_contract.py schema > review-schema.json
@@ -86,9 +95,12 @@ jobs:
           path: review-snapshot/
           retention-days: 7
   safe_outputs:
-    if: github.event_name != 'workflow_dispatch' || (github.actor == 'msyyc' && github.triggering_actor == 'msyyc')
-labels:
-  - mgmt-review-needed
+    if: *review_access
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: write
 mcp-scripts:
   review:
     description: Read pinned evidence or preflight a complete draft; no repository writes or code execution.
@@ -100,22 +112,28 @@ mcp-scripts:
     py: "import json\nimport urllib.request\nbody = inputs[\"request\"].encode(\"utf-8\")\nif len(body) > 2 * 1024 * 1024:\n    raise ValueError(\"Review request exceeds 2 MiB\")\nrequest = urllib.request.Request(\n    \"http://127.0.0.1:8765/review\", data=body,\n    headers={\"Content-Type\": \"application/json\"}, method=\"POST\")\nwith urllib.request.urlopen(request, timeout=110) as response:\n    print(response.read(12 * 1024 * 1024).decode(\"utf-8\"))\n"
     timeout: 120
 "on":
-  pull_request_target:
-    types:
-      - labeled
-  # Manual tests only: use this workflow PR's existing trusted Azure-owned source branch.
-  # Do not create a separate test branch. Uncomment the block below, compile with gh-aw v0.88.8,
-  # commit/push both files to the same PR branch, then dispatch with --ref set to that branch.
-  # Comment it out and recompile before merging. Keep concurrency active in both modes.
-  # workflow_dispatch:
-  #   inputs:
-  #     pr_number:
-  #       description: Azure-owned-source SDK PR number to review and publish to
-  #       required: true
-  #       type: string
+  bots:
+    - "github-actions[bot]"
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: SDK PR number to review
+        required: true
+        type: string
+      head_sha:
+        description: PR head SHA pinned by the label router
+        type: string
+      request_run_id:
+        description: Successful PR Review Intake run ID (automated requests only)
+        type: string
+      request_event_id:
+        description: GitHub label event ID (automated requests only)
+        type: string
 permissions:
+  actions: read
   contents: read
   copilot-requests: write
+  issues: read
   pull-requests: read
 post-steps:
   - if: always()
@@ -214,6 +232,9 @@ safe-outputs:
                   - sources
                 type: object
               type: array
+            attribution_omitted:
+              minimum: 0
+              type: integer
             checks:
               additionalProperties: false
               properties:
@@ -404,6 +425,7 @@ safe-outputs:
               type: string
           required:
             - attribution
+            - attribution_omitted
             - checks
             - findings
             - package
@@ -479,6 +501,7 @@ safe-outputs:
     - env:
         GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
         GH_REPOSITORY: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ needs.review_context.outputs.pr_number }}
         REVIEW_CONTEXT: ${{ runner.temp }}/mgmt-review-trusted/review-context.json
         REVIEW_HEAD_SHA: ${{ needs.review_context.outputs.head_sha }}
@@ -495,6 +518,7 @@ steps:
       path: ${{ runner.temp }}/mgmt-review-service
   - env:
       GH_REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ needs.review_context.outputs.pr_number }}
       REVIEW_HEAD_SHA: ${{ needs.review_context.outputs.head_sha }}
       REVIEW_TOOLING_SHA: ${{ github.workflow_sha }}
@@ -537,7 +561,16 @@ Read `review-evidence/review-context.json`, especially `mgmtSdkCodeReviewRules`,
 to the trusted executing workflow revision, not the SDK PR or a remembered policy. Call the `review` tool with
 `{"operation":"describe"}` for the canonical `draft`, schema, source IDs, required semantic checks and entry IDs.
 Start from the returned `draft`, not a handwritten reconstruction of the schema. It includes every
-package, required check and attribution entry. Empty reasons/explanations in this template are
+package and required check, and a bounded prefix of unsuppressed attribution entries.
+The trusted collector first reads `sdk-suppressions.yaml` at each package's latest pinned
+specification directory. Exact Python package matches are removed before selection, so approved
+entries consume neither the eight-entry limit nor the draft's request budget. At most eight
+remaining entries are selected across packages, round-robin in trusted changelog order.
+`attribution_omitted` records only the unreviewed unsuppressed suffix; `describe` supplies the
+selected entries, approved count and total count.
+Do not investigate omitted entries or reset their count. The publisher retains the full snapshot
+and labels any omitted attribution as partial, requiring human review.
+Empty reasons/explanations in this template are
 unfinished analysis, not permission to publish an unreviewed draft.
 The shell bridge is `mcpscripts review .` with `{"request":"<JSON operation>"}` on stdin.
 Python and curl are NOT agent shell tools. Use the read-only tool, not shell execution.
@@ -584,8 +617,27 @@ Do not report passing checks or unrelated pre-existing problems as findings.
 
 ## 3. Attribute breaking changes
 
-Produce exactly one attribution row per trusted `entry_id`; do not repeat release headings,
+Produce exactly one attribution row per selected `entry_id`, in the returned order; do not repeat release headings,
 initial-release flags, collection outcomes, entry text or confidence flags. Code derives them.
+Approved suppression filtering is deterministic, not an agent decision. It matches complete
+change text in `suppressions.azure-sdk-for-python` for the exact package, ignoring only
+Markdown backticks, whitespace and a final period. Shared symbols, substrings, wildcards,
+changed parameter/type/default/requiredness details and other languages/packages do not match.
+The generated YAML subset supports plain and quoted single-line entries; missing, unreadable,
+malformed or unsupported syntax authorizes no skips. Continue attribution for every selected
+entry; do not invent approvals, delete rows or investigate already-filtered entries.
+Only commits verified as ancestors of a pinned `main` commit in
+`Azure/azure-rest-api-specs` can authorize suppression skips. Other repositories and unmerged
+commits remain attribution-only evidence. Failed authority checks leave entries reviewable.
+The publisher independently repeats the ancestry check against that same pinned `main` commit,
+rereads the collector's pinned suppression file and renders all
+approved entries in one final **Approved suppression (skipped)** row per package, after normal
+rows and omitted-entry notices. Long approved lists retain a count, bounded text and pinned
+links to the full evidence. Approved entries are not omissions and require no repeated approval.
+Suppressions do not waive semantic checks, routine checks, unrelated findings or collection
+issues. The collector's lookup shares the 8-MiB snapshot cap and counts against the existing
+20-file/1-MiB per-package specification registration budget.
+
 Use `cause: "typespec_api"` only for direct, verified specification evidence connecting the
 named change to a definition, decorator, versioning annotation or API selection. This renders
 high confidence but does not rule out other contributions. A changed commit alone proves no cause.
@@ -610,15 +662,24 @@ only by the trusted routine version/stability checks.
 
 ## 4. Preflight, correct, submit once
 
-Write the full schema-version-2 draft to `/tmp/gh-aw/agent/review.json`. If discovery is complete
+Write the bounded schema-version-2 draft to `/tmp/gh-aw/agent/review.json`. If discovery is complete
 with no management packages, the draft is
 `{"schema_version":"2","outcome":"not_applicable","packages":[]}`.
 If discovery is incomplete and no checks completed, use the incomplete path below.
 Check the draft shape before semantic preflight:
 
 ```bash
-jq '{request: ({operation: "check", draft: .} | tojson)}' /tmp/gh-aw/agent/review.json | mcpscripts review .
+jq --arg operation check -f review-evidence/mgmt_sdk_review_request.jq /tmp/gh-aw/agent/review.json > /tmp/gh-aw/agent/request.json
+jq '.request | fromjson | .draft' /tmp/gh-aw/agent/request.json > /tmp/gh-aw/agent/bounded-review.json
+mcpscripts review . < /tmp/gh-aw/agent/request.json
 ```
+
+The trusted jq filter measures the encoded request, including string escaping, against a
+9,000-byte budget below the gateway's 10,240-byte limit. It drops only whole trailing attribution
+rows and increments `attribution_omitted`; checks, findings and retained evidence are unchanged.
+Use `bounded-review.json` for further corrections and preflight. Never shorten explanations,
+remove citations or relabel a cause just to fit the transport. If checks/findings alone exceed
+the budget, the filter fails explicitly: use the incomplete path instead of sending an oversized request.
 
 A successful `check` validates only shape and never contains a submission. Correct every format
 error, preserving the returned template's field names: `attribution` belongs in each package,
@@ -629,7 +690,8 @@ Use real evidence instead of the example ID or range. Put observations/remediati
 not in missing-evidence reasons. Then call semantic preflight:
 
 ```bash
-jq '{request: ({operation: "preflight", draft: .} | tojson)}' /tmp/gh-aw/agent/review.json | mcpscripts review .
+jq --arg operation preflight -f review-evidence/mgmt_sdk_review_request.jq /tmp/gh-aw/agent/bounded-review.json > /tmp/gh-aw/agent/request.json
+mcpscripts review . < /tmp/gh-aw/agent/request.json
 ```
 
 Read its JSON result (large tool responses give a file path). Inspect every error `code`, `path`
@@ -660,7 +722,9 @@ Multi-package reviews use shared evidence references (`E1`, `E2`, etc.) so an id
 URL is linked only once across checks, findings and attribution. Each use retains its label
 and any unavailable-line explanation; different revisions or line ranges remain distinct.
 Single-package comments retain inline links. The same budgets still apply after rendering;
-genuinely oversized reviews remain incomplete rather than dropping findings or evidence.
+genuinely oversized reviews remain incomplete rather than dropping findings or retained evidence.
+Truncated attribution is published only as an explicitly partial review, with the exact omitted
+count and a pinned changelog link for human review; it never implies those entries were checked.
 Publication errors stay incomplete, not successful reviews.
 
 ### Explicit incomplete outcome
@@ -689,38 +753,32 @@ as an agent tool; do not attempt to call it. Other malformed or mixed outputs st
 
 ## Integration, trust and maintenance
 
-### Temporarily enable manual tests using the production pipeline
+### Label routing and manual reviews
 
-Manual dispatch is **disabled by default**; `mgmt-review-needed` label events remain enabled.
-Test on the workflow PR's **existing trusted Azure-owned source branch**, not a new test branch.
-Do not create a separate branch or PR for testing. Uncomment the `workflow_dispatch` block under `"on"`
-in this source file, run `gh aw compile mgmt-sdk-pr-review --strict` with **v0.88.8**,
-and commit/push both the source and regenerated lockfile to that branch. After testing,
-comment the block out again and recompile before merging. Do not enable only the lockfile:
-the Markdown source is authoritative. The compiler drops YAML comments; the lockfile's
-commented reminder is non-executable and may disappear on regeneration without enabling dispatch.
+`pr-review-intake.yml` receives `pull_request: labeled` events, including fork PRs, without
+permissions, secrets, checkout or artifacts. Its successful run only wakes `pr-review-router.yml`;
+PR-controlled intake code is not an authorization source. The router runs trusted default-branch
+tooling and independently verifies the intake workflow/run and successful request job. It resolves
+fork PRs through commit-associated PRs even when `workflow_run.pull_requests` is empty, rejecting
+ambiguous, closed, withdrawn or stale targets.
 
-Keep the concurrency group and job discriminator active in both modes. They use the PR number
-from label events or, when temporarily enabled, manual event inputs. Commenting out only the
-group would leave an invalid/empty concurrency mapping and would not disable manual dispatch.
+The latest GitHub `mgmt-review-needed` label event must match the intake actor and precede the
+original run creation by no more than five minutes. Its requester must have repository write,
+maintain or admin access. The router dispatches this fixed reviewer on `main` with the PR number,
+head SHA, intake run ID and label event ID. The reviewer independently reconstructs that authorization
+before collecting evidence. Neither workflow downloads intake artifacts or executes PR code.
+Fork approval policies or merge conflicts may prevent the unprivileged intake from running; do not
+bypass those restrictions with privileged execution of PR code.
 
-When enabled, manual runs and `mgmt-review-needed` label events use the same collector, agent, semantic
-preflight, independent publisher and real max-one comment publication. There is no dry-run
-or alternate test implementation. A branch test can replace/hide an older review after successful
-validation, just like a production run; failed validation leaves existing reviews untouched.
-
-After pushing the enabled test revision, dispatch it explicitly:
+`workflow_dispatch` is permanently enabled for routing. Both automated and manual reviews must
+execute from the upstream default branch (`main`); non-default refs are rejected before setup.
+The concurrency group and job discriminator use the dispatched PR number. The same collector,
+agent, semantic preflight, independent publisher and max-one comment publication serve both paths.
+Failed validation leaves existing reviews untouched. To request a manual review:
 
 ```bash
-gh workflow run mgmt-sdk-pr-review.lock.yml --repo Azure/azure-sdk-for-python --ref mgmt-review-reliability -f pr_number=48997
+gh workflow run mgmt-sdk-pr-review.lock.yml --repo Azure/azure-sdk-for-python --ref main -f pr_number=48997
 ```
-
-Replace `mgmt-review-reliability` with the existing workflow PR's source branch, not the SDK PR's
-source branch. Keep all test-enabling and cleanup commits on that same workflow PR branch.
-Omitting `--ref` uses the default
-branch, where this command will not work while manual dispatch remains disabled.
-The dispatch entry point must be available on the default branch for GitHub's manual-run UI;
-adding it only to an unmerged PR is not proof that upstream dispatch is enabled.
 
 Manual dispatch and reruns require both the original actor and triggering actor to be `msyyc`,
 in addition to GitHub's repository write-access requirement. Other manual actors are stopped by
@@ -730,24 +788,28 @@ and adds a run summary. Review jobs show **Skipped**, with no authorization fail
 run can show **Success** because the notice job succeeded. GitHub does not mark an entire run
 skipped when a logging job has successfully run.
 
-Each review job independently checks the actor condition, including partial reruns that reuse
+Automated dispatches require `github-actions[bot]` as the original actor and either that bot or
+`msyyc` as the rerun actor, plus verified intake provenance at target resolution. Bot identity alone
+does not authorize a review. Label requests are not consumed; reapplying the label requests a fresh
+review, and reruns must still match the active event and pinned PR head.
+
+Each review job independently checks the actor and default-branch conditions, including partial reruns that reuse
 successful dependencies. The notice job's policy log remains available if GitHub reuses that job
 instead of rerunning it. Target resolution, agent-service startup and publication also retain
 fail-closed authorization checks as defense in depth if a workflow gate is bypassed. Invalid
 targets or evidence still fail rather than being disguised as authorization skips.
-The SDK PR's source repository must
-be owned by the `Azure` organization; personal forks and deleted source repositories are rejected.
+For manual reviews, the SDK PR's source repository must be owned by the `Azure` organization;
+personal forks and deleted source repositories are rejected. Verified label requests support personal forks.
 The destination is always a PR in Azure/azure-sdk-for-python, not an arbitrary repository or issue.
-Both open and closed PRs are supported for historical reproduction. Existing label-trigger
-eligibility is unchanged. This manual-run allowlist is an operational guard, not protection against
-a maintainer who can rewrite the selected workflow branch; only run reviewed, trusted branches.
+Manual reviews support open and closed PRs for historical reproduction; label requests require an open PR.
+This allowlist is an operational guard, not protection against a maintainer who can rewrite trusted workflows.
 No PR-controlled code is checked out or executed, even when its source is Azure-owned.
 
-Before evidence collection, one bounded GitHub PR lookup authorizes and resolves the target.
+Before evidence collection, bounded GitHub metadata lookups authorize and resolve the target.
 The producer exports its PR number and current head SHA as trusted job outputs used by the
-collector, agent service, prompt, publisher and fixed comment target. Label events additionally
-require the current head to match the event head. Head changes during collection fail the run.
-The selected workflow branch determines tooling, never the SDK PR's source or target branch.
+collector, agent service, prompt, publisher and fixed comment target. Automated requests additionally
+require the current head to match the intake head. Head changes during collection fail the run.
+The trusted default-branch workflow determines tooling, never the SDK PR's source or target branch.
 
 ### Evidence and publication boundaries
 
@@ -769,8 +831,7 @@ Do not describe receipts or line ranges as proof of semantic correctness.
 
 The authoritative policy implementation and check identifiers live in
 `mgmt_sdk_review_evidence.py`; the rules text is fetched from the same trusted workflow commit
-and remains visible. This lets a manual branch test exercise that branch's policy changes without
-accepting policy from the SDK PR or mixing new tooling with older default-branch rules. When review rules change,
+and remains visible, without accepting policy from the SDK PR or mixing tooling and rules revisions. When review rules change,
 update deterministic policy and its rule-parity tests together. Unsupported metadata layouts
 remain unverified instead of executing packaging code. Collection preserves the 500-request,
 256-KiB-per-file limits, with an 8-MiB source-catalog text cap; specification registration has
@@ -785,6 +846,9 @@ explicit evidence failures. Redirects are rejected, and private specifications a
 The existing repository/revision allowlist, path restrictions, timeout, retrieval budgets
 and independent content-hash comparison still apply. SDK collection and comment publication
 continue using their existing repository-scoped credentials.
+Suppression authority checks use bounded GitHub API requests with the existing repository token,
+separate from anonymous content reads. The collector shares its request budget and preserves
+the final PR consistency check; the publisher independently verifies the snapshot-pinned ancestry.
 Source discovery fetches the pinned `pyproject.toml` before deriving version/client paths,
 including for packages handed off by the earlier per-package request-budget check. The
 fetch shares the source reader's cache and budget guard, preserving the last request for
@@ -822,9 +886,8 @@ require human review; it is never counted as a published or clean review.
 
 ### Post-merge rollout gate
 
-Local tests and PR CI do not deploy this workflow. Label events use default-branch workflow
-tooling; manual runs use the selected workflow revision. A successful manual test on a feature
-branch does not prove that the production default branch has deployed those changes.
+Local tests and PR CI do not deploy this workflow. The intake, router and reviewer must be merged
+to the default branch before label routing works. Automated and manual runs use default-branch tooling.
 After merge, use fresh triggers across confirmed initial releases, ordinary updates, breaking
 changes and incomplete evidence. Verify actual `toolingRevision`, `safe_outputs` and the comment.
 Require ten consecutive representative canaries with a valid published review or explicit expected

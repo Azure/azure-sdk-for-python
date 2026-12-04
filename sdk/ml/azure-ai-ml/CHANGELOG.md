@@ -3,10 +3,23 @@
 ## 1.36.0 (unreleased)
 
 ### Features Added
+- Added experimental `MLClient.data.resolve_path()` to resolve AML datastore paths to Blob HTTPS or ADLS Gen2/OneLake ABFSS locations, preserving Blob-backed MLTable sources and transformations.
 - Added Spark runtime 3.5 support for model monitoring serverless Spark compute while retaining runtime 3.4 support.
 
 ### Bugs Fixed
 - Fixed directory uploads not propagating errors when progress reporting is disabled.
+- Fixed `MLClient.models.get()` for registry models returning `system_metadata` as `None` even when the model has system metadata.
+- Validated datastore storage account names before creating storage clients.
+- Fixed artifact cache path validation for component `additional_includes` on Python 3.15.
+- Fixed online and batch endpoint `invoke()` to build request headers for each call.
+- Fixed `MLClient.jobs.download()` to keep each named output inside the `named-outputs` folder of the download path. Outputs whose names would place them elsewhere are skipped with a warning.
+- Changed component and artifact on-disk caches to use a directory that only the current user can access. On Windows, the caches are now in the local application data folder.
+
+## 1.35.1 (2026-09-30)
+
+### Features Added
+
+### Bugs Fixed
 - Fixed artifact cache path validation, wildcard version handling across supported Python versions, and concurrent downloads for component `additional_includes`.
 - Fixed artifact cache reads failing on transient Windows checksum-sharing errors during initial validation.
 - Improved the missing Azure CLI error reported when initializing the artifact cache.
@@ -14,7 +27,7 @@
 - Fixed `MLClient.jobs.stream()` failing for jobs using identity-based or SAS-authenticated datastores.
 - Fixed datastore-backed log streaming for output paths ending in a slash and corrected log URL generation for Azure Data Lake Storage Gen2.
 - Fixed Azure DevOps artifact tool downloads to validate request URLs and extracted executables before installing an override.
-
+  
 ## 1.35.0 (2026-09-08)
 
 ### Features Added

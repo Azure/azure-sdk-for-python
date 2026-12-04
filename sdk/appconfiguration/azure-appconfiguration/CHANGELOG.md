@@ -1,12 +1,12 @@
 # Release History
 
-## 1.9.1 (Unreleased)
+## 1.10.1 (2026-11-19)
 
-### Features Added
+### Other Changes
 
-### Breaking Changes
+- Improved Microsoft Entra ID authentication audience inference for additional App Configuration endpoint formats.
 
-### Bugs Fixed
+## 1.10.0 (2026-10-08)
 
 ### Other Changes
 

@@ -2,6 +2,7 @@ pr:
   branches:
     include:
     - main
+    - azure-identity-beta
     - feature/*
     - hotfix/*
     - release/*
@@ -33,3 +34,4 @@ extends:
     # As such, the pullrequest pipeline itself will not invoke the cosmos tests, but the triggered `python - cosmos - ci` public build WILL.
     ExcludePaths:
       - sdk/cosmos/
+      - sdk/storage/

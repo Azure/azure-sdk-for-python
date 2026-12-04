@@ -24,6 +24,7 @@ from azure.core import __version__ as _CORE_VERSION
 from azure.core.credentials import AzureKeyCredential
 from azure.core.pipeline import PipelineRequest, PipelineResponse, policies
 from azure.core.pipeline.policies import AzureKeyCredentialPolicy
+from azure.core.pipeline.transport import AsyncHttpTransport
 
 from ._version import VERSION
 
@@ -65,6 +66,42 @@ class _AsyncNoPostRetryPolicy(policies.AsyncRetryPolicy):
         if request.http_request.method.upper() == "POST":
             request.context.options["retry_total"] = 0
         return await super().send(request)
+
+
+def _default_async_transport(connection_pool_limit: int, **kwargs: Any) -> AsyncHttpTransport:
+    """Create a sized transport without allocating an event-loop-bound session.
+
+    :param connection_pool_limit: Maximum connections in the default async pool.
+    :type connection_pool_limit: int
+    :return: A lazily opened default async transport.
+    :rtype: ~azure.core.pipeline.transport.AsyncHttpTransport
+    """
+    import aiohttp
+
+    # Opt-in pool sizing extends Azure Core's lazily exported default backend.
+    # pylint: disable-next=no-name-in-module,non-abstract-transport-import
+    from azure.core.pipeline.transport import AioHttpTransport
+
+    class _DefaultAioHttpTransport(AioHttpTransport):
+        session: aiohttp.ClientSession | None
+
+        def __init__(self, **options: Any) -> None:
+            super().__init__(**options)
+            self._preview_create_session = self.session is None
+            self._preview_trust_env = options.get("use_env_settings", True)
+
+        async def open(self) -> None:
+            if self._preview_create_session:
+                self.session = aiohttp.ClientSession(
+                    connector=aiohttp.TCPConnector(limit=connection_pool_limit),
+                    cookie_jar=aiohttp.DummyCookieJar(),
+                    auto_decompress=False,
+                    trust_env=self._preview_trust_env,
+                )
+                self._preview_create_session = False
+            await super().open()
+
+    return _DefaultAioHttpTransport(**kwargs)
 
 
 def _origin(url: str) -> tuple:
@@ -136,7 +173,7 @@ class _ScopedAzureKeyCredentialPolicy(AzureKeyCredentialPolicy):
 
 
 class _DirectContextPolicy(policies.SansIOHTTPPolicy):
-    """Apply existing direct-route context only to this endpoint's session calls.
+    """Scope direct context to configured legacy and canonical session calls.
 
     A retry policy placement ensures redirects are rechecked. Headers equal to
     SDK defaults include those prepopulated by conveniences. Track those values
@@ -147,13 +184,25 @@ class _DirectContextPolicy(policies.SansIOHTTPPolicy):
 
     def __init__(self, endpoint: str) -> None:
         self._origin = _origin(endpoint)
-        self._prefix = urlsplit(endpoint).path.rstrip("/") + "/fine_tuning/sessions"
+        base_path = urlsplit(endpoint).path.rstrip("/")
+        self._prefix = base_path + "/fine_tuning/sessions"
+        canonical = re.escape(base_path) + r"/fine_tuning_sessions"
+        self._canonical_path = re.compile(
+            canonical + r"(?:/[^/]+(?:/(?:complete|heartbeat|forward_backward|forward|optim_step|"
+            r"checkpoint|checkpoint_sample|sample|checkpoints(?:/[^/]+)?|request/[^/]+))?)?"
+        )
+        self._download_path = re.compile(canonical + r"/[^/]+/checkpoints/[^/]+/download(?:/files/[0-9a-f]{64})?")
+        self._completion_path = re.compile(canonical + r"/[^/]+/retrieve_futures")
         self._context_key = f"finetuning-direct-headers-{id(self)}"
 
     def on_request(self, request: Any) -> None:
         target = urlsplit(request.http_request.url)
         matches = _origin(request.http_request.url) == self._origin and (
-            target.path == self._prefix or target.path.startswith(self._prefix + "/")
+            target.path == self._prefix
+            or target.path.startswith(self._prefix + "/")
+            or self._canonical_path.fullmatch(target.path) is not None
+            or self._download_path.fullmatch(target.path) is not None
+            or self._completion_path.fullmatch(target.path) is not None
         )
         injected = request.context.get(self._context_key, {})
         # HttpRequest headers are case-insensitive, including a caller override
@@ -181,8 +230,7 @@ def _is_local_endpoint(endpoint: str) -> bool:
     """Return True when ``endpoint`` is an HTTP URL for a loopback host.
 
     Used to bound ``allow_insecure_http``: skipping HTTPS enforcement is only
-    ever appropriate against a local dev server, never against a real regional
-    ``loom_api`` reached on the direct (non-APIM) path.
+    appropriate for a local development server, never for a remote service.
 
     :param endpoint: Endpoint URL to inspect.
     :type endpoint: str
@@ -258,6 +306,8 @@ def _prepare_client_options(
     :return: Prepared constructor options, preserving caller-owned policies and pipelines.
     :rtype: dict[str, ~typing.Any]
     """
+    if not asynchronous and "connection_pool_limit" in options:
+        raise TypeError("connection_pool_limit is only supported by async clients.")
     if endpoint is None:
         raise ValueError("Parameter 'endpoint' must not be None.")
     if credential is None:

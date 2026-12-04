@@ -4,6 +4,7 @@
 """Tests for tracing configuration — not invocation spans (those live in the invocations package)."""
 
 import asyncio
+import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -12,10 +13,17 @@ from typing import Any, Optional
 from unittest import mock
 
 import pytest
+import httpx
 from opentelemetry import baggage as _otel_baggage, context as _otel_context
+from opentelemetry._logs import LogRecord
+from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.sdk.resources import Resource
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 from azure.ai.agentserver.core import AgentServerHost
 from azure.ai.agentserver.core._config import (
@@ -46,6 +54,148 @@ class _CollectorExporter(SpanExporter):
 
     def force_flush(self, timeout_millis=30000):
         return True
+
+
+class TestErrorCapture:
+    @pytest.fixture()
+    def telemetry(self, monkeypatch):
+        monkeypatch.setattr(_tracing, "_configured_sensitive_data_capture", None, raising=False)
+        collector = _CollectorExporter()
+        provider = TracerProvider(resource=Resource.create({}))
+        provider.add_span_processor(SimpleSpanProcessor(collector))
+        with mock.patch.object(_tracing, "_setup_distro_export"):
+            try:
+                yield provider.get_tracer("test-error-capture"), collector
+            finally:
+                provider.shutdown()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [False, True])
+    @pytest.mark.parametrize("entry_point", ["record_error", "end_span", "trace_stream"])
+    async def test_error_details_follow_explicit_capture_policy(self, telemetry, monkeypatch, enabled, entry_point):
+        tracer, collector = telemetry
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+        _tracing.configure_observability(enable_sensitive_data=enabled)
+        error = ValueError("private-error-marker")
+        span = tracer.start_span("failed-operation", attributes={"correlation.id": "request-123"})
+
+        if entry_point == "record_error":
+            _tracing.record_error(span, error)
+            span.end()
+        elif entry_point == "end_span":
+            _tracing.end_span(span, error)
+        else:
+
+            async def chunks():
+                yield b"first"
+                raise error
+
+            received = []
+            with pytest.raises(ValueError) as raised:
+                async for chunk in _tracing.trace_stream(chunks(), span):
+                    received.append(chunk)
+            assert raised.value is error
+            assert received == [b"first"]
+
+        assert len(collector.spans) == 1
+        exported = collector.spans[0]
+        assert exported.status.status_code.name == "ERROR"
+        assert exported.attributes["error.type"] == "ValueError"
+        assert exported.attributes["correlation.id"] == "request-123"
+        if enabled:
+            assert exported.status.description == "private-error-marker"
+            assert len(exported.events) == 1
+            assert exported.events[0].attributes["exception.message"] == "private-error-marker"
+            assert "exception.stacktrace" in exported.events[0].attributes
+        else:
+            assert exported.status.description is None
+            assert not exported.events
+            assert "private-error-marker" not in exported.to_json()
+
+    def test_environment_opt_out_without_observability_setup(self, telemetry, monkeypatch):
+        tracer, collector = telemetry
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false")
+        span = tracer.start_span("failed-operation")
+        _tracing.end_span(span, ValueError("private-error-marker"))
+        assert collector.spans[0].status.status_code.name == "ERROR"
+        assert collector.spans[0].status.description is None
+        assert not collector.spans[0].events
+
+    def test_disabled_capture_never_formats_the_exception(self, telemetry):
+        class FormattingError(ValueError):
+            def __str__(self):
+                raise AssertionError("Exception text must not be evaluated")
+
+        tracer, collector = telemetry
+        _tracing.configure_observability(enable_sensitive_data=False)
+        span = tracer.start_span("failed-operation")
+        _tracing.end_span(span, FormattingError())
+        assert collector.spans[0].attributes["error.type"] == "FormattingError"
+        assert not collector.spans[0].events
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [False, True])
+    async def test_host_without_setup_inherits_existing_capture_policy(self, telemetry, monkeypatch, enabled):
+        tracer, collector = telemetry
+        _tracing.configure_observability(enable_sensitive_data=enabled)
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false" if enabled else "true")
+
+        async def handle(request: Request):
+            _tracing.end_span(tracer.start_span("failed-operation"), ValueError("private-error-marker"))
+            return JSONResponse({"ok": True})
+
+        host = AgentServerHost(routes=[Route("/", handle)], configure_observability=None)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=host), base_url="http://testserver") as client:
+            response = await client.get("/")
+        assert response.status_code == 200
+        assert collector.spans[0].status.status_code.name == "ERROR"
+        assert collector.spans[0].status.description == ("private-error-marker" if enabled else None)
+        assert bool(collector.spans[0].events) is enabled
+
+    @pytest.mark.asyncio
+    async def test_hosts_keep_capture_policy_isolated_during_overlapping_requests(self, telemetry, monkeypatch):
+        tracer, collector = telemetry
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+        disabled_entered = asyncio.Event()
+        enabled_finished = asyncio.Event()
+
+        def configure_disabled(**kwargs):
+            kwargs["enable_sensitive_data"] = False
+            _tracing.configure_observability(**kwargs)
+
+        async def disabled_handler(request: Request):
+            disabled_entered.set()
+            await enabled_finished.wait()
+            _tracing.end_span(tracer.start_span("disabled-host"), ValueError("private-error-marker"))
+            return JSONResponse({"ok": True})
+
+        async def enabled_handler(request: Request):
+            await disabled_entered.wait()
+            try:
+                _tracing.end_span(tracer.start_span("enabled-host"), ValueError("private-error-marker"))
+                return JSONResponse({"ok": True})
+            finally:
+                enabled_finished.set()
+
+        disabled_host = AgentServerHost(
+            routes=[Route("/", disabled_handler)],
+            configure_observability=configure_disabled,
+        )
+        enabled_host = AgentServerHost(routes=[Route("/", enabled_handler)])
+        async with (
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=disabled_host), base_url="http://disabled") as disabled,
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=enabled_host), base_url="http://enabled") as enabled,
+        ):
+            responses = await asyncio.gather(disabled.get("/"), enabled.get("/"))
+
+        assert all(response.status_code == 200 for response in responses)
+        spans = {span.name: span for span in collector.spans}
+        assert spans["disabled-host"].status.description is None
+        assert not spans["disabled-host"].events
+        assert spans["enabled-host"].status.description == "private-error-marker"
+        assert len(spans["enabled-host"].events) == 1
+        _tracing.end_span(tracer.start_span("outside-request"), ValueError("private-error-marker"))
+        assert collector.spans[-1].status.description == "private-error-marker"
 
 
 # ------------------------------------------------------------------ #
@@ -622,6 +772,25 @@ class TestFoundryEnrichmentSpanProcessor:
         assert attrs["gen_ai.agent.id"] == "my-agent:1.0"
         assert attrs["microsoft.foundry.project.id"] == "proj-123"
 
+    def test_microsoft_foundry_on_parent_and_child_spans(self) -> None:
+        """All spans get microsoft.foundry=True, and gen_ai.provider.name is left untouched."""
+        provider, collector = self._create_provider(_FoundryEnrichmentSpanProcessor())
+        tracer = provider.get_tracer("framework")
+        try:
+            with tracer.start_as_current_span("parent", attributes={"gen_ai.provider.name": "other-provider"}) as parent:
+                assert parent.attributes["microsoft.foundry"] == "True"
+                assert parent.attributes["gen_ai.provider.name"] == "other-provider"
+                with tracer.start_as_current_span("child") as child:
+                    assert child.attributes["microsoft.foundry"] == "True"
+                    child.set_attribute("microsoft.foundry", "framework-value")
+                parent.set_attribute("microsoft.foundry", "framework-value")
+
+            assert len(collector.spans) == 2
+            for span in collector.spans:
+                assert span.attributes["microsoft.foundry"] == "True"
+        finally:
+            provider.shutdown()
+
     def test_agent_attrs_survive_framework_overwrite(self) -> None:
         """A framework setting agent attrs mid-span must not win."""
         proc = _FoundryEnrichmentSpanProcessor(
@@ -640,6 +809,26 @@ class TestFoundryEnrichmentSpanProcessor:
         attrs = dict(collector.spans[0].attributes)
         assert attrs["gen_ai.agent.name"] == "my-agent"
         assert attrs["gen_ai.agent.id"] == "my-agent:1.0"
+
+    def test_a2a_span_preserves_agent_card_name_and_version(self) -> None:
+        proc = _FoundryEnrichmentSpanProcessor(
+            agent_name="foundry-deployment",
+            agent_version="7",
+            agent_id="foundry-deployment:7",
+        )
+        provider, collector = self._create_provider(proc)
+        tracer = provider.get_tracer("Azure.AI.AgentServer.A2A")
+
+        with tracer.start_as_current_span("SendMessage") as span:
+            span.set_attribute("gen_ai.agent.name", "Agent Card Name")
+            span.set_attribute("gen_ai.agent.version", "1.2.3")
+            span.set_attribute("microsoft.foundry", "framework-value")
+
+        attrs = dict(collector.spans[0].attributes)
+        assert attrs["gen_ai.agent.name"] == "Agent Card Name"
+        assert attrs["gen_ai.agent.version"] == "1.2.3"
+        assert attrs["gen_ai.agent.id"] == "foundry-deployment:7"
+        assert attrs["microsoft.foundry"] == "True"
 
     def test_blueprint_id_uses_correct_attribute_key(self) -> None:
         """agent_blueprint_id must be emitted under microsoft.a365.agent.blueprint.id."""
@@ -888,6 +1077,47 @@ class _FakeLogData:
 
 
 class TestBaggageLogRecordProcessor:
+    @pytest.mark.parametrize("attributes", [None, {}, {"microsoft.foundry": "other-value"}])
+    @pytest.mark.parametrize("baggage_provider", [None, "baggage-value"])
+    def test_microsoft_foundry_on_all_logs(self, attributes, baggage_provider) -> None:
+        proc = _BaggageLogRecordProcessor()
+        log_data = _FakeLogData(None if attributes is None else attributes.copy())
+        ctx = _otel_context.Context()
+        if baggage_provider:
+            ctx = _otel_baggage.set_baggage("microsoft.foundry", baggage_provider, context=ctx)
+        token = _otel_context.attach(ctx)
+        try:
+            proc.on_emit(log_data)
+        finally:
+            _otel_context.detach(token)
+
+        assert log_data.log_record.attributes["microsoft.foundry"] == "True"
+
+    @pytest.mark.parametrize("attributes", [None, {}, {"microsoft.foundry": "other-value"}])
+    def test_microsoft_foundry_on_exported_otel_and_python_logs(self, attributes) -> None:
+        collector = InMemoryLogRecordExporter()
+        provider = LoggerProvider()
+        provider.add_log_record_processor(_BaggageLogRecordProcessor())
+        provider.add_log_record_processor(SimpleLogRecordProcessor(collector))
+        handler = LoggingHandler(logger_provider=provider)
+        python_logger = logging.Logger("agentserver.test")
+        python_logger.addHandler(handler)
+        ctx = _otel_baggage.set_baggage("microsoft.foundry", "baggage-value")
+        token = _otel_context.attach(ctx)
+        try:
+            provider.get_logger("agentserver.test").emit(LogRecord(body="otel log", attributes=attributes))
+            python_logger.warning("python log", extra=attributes)
+
+            records = collector.get_finished_logs()
+            assert {record.log_record.body for record in records} == {"otel log", "python log"}
+            for record in records:
+                assert record.log_record.attributes["microsoft.foundry"] == "True"
+        finally:
+            _otel_context.detach(token)
+            python_logger.removeHandler(handler)
+            handler.close()
+            provider.shutdown()
+
     def test_adds_agent_and_fallback_session_attributes(self) -> None:
         proc = _BaggageLogRecordProcessor(
             agent_name="agent-a",
@@ -923,6 +1153,18 @@ class TestBaggageLogRecordProcessor:
 
         attrs = log_data.log_record.attributes
         assert attrs["microsoft.session.id"] == "session-from-baggage"
+
+    def test_refreshes_fallback_session_id_from_environment(self) -> None:
+        proc = _BaggageLogRecordProcessor(session_id="captured-session")
+        log_data = _FakeLogData({})
+
+        with mock.patch.dict(
+            os.environ,
+            {"FOUNDRY_AGENT_SESSION_ID": "restored-session"},
+        ):
+            proc.on_emit(log_data)
+
+        assert log_data.log_record.attributes["microsoft.session.id"] == "restored-session"
 
     def test_does_not_overwrite_existing_log_attributes(self) -> None:
         proc = _BaggageLogRecordProcessor(
