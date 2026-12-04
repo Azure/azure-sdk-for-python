@@ -191,7 +191,7 @@ steps:
         $cache = Join-Path "$(Pipeline.Workspace)" "cargo-target-cache"
         New-Item -ItemType Directory -Force -Path $cache | Out-Null
         Write-Host "##vso[task.setvariable variable=CARGO_TARGET_CACHE]$cache"
-        Write-Host "##vso[task.setvariable variable=CIBW_CONTAINER_ENGINE_LINUX]docker; create_args: '--volume=${cache}:/cargo-cache' --env=CARGO_TARGET_DIR=/cargo-cache/target"
+        Write-Host "##vso[task.setvariable variable=CIBW_CONTAINER_ENGINE_LINUX]docker; create_args: '--volume=${cache}:/cargo-cache' --env=CARGO_TARGET_DIR=/cargo-cache/target --env=CARGO_LOG=cargo::core::compiler::fingerprint=info"
       displayName: 'Mount Cargo target cache into build containers'
       condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
 
@@ -203,6 +203,21 @@ steps:
         restoreKeys: |
           cargo-target | v1 | "$(Agent.OS)" | "$(Agent.OSArchitecture)"
         path: $(CARGO_TARGET_CACHE)
+
+    # TEMPORARY debugging: show what the cache restored before the build uses it.
+    - script: |
+        set -u
+        du -sh "$CACHE"/* 2>/dev/null || echo "Cache folder is empty"
+        for dir in "$CACHE"/target/*/release "$CACHE"/target/release; do
+          [ -d "$dir" ] || continue
+          echo "== $dir"
+          echo "fingerprints: $(ls "$dir/.fingerprint" 2>/dev/null | wc -l), deps: $(ls "$dir/deps" 2>/dev/null | wc -l)"
+          ls -la --time-style=full-iso "$dir/.fingerprint" 2>/dev/null | head -5
+        done
+      displayName: 'Show restored Cargo target cache (debug)'
+      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
+      env:
+        CACHE: $(CARGO_TARGET_CACHE)
 
   - pwsh: |
       which python

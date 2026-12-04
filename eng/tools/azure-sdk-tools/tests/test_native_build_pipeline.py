@@ -140,7 +140,7 @@ def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
     cache_gate = "${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}"
     gated = [step[cache_gate] for step in build["steps"] if cache_gate in step]
     assert len(gated) == 2
-    (mount, cache), (prepare,) = gated
+    (mount, cache, *_), (prepare,) = gated
     for step in (mount, cache, prepare):
         assert "eq(variables['Agent.OS'], 'Linux')" in step["condition"]
         assert "eq(variables['ENABLE_EXTENSION_BUILD'], 'true')" in step["condition"]
@@ -157,6 +157,7 @@ def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
     assert engine.create_args == (
         f"--volume={cache_path}:/cargo-cache",
         "--env=CARGO_TARGET_DIR=/cargo-cache/target",
+        "--env=CARGO_LOG=cargo::core::compiler::fingerprint=info",
     )
 
     assert cache["task"] == "Cache@2"

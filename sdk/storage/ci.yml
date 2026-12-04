@@ -37,6 +37,8 @@ extends:
     ${{ if eq(parameters.ReleaseToDevOpsOnly, 'true') }}:
       PublicFeed: 'public/storage-staging'
     ServiceDirectory: storage
+    # TEMPORARY (test PR only): build just the transfer package to shorten CI runs.
+    BuildTargetingString: azure-storage-extensionstransfer
     TestProxy: true
     TestTimeoutInMinutes: 120
     # Allow two serial SBOM scans plus build time while investigating slow detection.
