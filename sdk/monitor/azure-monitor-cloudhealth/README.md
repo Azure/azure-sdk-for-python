@@ -32,7 +32,7 @@ The Azure Monitor health models data-plane client library lets Python applicatio
 Install the client library for Python with [pip][pip]:
 
 ```bash
-python -m pip install azure-monitor-cloudhealth azure-identity
+python -m pip install azure-monitor-cloudhealth
 ```
 
 ### Prerequisites
@@ -78,10 +78,6 @@ client = DataPlaneClient(
 
 The synchronous examples below reuse this client. Close the client and credential
 when finished, as shown in [Close the client](#close-the-client).
-
-### Use with AI tools
-
-AI coding tools such as VS Code and GitHub Copilot can help you write and debug code that uses this library. See [Using the Azure SDK for Python with AI tools](https://aka.ms/azsdk/python/ai) for available integrations.
 
 ## Key concepts
 
