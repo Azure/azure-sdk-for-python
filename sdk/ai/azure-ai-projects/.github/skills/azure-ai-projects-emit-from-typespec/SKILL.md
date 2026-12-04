@@ -216,7 +216,7 @@ This keeps any commit update in `tsp-location.yaml.saved`, so the later commit s
 
 Note:
 - You are only allowed to use the `tsp-client update` command. Do not use any of the other `tsp-client` commands.
-- For a remote TypeSpec source, `tsp-client update` clones `Azure/azure-rest-api-specs` from GitHub itself. Run the command instead of predicting that the clone will fail.
+- For a remote TypeSpec source, `tsp-client update` clones `Azure/azure-rest-api-specs` from GitHub itself. The Copilot cloud agent must not clone other repositories, so issue-assigned regenerations emit from sources staged before the session instead, as `azure-ai-projects-run-issue-regeneration` describes.
 - **If the generation fails**, complete Step 5c, then stop and report the error to the user. Do not continue.
 
 ---
