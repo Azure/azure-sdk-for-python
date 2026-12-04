@@ -33,7 +33,6 @@ from .documents import (
     DataType,
     IndexKind,
     IndexingMode,
-    DatabaseAccount,
 )
 from .partition_key import PartitionKey
 from ._global_secondary_index import GlobalSecondaryIndexDefinition
@@ -46,7 +45,6 @@ __all__ = (
     "ContainerProxy",
     "PartitionKey",
     "Offer",
-    "DatabaseAccount",
     "ConsistencyLevel",
     "DataType",
     "IndexKind",

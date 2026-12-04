@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import MagicMock
 from azure.core import MatchConditions
 from azure.core.utils import CaseInsensitiveDict
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import OP_PATCH_ITEM
@@ -25,7 +25,7 @@ _OPERATIONS = [
 ]
 
 
-class _CapturingSender(CosmosBackend):
+class _CapturingSender(CosmosAdapter):
     """A fake backend that records the request it was given."""
 
     name = "rust"

@@ -30,19 +30,19 @@ def gather_throughput_call_inputs(
     client_context: CosmosClientContext,
     kwargs: Mapping[str, Any],
 ) -> tuple[Any, Dict[str, Any], Dict[str, Any]]:
-    """Return the client's backend, the internal request options, and the leftover keywords.
+    """Return the client's adapter, the internal request options, and the leftover keywords.
 
     The leftover keywords are the ones build_options did not use; the option
     check rejects any that are not tracing keywords.
 
     :param CosmosClientContext client_context: The owning client's context.
     :param Mapping[str, Any] kwargs: Call keywords; copied, not changed.
-    :return: The backend, internal options, and leftover keywords.
+    :return: The adapter, internal options, and leftover keywords.
     :rtype: tuple[Any, dict, dict]
     """
-    backend = client_context.adapter
+    adapter = client_context.adapter
     rust_kwargs = dict(kwargs)
     options = build_options(rust_kwargs)
     # build_options copies the timeout into the options and leaves it in the keywords.
     rust_kwargs.pop("timeout", None)
-    return backend, options, rust_kwargs
+    return adapter, options, rust_kwargs

@@ -148,6 +148,29 @@ def test_empty_option_sends_no_header_rust(option_key, option_value):
     assert _option_headers({option_key: option_value}) == {}
 
 
+@pytest.mark.parametrize(
+    "option_key,option_value", _FALSY_CASES,
+    ids=[f"{key}-{index}" for index, (key, _) in enumerate(_FALSY_CASES)],
+)
+@pytest.mark.parametrize("raw_first", [True, False], ids=["raw-first", "named-first"])
+def test_false_option_beats_a_raw_header_for_the_same_setting_rust(option_key, option_value, raw_first):
+    """An option set to False turns its setting off. A raw header for the same
+    setting, in initialHeaders or as an options key, cannot turn it back on,
+    whichever comes first. Other empty values, such as 0 or "", and None count as
+    not set, so the raw header is still sent.
+    """
+    header = OPTION_HEADER_NAMES[option_key]
+    raw_forms = [{"initialHeaders": {header: "1"}}]
+    if header.startswith("x-ms-"):
+        raw_forms.append({header: "1"})
+    for raw in raw_forms:
+        named = {option_key: option_value}
+        expected = {} if option_value is False else {header: "1"}
+        assert _option_headers({**raw, **named} if raw_first else {**named, **raw}) == expected
+        unset = {option_key: None}
+        assert _option_headers({**raw, **unset} if raw_first else {**unset, **raw}) == {header: "1"}
+
+
 def test_no_options_send_no_headers_rust():
     """No options means no option headers."""
     assert _option_headers({}) == {}

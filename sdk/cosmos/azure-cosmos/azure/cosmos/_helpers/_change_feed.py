@@ -40,7 +40,7 @@ from ._partition_key import (
     serialize_partition_key_for_continuation,
 )
 from .._backend.partition_key_input import BindingPartitionKey
-from ._feed_paging import FeedConfig, FeedPageState, normalize_feed_range
+from ._feed_paging import FeedConfig, FeedPageState, drop_unset_feed_options, normalize_feed_range
 from ._response_parse import page_to_backend_response, process_backend_response, validate_response_hook_is_synchronous
 
 _TOKEN_PREFIX = "cf1."
@@ -100,11 +100,14 @@ def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
         plus ``range_id`` when ``partition_key_range_id`` was given.
     :rtype: dict[str, Any]
     :raises ValueError: A value is not valid or two keywords conflict.
-    :raises TypeError: ``is_start_from_beginning`` is not a bool.
+    :raises TypeError: A value has the wrong type, such as a ``mode`` that is not a string or an
+        ``is_start_from_beginning`` that is not a bool.
     """
     mode = values.get("mode")
     if mode is None:
         mode = "LatestVersion"
+    if not isinstance(mode, str):
+        raise TypeError("mode must be a string or None.")
     if mode not in ("LatestVersion", "AllVersionsAndDeletes"):
         raise ValueError("mode must be LatestVersion or AllVersionsAndDeletes.")
     beginning = values.get("is_start_from_beginning")
@@ -117,7 +120,9 @@ def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
         start = "Now"
     if isinstance(start, datetime):
         start = start.astimezone(timezone.utc).isoformat()
-    elif isinstance(start, str) and start.lower() in ("now", "beginning"):
+    elif not isinstance(start, str):
+        raise TypeError("start_time must be a datetime, the string 'Now' or 'Beginning', or None.")
+    elif start.lower() in ("now", "beginning"):
         start = start.title()
     else:
         raise ValueError("start_time must be Now, Beginning, or a datetime.")
@@ -138,7 +143,9 @@ def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
     }
     if "partition_key_range_id" in scopes:
         range_id = values["partition_key_range_id"]
-        if not isinstance(range_id, str) or not range_id:
+        if not isinstance(range_id, str):
+            raise TypeError("partition_key_range_id must be a string.")
+        if not range_id:
             raise ValueError("partition_key_range_id must be a nonempty string.")
         result["range_id"] = range_id
     if "partition_key" in scopes:
@@ -148,11 +155,13 @@ def _normalize_change_feed_settings(values: dict[str, Any]) -> dict[str, Any]:
         if key is NonePartitionKeyValue:
             key = _Undefined()
         components = key if isinstance(key, (list, tuple)) else [key]
-        if not 1 <= len(components) <= 3 or any(
+        if any(
             not (value is None or isinstance(value, (str, int, float, bool, _Empty, _Undefined)))
-            or isinstance(value, float)
-            and not math.isfinite(value)
             for value in components
+        ):
+            raise TypeError("partition_key components must be JSON scalar values.")
+        if not 1 <= len(components) <= 3 or any(
+            isinstance(value, float) and not math.isfinite(value) for value in components
         ):
             raise ValueError("partition_key must contain one to three JSON scalar components.")
         result["partition_key"] = (
@@ -295,9 +304,10 @@ class ChangeFeedConfig(FeedConfig):
                 )
         super().__init__(
             proxy, kwargs, operation=OP_QUERY_ITEMS_CHANGE_FEED,
-            backend=context.adapter,
+            adapter=context.adapter,
         )
         if shadowed:
+            shadowed = drop_unset_feed_options(shadowed, OP_QUERY_ITEMS_CHANGE_FEED)
             _validate_change_feed_options(shadowed, {})
             self._validate_option_mapping({}, shadowed, supports_cache_staleness=False)
         # Check the settings and any token now, so a wrong argument fails before
@@ -328,7 +338,9 @@ class ChangeFeedConfig(FeedConfig):
         """
         if token is None:
             return _normalize_change_feed_settings(self.requested), None
-        if not isinstance(token, str) or not token:
+        if not isinstance(token, str):
+            raise TypeError("change-feed continuation must be a string or None.")
+        if not token:
             raise ValueError("change-feed continuation must be a nonempty string or None.")
         if token.startswith(_TOKEN_PREFIX):
             saved = _decode_continuation_payload(token[len(_TOKEN_PREFIX) :], urlsafe=True)
@@ -505,7 +517,7 @@ def _fetch_rust_page(
     :return: The continuation token and rows of the page, or None to fetch again.
     :rtype: tuple[str or None, list[dict]] or None
     """
-    pages = config.backend.execute_pages(state.prepared_page(deadline), deadline=deadline)
+    pages = config.adapter.execute_pages(state.prepared_page(deadline), deadline=deadline)
     try:
         page = next(pages)
     except StopIteration as error:

@@ -318,32 +318,37 @@ def test_query_accepts_sdk_point_range_without_mutating_it_rust(query, key, epk,
     assert not query.connection.mock_calls
 
 
-@pytest.mark.parametrize("interval", [
-    None,
-    [],
-    {},
-    {"min": None, "max": "AA"},
-    {"min": "AA", "max": 1},
-    {"min": "BB", "max": "AA"},
-    {"min": "AA", "max": "AA"},
-    {"min": "AA", "max": "AA", "isMinInclusive": False, "isMaxInclusive": True},
-    {"min": "AA", "max": "AA", "isMinInclusive": 1, "isMaxInclusive": True},
-    {"min": "AA", "max": "AA", "isMaxInclusive": 1},
-    {"min": "AA", "max": "BB", "isMaxInclusive": True},
-    {"min": "", "max": "", "isMaxInclusive": True},
-    {"min": "FF", "max": "FF", "isMaxInclusive": True},
-    {"min": "FFFF", "max": "FFFF", "isMaxInclusive": True},
-    {"min": "A", "max": "A", "isMaxInclusive": True},
-    {"min": "GG", "max": "GG", "isMaxInclusive": True},
-    {"min": "AA  ", "max": "AA  ", "isMaxInclusive": True},
+@pytest.mark.parametrize("interval,error", [
+    (None, TypeError),
+    ([], TypeError),
+    ({}, ValueError),
+    ({"min": None, "max": "AA"}, TypeError),
+    ({"min": "AA", "max": 1}, TypeError),
+    ({"min": "BB", "max": "AA"}, ValueError),
+    ({"min": "AA", "max": "AA"}, ValueError),
+    ({"min": "AA", "max": "AA", "isMinInclusive": False, "isMaxInclusive": True}, ValueError),
+    ({"min": "AA", "max": "AA", "isMinInclusive": 1, "isMaxInclusive": True}, TypeError),
+    ({"min": "AA", "max": "AA", "isMaxInclusive": 1}, TypeError),
+    ({"min": "AA", "max": "BB", "isMaxInclusive": True}, ValueError),
+    ({"min": "", "max": "", "isMaxInclusive": True}, ValueError),
+    ({"min": "FF", "max": "FF", "isMaxInclusive": True}, ValueError),
+    ({"min": "FFFF", "max": "FFFF", "isMaxInclusive": True}, ValueError),
+    ({"min": "A", "max": "A", "isMaxInclusive": True}, ValueError),
+    ({"min": "GG", "max": "GG", "isMaxInclusive": True}, ValueError),
+    ({"min": "AA  ", "max": "AA  ", "isMaxInclusive": True}, ValueError),
 ])
-def test_invalid_feed_ranges_fail_consistently_without_dispatch_rust(query, interval):
-    """Point support must not accept empty, overflowing, or unsupported ranges."""
+def test_invalid_feed_ranges_fail_consistently_without_dispatch_rust(query, interval, error):
+    """Point support must not accept empty, overflowing, or unsupported ranges.
+
+    A ``Range`` that is not a dictionary, a range bound that is not a string, or
+    an inclusion flag that is not a Boolean raises TypeError. A missing, empty,
+    or otherwise unusable range raises ValueError.
+    """
     feed_range = {"Range": interval}
     original = deepcopy(feed_range)
-    with pytest.raises(ValueError) as query_error:
+    with pytest.raises(error) as query_error:
         query.proxy.query_items("SELECT * FROM c", feed_range=feed_range)
-    with pytest.raises(ValueError) as change_feed_error:
+    with pytest.raises(error) as change_feed_error:
         query.proxy.query_items_change_feed(feed_range=feed_range)
     assert str(change_feed_error.value) == str(query_error.value)
     assert feed_range == original
@@ -460,7 +465,7 @@ def query(request, monkeypatch):
         ),
     )
     connection = MagicMock()
-    connection._backend = backend
+    connection._adapter = backend
     context.proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(
         connection,
         "dbs/db",
@@ -884,7 +889,7 @@ def test_query_body_scope_options_and_client_defaults_are_preserved_rust(query):
 @pytest.mark.parametrize(
     "kwargs,error",
     [
-        ({"query": None}, ValueError),
+        ({"query": None}, TypeError),
         ({"query": ""}, ValueError),
         ({"parameters": [{"name": "bad", "value": 1}]}, ValueError),
         ({"parameters": [{"name": "@p", "value": float("nan")}]}, ValueError),
@@ -897,18 +902,17 @@ def test_query_body_scope_options_and_client_defaults_are_preserved_rust(query):
         ({"enable_cross_partition_query": "false"}, TypeError),
         ({"timeout": 0.5}, ValueError),
         ({"max_item_count": 0}, ValueError),
-        ({"max_item_count": True}, ValueError),
+        ({"max_item_count": True}, TypeError),
         ({"populate_query_metrics": 1}, TypeError),
         ({"full_text_score_scope": "Invalid"}, ValueError),
         ({"continuation_token_limit": -1}, ValueError),
-        ({"continuation_token_limit": True}, ValueError),
-        ({"continuation_token_limit": 0.5}, ValueError),
+        ({"continuation_token_limit": True}, TypeError),
+        ({"continuation_token_limit": 0.5}, TypeError),
         ({"availability_strategy": "True"}, TypeError),
         ({"initial_headers": {"X-MS-Start-EPK": "00"}}, TypeError),
-        ({"initial_headers": {"Authorization": "override"}}, TypeError),
-        ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
+            ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
         ({"unknown_option": 1}, TypeError),
-        ({"continuation": 1}, ValueError),
+        ({"continuation": 1}, TypeError),
         ({"continuation": "q1.invalid"}, ValueError),
         ({"continuation": "cf1.feed"}, ValueError),
     ],
@@ -918,19 +922,20 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch_rust(
 ):
     """Bad or unsupported arguments fail at the call, before anything is sent.
 
-    ``ValueError`` covers right-typed but unusable values: an empty or missing
-    query, a parameter name without ``@``, values that are not representable
+    ``ValueError`` covers right-typed but unusable values: an empty query, a
+    parameter name without ``@``, values that are not representable
     in JSON, a partition key and feed range given
     together (they are two ways to say the same thing), a sub-second timeout,
-    and a page size of zero or a bool.
+    and a page size of zero.
 
     ``TypeError`` covers unknown keywords and wrong types, such as a string
-    where a bool is expected.
+    where a bool is expected, a missing (None) query, a bool page size, a
+    continuation token limit that is a bool or a fraction, and a continuation
+    token that is not a string.
 
-    Pinned partition key ranges and overrides of authorization or EPK headers
-    also raise ``TypeError``.
-    Accepting and ignoring these would let a
-    customer believe a setting took effect.
+    Pinning a partition key range, as an option or with a range header such as
+    ``X-MS-Start-EPK``, also raises ``TypeError``. Accepting and ignoring these
+    would let a customer believe a setting took effect.
 
     Retired Python-wrapped and change-feed tokens are rejected.
     Service and driver tokens pass through to native validation.
@@ -952,10 +957,9 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch_rust(
         {
             "connection_timeout": 2,
             "request_options": {"partitionKeyRangeId": "private-value"},
-            "initial_headers": {"Authorization": "private-value", "User-Agent": "private-value"},
         },
         TypeError,
-        ["connection_timeout", "partitionKeyRangeId", "Authorization", "User-Agent"],
+        ["connection_timeout", "partitionKeyRangeId"],
     ),
     (
         {"max_itm_count": 10, "connection_timeout": 2},
@@ -973,6 +977,16 @@ def test_rejected_query_keywords_name_options_without_dispatch_rust(query, kwarg
     assert "private-value" not in message
     assert not query.calls
     assert not query.connection.mock_calls
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
+def test_standard_initial_headers_are_passed_on_rust(query, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the query instead of being rejected.
+    """
+    query.collect(query.proxy.query_items("SELECT * FROM c", initial_headers={header: "custom"}))
+    assert query.calls
+    assert wire_headers(query.calls[0][0])[header.lower()] == "custom"
 
 
 @pytest.mark.parametrize(
@@ -998,7 +1012,7 @@ def test_raw_page_size_header_becomes_typed_page_size_rust(query, kwargs, expect
     assert kwargs["initial_headers"] == headers
 
 
-@pytest.mark.parametrize("count", ["", "two", "2.5", "0", "-2"])
+@pytest.mark.parametrize("count", ["", "two", "2.5", "0", "-2", "4294967296"])
 def test_invalid_raw_page_size_header_fails_without_dispatch_rust(query, count):
     with pytest.raises(ValueError, match="x-ms-max-item-count"):
         query.proxy.query_items("SELECT * FROM c", initial_headers={"x-ms-max-item-count": count})

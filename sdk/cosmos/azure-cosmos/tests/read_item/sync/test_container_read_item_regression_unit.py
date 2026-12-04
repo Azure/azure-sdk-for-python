@@ -25,7 +25,7 @@ from unittest.mock import MagicMock
 
 from azure.core.utils import CaseInsensitiveDict
 
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import OP_READ_ITEM
@@ -33,7 +33,7 @@ from azure.cosmos.container import ContainerProxy
 from azure.cosmos._helpers._client_context import CosmosClientContext
 
 
-class _CapturingSender(CosmosBackend):
+class _CapturingSender(CosmosAdapter):
     """A fake backend that records the request it was given."""
 
     name = "rust"
@@ -65,7 +65,7 @@ class TestContainerReadItemBackendRouting(unittest.TestCase):
         existing client is not called; the backend's result is returned."""
         cc = MagicMock()
         backend = _CapturingSender()
-        cc._backend = backend
+        cc._adapter = backend
         proxy = ContainerProxy(cc, "dbs/db", "c", _client_context=CosmosClientContext(backend))
 
         result = proxy.read_item("read_item", "a")

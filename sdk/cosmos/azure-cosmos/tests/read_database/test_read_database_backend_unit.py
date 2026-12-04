@@ -35,6 +35,9 @@ from azure.cosmos.aio._helpers._database_operations import AsyncDatabaseHelper
 from azure.cosmos.database import DatabaseProxy
 from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
 
+_TIMEOUT_TYPE_MESSAGE = r"timeout must be None or a number of seconds, not"
+_TIMEOUT_VALUE_MESSAGE = r"timeout must be a finite number of seconds >= 1 and < 2\*\*64"
+
 
 @pytest.fixture(params=["sync", "async"])
 def database_read_case(request):
@@ -188,10 +191,18 @@ def test_read_database_prepared_rejects_empty_normalized_id_rust(database_id):
         ({}, {"connection_timeout": 2}, False),
         ({}, {"response_hook": object()}, True),
         ({"initialHeaders": {"x-custom": "value"}}, {}, True),
-        ({"initialHeaders": {"Accept": "application/custom"}}, {}, False),
-        ({"initialHeaders": {"CACHE-CONTROL": "max-age=60"}}, {}, False),
-        ({"initialHeaders": {"User-Agent": "custom"}}, {}, False),
-        ({"initialHeaders": {"X-MS-VERSION": "2018-12-31"}}, {}, False),
+        (
+            {
+                "initialHeaders": {
+                    "Accept": "application/custom",
+                    "CACHE-CONTROL": "max-age=60",
+                    "User-Agent": "custom",
+                    "X-MS-VERSION": "2018-12-31",
+                }
+            },
+            {},
+            True,
+        ),
     ],
 )
 def test_read_database_rust_eligibility_never_drops_transport_kwargs_rust(
@@ -202,13 +213,23 @@ def test_read_database_rust_eligibility_never_drops_transport_kwargs_rust(
 
 
 @pytest.mark.parametrize(
-    "timeout", [0.5, 0, -1, float("-inf"), "1", float("nan"), float("inf")]
+    "timeout,error,message",
+    [
+        (0.5, ValueError, _TIMEOUT_VALUE_MESSAGE),
+        (0, ValueError, _TIMEOUT_VALUE_MESSAGE),
+        (-1, ValueError, _TIMEOUT_VALUE_MESSAGE),
+        (float("-inf"), ValueError, _TIMEOUT_VALUE_MESSAGE),
+        ("1", TypeError, _TIMEOUT_TYPE_MESSAGE),
+        (float("nan"), ValueError, _TIMEOUT_VALUE_MESSAGE),
+        (float("inf"), ValueError, _TIMEOUT_VALUE_MESSAGE),
+    ],
 )
 def test_read_database_rust_eligibility_rejects_bad_timeout_as_value_error_rust(
-    timeout,
+    timeout, error, message
 ):
-    """A bad timeout is a wrong value, so eligibility raises instead of answering "not eligible"."""
-    with pytest.raises(ValueError, match="timeout must be None or a finite number"):
+    """A bad timeout raises instead of answering "not eligible". A timeout that is not a
+    number raises TypeError; a number that is out of range raises ValueError."""
+    with pytest.raises(error, match=message):
         resource_request_options_error({}, {"timeout": timeout})
 
 
@@ -282,12 +303,12 @@ def test_sync_database_proxy_read_selects_rust_backend_rust():
         )
     )
     connection = SimpleNamespace(
-        _backend=backend,
+        _adapter=backend,
         ReadDatabase=MagicMock(side_effect=AssertionError("legacy read called")),
         last_response_headers={},
     )
 
-    result = DatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._backend, response_state=connection)).read(throughput_bucket=7)
+    result = DatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._adapter, response_state=connection)).read(throughput_bucket=7)
 
     assert result == {"id": "db1", "_rid": "existing"}
     assert backend.prepared.op == OP_READ_DATABASE
@@ -304,10 +325,10 @@ def test_sync_database_proxy_read_rejects_deprecated_session_token_rust():
             body=b'{"id":"db1"}',
         )
     )
-    connection = SimpleNamespace(_backend=backend, last_response_headers={})
+    connection = SimpleNamespace(_adapter=backend, last_response_headers={})
 
     with pytest.raises(TypeError, match="session_token"):
-        DatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._backend, response_state=connection)).read(session_token="ignored")
+        DatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._adapter, response_state=connection)).read(session_token="ignored")
 
     assert backend.prepared is None
 
@@ -494,18 +515,23 @@ def test_database_read_preserves_supported_options_and_refreshes_properties_rust
 def test_database_read_invalid_timeout_never_reaches_a_transport_rust(
     database_read_case, timeout
 ):
-    """A bad timeout is refused as a wrong value before anything is sent.
+    """A bad timeout is refused before anything is sent.
 
     The list covers booleans, zero, negatives, a value below one second, a
-    string, the three non-finite floats, and values at or past the range the
-    engine can hold. Each raises ``ValueError``: the value is wrong, so
-    ``NotImplementedError`` ("Rust cannot do this") would mislead the customer.
+    string, the three non-finite floats, and values at or past the largest
+    supported timeout. Booleans and strings are the wrong type, so they raise
+    ``TypeError``. The other values are numbers out of range, so they raise
+    ``ValueError``.
 
-    Neither engine is invoked, so an unusable deadline can never be rounded into
-    a usable one behind the customer's back.
+    No request is made, so an unusable timeout is never quietly rounded into a
+    usable one.
     """
     case = database_read_case
-    with pytest.raises(ValueError, match="timeout must be None or a finite number"):
+    if isinstance(timeout, (bool, str)):
+        error, message = TypeError, _TIMEOUT_TYPE_MESSAGE
+    else:
+        error, message = ValueError, _TIMEOUT_VALUE_MESSAGE
+    with pytest.raises(error, match=message):
         _call_database_read(case, timeout=timeout)
     case.sender.execute.assert_not_called()
     case.connection.ReadDatabase.assert_not_called()
@@ -523,16 +549,6 @@ def test_database_read_invalid_timeout_never_reaches_a_transport_rust(
             "connection_timeout.*ConnectionPoolOptions.connection_timeout",
         ),
         ({"unknown_option": True}, "unknown_option"),
-        ({"initial_headers": {"User-Agent": "custom"}}, "initial_headers.*User-Agent"),
-        (
-            {"initial_headers": {"X-MS-VERSION": "custom"}},
-            "initial_headers.*X-MS-VERSION",
-        ),
-        ({"initial_headers": {"Accept": "custom"}}, "initial_headers.*Accept"),
-        (
-            {"initial_headers": {"Cache-Control": "custom"}},
-            "initial_headers.*Cache-Control",
-        ),
         ({"request_options": {"timeout": 10}}, "timeout.*directly"),
         ({"feed_options": {"timeout": 10}}, "timeout.*directly"),
     ],
@@ -647,24 +663,14 @@ def test_database_read_hook_snapshot_is_isolated_and_falsey_callable_runs_rust(
     [
         ({}, {}),
         (
-            {"etag": "v1", "match_condition": MatchConditions.IfNotModified},
-            {"If-Match": "v1"},
-        ),
-        (
             {"etag": "v1", "match_condition": MatchConditions.IfModified},
             {"If-None-Match": "v1"},
         ),
-        ({"match_condition": MatchConditions.IfPresent}, {"If-Match": "*"}),
         ({"match_condition": MatchConditions.IfMissing}, {"If-None-Match": "*"}),
-        (
-            {"etag": "unused", "match_condition": MatchConditions.IfPresent},
-            {"If-Match": "*"},
-        ),
         (
             {"etag": "unused", "match_condition": MatchConditions.IfMissing},
             {"If-None-Match": "*"},
         ),
-        ({"if_match": "v1"}, {"If-Match": "v1"}),
         ({"if_none_match": "v1"}, {"If-None-Match": "v1"}),
     ],
 )
@@ -684,6 +690,24 @@ def test_database_read_preserves_conditional_headers_rust(
         for key, value in headers.items()
         if key.lower() in ("if-match", "if-none-match")
     } == {key.lower(): value for key, value in expected.items()}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"etag": "v1", "match_condition": MatchConditions.IfNotModified},
+        {"match_condition": MatchConditions.IfPresent},
+        {"etag": "unused", "match_condition": MatchConditions.IfPresent},
+        {"if_match": "v1"},
+    ],
+)
+def test_database_read_rejects_if_match_before_sending_rust(database_read_case, kwargs):
+    """A database read supports only If-None-Match, so If-Match fails before any request is sent."""
+    case = database_read_case
+    with pytest.raises(TypeError, match=r"read\(\) does not support If-Match conditions"):
+        _call_database_read(case, **kwargs)
+    case.sender.execute.assert_not_called()
+    case.connection.ReadDatabase.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -770,13 +794,13 @@ def test_database_read_service_errors_never_replay_rust(database_read_case, stat
         _call_database_read(
             case,
             etag="v1",
-            match_condition=MatchConditions.IfNotModified,
+            match_condition=MatchConditions.IfModified,
             response_hook=hook,
         )
     assert raised.value.status_code == status
     if status == 404:
         assert isinstance(raised.value, CosmosResourceNotFoundError)
-    assert wire_headers(case.sender.prepared)["if-match"] == "v1"
+    assert wire_headers(case.sender.prepared)["if-none-match"] == "v1"
     assert case.proxy._properties["_etag"] == "old"
     hook.assert_not_called()
     case.sender.execute.assert_called_once()
@@ -903,11 +927,11 @@ def test_async_read_database_maps_not_found_and_skips_hook_rust():
 @pytest.mark.parametrize(
     "operation_kwargs,error,message",
     [
-        # Bad timeouts are wrong values, so they raise ValueError.
+        # Out-of-range timeouts raise ValueError; a string timeout raises TypeError.
         ({Constants.Kwargs.TIMEOUT: 0.5}, ValueError, "timeout must be"),
         ({Constants.Kwargs.TIMEOUT: 0}, ValueError, "timeout must be"),
         ({Constants.Kwargs.TIMEOUT: -1}, ValueError, "timeout must be"),
-        ({Constants.Kwargs.TIMEOUT: "1"}, ValueError, "timeout must be"),
+        ({Constants.Kwargs.TIMEOUT: "1"}, TypeError, "timeout must be"),
         # Transport keywords are consumed by the azure-core pipeline, which the
         # Rust path does not run.
         (
@@ -940,19 +964,25 @@ def test_read_database_rejects_options_rust_cannot_honor_rust(
     connection.ReadDatabase.assert_not_called()
 
 
-def test_read_database_rejects_driver_owned_initial_header_rust():
-    """Driver-owned header overrides fail without a legacy request."""
+def test_read_database_passes_on_standard_initial_header_rust():
+    """A standard header such as ``Accept`` in ``initial_headers`` is passed on
+    with the read instead of being rejected."""
     request_options = {"initialHeaders": {"Accept": "application/custom"}}
     connection = SimpleNamespace(
         ReadDatabase=MagicMock(return_value={"id": "db1", "_rid": "legacy"}),
         last_response_headers={},
     )
-    backend = _FakeBackend()
+    backend = _FakeBackend(
+        BackendResponse(status_code=200, headers=CaseInsensitiveDict(), body=b'{"id":"db1","_rid":"existing"}')
+    )
 
-    with pytest.raises(TypeError, match="initial_headers.*Accept"):
-        DatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database("db1", request_options)
+    result = DatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database(
+        "db1", request_options
+    )
 
-    assert backend.prepared is None
+    assert result == {"id": "db1", "_rid": "existing"}
+    assert backend.prepared.op == OP_READ_DATABASE
+    assert wire_headers(backend.prepared)["accept"] == "application/custom"
     connection.ReadDatabase.assert_not_called()
 
 
@@ -962,7 +992,7 @@ def test_read_database_rejects_driver_owned_initial_header_rust():
         ({Constants.Kwargs.TIMEOUT: 0.5}, ValueError, "timeout must be"),
         ({Constants.Kwargs.TIMEOUT: 0}, ValueError, "timeout must be"),
         ({Constants.Kwargs.TIMEOUT: -1}, ValueError, "timeout must be"),
-        ({Constants.Kwargs.TIMEOUT: "1"}, ValueError, "timeout must be"),
+        ({Constants.Kwargs.TIMEOUT: "1"}, TypeError, "timeout must be"),
         (
             {"connection_timeout": 2},
             TypeError,
@@ -998,24 +1028,28 @@ def test_async_read_database_rejects_options_rust_cannot_honor_rust(
     asyncio.run(run())
 
 
-def test_async_read_database_rejects_driver_owned_initial_header_rust():
-    """Async driver-owned header overrides fail without fallback."""
+def test_async_read_database_passes_on_standard_initial_header_rust():
+    """Async reads also pass on a standard header such as ``x-ms-version`` in
+    ``initial_headers`` instead of rejecting it."""
 
     async def run():
-        """Neither transport should receive this unsupported call."""
+        """The read is sent with the caller's header."""
         request_options = {"initialHeaders": {"x-ms-version": "2018-12-31"}}
         connection = SimpleNamespace(
             ReadDatabase=AsyncMock(return_value={"id": "db1", "_rid": "legacy"}),
             last_response_headers={},
         )
-        backend = _AsyncFakeBackend()
+        backend = _AsyncFakeBackend(
+            BackendResponse(status_code=200, headers=CaseInsensitiveDict(), body=b'{"id":"db1","_rid":"existing"}')
+        )
 
-        with pytest.raises(TypeError, match="initial_headers.*x-ms-version"):
-            await AsyncDatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database(
-                "db1", request_options
-            )
+        result = await AsyncDatabaseHelper(CosmosClientContext(backend, response_state=connection)).read_database(
+            "db1", request_options
+        )
 
-        assert backend.prepared is None
+        assert result == {"id": "db1", "_rid": "existing"}
+        assert backend.prepared.op == OP_READ_DATABASE
+        assert wire_headers(backend.prepared)["x-ms-version"] == "2018-12-31"
         connection.ReadDatabase.assert_not_awaited()
 
     asyncio.run(run())
@@ -1034,12 +1068,12 @@ def test_async_database_proxy_read_selects_rust_backend_rust():
             )
         )
         connection = SimpleNamespace(
-            _backend=backend,
+            _adapter=backend,
             ReadDatabase=AsyncMock(side_effect=AssertionError("legacy read called")),
             last_response_headers={},
         )
 
-        result = await AsyncDatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._backend, response_state=connection)).read(throughput_bucket=9)
+        result = await AsyncDatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._adapter, response_state=connection)).read(throughput_bucket=9)
 
         assert result == {"id": "db1", "_rid": "existing"}
         assert backend.prepared.op == OP_READ_DATABASE
@@ -1061,10 +1095,10 @@ def test_async_database_proxy_read_rejects_deprecated_session_token_rust():
                 body=b'{"id":"db1"}',
             )
         )
-        connection = SimpleNamespace(_backend=backend, last_response_headers={})
+        connection = SimpleNamespace(_adapter=backend, last_response_headers={})
 
         with pytest.raises(TypeError, match="session_token"):
-            await AsyncDatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._backend, response_state=connection)).read(session_token="ignored")
+            await AsyncDatabaseProxy(connection, "db1", _client_context=CosmosClientContext(connection._adapter, response_state=connection)).read(session_token="ignored")
 
         assert backend.prepared is None
 

@@ -117,7 +117,7 @@ def validate_item_arguments(operation: str, arguments: Mapping[str, Any]) -> Non
         unsupported.add(name)
     reject_unsupported_feed_options(operation, unsupported, {})
     for headers in (arguments.get("initial_headers"), options.get("initialHeaders")):
-        for name in build_customer_headers(headers):
+        for name in build_customer_headers(headers, keep_unset_conditions=True):
             if name in unsupported_headers:
                 raise TypeError(f"{operation}() does not support initial_headers option '{name}'.")
 
@@ -154,9 +154,10 @@ def prepare_create_item_kwargs(
 ) -> Optional[float]:
     """Check the ``create_item`` keywords and return the deadline for the call.
 
-    ``populate_query_metrics``, ``etag`` and ``match_condition`` are rejected
-    whenever they are given, even as None. The response hook must be a
-    synchronous callable.
+    ``populate_query_metrics`` is rejected whenever it is given, even as None.
+    ``etag`` and ``match_condition`` are rejected whenever they reach this check;
+    the public method has already removed them if they were None. The response
+    hook must be a synchronous callable.
 
     :param dict[str, Any] kwargs: Working keywords; receives a copy of the request options.
     :keyword callable or None response_hook: The caller's response callback.
@@ -318,8 +319,9 @@ def prepare_patch_item_kwargs(kwargs: dict[str, Any]) -> None:
     :param dict[str, Any] kwargs: Working keywords; receives ``if_match`` and ``_item_operation_deadline``.
     :return: None.
     :rtype: None
-    :raises TypeError: The response hook is not a synchronous callable or an If-None-Match condition is given.
-    :raises ValueError: The If-Match value is empty or not a string, or ``match_condition`` has no ``etag``.
+    :raises TypeError: The response hook is not a synchronous callable, an If-None-Match condition is given,
+        or the If-Match value is not a string.
+    :raises ValueError: The If-Match value is blank, or ``match_condition`` has no ``etag``.
     """
     hook = kwargs.get("response_hook")
     if hook is not None and not callable(hook):
@@ -330,7 +332,9 @@ def prepare_patch_item_kwargs(kwargs: dict[str, Any]) -> None:
     if if_none_match is not None:
         raise TypeError(_PATCH_IF_NONE_MATCH_ERROR)
     if if_match is not None:
-        if not isinstance(if_match, str) or not if_match.strip():
+        if not isinstance(if_match, str):
+            raise TypeError("patch_item If-Match must be an ETag string.")
+        if not if_match.strip():
             raise ValueError("patch_item If-Match must be a non-empty ETag string.")
         kwargs["if_match"] = if_match
     if "_item_operation_deadline" not in kwargs:
@@ -350,10 +354,11 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
     :param dict[str, Any] options: Working request options; updated in place.
     :return: None.
     :rtype: None
-    :raises ValueError: An If-Match value is empty, or two values differ.
-    :raises TypeError: An If-None-Match condition is given, or ``access_condition`` or ``initial_headers`` is not a mapping.
+    :raises ValueError: An If-Match value is blank, or two values differ.
+    :raises TypeError: An If-None-Match condition is given, an If-Match value is not a string,
+        or ``access_condition`` or ``initial_headers`` is not a mapping.
     """
-    matches = []
+    matches: list[Any] = []
     condition = options.get("accessCondition")
     if condition is not None:
         if not isinstance(condition, Mapping):
@@ -363,6 +368,8 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
             raise TypeError(_PATCH_IF_NONE_MATCH_ERROR)
         if kind != "IfMatch":
             raise ValueError("patch_item access_condition must specify IfMatch.")
+        if condition.get("condition") is None:
+            raise ValueError("patch_item access_condition must include a 'condition' ETag.")
         matches.append(condition.get("condition"))
 
     initial = options.get("initialHeaders")
@@ -376,9 +383,14 @@ def apply_patch_item_options(options: dict[str, Any]) -> None:
             if name.lower() == "if-none-match":
                 raise TypeError(_PATCH_IF_NONE_MATCH_ERROR)
             if name.lower() == "if-match":
-                matches.append(headers.pop(name))
+                value = headers.pop(name)
+                # None means "not set", as for the other condition forms.
+                if value is not None:
+                    matches.append(value)
     if matches:
-        if any(not isinstance(value, str) or not value.strip() for value in matches):
+        if any(not isinstance(value, str) for value in matches):
+            raise TypeError("patch_item If-Match must be an ETag string.")
+        if any(not value.strip() for value in matches):
             raise ValueError("patch_item If-Match must be a non-empty ETag string.")
         if any(value != matches[0] for value in matches[1:]):
             raise ValueError("patch_item received conflicting If-Match conditions.")

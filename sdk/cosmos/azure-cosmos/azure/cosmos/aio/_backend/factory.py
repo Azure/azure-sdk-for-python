@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Optional, Sequence
 
-from azure.cosmos._backend.factory import _make_backend
+from azure.cosmos._backend.factory import _make_adapter
 from azure.cosmos.runtime import CosmosRuntime
 
 from .binding_adapter import AsyncBindingAdapter
 
 
-def make_async_backend(
+def make_async_adapter(
     *,
     url: Optional[str] = None,
     credential: Any = None,
@@ -65,8 +65,8 @@ def make_async_backend(
     :return: The async adapter; no driver handle is created yet.
     :rtype: ~azure.cosmos.aio._backend.binding_adapter.AsyncBindingAdapter
     """
-    return _make_backend(
-        rust_backend_type=AsyncBindingAdapter,
+    return _make_adapter(
+        adapter_type=AsyncBindingAdapter,
         allow_async_credential=True,
         url=url,
         credential=credential,

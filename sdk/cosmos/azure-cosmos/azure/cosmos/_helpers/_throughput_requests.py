@@ -13,7 +13,6 @@ from ._client_context import CosmosClientContext
 from .._backend.contracts import PreparedRequest
 from .._constants import _Constants as Constants
 from .._cosmos_responses import CosmosDict, CosmosList
-from ._request_settings import overrides_driver_owned_header
 from ._request_throughput import build_get_throughput_request, build_replace_throughput_request
 from ._response_parse import process_backend_response
 
@@ -23,8 +22,8 @@ def are_throughput_options_supported(
 ) -> bool:
     """Return whether a throughput read or replacement supports the supplied options.
 
-    The lookup requires no availability strategy, no
-    overrides of reserved headers and no extra keywords other than tracing.
+    The lookup requires no availability strategy and no extra keywords
+    other than tracing.
 
     :keyword Mapping[str, Any] options: Options to check.
     :keyword Mapping[str, Any] kwargs: Remaining call keywords; only tracing keywords are accepted.
@@ -32,8 +31,6 @@ def are_throughput_options_supported(
     :rtype: bool
     """
     if options.get(Constants.Kwargs.AVAILABILITY_STRATEGY) is not None:
-        return False
-    if overrides_driver_owned_header(options):
         return False
     return all(name in ("tracing_options", "tracing_attributes") for name in kwargs)
 

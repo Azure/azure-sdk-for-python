@@ -68,7 +68,7 @@ from azure.core.exceptions import ClientAuthenticationError, ServiceResponseErro
 from ..._backend.request_settings import binding_settings_contract_error
 from ..._operation_deadline import remaining_timeout, run_with_deadline
 
-from .cosmos_backend import AsyncCosmosBackend
+from .cosmos_adapter import AsyncCosmosAdapter
 from ..._telemetry import get_operation, log_error_diagnostics, log_response_diagnostics, record_failed_lookup
 from ...runtime import CosmosRuntime
 
@@ -128,7 +128,7 @@ def _binding_function_by_name(binding_function_name: Optional[str]) -> Optional[
     return getattr(_rust_module, binding_function_name + "_async", None)
 
 
-class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosBackend):
+class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosAdapter):
     """Keep one client's settings and run its operations.
 
     The adapter connects to the service at the start of ``async with client:``,

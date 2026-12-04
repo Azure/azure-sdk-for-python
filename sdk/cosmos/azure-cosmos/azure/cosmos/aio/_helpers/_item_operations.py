@@ -20,26 +20,26 @@ from ..._helpers._item_operations import (
 )
 from ..._operation_deadline import run_with_deadline
 from ...partition_key import PartitionKeyType
-from .._backend.cosmos_backend import AsyncCosmosBackend
+from .._backend.cosmos_adapter import AsyncCosmosAdapter
 
 
 class AsyncItemHelper:
     """Runs one awaited item operation, from caller arguments to result.
 
-    Holds the same things as ItemHelper: the client's backend, the client-wide
+    Holds the same things as ItemHelper: the client's adapter, the client-wide
     defaults, and an optional place to record the headers of the most recent
     response.
     """
 
     def __init__(
-        self, backend: AsyncCosmosBackend, defaults: Optional[ClientOperationDefaults] = None,
+        self, adapter: AsyncCosmosAdapter, defaults: Optional[ClientOperationDefaults] = None,
         response_state: Optional[ClientLastResponseHeaders] = None,
     ) -> None:
         if defaults is not None and not isinstance(defaults, ClientOperationDefaults):
             raise TypeError("defaults must be ClientOperationDefaults, not a client connection")
         if response_state is not None and not isinstance(response_state, ClientLastResponseHeaders):
             raise TypeError("response_state must be ClientLastResponseHeaders")
-        self._backend = backend
+        self._adapter = adapter
         self._defaults = defaults if defaults is not None else ClientOperationDefaults()
         self._response_state = response_state
 
@@ -76,11 +76,11 @@ class AsyncItemHelper:
             # With a deadline, time the send and the response handling together.
             # The timer cannot interrupt synchronous parsing or the hook.
             async def execute_patch() -> Any:
-                response = await self._backend.execute(prepared, deadline=args["deadline"])
+                response = await self._adapter.execute(prepared, deadline=args["deadline"])
                 return finish_item_response(op, response, self._response_state, response_hook, args["deadline"])
 
             return await run_with_deadline(execute_patch, args["deadline"])
-        response = await self._backend.execute(prepared, deadline=args["deadline"])
+        response = await self._adapter.execute(prepared, deadline=args["deadline"])
         return finish_item_response(op, response, self._response_state, response_hook, args["deadline"])
 
     async def create_item(self, *, deadline: Optional[float], **kwargs: Any) -> Any:

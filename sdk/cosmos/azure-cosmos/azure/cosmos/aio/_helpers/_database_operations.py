@@ -34,18 +34,19 @@ from ..._helpers._request_database import (
     is_create_database_supported,
 )
 from ..._helpers._response_parse import (
+    call_response_hook,
     process_database_read_response,
     process_delete_response,
     validate_response_hook_is_synchronous,
     with_response_header_snapshot,
 )
-from .._backend.cosmos_backend import AsyncCosmosBackend
+from .._backend.cosmos_adapter import AsyncCosmosAdapter
 
 
 class AsyncDatabaseHelper(DatabaseHelperBase):
     """Run database operations for the async client."""
 
-    _backend: AsyncCosmosBackend
+    _adapter: AsyncCosmosAdapter
 
     async def create_database(
         self,
@@ -86,7 +87,7 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
             )
 
         result = await run_with_deadline(
-            lambda: self._backend.run_operation(
+            lambda: self._adapter.run_operation(
                 build_request=build_request,
                 routing=OperationRouting(
                     OP_CREATE_DATABASE,
@@ -99,7 +100,7 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
         )
         remaining_timeout(deadline)
         if hook is not None:
-            hook(result.get_response_headers(), result)
+            call_response_hook(hook, result.get_response_headers(), result)
         return result
 
     async def read_database(
@@ -143,7 +144,7 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
             )
 
         result = await run_with_deadline(
-            lambda: self._backend.run_operation(
+            lambda: self._adapter.run_operation(
                 build_request=build_request,
                 routing=database_read_or_delete_routing(OP_READ_DATABASE, request_options, operation_kwargs),
                 process_response=lambda response: process_database_read_response(
@@ -193,7 +194,7 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
                 kwargs=operation_kwargs,
             )
 
-        await self._backend.run_operation(
+        await self._adapter.run_operation(
             build_request=build_request,
             routing=database_read_or_delete_routing(OP_DELETE_DATABASE, request_options, operation_kwargs),
             process_response=lambda response: process_delete_response(
@@ -256,7 +257,7 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
 
         async def read_database() -> CosmosDict:
             remaining_timeout(deadline)
-            return await self._backend.run_operation(
+            return await self._adapter.run_operation(
                 build_request=build_read_prepared,
                 routing=OperationRouting(
                     OP_READ_DATABASE,
@@ -273,7 +274,7 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
             except exceptions.CosmosResourceNotFoundError:
                 try:
                     remaining_timeout(deadline)
-                    return await self._backend.run_operation(
+                    return await self._adapter.run_operation(
                         build_request=lambda: build_create_database_prepared(
                             database, request_options, kwargs=operation_kwargs,
                         ),
@@ -291,5 +292,5 @@ class AsyncDatabaseHelper(DatabaseHelperBase):
         result = await run_with_deadline(get_or_create, deadline)
         remaining_timeout(deadline)
         if hook is not None:
-            hook(result.get_response_headers(), result)
+            call_response_hook(hook, result.get_response_headers(), result)
         return result

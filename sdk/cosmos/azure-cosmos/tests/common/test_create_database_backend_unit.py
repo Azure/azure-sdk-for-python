@@ -33,7 +33,7 @@ from azure.core import MatchConditions
 from azure.core.exceptions import ServiceRequestError
 from azure.core.utils import CaseInsensitiveDict
 
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import (
     OP_CREATE_DATABASE,
@@ -50,7 +50,7 @@ from azure.cosmos._helpers._request_database import (
 )
 from azure.cosmos._helpers._database_operations import DatabaseHelper
 from azure.cosmos._helpers._client_context import CosmosClientContext, ClientOperationDefaults
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.aio._cosmos_client import CosmosClient as AsyncCosmosClient
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.aio._helpers._database_operations import AsyncDatabaseHelper
@@ -511,6 +511,31 @@ def create_database_client(request):
     return client
 
 
+@pytest.mark.parametrize("kwargs", [
+    {"no_response": True}, {"no_response": False}, {"no_response": None},
+    {"max_item_count": 5}, {"max_item_count": None},
+    {"request_options": {"responsePayloadOnWriteDisabled": False}},
+    {"request_options": {"maxItemCount": 5}},
+    {"feed_options": {"max_item_count": 5}},
+    {"request_options": {}, "feed_options": {"no_response": True}},
+    {"request_options": {"maxItemCount": None}, "feed_options": {}},
+])
+def test_database_read_rejects_page_and_write_reply_options_rust(create_database_client, kwargs):
+    """``DatabaseProxy.read`` rejects ``no_response`` and ``max_item_count`` for every
+    value, as a keyword or inside either options dictionary. It reads one database's
+    properties, so there is no page to size and no write reply to skip. Nothing is
+    sent and the caller's dictionaries are not changed.
+    """
+    original = deepcopy(kwargs)
+    proxy = create_database_client.get_database_client("db1")
+    with pytest.raises(TypeError, match=r"^DatabaseProxy\.read\(\) does not support the '(no_response|max_item_count)' option"):
+        result = proxy.read(**kwargs)
+        if inspect.isawaitable(result):
+            run_async(result)
+    assert kwargs == original
+    assert create_database_client._adapter.prepared_requests == []
+
+
 @pytest.fixture(name="real_adapter_client")
 def real_adapter_client_fixture(create_database_client):  # pylint: disable=redefined-outer-name
     """The same client, but using the SDK's real request adapter. Tests replace only
@@ -544,19 +569,23 @@ def _call_create_database(client, *args, method_name="create_database", **kwargs
     return run_async(result) if inspect.isawaitable(result) else result
 
 
-def test_create_database_hedging_true_retains_client_threshold_rust(create_database_client):
-    """Passing ``availability_strategy=True`` turns hedging on and keeps the wait
-    time set on the client (20 ms here).
+@pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
+def test_create_database_rejects_hedging_rust(create_database_client, method_name):
+    """Hedging applies only to item reads and queries, so ``availability_strategy=True``
+    raises ``TypeError`` and no request is sent. None and False mean "not set" and
+    are accepted, as is ``retry_write=None``.
     """
-    from azure.cosmos._helpers._client_context import CosmosClientContext, ClientOperationDefaults
-
     client = create_database_client
-    client._client_context = CosmosClientContext(
-        client._adapter, ClientOperationDefaults(hedging_threshold_ms=20),
-    )
-    _call_create_database(client, "db1", availability_strategy=True)
-    hedging = client._adapter.prepared_requests[-1].settings.hedging
-    assert (hedging.enabled, hedging.threshold_ms) == (True, 20)
+    with pytest.raises(TypeError, match="availability_strategy applies only to item reads and queries"):
+        _call_create_database(client, "db1", method_name=method_name, availability_strategy=True)
+    assert not client._adapter.prepared_requests
+    for value in (None, False):
+        _call_create_database(client, "db1", method_name=method_name, availability_strategy=value)
+        assert client._adapter.prepared_requests[-1].settings.hedging is None
+    _call_create_database(client, "db1", method_name=method_name, retry_write=None)
+    request_options = {"retry_write": None, "availabilityStrategy": False}
+    _call_create_database(client, "db1", method_name=method_name, request_options=request_options)
+    assert request_options == {"retry_write": None, "availabilityStrategy": False}
 
 
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
@@ -564,12 +593,13 @@ def test_create_database_hedging_true_retains_client_threshold_rust(create_datab
     ({"request_options": {"sessionToken": "unused"}}, "sessionToken"),
     ({"request_options": {"sessionToken": None}}, "sessionToken"),
     ({"feed_options": {"sessionToken": ""}}, "sessionToken"),
+    ({"request_options": {}, "feed_options": {"sessionToken": None}}, "sessionToken"),
     ({"request_options": {"session_token": None}}, "session_token"),
     ({"feed_options": {"session_token": False}}, "session_token"),
     ({"request_options": {"operationStartTime": 123}}, "operationStartTime"),
     ({"request_options": {"unknown_setting": None}}, "unknown_setting"),
     ({"request_options": {"accessCondition": {"type": "IfMatch", "condition": "*"}}}, "accessCondition"),
-    ({"if_match": None}, "if_match"),
+    ({"if_match": False}, "if_match"),
     ({"if_none_match": ""}, "if_none_match"),
     *[({"initial_headers": {name: "unused"}}, name) for name in (
         "if-match", "x-ms-session-token", "x-ms-documentdb-populatequerymetrics",
@@ -643,7 +673,6 @@ def test_create_rejects_transport_options_with_guidance_rust(
 @pytest.mark.parametrize("setting_name,value,guidance", [
     ("connection_timeout", None, "CosmosRuntime"),
     ("connection_timeout", 1, "CosmosRuntime"),
-    ("retry_write", None, "write failures"),
     ("retry_write", False, "write failures"),
     ("retry_write", 0, "write failures"),
     ("retry_write", True, "write failures"),
@@ -653,15 +682,20 @@ def test_create_rejects_connection_timeout_and_retry_write_before_sending_rust(
     create_database_client,  # pylint: disable=redefined-outer-name
     method_name, mapping_name, setting_name, value, guidance,
 ):
-    """``connection_timeout`` and ``retry_write`` cannot be set per call, for any
-    value. The error for ``connection_timeout`` points to ``CosmosRuntime``. Nothing
-    is sent and the hook is not called.
+    """``connection_timeout`` cannot be set per call, for any value, and its error
+    points to ``CosmosRuntime``. ``retry_write`` is rejected for any value other
+    than None, because the SDK chooses which write failures to retry. Nothing is
+    sent and the hook is not called.
     """
     client = create_database_client
     setting = {setting_name: value}
     options = {mapping_name: setting} if mapping_name is not None else setting
     hook = MagicMock()
-    with pytest.raises(TypeError, match=rf"{method_name}.*{setting_name}.*{guidance}"):
+    message = (
+        rf"{method_name}.*{setting_name}.*{guidance}" if setting_name == "connection_timeout"
+        else rf"{setting_name} is not supported.*{guidance}"
+    )
+    with pytest.raises(TypeError, match=message):
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert setting == {setting_name: value}
     assert client._adapter.prepared_requests == []
@@ -800,12 +834,14 @@ def test_create_rejects_query_options_before_sending_rust(
 @pytest.mark.parametrize("nested", [False, True])
 def test_create_rejects_invalid_timeout_before_sending_rust(create_database_client, timeout, nested):
     """A timeout must be a number of seconds from 1 up to, but not including, 2**64.
-    Values under one second, zero, negatives, booleans, strings, NaN, infinity and
-    2**64 all raise ``ValueError``, whether they are passed as ``timeout`` or inside
+    Booleans and strings are the wrong type, so they raise ``TypeError``. Values
+    under one second, zero, negatives, NaN, infinity and 2**64 raise ``ValueError``.
+    This holds whether the timeout is passed as ``timeout`` or inside
     ``request_options``. Nothing is prepared.
     """
     options = {"request_options": {"timeout": timeout}} if nested else {"timeout": timeout}
-    with pytest.raises(ValueError, match="timeout"):
+    error = TypeError if isinstance(timeout, (bool, str)) else ValueError
+    with pytest.raises(error, match="timeout"):
         _call_create_database(create_database_client, "db1", **options)
     assert not create_database_client._adapter.prepared_requests
 
@@ -1132,14 +1168,20 @@ def test_create_boolean_overload_preserves_literal_overloads_rust(client_type):
     _assert_return_properties_overloads(client_type, "create_database")
 
 
-@pytest.mark.parametrize("option", ["populate_query_metrics", "session_token", "etag", "match_condition"])
-@pytest.mark.parametrize("value", [None, False, True, "value"])
+@pytest.mark.parametrize("option, value", [
+    (option, value)
+    for option in ["populate_query_metrics", "session_token", "etag", "match_condition"]
+    for value in [None, False, True, "value"]
+    if not (value is None and option in ("etag", "match_condition"))
+])
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
 def test_create_database_rejects_inapplicable_options_rust(create_database_client, option, value, method_name):
     """``populate_query_metrics``, ``session_token``, ``etag`` and
-    ``match_condition`` are not supported by either create method, for any value
-    including ``None`` and ``False``. Each raises a ``TypeError`` that names the
-    option. Nothing is sent and the hook is not called.
+    ``match_condition`` are not supported by either create method. Each raises a
+    ``TypeError`` that names the option. ``populate_query_metrics`` and
+    ``session_token`` raise even as ``None`` or ``False``; ``etag`` and
+    ``match_condition`` set to ``None`` count as not set. Nothing is sent and the
+    hook is not called.
     """
     client = create_database_client
     hook = MagicMock()
@@ -1149,6 +1191,22 @@ def test_create_database_rejects_inapplicable_options_rust(create_database_clien
 
     assert client._adapter.prepared_requests == []
     hook.assert_not_called()
+
+
+@pytest.mark.parametrize("option", ["etag", "match_condition", "if_match", "if_none_match", "access_condition"])
+@pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
+def test_create_database_treats_none_condition_as_not_set_rust(create_database_client, option, method_name):
+    """A condition option set to ``None`` counts as not set, so the create runs
+    as if the option were left out, with no condition header."""
+    client = create_database_client
+
+    _call_create_database(client, "db1", method_name=method_name, **{option: None})
+
+    assert client._adapter.prepared_requests
+    for prepared in client._adapter.prepared_requests:
+        headers = wire_headers(prepared)
+        assert "if-match" not in headers
+        assert "if-none-match" not in headers
 
 
 @pytest.mark.parametrize(
@@ -1598,7 +1656,7 @@ def test_if_not_exists_rejects_invalid_id_before_read_rust(
 
 @pytest.mark.parametrize("options,error", [
     ({"timeout": 0.5}, ValueError),
-    ({"request_options": {"timeout": True}}, ValueError),
+    ({"request_options": {"timeout": True}}, TypeError),
     ({"request_options": {"timeout": float("nan")}}, ValueError),
     ({"offer_throughput": True}, TypeError),
     ({"offer_throughput": ThroughputProperties()}, ValueError),
@@ -1614,7 +1672,7 @@ def test_if_not_exists_rejects_invalid_id_before_read_rust(
     ({"initial_headers": {"IF-NONE-MATCH": '"version"'}}, TypeError),
     ({"request_options": {"accessCondition": {"type": "IfMatch", "condition": "*"}}}, TypeError),
     ({"if_none_match": '"version"'}, TypeError),
-    ({"if_match": None}, TypeError),
+    ({"if_match": False}, TypeError),
     ({"no_response": True}, TypeError),
     ({"request_options": {"maxItemCount": 1}}, TypeError),
     ({"initial_headers": {"x-ms-session-token": "unused"}}, TypeError),
@@ -1950,9 +2008,14 @@ def test_if_not_exists_async_timeout_or_cancel_stops_running_request_rust(stage,
         hook = MagicMock()
         task = asyncio.create_task(AsyncDatabaseHelper(CosmosClientContext(adapter)).create_database_if_not_exists(
             {"id": "db1"}, {}, response_hook=hook,
-            deadline=None if cancel else time.monotonic() + 0.05,
+            deadline=None if cancel else time.monotonic() + 0.5,
         ))
-        await entered.wait()
+        # On a busy machine the deadline could run out before the hanging request
+        # starts; fail at once in that case instead of waiting forever.
+        waiter = asyncio.ensure_future(entered.wait())
+        await asyncio.wait({waiter, task}, return_when=asyncio.FIRST_COMPLETED)
+        waiter.cancel()
+        assert entered.is_set(), "the call ended before the hanging request started"
         if cancel:
             task.cancel()
         with pytest.raises(asyncio.CancelledError if cancel else CosmosClientTimeoutError):
@@ -2505,8 +2568,6 @@ def test_delete_database_service_error_skips_hook_and_is_not_retried_rust(delete
         ({"request_options": {"timeout": 10}}, "pass timeout directly as a keyword argument"),
         ({"feed_options": {"timeout": 10}}, "pass timeout directly as a keyword argument"),
         ({"connection_timeout": 1}, "ConnectionPoolOptions.connection_timeout"),
-        ({"initial_headers": {"user-agent": "custom"}}, "user-agent"),
-        ({"initial_headers": {"X-MS-VERSION": "2020-07-15"}}, "X-MS-VERSION"),
         ({"unknown_option": True}, "unknown_option"),
     ],
 )
@@ -2515,9 +2576,8 @@ def test_delete_database_unsupported_options_are_rejected_rust(delete_database_c
     ignored.
 
     The cases are a timeout given only in ``request_options``,
-    ``connection_timeout``, the ``user-agent`` and ``x-ms-version`` headers (the SDK
-    sets these itself), and an unknown keyword. Bad timeout values are covered by
-    the next test. No request is sent and the hook does not run.
+    ``connection_timeout``, and an unknown keyword. Bad timeout values are covered
+    by the next test. No request is sent and the hook does not run.
     """
     client = delete_database_client
     hook = MagicMock()
@@ -2531,6 +2591,17 @@ def test_delete_database_unsupported_options_are_rejected_rust(delete_database_c
     client._adapter.execute.assert_not_called()
 
 
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "user-agent", "X-MS-VERSION"])
+def test_delete_database_passes_on_standard_initial_headers_rust(delete_database_client, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the delete instead of being rejected.
+    """
+    client = delete_database_client
+    assert _call_delete_database(client, "db1", initial_headers={header: "custom"}) is None
+    client._adapter.execute.assert_called_once()
+    assert wire_headers(client._adapter.prepared)[header.lower()] == "custom"
+
+
 @pytest.mark.parametrize(
     "timeout",
     [False, True, 0, -1, 0.5, "10", float("nan"), float("inf"), -float("inf"),
@@ -2539,13 +2610,18 @@ def test_delete_database_unsupported_options_are_rejected_rust(delete_database_c
          "negative-inf", "rounds-out-of-range", "out-of-range", "overflow"],
 )
 def test_delete_database_rejects_invalid_timeout_before_sending_rust(delete_database_client, timeout):
-    """Bad timeout values raise ``ValueError`` before any request is sent, and the hook
+    """Bad timeout values raise an error before any request is sent, and the hook
     does not run. A timeout must be a number of seconds from 1 up to, but not
-    including, 2**64.
+    including, 2**64. Booleans and strings are the wrong type, so they raise
+    ``TypeError``. Numbers out of range raise ``ValueError``.
     """
     client = delete_database_client
     hook = MagicMock()
-    with pytest.raises(ValueError, match="timeout must be None or a finite number"):
+    if isinstance(timeout, (bool, str)):
+        error, message = TypeError, r"timeout must be None or a number of seconds, not"
+    else:
+        error, message = ValueError, r"timeout must be a finite number of seconds >= 1 and < 2\*\*64"
+    with pytest.raises(error, match=message):
         _call_delete_database(client, "db1", timeout=timeout, response_hook=hook)
     hook.assert_not_called()
     client._adapter.execute.assert_not_called()
@@ -2579,13 +2655,9 @@ def test_delete_database_preserves_supported_deadlines_and_options_rust(delete_d
     [
         ({}, {}),
         ({"etag": "v1", "match_condition": MatchConditions.IfNotModified}, {"If-Match": "v1"}),
-        ({"etag": "v1", "match_condition": MatchConditions.IfModified}, {"If-None-Match": "v1"}),
         ({"match_condition": MatchConditions.IfPresent}, {"If-Match": "*"}),
-        ({"match_condition": MatchConditions.IfMissing}, {"If-None-Match": "*"}),
         ({"etag": "unused", "match_condition": MatchConditions.IfPresent}, {"If-Match": "*"}),
-        ({"etag": "unused", "match_condition": MatchConditions.IfMissing}, {"If-None-Match": "*"}),
         ({"if_match": "v1"}, {"If-Match": "v1"}),
-        ({"if_none_match": "v1"}, {"If-None-Match": "v1"}),
     ],
 )
 def test_delete_database_preserves_conditional_headers_on_both_request_paths_rust(
@@ -2593,10 +2665,9 @@ def test_delete_database_preserves_conditional_headers_on_both_request_paths_rus
 ):
     """Conditional delete arguments become the expected headers.
 
-    An etag with ``IfNotModified`` becomes ``If-Match``, and with ``IfModified`` it
-    becomes ``If-None-Match``. ``IfPresent`` and ``IfMissing`` become the ``*``
-    form, and any etag passed with them is ignored. The ``if_match`` and
-    ``if_none_match`` arguments are sent as given, and no warning is raised.
+    An etag with ``IfNotModified`` becomes ``If-Match``. ``IfPresent`` becomes the
+    ``*`` form, and any etag passed with it is ignored. The ``if_match`` argument
+    is sent as given, and no warning is raised.
 
     These conditions protect a caller from deleting a database that changed since
     they last read it.
@@ -2613,6 +2684,27 @@ def test_delete_database_preserves_conditional_headers_on_both_request_paths_rus
         key.lower(): value for key, value in headers.items()
         if key.lower() in ("if-match", "if-none-match")
     } == {key.lower(): value for key, value in expected.items()}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"etag": "v1", "match_condition": MatchConditions.IfModified},
+        {"match_condition": MatchConditions.IfMissing},
+        {"etag": "unused", "match_condition": MatchConditions.IfMissing},
+        {"if_none_match": "v1"},
+    ],
+)
+def test_delete_database_rejects_if_none_match_before_sending_rust(delete_database_client, kwargs):
+    """Deleting a database supports only If-Match, so If-None-Match fails before
+    any request is sent and the hook does not run.
+    """
+    client = delete_database_client
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=r"delete_database\(\) does not support If-None-Match conditions"):
+        _call_delete_database(client, "db1", response_hook=hook, **kwargs)
+    hook.assert_not_called()
+    client._adapter.execute.assert_not_called()
 
 
 @pytest.mark.parametrize(

@@ -35,7 +35,7 @@ def test_constructor_rejects_namer_before_client_setup(
     callback = Mock(side_effect=AssertionError("Callback must not be probed"))
     adapter_factory = Mock(side_effect=AssertionError("The request adapter must not be built"))
     asynchronous = ".aio." in client_module.__name__
-    monkeypatch.setattr(client_module, "make_async_backend" if asynchronous else "make_backend", adapter_factory)
+    monkeypatch.setattr(client_module, "make_async_adapter" if asynchronous else "make_adapter", adapter_factory)
     kwargs = {
         "network_span_namer": None if supplied_none else callback,
         "tracing_options": {"enabled": tracing_enabled},

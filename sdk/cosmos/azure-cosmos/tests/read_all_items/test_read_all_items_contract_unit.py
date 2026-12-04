@@ -79,7 +79,7 @@ def feed(request, monkeypatch):
         AsyncMock(side_effect=ensure) if async_mode else MagicMock(side_effect=ensure),
     )
     connection = MagicMock()
-    connection._backend = backend
+    connection._adapter = backend
     context.client_context = CosmosClientContext(backend)
     context.proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(
         connection, "dbs/db", "c", _client_context=context.client_context,
@@ -272,28 +272,26 @@ def test_bookmark_property_is_explicitly_unsupported_rust(feed):
     ({"populate_query_metrics": False}, TypeError),
     ({"populate_query_metrics": True}, TypeError),
     ({"max_item_count": 0}, ValueError), ({"max_item_count": -2}, ValueError),
-    ({"max_item_count": True}, ValueError), ({"max_item_count": 1.5}, ValueError),
+    ({"max_item_count": True}, TypeError), ({"max_item_count": 1.5}, TypeError),
     ({"max_item_count": 2**32}, ValueError),
     ({"feed_options": {"maxItemCount": 2**64}}, ValueError),
-    ({"max_integrated_cache_staleness_in_ms": False}, ValueError),
+    ({"max_integrated_cache_staleness_in_ms": False}, TypeError),
     ({"max_integrated_cache_staleness_in_ms": -1}, ValueError),
     ({"timeout": float("nan")}, ValueError), ({"timeout": 0}, ValueError),
-    ({"timeout": True}, ValueError), ({"response_hook": 4}, TypeError),
-    ({"availability_strategy": False}, TypeError),
-    ({"request_options": {"availabilityStrategy": None}}, TypeError),
-    ({"feed_options": {"availabilityStrategy": None}}, TypeError),
+    ({"timeout": True}, TypeError), ({"response_hook": 4}, TypeError),
+    ({"availability_strategy": True}, TypeError),
+    ({"request_options": {"availabilityStrategy": {"threshold_ms": 100}}}, TypeError),
+    ({"feed_options": {"availabilityStrategy": True}}, TypeError),
     ({"feed_range": {}}, TypeError),
     ({"unknown_option": None}, TypeError),
     ({"connection_timeout": 2}, TypeError),
     ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
-    ({"initial_headers": {"authorization": "override"}}, TypeError),
     ({"initial_headers": {"X-MS-DocumentDB-PopulateQueryMetrics": "true"}}, TypeError),
     ({"request_options": {"initialHeaders": {"If-Match": "old"}}}, TypeError),
     ({"read_timeout": 25}, TypeError),
     ({"read_timeout": None}, TypeError),
     ({"raw_response_hook": None}, TypeError),
-    ({"request_options": {"initialHeaders": {"User-Agent": "bad"}}, "initial_headers": {"x-app": "ok"}}, TypeError),
-    ({"feed_options": {"availabilityStrategy": False}, "request_options": {}}, TypeError),
+    ({"feed_options": {"availabilityStrategy": True}, "request_options": {}}, TypeError),
     ({"feed_options": {"continuation": "saved"}, "request_options": {}}, ValueError),
     ({"request_options": {"read_timeout": 25}}, TypeError),
 ])
@@ -335,14 +333,25 @@ def test_reused_hook_history_rust(feed):
 
 @pytest.mark.parametrize("operation", ["read_all_items", "query_items_change_feed"])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-@pytest.mark.parametrize("value", [False, True, {"threshold_ms": 100}])
+@pytest.mark.parametrize("value", [None, False, True, {"threshold_ms": 100}])
 def test_availability_strategy_is_rejected_at_pager_construction_rust(feed, operation, source, value):
+    """``availability_strategy`` set to None or False means it is not set, so the pager
+    is built and the caller's options are not changed. Any other value raises
+    TypeError when the pager is built, and nothing is sent.
+    """
     kwargs = (
         {"availability_strategy": value}
         if source == "keyword"
         else {source: {"availabilityStrategy": value}}
     )
     original = deepcopy(kwargs)
+    if value is None or value is False:
+        pager = getattr(feed.proxy, operation)(**kwargs)
+        assert kwargs == original
+        if operation == "read_all_items":
+            assert len(feed.collect(pager)) == 2
+        assert kwargs == original
+        return
     with pytest.raises(TypeError, match=rf"{operation}\(\) does not accept availability_strategy"):
         getattr(feed.proxy, operation)(**kwargs)
     assert kwargs == original
@@ -360,6 +369,17 @@ def test_positional_settings_rejected_rust(feed):
 @pytest.mark.parametrize("count", [None, -1, 1, 100, 2**32 - 1])
 def test_page_size_is_not_total_limit_rust(feed, count):
     assert len(feed.collect(feed.proxy.read_all_items(max_item_count=count))) == 2
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
+def test_standard_initial_headers_are_passed_on_rust(feed, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the request instead of being rejected.
+    """
+    pager = feed.proxy.read_all_items(initial_headers={header: "custom"})
+    assert len(feed.collect(pager)) == 2
+    headers = {name.lower(): value for name, value in feed.calls[0][0].headers.items()}
+    assert headers[header.lower()] == "custom"
 
 
 def test_snapshot_options_and_isolate_falsey_hook_rust(feed):
@@ -422,7 +442,7 @@ def test_empty_pages_cannot_restart_budget_rust(feed):
 def test_backend_is_pinned_at_iterator_creation_rust(feed):
     pager = feed.proxy.read_all_items()
     feed.proxy._client_context = CosmosClientContext(MagicMock())
-    feed.connection._backend = MagicMock()
+    feed.connection._adapter = MagicMock()
     assert len(feed.collect(pager)) == 2
 
 

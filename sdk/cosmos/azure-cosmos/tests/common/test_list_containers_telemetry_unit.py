@@ -431,7 +431,7 @@ def test_container_listing_reads_tracing_setting_when_each_page_is_fetched(listi
 @pytest.mark.parametrize("scenario", ["unsupported", "disabled-option", "no-import"])
 def test_container_listing_telemetry_with_tracing_off_or_rejected_options(listing, recording, monkeypatch, scenario):
     """Turning tracing off for one call still sends a completion record. An unknown
-    keyword fails before any request and is recorded as an error. With tracing off
+    keyword fails when the method is called, so nothing is sent or recorded. With tracing off
     and no handlers, OpenTelemetry is not imported.
     """
     setup = listing
@@ -441,9 +441,9 @@ def test_container_listing_telemetry_with_tracing_off_or_rejected_options(listin
         assert not setup.calls[0][1] and not fetch_spans(recording) and not attempt_spans(recording)
     elif scenario == "unsupported":
         with pytest.raises(TypeError, match="unknown_setting"):
-            setup.next(setup.create_iterable(unknown_setting=True).by_page())
-        assert not setup.calls and setup.seen[0].outcome == "error"
-        assert len(fetch_spans(recording)) == 1
+            setup.create_iterable(unknown_setting=True)
+        assert not setup.calls and not setup.seen
+        assert not fetch_spans(recording)
     else:
         settings.tracing_enabled = False
         setup.database._client_context = replace(setup.database._client_context, telemetry_handlers=())
@@ -563,7 +563,7 @@ def test_cancelled_container_listing_is_recorded_and_next_listing_works(listing,
 @pytest.mark.parametrize("container_operation", ["query_containers"], indirect=True)
 @pytest.mark.parametrize("shape", ["parameters", "specification", "projection", "none"])
 def test_container_query_telemetry_preserves_inputs_and_rows(listing, recording, shape):
-    """Caller edits before iteration must reach the traced page request."""
+    """The traced page request carries the query given to the call, not later edits."""
     setup = listing
     parameters = [{"name": "@id", "value": {"nested": ["original"]}}]
     sql = "SELECT * FROM root r WHERE r.id=@id"
@@ -575,14 +575,15 @@ def test_container_query_telemetry_preserves_inputs_and_rows(listing, recording,
     elif shape == "none":
         query, kwargs = None, {}
     iterable = setup.database.query_containers(query, **kwargs)
+    expected_query = query["query"] if isinstance(query, dict) else query
+    expected_parameters = deepcopy(parameters)
     parameters[0]["value"]["nested"][0] = "mutated"
     if isinstance(query, dict):
         query["query"] = "SELECT * FROM another"
-    expected_query = query["query"] if isinstance(query, dict) else query
-    expected_parameters = deepcopy(parameters)
+    caller_parameters = deepcopy(parameters)
     assert not setup.calls
     assert setup.next(iterable.by_page()) == setup.pages[None][0]
-    assert parameters == expected_parameters
+    assert parameters == caller_parameters
     prepared = setup.calls[0][0]
     if shape == "none":
         assert prepared.op == "list_containers" and prepared.body_bytes == b""

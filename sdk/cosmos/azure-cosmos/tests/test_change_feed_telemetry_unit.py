@@ -339,7 +339,7 @@ def test_pinned_backend_and_consumption_settings(polling, recording):
     assert (asyncio.run(pager.__anext__()) if f.async_mode else next(pager)) == {"id": "a"}
     assert (asyncio.run(pager.__anext__()) if f.async_mode else next(pager)) == {"id": "b"}
     assert len(h.calls) == len(h.seen) == len(fetch_spans(recording)) == 1
-    assert h.states[0].backend is f.backend and h.states[0].closed
+    assert h.states[0].adapter is f.backend and h.states[0].closed
     for span in (*fetch_spans(recording), *attempt_spans(recording)):
         assert "private-customer" not in repr(span.attributes) + repr(span.events)
 

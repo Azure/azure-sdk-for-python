@@ -14,8 +14,8 @@ from common.async_test_helpers import run_async
 from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.database import DatabaseProxy
 
@@ -29,7 +29,7 @@ def _created_response() -> BackendResponse:
     )
 
 
-class _FakeBackend(CosmosBackend):
+class _FakeBackend(CosmosAdapter):
     """Fake that keeps each request it receives and returns prepared replies."""
 
     name = "rust"
@@ -57,7 +57,7 @@ class _FakeBackend(CosmosBackend):
         return self.responses[0]
 
 
-class _AsyncFakeBackend(AsyncCosmosBackend):
+class _AsyncFakeBackend(AsyncCosmosAdapter):
     """Async version of ``_FakeBackend``."""
 
     name = "rust"
@@ -102,7 +102,7 @@ def make_database_read_case(is_async):
     mock_type = AsyncMock if is_async else MagicMock
     sender.execute = mock_type(wraps=sender.execute)
     connection = SimpleNamespace(
-        _backend=sender,
+        _adapter=sender,
         last_response_headers={},
         ReadDatabase=mock_type(side_effect=AssertionError("ReadDatabase should not be called")),
     )

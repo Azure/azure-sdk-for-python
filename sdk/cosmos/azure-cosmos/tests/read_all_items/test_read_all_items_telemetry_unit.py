@@ -335,7 +335,7 @@ def test_replay_pins_backend_and_handlers_but_uses_consumption_settings(reading,
     assert len(h.calls) == len(h.seen) == len(fetch_spans(recording)) == 4
     assert h.calls[0][1] is not h.calls[3][1]
     assert [c.diagnostics.complete for c in h.seen] == [False, True, True, False]
-    assert all(state.backend is f.backend and state.closed for state in h.states)
+    assert all(state.adapter is f.backend and state.closed for state in h.states)
     settings.tracing_enabled = False
     assert f.next_page(iterable.by_page()) == [{"id": "a", "nested": [1]}]
     assert not h.calls[-1][2] and len(fetch_spans(recording)) == 4

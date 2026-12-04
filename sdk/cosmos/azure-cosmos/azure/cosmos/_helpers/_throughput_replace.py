@@ -11,7 +11,7 @@ from .._backend.capabilities import OperationRouting
 from .._base import _deserialize_throughput
 from .._cosmos_responses import CosmosDict
 from ..offer import ThroughputProperties
-from ._response_parse import with_response_header_snapshot
+from ._response_parse import call_response_hook, with_response_header_snapshot
 from ._throughput_requests import offer_response_headers
 
 
@@ -72,5 +72,5 @@ def finish_replacement(
     )
     hook = with_response_header_snapshot(response_hook, copy_body=True)
     if hook is not None:
-        hook(headers, CosmosDict(dict(updated_offer), response_headers=headers))
+        call_response_hook(hook, headers, CosmosDict(dict(updated_offer), response_headers=headers))
     return result

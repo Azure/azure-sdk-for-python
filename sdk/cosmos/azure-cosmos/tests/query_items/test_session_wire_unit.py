@@ -70,6 +70,7 @@ async def _exercise(surface, scope):
             headers = {"etag": '"ranges"'}
             if request.headers.get("if-none-match") == headers["etag"]:
                 return 304, None, headers
+            # cspell:ignore AQAAAAEAAAA
             return 200, {"_rid": "AQAAAAEAAAA=", "_count": len(ranges), "PartitionKeyRanges": ranges}, headers
         if (request.method, path) in (("GET", coll), ("POST", "/dbs/db/colls")):
             status, body = item_response(replace(request, method="GET", path="/dbs/db/colls/coll"))

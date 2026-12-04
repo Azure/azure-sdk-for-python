@@ -154,11 +154,11 @@ def test_unknown_options_do_not_become_headers_or_vanish_rust():
 @pytest.mark.parametrize("header_case", [str.lower, str.upper, str.title])
 @pytest.mark.parametrize("source_order", list(permutations(("initial", "access", "direct"))))
 @pytest.mark.parametrize("through_builder", [False, True])
-def test_conditional_header_sources_resolve_case_insensitively_in_input_order_rust(
+def test_access_condition_wins_over_condition_headers_in_any_order_rust(
     condition_type, header, header_case, source_order, through_builder
 ):
-    """A conditional header can be given three ways. Whichever comes last in the
-    caller's options wins, and only one of them is sent.
+    """A conditional header can be given three ways. The ``accessCondition`` option
+    wins over the two header forms, whatever their order, and only one value is sent.
 
     The three ways are: inside ``initialHeaders``, as an ``accessCondition``, and as
     the header written directly in the options. Both ``if-match`` and ``if-none-
@@ -166,8 +166,9 @@ def test_conditional_header_sources_resolve_case_insensitively_in_input_order_ru
     and both directly and through the replace-item request builder.
 
     Header names are compared without regard to case, because customers copy names
-    in whatever case they find them. A later value wins, which is the usual meaning
-    of setting the same thing twice.
+    in whatever case they find them. A public call rejects different values for the
+    same condition before it gets here; this checks that the result never depends on
+    the order of the options.
 
     Exactly one header is sent. Two would be dangerous: conditional headers decide
     whether a write happens at all, so a request carrying both an old and a new
@@ -195,8 +196,7 @@ def test_conditional_header_sources_resolve_case_insensitively_in_input_order_ru
     else:
         headers, request_options = prepare_request_headers(options)
         assert request_options == {}
-    expected = {"initial": '"initial"', "access": "*", "direct": '"expected-etag"'}[source_order[-1]]
-    assert [(key, value) for key, value in headers.items() if key.lower() == header] == [(header, expected)]
+    assert [(key, value) for key, value in headers.items() if key.lower() == header] == [(header, "*")]
     assert options == before
 
 

@@ -319,8 +319,6 @@ def test_delete_rejects_wrong_arguments_and_keeps_signature_rust(delete_case, ar
         {"timeout": 10**400},
         {"connection_timeout": 2},
         {"unknown_option": None},
-        {"initial_headers": {"User-Agent": "override"}},
-        {"initial_headers": {"x-ms-version": "override"}},
         {"request_options": {"timeout": 10}},
         {"feed_options": {"timeout": 10}},
         {"request_options": {Constants.ContainerRID: "unexpected"}},
@@ -331,29 +329,26 @@ def test_delete_rejects_unsupported_settings_before_sending_rust(
 ):
     """Settings the SDK cannot apply stop the delete before any request is sent.
 
-    The cases are 9 bad timeout values, ``connection_timeout``, an unknown keyword,
-    and the ``User-Agent`` and ``x-ms-version`` headers, which the SDK sets itself.
-    Two more cases come from ``request_options``: a timeout given only there, and a
+    The cases are 9 bad timeout values, ``connection_timeout`` and an unknown
+    keyword. Two more cases come from ``request_options``: a timeout given only there, and a
     container resource id.
 
-    Bad timeouts raise ``ValueError``; the rest raise ``TypeError``. The hook does
-    not run.
+    A timeout of False or a string is the wrong type and raises ``TypeError``.
+    Other bad timeouts raise ``ValueError``; the rest raise ``TypeError``. The
+    hook does not run.
     """
     hook = MagicMock()
-    error, message = (
-        (ValueError, "timeout must be")
-        if "timeout" in kwargs
-        else (TypeError, "delete_container")
-    )
+    if "timeout" in kwargs:
+        wrong_type = isinstance(kwargs["timeout"], (bool, str))
+        error, message = (TypeError if wrong_type else ValueError), "timeout must be"
+    else:
+        error, message = TypeError, "delete_container"
     with pytest.raises(error, match=message) as caught:
         _call_container_delete(delete_case, "c1", response_hook=hook, **kwargs)
     supplied_options = kwargs.get("request_options", kwargs.get("feed_options", {}))
     if "timeout" in supplied_options:
         assert supplied_options == {"timeout": 10}
         assert "pass timeout directly as a keyword argument" in str(caught.value)
-    if "initial_headers" in kwargs:
-        assert next(iter(kwargs["initial_headers"])) in str(caught.value)
-        assert "the SDK sets these headers" in str(caught.value)
     _assert_no_request_sent(delete_case)
     hook.assert_not_called()
 
@@ -383,7 +378,60 @@ def test_delete_rejects_retry_write_before_sending_rust(delete_case, kwargs):
     """
     original = deepcopy(kwargs)
     hook = MagicMock()
-    with pytest.raises(TypeError, match="delete_container.*retry_write.*write failures"):
+    with pytest.raises(TypeError, match="retry_write is not supported.*write failures"):
+        _call_container_delete(delete_case, "c1", response_hook=hook, **kwargs)
+    assert kwargs == original
+    _assert_no_request_sent(delete_case)
+    hook.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"max_item_count": 2},
+        {"max_item_count": None},
+        {"max_item_count": -1},
+        {"request_options": {"maxItemCount": 2}},
+        {"feed_options": {"max_item_count": None}},
+        {"request_options": {}, "feed_options": {"maxItemCount": 2}},
+    ],
+)
+def test_delete_rejects_max_item_count_before_sending_rust(delete_case, kwargs):
+    """``max_item_count`` raises ``TypeError`` for every value, because deleting a
+    container returns no pages.
+
+    The caller's dictionaries are not changed, no request is sent, and the hook
+    does not run.
+    """
+    original = deepcopy(kwargs)
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=r"^delete_container\(\) does not support the 'max_item_count' option"):
+        _call_container_delete(delete_case, "c1", response_hook=hook, **kwargs)
+    assert kwargs == original
+    _assert_no_request_sent(delete_case)
+    hook.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"no_response": True},
+        {"no_response": False},
+        {"no_response": None},
+        {"request_options": {"responsePayloadOnWriteDisabled": True}},
+        {"feed_options": {"no_response": False}},
+    ],
+)
+def test_delete_rejects_no_response_before_sending_rust(delete_case, kwargs):
+    """``no_response`` raises ``TypeError`` for every value, because a delete
+    returns no body to skip.
+
+    The caller's dictionaries are not changed, no request is sent, and the hook
+    does not run.
+    """
+    original = deepcopy(kwargs)
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=r"^delete_container\(\) does not support the 'no_response' option"):
         _call_container_delete(delete_case, "c1", response_hook=hook, **kwargs)
     assert kwargs == original
     _assert_no_request_sent(delete_case)
@@ -419,25 +467,28 @@ def test_delete_allows_default_write_retries_rust(delete_case, kwargs):
 def test_delete_forwards_supported_timeout_and_application_headers_rust(
     delete_case, timeout
 ):
-    """A supported timeout and the caller's own header reach the request.
+    """A supported timeout and the caller's own headers reach the request.
 
     With no timeout, no timeout setting is added; with one, it is sent in seconds as
     given. Callers use their own headers to trace calls in their logs, so the header
-    must not be dropped. No read is made first.
+    must not be dropped. Standard headers such as ``User-Agent`` and
+    ``x-ms-version`` are passed on too instead of being rejected; the SDK still
+    uses its own value for headers it sets itself. No read is made first.
     """
+    headers = {"x-company-trace": "cleanup", "User-Agent": "override", "x-ms-version": "override"}
     assert (
         _call_container_delete(
             delete_case,
             "c1",
             timeout=timeout,
-            initial_headers={"x-company-trace": "cleanup"},
+            initial_headers=headers,
         )
         is None
     )
     prepared = delete_case.sender.execute.call_args.args[0]
     assert all(
         wire_headers(prepared).get(key.lower()) == str(value)
-        for key, value in ({"x-company-trace": "cleanup"}).items()
+        for key, value in headers.items()
     )
     if timeout is None:
         assert "__overall_timeout_seconds" not in wire_headers(prepared)
@@ -455,16 +506,8 @@ def test_delete_forwards_supported_timeout_and_application_headers_rust(
             ("IfMatch", '"v1"'),
         ),
         (
-            {"etag": '"v1"', "match_condition": MatchConditions.IfModified},
-            ("IfNoneMatch", '"v1"'),
-        ),
-        (
             {"etag": "unused", "match_condition": MatchConditions.IfPresent},
             ("IfMatch", "*"),
-        ),
-        (
-            {"etag": "unused", "match_condition": MatchConditions.IfMissing},
-            ("IfNoneMatch", "*"),
         ),
     ],
 )
@@ -474,9 +517,8 @@ def test_delete_conditions_are_sent_without_warnings_rust(
     """A conditional delete carries its condition, and an unconditional one carries
     none.
 
-    An etag with ``IfNotModified`` becomes an if-match condition, and with
-    ``IfModified`` an if-none-match condition. ``IfPresent`` and ``IfMissing``
-    become the ``*`` form, and any etag passed with them is ignored. With no
+    An etag with ``IfNotModified`` becomes an if-match condition. ``IfPresent``
+    becomes the ``*`` form, and any etag passed with it is ignored. With no
     condition, neither is set.
 
     The condition is sent as a request setting, not as a raw header, and no warning
@@ -508,6 +550,26 @@ def test_delete_conditions_are_sent_without_warnings_rust(
     assert not {"if-match", "if-none-match"}.intersection(
         (key.lower() for key in prepared.headers)
     )
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"etag": '"v1"', "match_condition": MatchConditions.IfModified},
+        {"etag": "unused", "match_condition": MatchConditions.IfMissing},
+        {"if_none_match": '"v1"'},
+    ],
+)
+def test_delete_rejects_if_none_match_before_sending_rust(delete_case, kwargs):
+    """Deleting a container supports only If-Match, so If-None-Match fails before
+    any request is sent.
+    """
+    with pytest.raises(
+        TypeError, match=r"delete_container\(\) does not support If-None-Match conditions"
+    ):
+        _call_container_delete(delete_case, "c1", **kwargs)
+    delete_case.sender.execute.assert_not_called()
+    delete_case.connection.DeleteContainer.assert_not_called()
 
 
 @pytest.mark.parametrize(

@@ -61,7 +61,7 @@ class AsyncMetadataFeedPageIterator(AsyncPageIterator):
         deadline = state.config.deadline()
 
         async def fetch() -> Any:
-            pages = state.config.backend.execute_pages(
+            pages = state.config.adapter.execute_pages(
                 state.config.prepared(state.token, deadline),
                 deadline=deadline,
             )

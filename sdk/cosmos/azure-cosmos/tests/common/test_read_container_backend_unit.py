@@ -250,6 +250,30 @@ def test_obsolete_options_rejected_by_presence_rust(read_case, option, wire_opti
 
 
 
+@pytest.mark.parametrize("kwargs", [
+    {"no_response": True}, {"no_response": False}, {"no_response": None},
+    {"max_item_count": 5}, {"max_item_count": None},
+    {"request_options": {"responsePayloadOnWriteDisabled": False}},
+    {"request_options": {"maxItemCount": 5}},
+    {"feed_options": {"max_item_count": 5}},
+    {"request_options": {}, "feed_options": {"no_response": True}},
+    {"request_options": {"maxItemCount": None}, "feed_options": {}},
+])
+def test_page_and_write_reply_options_rejected_rust(read_case, kwargs):
+    """``no_response`` and ``max_item_count`` raise ``TypeError`` for every value, as
+    a keyword or inside either options dictionary. The read returns one container's
+    properties, so there is no page to size and no write reply to skip. The hook
+    does not run, nothing is sent, and the caller's dictionaries are not changed.
+    """
+    original = copy.deepcopy(kwargs)
+    response_hook = MagicMock()
+    with pytest.raises(TypeError, match=r"^ContainerProxy\.read\(\) does not support the '(no_response|max_item_count)' option"):
+        _read(read_case, response_hook=response_hook, **kwargs)
+    assert kwargs == original
+    response_hook.assert_not_called()
+    _assert_no_request(read_case)
+
+
 @pytest.mark.parametrize("quota", [None, False, True])
 @pytest.mark.parametrize("statistics", [None, False, True])
 def test_quota_and_statistics_flags_reach_request_rust(read_case, quota, statistics):
@@ -288,18 +312,15 @@ def test_quota_and_statistics_flags_reach_request_rust(read_case, quota, statist
 
 @pytest.mark.parametrize("kwargs,expected", [
     ({}, None),
-    ({"etag": '"v1"', "match_condition": MatchConditions.IfNotModified}, ("IfMatch", '"v1"')),
     ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, ("IfNoneMatch", '"v1"')),
-    ({"etag": "unused", "match_condition": MatchConditions.IfPresent}, ("IfMatch", "*")),
     ({"etag": "unused", "match_condition": MatchConditions.IfMissing}, ("IfNoneMatch", "*")),
 ])
 def test_conditions_preserved_without_unused_etag_fallback_rust(read_case, kwargs, expected):
     """Conditional reads carry the customer's match condition, with no warning.
 
-    An etag with ``IfNotModified`` becomes an if-match condition, and with
-    ``IfModified`` an if-none-match condition. ``IfPresent`` and ``IfMissing``
-    become the wildcard ``*`` form, and the etag passed with them is ignored,
-    because those conditions do not depend on a version. Ignoring it is correct, and
+    An etag with ``IfModified`` becomes an if-none-match condition. ``IfMissing``
+    becomes the wildcard ``*`` form, and the etag passed with it is ignored,
+    because that condition does not depend on a version. Ignoring it is correct, and
     no warning is raised.
     """
     case = read_case
@@ -310,6 +331,20 @@ def test_conditions_preserved_without_unused_etag_fallback_rust(read_case, kwarg
     conditions = case.sender.execute.call_args.args[0].settings.item
     assert conditions.if_match == (expected[1] if expected and expected[0] == "IfMatch" else None)
     assert conditions.if_none_match == (expected[1] if expected and expected[0] == "IfNoneMatch" else None)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"etag": '"v1"', "match_condition": MatchConditions.IfNotModified},
+    {"etag": "unused", "match_condition": MatchConditions.IfPresent},
+    {"if_match": '"v1"'},
+])
+def test_if_match_is_rejected_before_sending_rust(read_case, kwargs):
+    """Reading a container supports only If-None-Match, so If-Match fails before
+    any request is sent.
+    """
+    with pytest.raises(TypeError, match=r"read\(\) does not support If-Match conditions"):
+        _read(read_case, **kwargs)
+    _assert_no_request(read_case)
 
 
 @pytest.mark.parametrize("kwargs,error", [
@@ -358,32 +393,41 @@ def test_read_preserves_options_after_rejecting_nested_timeout_rust(read_case, s
     {"timeout": float("inf")}, {"timeout": "10"},
     {"connection_timeout": 2}, {"connection_timeout": None},
     {Constants.OperationStartTime: 123, "unsupported_option": True},
-    {"initial_headers": {"User-Agent": "custom"}},
 ])
 def test_unsupported_settings_fail_before_request_rust(read_case, kwargs):
     """Settings that the Rust driver does not support raise an error before any
     request is sent.
 
     The settings are timeouts that are too small, False, NaN, infinite, or a string;
-    a connection timeout; an unknown keyword; and a
-    custom ``User-Agent`` header.
+    a connection timeout; and an unknown keyword.
 
-    An invalid timeout raises ``ValueError``. Each of the other settings raises
+    A timeout of False or a string is the wrong type and raises ``TypeError``.
+    Other invalid timeouts raise ``ValueError``. Each of the other settings raises
     ``TypeError`` naming ``ContainerProxy.read``, with nothing sent and nothing
     cached.
     """
     case = read_case
     if "timeout" in kwargs:
-        with pytest.raises(ValueError, match="timeout must be"):
+        wrong_type = isinstance(kwargs["timeout"], (bool, str))
+        with pytest.raises(TypeError if wrong_type else ValueError, match="timeout must be"):
             _read(case, **kwargs)
         _assert_no_request(case)
         return
-    with pytest.raises(TypeError, match=r"ContainerProxy\.read") as caught:
+    with pytest.raises(TypeError, match=r"ContainerProxy\.read"):
         _read(case, **kwargs)
-    if "initial_headers" in kwargs:
-        assert "User-Agent" in str(caught.value)
-        assert "the SDK sets these headers" in str(caught.value)
     _assert_no_request(case)
+
+
+def test_standard_initial_headers_reach_request_rust(read_case):
+    """Standard headers such as ``User-Agent`` and ``x-ms-version`` in
+    ``initial_headers`` are passed on with the read instead of being rejected.
+    """
+    case = read_case
+    result = _read(case, initial_headers={"User-Agent": "custom", "x-ms-version": "custom"})
+    assert result == case.properties
+    headers = wire_headers(case.sender.execute.call_args.args[0])
+    assert headers["user-agent"] == "custom"
+    assert headers["x-ms-version"] == "custom"
 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])

@@ -19,7 +19,7 @@ from .._backend.operations import (
     OP_READ_CONTAINER,
     OP_REPLACE_CONTAINER,
 )
-from .._backend.cosmos_backend import CosmosBackend
+from .._backend.cosmos_adapter import CosmosAdapter
 from .._cosmos_responses import CosmosDict
 from ..exceptions import CosmosResourceNotFoundError
 from ..http_constants import StatusCodes, SubStatusCodes
@@ -76,13 +76,13 @@ class ContainerHelperBase:
     """State and shared steps of the sync and async container helpers."""
 
     def __init__(self, client_context: CosmosClientContext) -> None:
-        self._backend = client_context.adapter
+        self._adapter = client_context.adapter
         self._response_state = client_context.response_state
 
     def _parse_response(self, response: BackendResponse) -> CosmosDict:
         """Turn a read or replace response into container properties and save its headers.
 
-        :param BackendResponse response: The response returned by the backend.
+        :param BackendResponse response: The response returned by the adapter.
         :return: Container properties with response headers.
         :rtype: ~azure.cosmos.CosmosDict
         """
@@ -119,7 +119,7 @@ class ContainerHelperBase:
 class ContainerHelper(ContainerHelperBase):
     """Run container operations for the sync client."""
 
-    _backend: CosmosBackend
+    _adapter: CosmosAdapter
 
     def create_container(
         self,
@@ -157,7 +157,7 @@ class ContainerHelper(ContainerHelperBase):
             )
 
         remaining_timeout(deadline)
-        result = self._backend.run_operation(
+        result = self._adapter.run_operation(
             build_request=build_request,
             routing=container_change_routing(OP_CREATE_CONTAINER, request_options, operation_kwargs),
             process_response=lambda response: process_create_response(
@@ -208,7 +208,7 @@ class ContainerHelper(ContainerHelperBase):
         routing = self._read_routing(routing, request_options, operation_kwargs)
         # Stop here if the time limit has already run out.
         remaining_timeout(deadline)
-        result = self._backend.run_operation(
+        result = self._adapter.run_operation(
             build_request=lambda: build_read_container_prepared(
                 container_link,
                 request_options,
@@ -249,7 +249,7 @@ class ContainerHelper(ContainerHelperBase):
         on_response = with_response_header_snapshot(response_hook)
         if on_response is not None:
             operation_kwargs["response_hook"] = on_response
-        self._backend.run_operation(
+        self._adapter.run_operation(
             build_request=lambda: build_delete_container_prepared(
                 container_link,
                 request_options,
@@ -289,7 +289,7 @@ class ContainerHelper(ContainerHelperBase):
         operation_kwargs = dict(kwargs or {})
         operation_kwargs.pop("response_hook", None)
         remaining_timeout(deadline)
-        result = self._backend.run_operation(
+        result = self._adapter.run_operation(
             build_request=lambda: build_replace_container_prepared(
                 container_link,
                 container_definition,

@@ -309,10 +309,10 @@ def test_start_and_feed_range_roundtrip(feed, start):
     "kwargs,error",
     [
         ({"max_item_count": 0}, ValueError),
-        ({"max_item_count": True}, ValueError),
+        ({"max_item_count": True}, TypeError),
         ({"max_item_count": -2}, ValueError),
-        ({"timeout": False}, ValueError),
-        ({"start_time": 42}, ValueError),
+        ({"timeout": False}, TypeError),
+        ({"start_time": 42}, TypeError),
         ({"mode": ""}, ValueError),
         ({"is_start_from_beginning": "yes"}, TypeError),
         ({"is_start_from_beginning": True, "start_time": "Now"}, ValueError),
@@ -321,10 +321,6 @@ def test_start_and_feed_range_roundtrip(feed, start):
         ({"partition_key": []}, ValueError),
         ({"partition_key": float("nan")}, ValueError),
         ({"feed_range": {"Range": {"min": "FF", "max": ""}}}, ValueError),
-        ({"availability_strategy": False}, TypeError),
-        ({"availability_strategy": None}, TypeError),
-        ({"request_options": {"availabilityStrategy": None}}, TypeError),
-        ({"feed_options": {"availabilityStrategy": None}}, TypeError),
         ({"request_options": {}, "feed_options": {"stream": True}}, TypeError),
         ({"request_options": None, "feed_options": {"populateQueryMetrics": False}}, TypeError),
         ({"partition_key": None, "feed_options": {"partitionKey": "A"}}, TypeError),
@@ -343,11 +339,33 @@ def test_invalid_inputs_never_dispatch(feed, kwargs, error):
     assert feed.calls == []
     assert not feed.connection.mock_calls
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"availability_strategy": None},
+        {"availability_strategy": False},
+        {"request_options": {"availabilityStrategy": None}},
+        {"feed_options": {"availabilityStrategy": False}},
+        {"request_options": {}, "feed_options": {"availabilityStrategy": False}},
+        {"request_options": {}, "feed_options": {"retry_write": None}},
+        {"retry_write": None},
+        {"request_options": {"retry_write": None}},
+        {"etag": None},
+        {"match_condition": None},
+        {"if_match": None},
+        {"if_none_match": None},
+        {"access_condition": None},
+    ],
+)
+def test_unset_values_for_unsupported_options_are_accepted(feed, kwargs):
+    # None (and False for availability_strategy) means "not set", so the feed is read normally.
+    feed.next_page(feed.proxy.query_items_change_feed(**kwargs).by_page())
+    assert len(feed.calls) == 1
+
 
 @pytest.mark.parametrize("channel", ["keyword", "request_options", "feed_options"])
 def test_custom_headers_reach_binding_without_becoming_resume_settings(feed, channel):
     headers = {
-        "If-None-Match": '"customer-position"',
         "If-Modified-Since": "Wed, 01 Jan 2025 00:00:00 GMT",
         "A-IM": "customer-mode",
         "X-MS-CONTINUATION": "customer-header",
@@ -381,6 +399,30 @@ def test_custom_headers_reach_binding_without_becoming_resume_settings(feed, cha
     assert feed.calls[0][0].settings.query.continuation is None
     assert feed.calls[1][0].settings.query.continuation == "c1.a"
     assert headers["X-MS-MAX-ITEM-COUNT"] == "99"
+
+
+@pytest.mark.parametrize("channel", ["keyword", "request_options", "feed_options"])
+@pytest.mark.parametrize("name, kind", [
+    ("If-None-Match", "If-None-Match"),
+    ("if-match", "If-Match"),
+])
+def test_condition_headers_are_rejected_before_io_rust(feed, channel, name, kind):
+    """The change feed does not support conditions, so an If-Match or If-None-Match
+    custom header fails before any request is sent."""
+    headers = {name: '"customer-position"', "X-App-Check": "value"}
+    kwargs = {"initial_headers": headers} if channel == "keyword" else {channel: {"initialHeaders": headers}}
+    original = deepcopy(kwargs)
+    with pytest.raises(
+        TypeError,
+        match=rf"query_items_change_feed\(\) does not support {kind} conditions.*"
+        r"To resume a change feed, use continuation with a token returned by query_items_change_feed",
+    ):
+        feed.proxy.query_items_change_feed(**kwargs)
+    assert kwargs == original
+    feed.backend._ensure_driver_handle.assert_not_called()
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
+    assert feed.calls == []
+    assert not feed.connection.mock_calls
 
 
 @pytest.mark.parametrize("headers", [[], "invalid", {1: "value"}])
@@ -496,7 +538,7 @@ def test_offer_ru_per_minute_rejected_before_io_rust(feed, source, value):  # py
 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-@pytest.mark.parametrize("value", [None, False, 0, 2])
+@pytest.mark.parametrize("value", [False, 0, 2])
 def test_retry_write_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
     kwargs = {"retry_write": value} if source == "keyword" else {source: {"retry_write": value}}
     original = deepcopy(kwargs)
@@ -617,29 +659,61 @@ def test_content_type_is_rejected_before_io_rust(feed, source, value):  # pylint
     assert not feed.connection.mock_calls
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-@pytest.mark.parametrize("value", [
-    None, {},
-    {"type": "IfMatch", "condition": '"42"'},
-    {"type": "IfNoneMatch", "condition": '"42"'},
+_ACCESS_CONDITION_CASES = [
+    (None, r"does not accept access_condition.*use continuation instead.*token returned by query_items_change_feed"),
+    ({}, r"does not accept access_condition.*use continuation instead.*token returned by query_items_change_feed"),
+    (
+        {"type": "IfMatch", "condition": '"42"'},
+        r"query_items_change_feed\(\) does not support If-Match conditions.*"
+        r"To resume a change feed, use continuation with a token returned by query_items_change_feed",
+    ),
+    (
+        {"type": "IfNoneMatch", "condition": '"42"'},
+        r"query_items_change_feed\(\) does not support If-None-Match conditions.*"
+        r"To resume a change feed, use continuation with a token returned by query_items_change_feed",
+    ),
+]
+
+
+# The access_condition keyword set to None counts as not set; see
+# test_unset_values_for_unsupported_options_are_accepted.
+@pytest.mark.parametrize("source, value, message", [
+    (source, value, message)
+    for source in ("keyword", "request_options", "feed_options")
+    for value, message in _ACCESS_CONDITION_CASES
+    if not (source == "keyword" and value is None)
 ])
-def test_access_condition_is_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
+def test_access_condition_is_rejected_before_io_rust(feed, source, value, message):  # pylint: disable=redefined-outer-name
     kwargs = (
         {"access_condition": value}
         if source == "keyword"
         else {source: {"accessCondition": value}}
     )
     original = deepcopy(kwargs)
-    with pytest.raises(
-        TypeError,
-        match=r"does not accept access_condition.*use continuation instead.*token returned by query_items_change_feed",
-    ):
+    with pytest.raises(TypeError, match=message):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()
     feed.compiled_module._ItemFeedCursor.assert_not_called()
     assert feed.calls == []
     assert not feed.connection.mock_calls
+
+
+@pytest.mark.parametrize("feed_range,error", [
+    ({}, ValueError),
+    ({"Range": "not a dictionary"}, TypeError),
+    ({"Range": None}, TypeError),
+    ({"Range": {"min": 1, "max": "FF"}}, TypeError),
+    ({"Range": {"min": "FF", "max": "00"}}, ValueError),
+])
+def test_invalid_feed_range_is_rejected_before_io_rust(feed, feed_range, error):  # pylint: disable=redefined-outer-name
+    """A feed range whose ``Range`` entry, or a bound, has the wrong type raises
+    TypeError. A missing ``Range`` or an empty range raises ValueError. Nothing is sent.
+    """
+    with pytest.raises(error, match="feed_range"):
+        feed.proxy.query_items_change_feed(feed_range=feed_range)
+    feed.compiled_module._ItemFeedCursor.assert_not_called()
+    assert feed.calls == []
 
 
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
@@ -695,15 +769,15 @@ def test_keyword_only_and_deprecated_keywords(feed):
     assert feed.calls[-1][0].partition_key.kind == "cross_partition"
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"partition_key_range_id": ""},
-    {"partition_key_range_id": 0},
-    {"partition_key_range_id": "0", "partition_key": "customer"},
-    {"partition_key_range_id": "0", "feed_range": {"Range": {"min": "", "max": "FF"}}},
-    {"partition_key_range_id": "0", "mode": "AllVersionsAndDeletes"},
+@pytest.mark.parametrize("kwargs,error", [
+    ({"partition_key_range_id": ""}, ValueError),
+    ({"partition_key_range_id": 0}, TypeError),
+    ({"partition_key_range_id": "0", "partition_key": "customer"}, ValueError),
+    ({"partition_key_range_id": "0", "feed_range": {"Range": {"min": "", "max": "FF"}}}, ValueError),
+    ({"partition_key_range_id": "0", "mode": "AllVersionsAndDeletes"}, ValueError),
 ])
-def test_invalid_partition_range_id_never_dispatches(feed, kwargs):
-    with pytest.warns(DeprecationWarning), pytest.raises(ValueError):
+def test_invalid_partition_range_id_never_dispatches(feed, kwargs, error):
+    with pytest.warns(DeprecationWarning), pytest.raises(error):
         feed.proxy.query_items_change_feed(**kwargs)
     assert not feed.calls
     feed.backend._ensure_driver_handle.assert_not_called()

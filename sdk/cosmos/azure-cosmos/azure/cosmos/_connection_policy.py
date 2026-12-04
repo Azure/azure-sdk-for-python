@@ -14,13 +14,15 @@ from ._backend.capabilities import reject_removed_options
 
 
 def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async: bool = False) -> None:
-    """Reject client retry, hedging and routing settings that the SDK does not support.
+    """Reject client connection settings that the SDK does not support.
 
     :param kwargs: Resolved client construction options.
     :type kwargs: Mapping[str, Any]
     :keyword bool is_async: Whether the options are for the async client.
     :raises TypeError: An unsupported setting was supplied.
     """
+    if "resource_token_expiry_seconds" in kwargs:
+        raise TypeError("resource_token_expiry_seconds is not supported; omit this keyword.")
     if "connection_retry_policy" in kwargs:
         raise TypeError(
             "connection_retry_policy is not supported by this SDK; omit this keyword. "
@@ -67,10 +69,9 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
             "The SDK manages requests to other regions itself."
         )
     policy = kwargs.get("connection_policy")
-    # Only the async client reads ConnectionRetryConfiguration from the policy; the sync client replaces it.
-    if is_async and policy is not None and policy.ConnectionRetryConfiguration is not None:
+    if policy is not None and policy.ConnectionRetryConfiguration is not None:
         raise TypeError(
-            "connection_policy.ConnectionRetryConfiguration is not supported by the async client; "
+            "connection_policy.ConnectionRetryConfiguration is not supported by this SDK; "
             "leave this field at None. The SDK retries failed connections itself."
         )
     if "retry_fixed_interval" in kwargs or (

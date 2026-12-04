@@ -241,10 +241,13 @@ def validate_cache_staleness_value(max_integrated_cache_staleness: Any) -> None:
 
     :param max_integrated_cache_staleness: Maximum age of a cached result in milliseconds.
     :type max_integrated_cache_staleness: Any
-    :raises ValueError: The value is negative or has an invalid integer representation.
-    :raises TypeError: The type does not support integer conversion or comparison with zero.
+    :raises ValueError: The value is negative.
+    :raises TypeError: The value is a bool or is not a number.
     """
-    int(max_integrated_cache_staleness)  # Will throw error if data type cant be converted to int
+    if isinstance(max_integrated_cache_staleness, bool) or not isinstance(
+        max_integrated_cache_staleness, (int, float)
+    ):
+        raise TypeError("Parameter 'max_integrated_cache_staleness_in_ms' must be an integer.")
     if max_integrated_cache_staleness < 0:
         raise ValueError("Parameter 'max_integrated_cache_staleness_in_ms' can only be an "
                          "integer greater than or equal to zero")
@@ -370,17 +373,17 @@ def _format_batch_operations(
     Each operation is ``(type, args)`` or ``(type, args, options)``. Create,
     upsert, read and delete take one argument; replace and patch take two.
     Each entry reads its own copy of the options, so entries can share a dictionary.
-    ``if_match_etag`` takes precedence when both ETag options have a value.
+    An entry may set ``if_match_etag`` or ``if_none_match_etag``, but not both.
     Only patch operations accept ``filter_predicate``.
 
     :param operations: The batch operations.
     :type operations: Sequence[tuple]
     :return: One dict per operation.
     :rtype: list[dict[str, Any]]
-    :raises IndexError: An operation is missing its type or argument tuple.
-    :raises ValueError: A batch entry contains more than three fields.
-    :raises TypeError: A batch entry contains an option not supported by that operation.
-    :raises AttributeError: An operation name is invalid or its argument count is incorrect.
+    :raises ValueError: A batch entry is missing its type or argument tuple, contains more than three fields,
+        names an unknown operation, has the wrong number of arguments, or has an empty ETag.
+    :raises TypeError: An operation name is not a string, a batch entry contains an option not supported
+        by that operation, sets both ETag options, or has an ETag that is not a string.
     """
     final_operations = []
     for index, batch_operation in enumerate(operations):
@@ -390,13 +393,17 @@ def _format_batch_operations(
             operation_type = batch_operation[0]
             args = batch_operation[1]
         except IndexError as e:
-            raise IndexError(f"Operation {index} in batch is missing a field.") from e
+            raise ValueError(
+                f"Operation {index} in batch is missing a field. Use (name, args) or (name, args, options)."
+            ) from e
         try:
             kwargs = batch_operation[2].copy()  # type: ignore[misc]
         except IndexError:
             kwargs = {}
 
-        name = operation_type.lower() if isinstance(operation_type, str) else None
+        if not isinstance(operation_type, str):
+            raise TypeError(f"Operation name at batch index {index} must be a string.")
+        name = operation_type.lower()
         if name in ("create", "upsert") and len(args) == 1:
             operation = {"operationType": name.capitalize(), "resourceBody": args[0]}
         elif name in ("read", "delete") and len(args) == 1:
@@ -409,12 +416,22 @@ def _format_batch_operations(
             if filter_predicate is not None:
                 operation["resourceBody"]["condition"] = filter_predicate
         else:
-            raise AttributeError(f"Invalid operation name or argument count at batch index {index}.")
+            raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 
         if_match_etag = kwargs.pop("if_match_etag", None)
         if_none_match_etag = kwargs.pop("if_none_match_etag", None)
         if kwargs:
             raise TypeError(f"Unsupported option {next(iter(kwargs))!r} for {name} at batch index {index}.")
+        if if_match_etag is not None and if_none_match_etag is not None:
+            raise TypeError(
+                f"Batch index {index} cannot use if_match_etag and if_none_match_etag together; give one condition."
+            )
+        for option, etag in (("if_match_etag", if_match_etag), ("if_none_match_etag", if_none_match_etag)):
+            # An entry the app meant to protect must not run without its condition.
+            if etag is not None and not isinstance(etag, str):
+                raise TypeError(f"{option} at batch index {index} must be a string, not {type(etag).__name__}.")
+            if etag is not None and not etag.strip():
+                raise ValueError(f"{option} at batch index {index} cannot be empty.")
         if if_match_etag is not None:
             operation["ifMatch"] = if_match_etag
         elif if_none_match_etag is not None:

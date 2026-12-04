@@ -27,7 +27,7 @@ from ._item_prep import prepare_item_deadline
 from ._paths import parse_paths
 from ._pk_extract import retrieve_partition_key
 from ._resource_validation import validate_resource
-from ._response_parse import validate_response_hook_is_synchronous
+from ._response_parse import call_response_hook, validate_response_hook_is_synchronous
 
 
 def partition_key_components(value: Any) -> list[Any]:
@@ -225,5 +225,5 @@ def complete_read_items_response(result: CosmosList, hook: Any, deadline: Option
     if hook is not None:
         headers = result.get_response_headers()
         body = CosmosList(deepcopy(list(result)), response_headers=CaseInsensitiveDict(headers))
-        hook(CaseInsensitiveDict(headers), body)
+        call_response_hook(hook, CaseInsensitiveDict(headers), body)
     return result

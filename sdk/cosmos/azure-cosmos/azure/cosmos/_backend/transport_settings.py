@@ -17,8 +17,9 @@ def validate_client_runtime_settings(kwargs: Mapping[str, Any]) -> None:
     """Check runtime= and reject connection settings passed to the client.
 
     Raises TypeError if runtime is not a CosmosRuntime, if a connection setting
-    is passed to the client, or if connection_policy.RequestTimeout was changed.
-    Raises ValueError if timeout is not a supported number of seconds.
+    is passed to the client, if connection_policy.RequestTimeout was changed,
+    or if timeout is not a number. Raises ValueError if timeout is a number
+    outside the supported range.
 
     :param kwargs: Client options containing runtime selection, network settings, and operation timeout.
     :type kwargs: typing.Mapping[str, typing.Any]
@@ -54,8 +55,7 @@ def validate_client_runtime_settings(kwargs: Mapping[str, Any]) -> None:
     timeout = kwargs.get("timeout")
     if timeout is not None:
         from .._helpers._request_settings import (
-            is_supported_operation_timeout,  # pylint: disable=import-outside-toplevel
+            raise_for_unsupported_timeout,  # pylint: disable=import-outside-toplevel
         )
 
-        if not is_supported_operation_timeout(timeout):
-            raise ValueError("timeout must be finite, non-boolean seconds >= 1 and < 2**64 after conversion to float.")
+        raise_for_unsupported_timeout(timeout)

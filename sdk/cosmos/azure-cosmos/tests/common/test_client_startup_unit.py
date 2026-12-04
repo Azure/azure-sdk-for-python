@@ -91,24 +91,24 @@ def test_sync_and_async_adapter_factories_pass_every_option_through_rust(monkeyp
     from azure.cosmos.aio._backend import factory as async_factory
 
     factory_module = async_factory if async_mode else sync_factory
-    make_adapter = factory_module.make_async_backend if async_mode else factory_module.make_backend
-    sync_parameters = inspect.signature(sync_factory.make_backend).parameters
-    assert sync_parameters == inspect.signature(async_factory.make_async_backend).parameters
-    shared_parameters = inspect.signature(sync_factory._make_backend).parameters
+    make_adapter = factory_module.make_async_adapter if async_mode else factory_module.make_adapter
+    sync_parameters = inspect.signature(sync_factory.make_adapter).parameters
+    assert sync_parameters == inspect.signature(async_factory.make_async_adapter).parameters
+    shared_parameters = inspect.signature(sync_factory._make_adapter).parameters
     # The shared builder also takes the adapter class and credential mode.
     assert set(shared_parameters) == set(sync_parameters) | {
-        "rust_backend_type",
+        "adapter_type",
         "allow_async_credential",
     }
     assert shared_parameters["allow_async_credential"].default is False
     # Each option gets its own object, so the test can see it arrive unchanged.
     option_values = {name: object() for name in sync_parameters}
     shared_builder = MagicMock(return_value=object())
-    monkeypatch.setattr(factory_module, "_make_backend", shared_builder)
+    monkeypatch.setattr(factory_module, "_make_adapter", shared_builder)
 
     assert make_adapter(**option_values) is shared_builder.return_value
     shared_builder.assert_called_once_with(
-        rust_backend_type=factory_module.AsyncBindingAdapter if async_mode else factory_module.BindingAdapter,
+        adapter_type=factory_module.AsyncBindingAdapter if async_mode else factory_module.BindingAdapter,
         **({"allow_async_credential": True} if async_mode else {}),
         **option_values,
     )
@@ -128,7 +128,7 @@ def test_adapter_factory_passes_credential_through_untouched_rust(monkeypatch, a
     from azure.cosmos.aio._backend import factory as async_factory
 
     factory_module = async_factory if async_mode else sync_factory
-    make_adapter = factory_module.make_async_backend if async_mode else factory_module.make_backend
+    make_adapter = factory_module.make_async_adapter if async_mode else factory_module.make_adapter
     steps_run = []
     credential = SimpleNamespace(
         get_token=AsyncMock() if async_mode else MagicMock(),
@@ -176,7 +176,9 @@ def test_invalid_retry_count_rejected_before_client_is_built_rust(module, value,
 
     Five bad values are rejected: negative, True, a fraction, text, and a
     number that is too large. True is included because Python treats it as 1,
-    so a check that only asked for a whole number would accept it.
+    so a check that only asked for a whole number would accept it. True, the
+    fraction and text are the wrong type, so they raise TypeError. The negative
+    and too-large numbers raise ValueError.
 
     Each value is given two ways, directly as ``retry_throttle_total`` and
     inside a ``ConnectionPolicy``, because customers set retries both ways. The
@@ -187,23 +189,27 @@ def test_invalid_retry_count_rejected_before_client_is_built_rust(module, value,
         policy = ConnectionPolicy()
         policy.RetryOptions = RetryOptions(max_retry_attempt_count=value)
         client_options = {"connection_policy": policy}
-    with pytest.raises(ValueError, match="retry_throttle_total"):
+    error = ValueError if type(value) is int else TypeError
+    with pytest.raises(error, match="retry_throttle_total"):
         module.CosmosClient("https://startup.invalid", "ZmFrZQ==", **client_options)
     module.InferenceClient.assert_not_called()
 
 
 @pytest.mark.parametrize("option_name", ["preferred_locations", "excluded_locations"])
-@pytest.mark.parametrize("value", [[123], [None], [True], [" "], {"West US": 1}, False])
-def test_invalid_region_list_rejected_before_client_is_built_rust(module, option_name, value):
+@pytest.mark.parametrize("value,error", [
+    ([123], TypeError), ([None], TypeError), ([True], TypeError), ([" "], ValueError),
+    ({"West US": 1}, TypeError), (False, TypeError),
+])
+def test_invalid_region_list_rejected_before_client_is_built_rust(module, option_name, value, error):
     """``preferred_locations`` and ``excluded_locations`` must be lists of
     non-blank region names.
 
-    A list holding a number, None, True or a blank name is rejected, and so are
-    a dict and False. The error names the option, and the client's connection
-    object is never created. Only the shape is checked, not whether the region
-    exists.
+    A list holding a number, None or True raises TypeError, and so do a dict and
+    False. A list holding a blank name raises ValueError. The error names the
+    option, and the client's connection object is never created. Only the shape
+    is checked, not whether the region exists.
     """
-    with pytest.raises(ValueError, match=option_name):
+    with pytest.raises(error, match=option_name):
         module.CosmosClient("https://startup.invalid", "ZmFrZQ==", **{option_name: value})
     module.InferenceClient.assert_not_called()
 
@@ -215,9 +221,11 @@ def test_invalid_throttle_retry_wait_rejected_rust(value):
 
     Negative values, True, text, NaN, infinity and numbers of 2**64 or more are
     rejected while the client options are prepared. 2**64 - 1 is rejected too,
-    because converting it to a float rounds it up to 2**64.
+    because converting it to a float rounds it up to 2**64. True and text are
+    the wrong type, so they raise TypeError; the others raise ValueError.
     """
-    with pytest.raises(ValueError, match="throttle_retry_wait_threshold_seconds"):
+    error = TypeError if isinstance(value, (bool, str)) else ValueError
+    with pytest.raises(error, match="throttle_retry_wait_threshold_seconds"):
         build_client_config(None, throttling_max_retry_wait_time_seconds=value)
 
 
@@ -233,7 +241,7 @@ def test_client_construction_failure_closes_adapter_without_opening_handle_rust(
     # Stands in for the compiled module, so a real handle can't be opened.
     fake_module = SimpleNamespace(acquire_driver_handle=MagicMock(), release_driver_handle=MagicMock())
     monkeypatch.setattr(sync_adapter_module if module is sync_client else async_adapter_module, "_rust_module", fake_module)
-    factory_name = "make_backend" if module is sync_client else "make_async_backend"
+    factory_name = "make_adapter" if module is sync_client else "make_async_adapter"
     real_make_adapter = getattr(module, factory_name)
     created_adapters = []
 
@@ -417,7 +425,7 @@ def test_failed_client_does_not_close_token_helper_shared_with_another_client_ru
     credential = FakeAsyncCredential()
     first_client = async_client.CosmosClient("https://first.invalid", credential)
     failed_adapters = []
-    real_make_adapter = async_client.make_async_backend
+    real_make_adapter = async_client.make_async_adapter
 
     def record_adapter(*args, **kwargs):
         adapter = real_make_adapter(*args, **kwargs)
@@ -439,7 +447,7 @@ def test_failed_client_does_not_close_token_helper_shared_with_another_client_ru
             token_helper = first_client._adapter._token_credential
             token = await asyncio.wrap_future(token_helper._start_token_request("test-scope"))
             assert token.token == "test-token"
-            monkeypatch.setattr(async_client, "make_async_backend", record_adapter)
+            monkeypatch.setattr(async_client, "make_async_adapter", record_adapter)
             startup_error = RuntimeError("startup")
             monkeypatch.setattr(async_client, "InferenceClient", MagicMock(side_effect=startup_error))
             with pytest.raises(RuntimeError, match="startup") as raised:

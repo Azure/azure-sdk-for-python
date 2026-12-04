@@ -19,6 +19,7 @@ from unittest.mock import Mock
 
 import pytest
 import yaml
+from common.sdk_subprocess import sdk_python_command
 
 pytest_plugins = ["pytester"]
 PACKAGE = Path(__file__).resolve().parents[2]
@@ -400,11 +401,8 @@ def test_telemetry_without_eager_task_factory_runs_supported_cases_rust(pytester
     """A telemetry test still runs and passes when asyncio has no eager task factory,
     as in Python versions before 3.12.
     """
-    pytester.makepyfile(
+    test = pytester.makepyfile(
         "import asyncio\n"
-        "import sys\n"
-        f"sys.path.insert(0, {str(PACKAGE)!r})\n"
-        f"sys.path.insert(0, {str(PACKAGE / 'tests')!r})\n"
         "if hasattr(asyncio, 'eager_task_factory'):\n"
         "    del asyncio.eager_task_factory\n"
         "from telemetry.test_rust_telemetry_unit import (\n"
@@ -412,7 +410,10 @@ def test_telemetry_without_eager_task_factory_runs_supported_cases_rust(pytester
         "    test_patch_deadline_authorizes_only_its_worker_rust,\n"
         ")\n"
     )
-    result = pytester.runpytest_subprocess("--noconftest", "-q", "-o", "addopts=")
+    result = pytester.run(*sdk_python_command(
+        "import pytest, sys; sys.exit(pytest.main(sys.argv[1:]))",
+        "--noconftest", "-q", "-o", "addopts=", str(test),
+    ))
     result.assert_outcomes(passed=2, skipped=0)
     assert result.ret == pytest.ExitCode.OK
 

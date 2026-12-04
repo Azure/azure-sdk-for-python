@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Async ``DatabaseProxy.read`` on Rust keeps the service's handling of conditional reads."""
+"""Async ``DatabaseProxy.read`` does not support If-Match, so it raises ``TypeError`` before anything is sent."""
 from __future__ import annotations
 
 import os
@@ -15,7 +15,6 @@ from azure.core import MatchConditions
 from azure.cosmos import CosmosClient
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
-from common._rust_checks import run_on_rust_async
 
 
 @pytest.fixture(scope="module")
@@ -34,13 +33,10 @@ def readable_database_id():
 
 @pytest.mark.cosmosLong
 @pytest.mark.asyncio
-async def test_read_database_with_stale_if_match_returns_database_async_rust(readable_database_id):
-    """The service does not enforce If-Match on a database read, so a stale etag still returns the database."""
+async def test_read_database_with_if_match_is_rejected_async_rust(readable_database_id):
+    """The service does not check If-Match on a database read, so the SDK rejects it instead of ignoring it."""
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(readable_database_id)
-        properties = await run_on_rust_async(
-            client, lambda: database.read(etag='"stale-version"', match_condition=MatchConditions.IfNotModified),
-        )
-
-    assert properties["id"] == readable_database_id
-    assert properties["_etag"] != '"stale-version"'
+        with pytest.raises(TypeError, match=r"read\(\) does not support If-Match conditions"):
+            await database.read(etag='"stale-version"', match_condition=MatchConditions.IfNotModified)
+        assert (await database.read())["id"] == readable_database_id

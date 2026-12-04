@@ -29,11 +29,11 @@ from .._diagnostic_logging import DiagnosticLogging
 from ..http_constants import HttpHeaders
 
 if TYPE_CHECKING:
-    from .._backend.cosmos_backend import CosmosBackend
-    from ..aio._backend.cosmos_backend import AsyncCosmosBackend
+    from .._backend.cosmos_adapter import CosmosAdapter
+    from ..aio._backend.cosmos_adapter import AsyncCosmosAdapter
     from .._telemetry import CompletionHandler
 
-_BackendT = TypeVar("_BackendT", "CosmosBackend", "AsyncCosmosBackend")
+_AdapterT = TypeVar("_AdapterT", "CosmosAdapter", "AsyncCosmosAdapter")
 
 
 @dataclass(frozen=True)
@@ -93,6 +93,8 @@ class ClientOperationDefaults:
             )
         initial = options.get("initialHeaders") or {}
         headers = {name.lower() for name in initial}
+        # A raw header given as an options key also counts as set by the call.
+        headers.update(key.lower() for key in options if isinstance(key, str))
         for key, header, value in (
             ("priorityLevel", "x-ms-cosmos-priority-level", self.priority),
             ("throughputBucket", "x-ms-cosmos-throughput-bucket", self.throughput_bucket),
@@ -176,7 +178,7 @@ class ClientContainerMetadata:
 
 
 @dataclass(frozen=True)
-class CosmosClientContext(Generic[_BackendT]):
+class CosmosClientContext(Generic[_AdapterT]):
     """One client's shared state, passed to its database and container objects.
 
     CosmosClient creates one context. Its database and container objects keep
@@ -189,7 +191,7 @@ class CosmosClientContext(Generic[_BackendT]):
     cold reads across proxies that address the same container.
     """
 
-    adapter: _BackendT
+    adapter: _AdapterT
     defaults: ClientOperationDefaults = field(default_factory=ClientOperationDefaults)
     response_state: ClientLastResponseHeaders = field(default_factory=ClientLastResponseHeaders)
     # Test hook: no SDK code sets this. Tests add handlers here to receive each
@@ -201,8 +203,8 @@ class CosmosClientContext(Generic[_BackendT]):
     default_headers: Mapping[str, Any] = field(default_factory=dict)
 
 
-def require_client_context(context: Optional[CosmosClientContext[_BackendT]]) -> CosmosClientContext[_BackendT]:
-    """Require a proxy created by a CosmosClient, not an unconfigured stand-alone proxy."""
+def require_client_context(context: Optional[CosmosClientContext[_AdapterT]]) -> CosmosClientContext[_AdapterT]:
+    """Require a proxy created by a CosmosClient."""
     if context is None:
         raise RuntimeError("This operation needs a client obtained from a CosmosClient.")
     return context

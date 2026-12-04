@@ -19,7 +19,7 @@ from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos import http_constants
 from azure.cosmos import CosmosClient
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.constants import BACKEND_NAME_RUST
 from azure.cosmos._availability_strategy_config import CrossRegionHedgingStrategy
 from azure.cosmos._backend.errors import (
@@ -35,7 +35,7 @@ from azure.cosmos._backend.binding_adapter import build_binding_request_from_pag
 from azure.cosmos.aio._backend.binding_adapter import (
     build_binding_request_from_page as _async_binding_request_from_page,
 )
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos._constants import _Constants as Constants, TimeoutScope
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 from azure.cosmos._helpers._client_context import ClientLastResponseHeaders, CosmosClientContext
@@ -48,7 +48,7 @@ from azure.cosmos._metadata_feed_requests import (
 )
 
 
-class _CapturingSender(CosmosBackend):
+class _CapturingSender(CosmosAdapter):
     """A fake sender that keeps the request it was given and returns one page.
 
     These tests never talk to a real Cosmos account. The fake keeps the
@@ -82,7 +82,7 @@ class _CapturingSender(CosmosBackend):
         raise AssertionError("single-response execution is not expected")
 
 
-class _CapturingAsyncSender(AsyncCosmosBackend):
+class _CapturingAsyncSender(AsyncCosmosAdapter):
     """Async twin of ``_CapturingSender``, so both surfaces get the same checks."""
 
     name = BACKEND_NAME_RUST
@@ -110,7 +110,7 @@ class _CapturingAsyncSender(AsyncCosmosBackend):
         raise AssertionError("single-response execution is not expected")
 
 
-class _SequencedSyncBackend(CosmosBackend):
+class _SequencedSyncBackend(CosmosAdapter):
     """A stand-in backend that serves two pages instead of one.
 
     An account with more databases than fit in one page returns a continuation
@@ -147,7 +147,7 @@ class _SequencedSyncBackend(CosmosBackend):
         raise AssertionError("single-response execution is not expected")
 
 
-class _SequencedAsyncBackend(AsyncCosmosBackend):
+class _SequencedAsyncBackend(AsyncCosmosAdapter):
     """Async twin of ``_SequencedSyncBackend``."""
 
     name = BACKEND_NAME_RUST
@@ -429,9 +429,15 @@ async def test_database_feed_hook_errors_propagate_without_replay_rust(listing_c
 
 
 def _database_feed_rejects_irrelevant_arguments_before_iteration(listing_client, database_feed, option, value):
-    _, conn, backend, _ = listing_client
+    _, conn, backend, is_async = listing_client
     hook = MagicMock()
-    with pytest.raises(TypeError, match=option):
+    if option == "availability_strategy" and (value is None or value is False):
+        pager = database_feed(**{option: value}).by_page()
+        assert asyncio.run(_next_listing_page(pager, is_async)) == [{"id": "db-1"}, {"id": "db-2"}]
+        backend.execute_pages.assert_called_once()
+        return
+    message = "availability_strategy applies only to item reads" if option == "availability_strategy" else option
+    with pytest.raises(TypeError, match=message):
         database_feed(response_hook=hook, **{option: value})
     hook.assert_not_called()
     backend.execute_pages.assert_not_called()
@@ -440,6 +446,10 @@ def _database_feed_rejects_irrelevant_arguments_before_iteration(listing_client,
 @pytest.mark.parametrize("option", ["session_token", "populate_query_metrics", "availability_strategy"])
 @pytest.mark.parametrize("value", [None, False, True, "unused", CrossRegionHedgingStrategy()])
 def test_database_feed_rejects_irrelevant_arguments_before_iteration_rust(listing_client, database_feed, option, value):
+    """Options that do not apply to database feeds raise TypeError when the feed is
+    created, and nothing is sent. ``availability_strategy`` set to None or False
+    means it is not set, so the feed works as normal.
+    """
     _database_feed_rejects_irrelevant_arguments_before_iteration(listing_client, database_feed, option, value)
 
 
@@ -693,8 +703,6 @@ async def test_database_feed_driver_timeout_propagates_without_replay_rust(listi
     [
         {"timeout": 0.5},
         {"connection_timeout": 1},
-        {"initial_headers": {"USER-AGENT": "custom"}},
-        {"initial_headers": {"x-ms-version": "2020-07-15"}},
         {"unknown_option": True},
     ],
 )
@@ -703,29 +711,38 @@ async def test_database_feed_unsupported_public_options_never_fall_back_rust(
 ):
     """Options the Rust database feed cannot honour fail loudly instead of falling back.
 
-    Covers a sub-second timeout, a connection timeout, overriding the user
-    agent or API version header, and an unrecognised keyword.
+    Covers a sub-second timeout, a connection timeout, and an unrecognised
+    keyword.
 
     These database feeds reject unsupported transport options and unknown
     keywords with ``TypeError`` naming the input. The hook is never
     called and neither transport is used.
 
-    Both listing and query reject an invalid timeout while constructing the
-    iterator, before any page can be requested.
+    Both listing and query reject every one of these options while constructing
+    the iterator, before any page can be requested. A sub-second timeout raises
+    ``ValueError``; the others raise ``TypeError``.
     """
     _, conn, backend, is_async = listing_client
     hook = MagicMock()
-    if "timeout" in kwargs:
-        with pytest.raises(ValueError, match="timeout"):
-            database_feed(response_hook=hook, **kwargs)
-        backend.execute_pages.assert_not_called()
-        return
-    iterable = database_feed(response_hook=hook, **kwargs)
-    hook.assert_not_called()
-    with pytest.raises(TypeError, match=next(iter(kwargs))):
-        await _next_listing_page(iterable.by_page(), is_async)
+    error = ValueError if "timeout" in kwargs else TypeError
+    with pytest.raises(error, match=next(iter(kwargs))):
+        database_feed(response_hook=hook, **kwargs)
     hook.assert_not_called()
     backend.execute_pages.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "USER-AGENT", "x-ms-version"])
+async def test_database_feed_passes_on_standard_initial_headers_rust(listing_client, database_feed, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the database listing or query
+    request instead of being rejected.
+    """
+    _, _, backend, is_async = listing_client
+    pager = database_feed(initial_headers={header: "custom"}).by_page()
+    assert await _next_listing_page(pager, is_async) == [{"id": "db-1"}, {"id": "db-2"}]
+    backend.execute_pages.assert_called_once()
+    assert wire_headers(backend.prepared)[header.lower()] == "custom"
 
 
 @pytest.mark.parametrize("value", [None, False, True])
@@ -841,7 +858,11 @@ def test_rust_page_adapter_preserves_zero_max_item_count_rust(adapter):
 
 
 def test_rust_feed_prep_has_one_paging_authority_rust():
-    """Typed options win; raw-header-only paging is promoted rather than lost."""
+    """Typed options win; raw-header-only paging is promoted rather than lost.
+
+    Standard headers such as ``Accept``, ``User-Agent`` and ``Authorization``
+    are passed on.
+    """
     prepared = build_list_databases_page(
         options={
             "continuation": "typed-continuation",
@@ -862,6 +883,12 @@ def test_rust_feed_prep_has_one_paging_authority_rust():
     )
 
     assert wire_headers(prepared) == {
+        "accept": "application/json",
+        "authorization": "legacy-signature",
+        "cache-control": "no-cache",
+        "user-agent": "legacy-agent",
+        "x-ms-date": "legacy-date",
+        "x-ms-version": "legacy-version",
         "x-ms-documentdb-isquery": "true",
         "x-customer-header": "preserved",
     }
@@ -1103,7 +1130,7 @@ def test_async_read_databases_keeps_python_paging_and_rust_fetches_each_page_rus
 def test_sync_driver_unsupported_query_never_replays_rust():
     """Query planning is execution, not a static preflight capability check."""
 
-    class _UnsupportedBackend(CosmosBackend):
+    class _UnsupportedBackend(CosmosAdapter):
         def execute(self, prepared, *, deadline=None):
             raise AssertionError("single-response execution is not expected")
 
@@ -1129,7 +1156,7 @@ def test_sync_driver_unsupported_query_never_replays_rust():
 def test_async_driver_unsupported_query_never_replays_rust():
     """Async execution failures cannot switch transports."""
 
-    class _UnsupportedBackend(AsyncCosmosBackend):
+    class _UnsupportedBackend(AsyncCosmosAdapter):
         async def execute(self, prepared, *, deadline=None):
             raise AssertionError("single-response execution is not expected")
 
@@ -1162,7 +1189,7 @@ def test_async_driver_unsupported_query_never_replays_rust():
 
 def test_sync_unrelated_not_implemented_error_is_not_replayed_rust():
     """Unexpected backend errors propagate instead of triggering a second request."""
-    class _BrokenBackend(CosmosBackend):
+    class _BrokenBackend(CosmosAdapter):
         def execute(self, prepared, *, deadline=None):
             raise AssertionError("single-response execution is not expected")
 
@@ -1187,7 +1214,7 @@ def test_sync_unrelated_not_implemented_error_is_not_replayed_rust():
 
 def test_async_unrelated_not_implemented_error_is_not_replayed_rust():
     """Async unexpected backend errors also propagate without fallback."""
-    class _BrokenBackend(AsyncCosmosBackend):
+    class _BrokenBackend(AsyncCosmosAdapter):
         async def execute(self, prepared, *, deadline=None):
             raise AssertionError("single-response execution is not expected")
 
@@ -1218,7 +1245,7 @@ def test_async_unrelated_not_implemented_error_is_not_replayed_rust():
 
 def test_sync_empty_page_iterator_is_not_replayed_rust():
     """A missing Rust page raises one public error and does not repeat the call."""
-    class _EmptyBackend(CosmosBackend):
+    class _EmptyBackend(CosmosAdapter):
         def execute(self, prepared, *, deadline=None):
             raise AssertionError("single-response execution is not expected")
 
@@ -1238,7 +1265,7 @@ def test_sync_empty_page_iterator_is_not_replayed_rust():
 
 def test_async_empty_page_iterator_is_not_replayed_rust():
     """A missing async Rust page raises one public error and is not repeated."""
-    class _EmptyBackend(AsyncCosmosBackend):
+    class _EmptyBackend(AsyncCosmosAdapter):
         async def execute(self, prepared, *, deadline=None):
             raise AssertionError("single-response execution is not expected")
 

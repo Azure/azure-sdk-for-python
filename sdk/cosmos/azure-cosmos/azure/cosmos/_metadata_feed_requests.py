@@ -21,7 +21,6 @@ from ._constants import _Constants as Constants
 from .exceptions import CosmosClientTimeoutError
 from ._helpers._request_settings import (
     is_supported_operation_timeout,
-    overrides_driver_owned_header,
     prepare_service_request_settings,
 )
 
@@ -75,7 +74,6 @@ def _feed_options_supported(
     return not (
         Constants.Kwargs.AVAILABILITY_STRATEGY in options
         or set(kwargs).difference(_FEED_ALLOWED_KWARGS)
-        or overrides_driver_owned_header(options)
     )
 
 

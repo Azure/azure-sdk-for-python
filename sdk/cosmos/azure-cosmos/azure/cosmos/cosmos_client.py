@@ -40,13 +40,15 @@ from azure.core.paging import ItemPaged
 from azure.core.tracing.decorator import distributed_trace
 
 from ._backend.capabilities import reject_removed_options, reject_unsupported_arguments, prepare_operation_kwargs
-from ._backend.cosmos_backend import CosmosBackend
+from ._backend.cosmos_adapter import CosmosAdapter
 from ._backend.credentials import validate_credential
+from ._helpers._removed_attributes import REMOVED_CLIENT_ATTRIBUTES, missing_attribute
+from ._helpers._conditions import IF_MATCH, check_conditions
 from ._helpers._client_context import _HasLastResponseHeaders, CosmosClientContext, ClientOperationDefaults, service_default_headers
-from ._utils import _validate_enable_compact_utf8_item_writes, get_user_agent
+from ._utils import _validate_enable_compact_utf8_item_writes, get_user_agent, id_from_properties
 from ._inference_client import InferenceClient, InferenceClientSettings
 from ._inference_service import _InferenceService
-from ._backend.factory import make_backend
+from ._backend.factory import make_adapter
 from ._backend.transport_settings import validate_client_runtime_settings
 from .runtime import CosmosRuntime
 from ._base import build_options
@@ -138,8 +140,6 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     kwargs.pop('throttle_retry_wait_threshold_seconds', None)
     retry_options._max_wait_time_in_seconds = throttle_wait
     policy.RetryOptions = retry_options
-    # The sync client has never used the caller's connection retry override.
-    policy.ConnectionRetryConfiguration = None
     policy.ResponsePayloadOnWriteDisabled = kwargs.pop('no_response_on_write', False)
     policy.RetryNonIdempotentWrites = kwargs.pop(Constants.Kwargs.RETRY_WRITE, False)
     return policy
@@ -291,6 +291,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         credential: Union[TokenCredential, str, dict[str, Any]],
         *,
         read_consistency_strategy: Optional[str] = None,
+        availability_strategy: Union[bool, dict[str, Any]] = False,
         runtime: Optional[CosmosRuntime] = None,
         **kwargs
     ) -> None:
@@ -310,10 +311,10 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
             raise TypeError("CosmosClient() got an unexpected keyword argument '_backend'")
         reject_unsupported_connection_options(kwargs)
         validate_client_runtime_settings(dict(kwargs, runtime=runtime))
-        reject_unsupported_arguments(kwargs)
+        reject_unsupported_arguments(kwargs, strategy=availability_strategy)
         fault_injection_rules = kwargs.pop("_fault_injection_rules", None)
         kwargs.pop("proxy_allowed", None)
-        chosen = make_backend(
+        adapter = make_adapter(
             url=url,
             credential=credential,
             runtime=runtime,
@@ -322,17 +323,17 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
             excluded_locations=kwargs.get("excluded_locations"),
             throttling_max_retry_count=kwargs.get("retry_throttle_total"),
             throttling_max_retry_wait_time_seconds=kwargs.get("throttle_retry_wait_threshold_seconds"),
-            availability_strategy=kwargs.get("availability_strategy"),
+            availability_strategy=availability_strategy,
             user_agent_suffix=kwargs.get("user_agent_suffix"),
             read_consistency_strategy=read_consistency_strategy,
             utf8_decoding_mode=kwargs.pop("utf8_decoding_mode", None),
             fault_injection_rules=fault_injection_rules,
             headers=kwargs.get("headers"),
         )
-        client_config = chosen._client_config
-        self._adapter: CosmosBackend = chosen
-        self._client_context: CosmosClientContext[CosmosBackend] = CosmosClientContext(
-            chosen,
+        client_config = adapter._client_config
+        self._adapter: CosmosAdapter = adapter
+        self._client_context: CosmosClientContext[CosmosAdapter] = CosmosClientContext(
+            adapter,
             ClientOperationDefaults(
                 operation_timeout_seconds=kwargs.get("timeout"),
                 priority=kwargs.get("priority"),
@@ -355,7 +356,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         )
         logging.getLogger(__name__).debug(
             "Cosmos client constructed with backend=%s",
-            chosen.name,
+            adapter.name,
         )
 
         auth = _build_auth(credential)
@@ -374,6 +375,11 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
 
     def __repr__(self) -> str:
         return "<CosmosClient [{}]>".format(self._url)[:1024]
+
+    if not TYPE_CHECKING:
+        # Hidden from type checkers so they still report misspelled attribute names.
+        def __getattr__(self, name):
+            raise missing_attribute(self, name, REMOVED_CLIENT_ATTRIBUTES)
 
     def __enter__(self):
         return self
@@ -525,6 +531,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
     ) -> Union["azure.cosmos.DatabaseProxy", tuple["azure.cosmos.DatabaseProxy", CosmosDict]]: ...
 
     @trace_operation(binding_operation="create_database")
+    @check_conditions()
     # trace_operation already wraps Azure Core's distributed_trace.
     # pylint: disable-next=client-method-missing-tracing-decorator
     def create_database(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
@@ -578,7 +585,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
                 :dedent: 0
                 :caption: Create a database in the Cosmos DB account:
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
         return_properties = kwargs.pop("return_properties", False)
 
         response_hook = kwargs.pop("response_hook", None)
@@ -683,6 +690,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
     ) -> Union["azure.cosmos.DatabaseProxy", tuple["azure.cosmos.DatabaseProxy", CosmosDict]]: ...
 
     @trace_operation(binding_operation=("read_database", "create_database", "read_database"))
+    @check_conditions()
     # trace_operation already wraps Azure Core's distributed_trace.
     # pylint: disable-next=client-method-missing-tracing-decorator
     def create_database_if_not_exists(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
@@ -748,7 +756,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         creation requests no shared database throughput; an existing database's
         allocation is never changed.
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
         return_properties = kwargs.pop("return_properties", False)
 
         response_hook = kwargs.pop("response_hook", None)
@@ -784,18 +792,23 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         :type database: Union[str, ~azure.cosmos.DatabaseProxy, Mapping[str, Any]]
         :returns: A new `DatabaseProxy` instance attached to this client.
         :rtype: ~azure.cosmos.DatabaseProxy
+        :raises TypeError: If ``database`` is not a string, DatabaseProxy, or mapping.
         :raises KeyError: If the properties mapping does not contain ``id``.
+        :raises ValueError: If the ID is empty, or is ``None`` in a properties mapping.
         """
         if isinstance(database, DatabaseProxy):
             id_value = database.id
         elif isinstance(database, str):
             id_value = database
         else:
-            id_value = str(database["id"])
+            id_value = str(id_from_properties(database, "database", "get_database_client"))
+        if id_value == "":
+            raise ValueError("get_database_client() needs a database ID; got an empty string.")
         return DatabaseProxy(self._response_state, id_value, _client_context=self._client_context,
                              _inference_client=self._inference_client)
 
     @distributed_trace
+    @check_conditions()
     def list_databases(  # pylint:disable=docstring-missing-param
         self,
         *,
@@ -810,7 +823,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Maximum number of databases requested per page, not a total result limit.
-            Use a positive integer below ``2**63``, ``-1`` to let the service choose, or ``None`` to leave unset.
+            Use a positive integer up to ``2147483647``, ``-1`` to let the service choose, or ``None`` to leave unset.
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword float timeout: Time limit in seconds for each page fetch by default. With an
             operation-wide timeout, all pages share one deadline. Use a finite number of at least
@@ -823,10 +836,12 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         :returns: An Iterable of database properties (dicts).
         :rtype: ItemPaged[dict[str, Any]]
 
-        All settings are keyword-only. ``session_token``, ``populate_query_metrics``,
-        ``availability_strategy`` and ``no_response`` do not apply to database listing and
-        raise ``TypeError`` when this method is called, including explicit ``None`` or
-        ``False`` and equivalent nested options. Removed options such as ``read_timeout`` also
+        All settings are keyword-only. ``session_token``, ``populate_query_metrics`` and
+        ``no_response`` do not apply to database listing and raise ``TypeError`` when this
+        method is called, including explicit ``None`` or ``False`` and equivalent nested
+        options. ``availability_strategy`` applies only to item reads and queries: ``None``
+        or ``False`` counts as not set, and any other value raises ``TypeError``.
+        Removed options such as ``read_timeout`` also
         raise ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when you fetch the first page.
         Settings are copied when this method is called. Each pager keeps its own continuation token.
         Each page fetch includes any client setup and empty service pages it needs.
@@ -842,6 +857,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
+            item_options_supported=False,
         )
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
@@ -853,6 +869,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         return _list_databases(self, kwargs)
 
     @distributed_trace
+    @check_conditions()
     def query_databases(  # pylint:disable=docstring-missing-param
         self,
         query: Optional[Union[str, dict[str, Any]]],
@@ -877,9 +894,10 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         :type query: Union[str, dict[str, Any], None]
         :keyword list[dict[str, Any]] parameters: Query parameters with ``name`` and ``value`` keys.
             Names start with ``@``. Supply parameters here or in the query dictionary, not both.
-            Ignored when ``query`` is ``None``.
+            Passing parameters (even ``[]``) with ``query=None`` raises ``ValueError``, so a
+            lost query never returns every database.
         :keyword int max_item_count: Requested maximum results per page, not a total limit.
-            Use a positive integer below ``2**63``, ``-1`` for a service-selected size,
+            Use a positive integer up to ``2147483647``, ``-1`` for a service-selected size,
             or ``None`` to leave this argument unset.
         :keyword float timeout: Time limit in seconds for each page fetch by default, including
             setup, retries, and empty service pages. An operation-wide timeout also counts
@@ -906,10 +924,11 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         ``TypeError``, as does its ``enableCrossPartitionQuery`` settings entry.
         This does not change the cross-partition option on ``ContainerProxy.query_items``.
 
-        ``session_token``, ``populate_query_metrics``, ``availability_strategy``,
-        ``no_response``, and ``content_type`` are
-        rejected with ``TypeError`` when this method is called, including explicit ``None``/``False``
-        and nested equivalents. Removed options such as ``read_timeout`` also raise ``TypeError`` at
+        ``session_token``, ``populate_query_metrics``, ``no_response``, and ``content_type``
+        are rejected with ``TypeError`` when this method is called, including explicit
+        ``None``/``False`` and nested equivalents. ``availability_strategy`` applies only to
+        item reads and queries: ``None`` or ``False`` counts as not set, and any other value
+        raises ``TypeError``. Removed options such as ``read_timeout`` also raise ``TypeError`` at
         call time. Unrecognized keywords raise ``TypeError`` when you fetch the first page.
 
         Each pager owns its continuation. Hook failures do not replay pages; hook
@@ -920,6 +939,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
+            item_options_supported=False,
         )
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
@@ -931,6 +951,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         return _query_databases(self, query, parameters, kwargs)
 
     @trace_operation(binding_operation="delete_database")
+    @check_conditions(IF_MATCH)
     # trace_operation already wraps Azure Core's distributed_trace.
     # pylint: disable-next=client-method-missing-tracing-decorator
     def delete_database(  # pylint:disable=docstring-missing-param
@@ -970,7 +991,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         dictionaries are supplied. Conditional request arguments remain supported
         and are validated before dispatch. Unsupported options raise ``TypeError``.
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(self, kwargs, headers=initial_headers, item_options_supported=False)
         validate_obsolete_resource_options(kwargs, "delete_database")
         if throughput_bucket is not None:
             kwargs['throughput_bucket'] = throughput_bucket

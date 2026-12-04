@@ -51,15 +51,13 @@ async def test_read_with_unchanged_etag_if_modified_returns_empty_not_modified_r
 
 
 @pytest.mark.asyncio
-async def test_read_with_matching_etag_if_not_modified_returns_full_body_async_rust(container):
-    """Async read with the current etag and IfNotModified returns the item (200) with its full body."""
-    client, orders = container
+async def test_read_with_if_not_modified_is_rejected_async_rust(container):
+    """The service does not check If-Match on an item read, so IfNotModified raises TypeError before sending."""
+    _, orders = container
     item_id = uuid.uuid4().hex
     created = await orders.create_item({"id": item_id, "pk": "a", "value": 1})
 
-    result = await run_on_rust_async(client, lambda: orders.read_item(
-        item_id, partition_key="a", etag=created["_etag"], match_condition=MatchConditions.IfNotModified,
-    ))
-
-    assert dict(result) == dict(created)
-    assert result.get_response_headers().get("etag") == created["_etag"]
+    with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match conditions"):
+        await orders.read_item(
+            item_id, partition_key="a", etag=created["_etag"], match_condition=MatchConditions.IfNotModified,
+        )

@@ -26,6 +26,7 @@ from common.typed_requests import wire_headers, settings_options, settings_from_
 import asyncio
 from common.async_test_helpers import run_async
 import copy
+import functools
 import inspect
 import json
 import warnings
@@ -240,7 +241,8 @@ def test_retired_keywords_rejected_by_presence_rust(replace_case, option, value)
     {"timeout": float("nan")}, {"timeout": float("inf")}, {"timeout": "10"},
     {"timeout": 2**64 - 1}, {"timeout": 10**400},
     {"connection_timeout": 2}, {"unknown_option": None},
-    {"initial_headers": {"User-Agent": "override"}}, {"initial_headers": {"x-ms-version": "override"}},
+    {"retry_write": False}, {"request_options": {"retry_write": 1}},
+    {"request_options": {}, "feed_options": {"retry_write": 0}},
     {"request_options": {"timeout": 10}},
     {"feed_options": {"timeout": 10}},
 ])
@@ -250,57 +252,89 @@ def test_unsupported_options_send_no_request_rust(replace_case, kwargs):
 
     Nine invalid timeouts are covered: too small, False, zero, negative, NaN,
     infinite, a string, and two values that are too large. Also covered are a
-    connection timeout, an unknown keyword, custom ``User-Agent`` and ``x-ms-
-    version`` headers, and a ``timeout`` inside ``request_options``.
+    connection timeout, an unknown keyword, and a ``timeout`` inside
+    ``request_options``.
 
-    An invalid timeout raises ``ValueError``. Each of the other settings raises
+    A timeout of False or a string is the wrong type and raises ``TypeError``.
+    Other invalid timeouts raise ``ValueError``. Each of the other settings raises
     ``TypeError``. Nothing is sent, so the customer's container is not changed.
     """
     case = replace_case
-    error, message = (
-        (ValueError, "timeout must be") if "timeout" in kwargs
-        else (TypeError, r"replace_container\(\)")
-    )
-    with pytest.raises(error, match=message) as caught:
+    original = copy.deepcopy(kwargs)
+    if "timeout" in kwargs:
+        wrong_type = isinstance(kwargs["timeout"], (bool, str))
+        error, message = (TypeError if wrong_type else ValueError), "timeout must be"
+    elif "retry_write" in repr(kwargs):
+        error, message = TypeError, "retry_write is not supported"
+    else:
+        error, message = TypeError, r"replace_container\(\)"
+    with pytest.raises(error, match=message):
         _replace(case, "c1", PK, **kwargs)
-    for name in ("request_options", "feed_options"):
-        if name in kwargs:
-            assert kwargs[name] == {"timeout": 10}
-    if "initial_headers" in kwargs:
-        assert next(iter(kwargs["initial_headers"])) in str(caught.value)
-        assert "the SDK sets these headers" in str(caught.value)
+    assert kwargs == original
     _assert_no_request(case)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"no_response": True}, {"no_response": False}, {"no_response": None},
+    {"request_options": {"responsePayloadOnWriteDisabled": True}},
+    {"feed_options": {"no_response": False}},
+])
+def test_no_response_rejected_before_request_rust(replace_case, kwargs):
+    """``no_response`` raises ``TypeError`` for every value, because the service
+    always returns the container's properties. Nothing is sent.
+    """
+    original = copy.deepcopy(kwargs)
+    with pytest.raises(TypeError, match=r"^replace_container\(\) does not support the 'no_response' option"):
+        _replace(replace_case, "c1", PK, **kwargs)
+    assert kwargs == original
+    _assert_no_request(replace_case)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"max_item_count": 2}, {"max_item_count": None}, {"max_item_count": -1},
+    {"request_options": {"maxItemCount": 2}},
+    {"feed_options": {"max_item_count": None}},
+    {"request_options": {}, "feed_options": {"maxItemCount": 2}},
+])
+def test_max_item_count_rejected_before_request_rust(replace_case, kwargs):
+    """``max_item_count`` raises ``TypeError`` for every value, because replacing a
+    container returns no pages. Nothing is sent.
+    """
+    original = copy.deepcopy(kwargs)
+    with pytest.raises(TypeError, match=r"^replace_container\(\) does not support the 'max_item_count' option"):
+        _replace(replace_case, "c1", PK, **kwargs)
+    assert kwargs == original
+    _assert_no_request(replace_case)
 
 
 @pytest.mark.parametrize("timeout", [None, 1, 1.5, 10])
 def test_supported_timeouts_and_application_headers_rust(replace_case, timeout):
-    """A valid timeout and the customer's own header both reach the request unchanged,
+    """A valid timeout and the customer's own headers reach the request unchanged,
     and no read is sent along the way.
 
     Customers use their own headers to link a request to their own logs, so a
-    dropped header loses that link.
+    dropped header loses that link. Standard headers such as ``User-Agent`` and
+    ``x-ms-version`` are passed on too instead of being rejected.
     """
     case = replace_case
-    _replace(case, "c1", PK, timeout=timeout, initial_headers={"x-company-trace": "replace"})
+    initial_headers = {"x-company-trace": "replace", "User-Agent": "override", "x-ms-version": "override"}
+    _replace(case, "c1", PK, timeout=timeout, initial_headers=initial_headers)
     headers = case.sender.execute.call_args.args[0].headers
-    assert all(headers.get(key.lower()) == str(value) for key, value in ({"x-company-trace": "replace"}).items())
+    assert all(headers.get(key.lower()) == str(value) for key, value in initial_headers.items())
     assert settings_options(case.sender.execute.call_args.args[0]).get("timeout_seconds") == timeout
 
 
 @pytest.mark.parametrize("kwargs,expected", [
     ({}, None),
     ({"etag": '"v1"', "match_condition": MatchConditions.IfNotModified}, ("IfMatch", '"v1"')),
-    ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, ("IfNoneMatch", '"v1"')),
     ({"etag": "unused", "match_condition": MatchConditions.IfPresent}, ("IfMatch", "*")),
-    ({"etag": "unused", "match_condition": MatchConditions.IfMissing}, ("IfNoneMatch", "*")),
 ])
 def test_conditions_forwarded_without_ignored_warnings_rust(replace_case, kwargs, expected):
     """A conditional replacement carries its match condition, with no warning raised.
 
-    An etag with ``IfNotModified`` becomes an if-match condition, and with
-    ``IfModified`` an if-none-match condition. ``IfPresent`` and ``IfMissing``
-    become the wildcard ``*`` form, and the etag passed with them is ignored,
-    because those conditions do not depend on a version.
+    An etag with ``IfNotModified`` becomes an if-match condition. ``IfPresent``
+    becomes the wildcard ``*`` form, and the etag passed with it is ignored,
+    because that condition does not depend on a version.
 
     The condition protects the customer from overwriting a definition that changed
     since they last read it. Ignoring the unused etag is correct, so no warning is
@@ -321,6 +355,20 @@ def test_conditions_forwarded_without_ignored_warnings_rust(replace_case, kwargs
     assert not any(name.lower() in ("if-match", "if-none-match") for name in prepared.headers)
 
 
+@pytest.mark.parametrize("kwargs", [
+    {"etag": '"v1"', "match_condition": MatchConditions.IfModified},
+    {"etag": "unused", "match_condition": MatchConditions.IfMissing},
+    {"if_none_match": '"v1"'},
+])
+def test_if_none_match_is_rejected_before_sending_rust(replace_case, kwargs):
+    """Replacing a container supports only If-Match, so If-None-Match fails before
+    any request is sent.
+    """
+    with pytest.raises(TypeError, match=r"replace_container\(\) does not support If-None-Match conditions"):
+        _replace(replace_case, "c1", PK, **kwargs)
+    _assert_no_request(replace_case)
+
+
 @pytest.mark.parametrize("kwargs,error", [
     ({"etag": "v1"}, ValueError), ({"match_condition": MatchConditions.IfNotModified}, ValueError),
     ({"match_condition": MatchConditions.IfModified}, ValueError), ({"match_condition": "invalid"}, TypeError),
@@ -337,6 +385,72 @@ def test_invalid_conditions_send_no_request_rust(replace_case, kwargs, error):
     with pytest.raises(error):
         _replace(replace_case, "c1", PK, **kwargs)
     _assert_no_request(replace_case)
+
+
+@pytest.mark.parametrize("kind", ["not-callable", "async", "async-behind-partial"])
+def test_invalid_hook_prevents_replacement_rust(replace_case, kind):
+    """A hook that is not callable, or is async, stops the replacement before it is sent.
+
+    An async function inside ``functools.partial`` is caught too, because calling
+    the partial always calls the async function.
+    """
+    async def hook(headers, properties, extra):
+        pass
+
+    hooks = {
+        "not-callable": False,
+        "async": functools.partial(hook, extra=None).func,
+        "async-behind-partial": functools.partial(hook, extra=None),
+    }
+    with pytest.raises(TypeError, match="replace_container response_hook"):
+        _replace(replace_case, "c1", PartitionKey(path="/pk"), response_hook=hooks[kind])
+    _assert_no_request(replace_case)
+
+
+def test_sync_hook_behind_wraps_is_accepted_rust(replace_case):
+    """A synchronous hook made with ``functools.wraps`` is accepted and runs.
+
+    The wrapper copies an async function's details but runs it to completion
+    itself, so it is a normal synchronous hook.
+    """
+    calls = []
+
+    async def hook(headers, properties):
+        calls.append(properties["id"])
+
+    @functools.wraps(hook)
+    def wrapped(headers, properties):
+        # Run the coroutine to the end here. It never waits on anything, so one step
+        # finishes it, and this works inside the async client's event loop too.
+        with pytest.raises(StopIteration):
+            hook(headers, properties).send(None)
+
+    _replace(replace_case, "c1", PartitionKey(path="/pk"), response_hook=wrapped)
+    assert calls == ["c1"]
+
+
+def test_hook_that_returns_a_coroutine_raises_after_the_replacement_rust(replace_case):
+    """A wrapper that returns an async function's coroutine raises ``TypeError``.
+
+    The wrapper looks synchronous, so the replacement is sent. The hook's work
+    never runs, so the call raises instead of silently skipping it, and the
+    coroutine is closed without a "never awaited" warning.
+    """
+    calls = []
+
+    async def hook(headers, properties):
+        calls.append(properties["id"])
+
+    @functools.wraps(hook)
+    def wrapped(headers, properties):
+        return hook(headers, properties)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        with pytest.raises(TypeError, match="returned a coroutine"):
+            _replace(replace_case, "c1", PartitionKey(path="/pk"), response_hook=wrapped)
+    replace_case.sender.execute.assert_called_once()
+    assert calls == []
 
 
 @pytest.mark.parametrize("falsey", [False, True])

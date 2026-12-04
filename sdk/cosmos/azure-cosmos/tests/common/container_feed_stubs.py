@@ -4,11 +4,11 @@
 
 from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos._backend.contracts import BackendPage
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 
 
-class _FakePagedBackend(CosmosBackend):
+class _FakePagedBackend(CosmosAdapter):
     """Fake that keeps the request it receives and returns one page of results."""
 
     def __init__(self, body: bytes) -> None:
@@ -31,7 +31,7 @@ class _FakePagedBackend(CosmosBackend):
         raise AssertionError("listing must ask for pages, not a single reply")
 
 
-class _AsyncFakePagedBackend(AsyncCosmosBackend):
+class _AsyncFakePagedBackend(AsyncCosmosAdapter):
     """Async version of ``_FakePagedBackend``."""
 
     def __init__(self, body: bytes) -> None:

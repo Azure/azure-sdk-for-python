@@ -49,7 +49,7 @@ def test_container_rid_helper_takes_the_id_and_does_not_overwrite_rust():
 @pytest.mark.parametrize("options,expected", [
     ({"containerRID": "option"}, "option"),
     ({"initialHeaders": {RID_HEADER: "customer"}}, "customer"),
-    ({"containerRID": "option", "initialHeaders": {RID_HEADER: "customer"}}, "customer"),
+    ({"containerRID": "option", "initialHeaders": {RID_HEADER: "customer"}}, "option"),
     ({"initialHeaders": {RID_HEADER: "customer"}, "containerRID": "option"}, "option"),
     ({RID_HEADER: "wire", "containerRID": "option"}, "option"),
 ])
@@ -62,8 +62,8 @@ def test_resolved_container_rid_wins_and_options_are_not_changed_rust(resolved, 
     does the builder use the value from the options.
 
     In that case, when both the ``containerRID`` option and the header are set, the
-    one added last is used. When the header name is used as a plain option key next
-    to ``containerRID``, the ``containerRID`` value is used.
+    ``containerRID`` value is used, whichever was added first. This includes the
+    header name used as a plain option key.
 
     In every case, ``containerRID`` never appears as a request header, and the
     caller's options, including nested headers, come back unchanged.

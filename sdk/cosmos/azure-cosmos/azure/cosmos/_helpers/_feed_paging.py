@@ -30,12 +30,11 @@ from ._response_parse import ResponseHeaderAccumulator
 from ._request_settings import (
     build_request_headers_and_settings,
     compose_options_from_kwargs,
-    HEADERS_THE_DRIVER_REGENERATES,
     OPTION_HEADER_NAMES,
     validate_operation_timeout,
     reject_unknown_feed_kwargs,
 )
-from ._response_parse import page_to_backend_response, process_backend_response
+from ._response_parse import call_response_hook, page_to_backend_response, process_backend_response
 
 
 if TYPE_CHECKING:
@@ -51,15 +50,25 @@ def normalize_feed_range(feed: Any) -> list[str]:
     :param Any feed: A feed-range dictionary with a "Range" entry.
     :return: The minimum (included) and maximum (excluded) bounds.
     :rtype: list[str]
-    :raises ValueError: The range is empty, its ends are not included or excluded as
-        expected, or a single-point range is not hexadecimal.
+    :raises TypeError: The feed range or its "Range" entry is not a dictionary, its bounds are not
+        strings, or its inclusion flags are not Booleans.
+    :raises ValueError: The range or its bounds are missing, the range is empty, its ends are not
+        included or excluded as expected, or a single-point range is not hexadecimal.
     """
-    interval = feed.get("Range") if isinstance(feed, dict) else None
-    if not isinstance(interval, dict) or (
-        not isinstance(interval.get("min"), str)
-        or not isinstance(interval.get("max"), str)
-        or interval.get("isMinInclusive", True) is not True
-    ):
+    if not isinstance(feed, dict):
+        raise TypeError("feed_range must be a feed-range dictionary returned by the SDK.")
+    if "Range" not in feed:
+        raise ValueError("feed_range requires a nonempty min-inclusive, max-exclusive Range.")
+    interval = feed["Range"]
+    if not isinstance(interval, dict):
+        raise TypeError("feed_range 'Range' must be a dictionary.")
+    if "min" not in interval or "max" not in interval:
+        raise ValueError("feed_range Range must contain min and max bounds.")
+    if not isinstance(interval["min"], str) or not isinstance(interval["max"], str):
+        raise TypeError("feed_range Range bounds must be strings.")
+    if any(not isinstance(interval.get(key, False), bool) for key in ("isMinInclusive", "isMaxInclusive")):
+        raise TypeError("feed_range Range inclusion flags must be Booleans.")
+    if interval.get("isMinInclusive", True) is not True:
         raise ValueError("feed_range requires a nonempty min-inclusive, max-exclusive Range.")
     if interval["min"] == interval["max"] and interval.get("isMaxInclusive", False) is True:
         if any(char not in "0123456789abcdefABCDEF" for char in interval["min"]):
@@ -70,17 +79,37 @@ def normalize_feed_range(feed: Any) -> list[str]:
     return [interval["min"], interval["max"]]
 
 
+def drop_unset_feed_options(options: Mapping[str, Any], operation: str) -> dict[str, Any]:
+    """Return a copy of the feed options without the ones that mean "not set".
+
+    ``retry_write`` set to None, and ``availabilityStrategy`` set to None or
+    False on feeds other than ``query_items``, are treated as not given.
+
+    :param Mapping[str, Any] options: Feed options, using their internal names.
+    :param str operation: The feed operation name, for example "query_items".
+    :return: The options without the unset ones.
+    :rtype: dict[str, Any]
+    """
+    options = dict(options)
+    if "retry_write" in options and options["retry_write"] is None:
+        del options["retry_write"]
+    strategy = options.get("availabilityStrategy", True)
+    if operation != "query_items" and (strategy is None or strategy is False):
+        del options["availabilityStrategy"]
+    return options
+
+
 class FeedConfig:
     """Check the options of one feed call and build the request for each page.
 
     :param Any proxy: The container proxy the feed reads from.
     :param dict[str, Any] kwargs: The caller's keywords; options are removed as they are read.
     :keyword str operation: The feed operation name, for example "query_items".
-    :keyword Any backend: The backend that fetches pages.
+    :keyword Any adapter: The adapter that fetches pages.
     """
 
     def __init__(
-        self, proxy: Any, kwargs: dict[str, Any], *, operation: str, backend: Any
+        self, proxy: Any, kwargs: dict[str, Any], *, operation: str, adapter: Any
     ) -> None:
         self.operation = operation
         if operation != "query_items" and "populate_query_metrics" in kwargs:
@@ -89,16 +118,18 @@ class FeedConfig:
         if self.hook is not None and not callable(self.hook):
             raise TypeError(f"{operation} response_hook must be callable or None.")
         kwargs["request_options"] = deepcopy(kwargs.get("request_options", kwargs.pop("feed_options", {})) or {})
-        self.options = deepcopy(compose_options_from_kwargs(kwargs))
+        self.options = drop_unset_feed_options(deepcopy(compose_options_from_kwargs(kwargs)), operation)
         if "timeout" in kwargs:
             self.options["timeout"] = kwargs.pop("timeout")
         self.timeout = self.options.get("timeout")
         validate_operation_timeout(self.timeout, operation)
         count = self.options.get("maxItemCount")
-        if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count == 0 or count < -1):
+        if count is not None and (isinstance(count, bool) or not isinstance(count, int)):
+            raise TypeError(f"{operation} max_item_count must be an integer or None.")
+        if count is not None and (count == 0 or count < -1):
             raise ValueError(f"{operation} max_item_count must be a positive integer, -1, or None.")
-        if operation == "read_all_items" and count is not None and count > 4_294_967_295:
-            raise ValueError("read_all_items max_item_count cannot exceed 4294967295.")
+        if count is not None and count > 4_294_967_295:
+            raise ValueError(f"{operation} max_item_count cannot exceed 4294967295.")
         supports_cache_staleness = operation in ("query_items", "read_all_items")
         if not supports_cache_staleness and "maxIntegratedCacheStaleness" in self.options:
             raise TypeError(
@@ -106,7 +137,9 @@ class FeedConfig:
                 "(maxIntegratedCacheStaleness); omit this option."
             )
         cache = self.options.get("maxIntegratedCacheStaleness")
-        if cache is not None and (isinstance(cache, bool) or not isinstance(cache, int) or cache < 0):
+        if cache is not None and (isinstance(cache, bool) or not isinstance(cache, int)):
+            raise TypeError(f"{operation} cache staleness must be an integer or None.")
+        if cache is not None and cache < 0:
             raise ValueError(f"{operation} cache staleness must be a nonnegative integer or None.")
         if operation != "query_items" and "populateQueryMetrics" in self.options:
             raise TypeError(f"{operation}() does not accept query metrics.")
@@ -114,7 +147,7 @@ class FeedConfig:
         context = proxy._client_context
         self._client_context = context
         self.response_state = context.response_state if context is not None else None
-        self.backend = backend
+        self.adapter = adapter
         self.recording_options = RecordingOptions.take(kwargs)
         self._validate_options(kwargs, supports_cache_staleness)
         if context is not None:
@@ -156,14 +189,15 @@ class FeedConfig:
             raise TypeError(f"{operation} initial_headers must be a dict or None.")
         if any(not isinstance(name, str) for name in (initial or {})):
             raise TypeError(f"{operation} initial_headers names must be strings.")
-        reserved = HEADERS_THE_DRIVER_REGENERATES | {
+        reserved = {
             "x-ms-continuation", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
             "x-ms-documentdb-query-enablecrosspartition", "x-ms-documentdb-isquery",
             "x-ms-cosmos-is-query-plan-request",
         }
         if operation == "read_all_items":
             reserved |= {"if-match", "if-none-match"} | {
-                header for key, header in OPTION_HEADER_NAMES.items() if key not in allowed
+                header for key, header in OPTION_HEADER_NAMES.items()
+                if key not in allowed and key != "contentType"
             }
         reject_unknown_feed_kwargs(operation, kwargs)
         unsupported = [repr(name) for name in kwargs]
@@ -237,7 +271,7 @@ class ClientFeedConfig(FeedConfig):
             raise RuntimeError(message)
         context.defaults.apply_timeout(kwargs)
         reject_unsupported_arguments(kwargs)
-        super().__init__(proxy, kwargs, operation=operation, backend=context.adapter)
+        super().__init__(proxy, kwargs, operation=operation, adapter=context.adapter)
 
 
 class _FeedResponseState:
@@ -298,7 +332,7 @@ class FeedPageState(_FeedResponseState):
         :raises RuntimeError: The installed package lacks a component needed to read item pages.
         """
         if self.cursor is None:
-            cursor = self.config.backend.create_item_feed_cursor()
+            cursor = self.config.adapter.create_item_feed_cursor()
             if not hasattr(cursor, "can_retry_setup"):
                 raise RuntimeError(
                     "The installed azure-cosmos package is missing a component needed to read item pages. "
@@ -370,7 +404,8 @@ class FeedPageState(_FeedResponseState):
         hook = self.config.hook
         if hook is not None:
             try:
-                hook(
+                call_response_hook(
+                    hook,
                     CaseInsensitiveDict(deepcopy(headers)),
                     CosmosDict(deepcopy(body), response_headers=CaseInsensitiveDict(deepcopy(headers))),
                 )

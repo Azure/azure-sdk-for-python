@@ -47,7 +47,7 @@ import pytest
 import azure.cosmos.aio._cosmos_client as async_cosmos_client_module
 import azure.cosmos.cosmos_client as sync_cosmos_client_module
 from azure.cosmos import CosmosRuntime, ConnectionPoolOptions
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import (
     BackendResponse,
@@ -81,11 +81,11 @@ from azure.cosmos._backend.constants import BACKEND_NAME_RUST
 from azure.cosmos._backend.client_config import build_client_config
 from azure.cosmos._backend import client_config as client_config_module
 from azure.cosmos._backend.credentials import resolve_credential
-from azure.cosmos._backend.factory import make_backend
+from azure.cosmos._backend.factory import make_adapter
 from azure.cosmos._backend._async_credential_bridge import AsyncTokenCredentialBridge
 from azure.cosmos._backend.binding_adapter import BindingAdapter
 from azure.cosmos._helpers._item_operations import ItemHelper
-from azure.cosmos.aio._backend.factory import make_async_backend
+from azure.cosmos.aio._backend.factory import make_async_adapter
 from azure.cosmos.aio._backend.binding_adapter import AsyncBindingAdapter
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -140,7 +140,7 @@ def test_unclosed_adapters_release_before_binding_mock_is_restored_rust(monkeypa
     fake_module.release_driver_handle.assert_called_once_with(handle)
 
 
-@pytest.mark.parametrize("factory", [make_backend, make_async_backend])
+@pytest.mark.parametrize("factory", [make_adapter, make_async_adapter])
 def test_client_headers_are_copied_and_call_headers_win_rust(factory):
     """Headers given to the client are copied when the client is created, so changing
     the original dict later has no effect. A header given on a call replaces the client
@@ -201,7 +201,7 @@ def test_client_headers_reach_single_and_paged_requests_rust(monkeypatch, asynch
     """
     from azure.core.utils import CaseInsensitiveDict
 
-    factory = make_async_backend if asynchronous else make_backend
+    factory = make_async_adapter if asynchronous else make_adapter
     adapter = factory(
         url="https://headers.example", credential="key",
         headers={"X-Application": "client", "x-default-only": "retained"},
@@ -746,7 +746,7 @@ def test_only_allowed_files_import_guarded_names_rust(guarded_name, allowed_file
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("factory,adapter_type", [
-    (make_backend, BindingAdapter), (make_async_backend, AsyncBindingAdapter),
+    (make_adapter, BindingAdapter), (make_async_adapter, AsyncBindingAdapter),
 ])
 def test_factory_returns_rust_adapter(factory, adapter_type):
     adapter = factory(url="https://default.invalid", credential="ZmFrZQ==")
@@ -763,7 +763,7 @@ def test_factory_returns_rust_adapter(factory, adapter_type):
 @pytest.mark.parametrize("value", [None, "rust", "unknown", "", object()])
 def test_public_client_rejects_backend_before_setup(monkeypatch, module, connection_string, value):
     factory = MagicMock()
-    name = "make_backend" if module is sync_cosmos_client_module else "make_async_backend"
+    name = "make_adapter" if module is sync_cosmos_client_module else "make_async_adapter"
     monkeypatch.setattr(module, name, factory)
     with pytest.raises(TypeError, match="_backend"):
         if connection_string:
@@ -891,7 +891,7 @@ def test_cold_partition_delete_stops_after_metadata_exhausts_timeout_rust(module
 
 
 @pytest.mark.parametrize("module", [sync_cosmos_client_module, async_cosmos_client_module])
-def test_partition_delete_match_conditions_rust(module, monkeypatch):
+def test_partition_delete_rejects_match_conditions_before_sending_rust(module, monkeypatch):
     from azure.core import MatchConditions
 
     client = module.CosmosClient("https://default.invalid", "ZmFrZQ==")
@@ -908,19 +908,19 @@ def test_partition_delete_match_conditions_rust(module, monkeypatch):
         delete(etag=None, match_condition=None)
         settings = execute.call_args.args[0].settings.item
         assert (settings.if_match, settings.if_none_match) == (None, None)
-        for condition, expected in (
-            (MatchConditions.IfNotModified, ('"v1"', None)),
-            (MatchConditions.IfModified, (None, '"v1"')),
-        ):
-            with pytest.warns(DeprecationWarning) as warnings:
-                delete(etag='"v1"', match_condition=condition)
-            assert len(warnings) == 2
-            settings = execute.call_args.args[0].settings.item
-            assert (settings.if_match, settings.if_none_match) == expected
 
+        # Deleting all items in a partition does not support conditions, so any
+        # condition fails before a request is sent.
         execute.reset_mock()
-        with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="without 'match_condition'"):
-            delete(etag='"v1"')
+        for kwargs, kind in (
+            ({"etag": '"v1"', "match_condition": MatchConditions.IfNotModified}, "If-Match"),
+            ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, "If-None-Match"),
+            ({"etag": '"v1"'}, "If-Match"),
+        ):
+            with pytest.raises(
+                TypeError, match=rf"delete_all_items_by_partition_key\(\) does not support {kind} conditions"
+            ):
+                delete(**kwargs)
         execute.assert_not_called()
     finally:
         closed = client.close()
@@ -978,9 +978,9 @@ def test_partition_delete_requires_native_export_rust(module, missing_module, mo
 
 
 def test_client_without_credential_raises_rust():
-    """Creating a client with no credential raises ValueError."""
-    with pytest.raises(ValueError, match="master-key credential"):
-        make_backend(url="https://x.documents.azure.com", credential=None)
+    """Creating a client with no credential raises TypeError."""
+    with pytest.raises(TypeError, match="master-key credential"):
+        make_adapter(url="https://x.documents.azure.com", credential=None)
 
 
 # ---------------------------------------------------------------------------
@@ -2427,11 +2427,11 @@ def test_create_item_reply_is_returned_as_dict_rust(monkeypatch):
     """A successful create_item reply is returned as a dict, so the caller reads
     fields by key (like ``result["_etag"]``).
 
-    The fake adapter is a real CosmosBackend subclass, so the item helper follows
+    The fake adapter is a real CosmosAdapter subclass, so the item helper follows
     its normal steps: build the request, call execute, then read the reply.
     """
 
-    class _FakeAdapter(CosmosBackend):
+    class _FakeAdapter(CosmosAdapter):
         """Return a fixed response while recording the prepared request."""
 
         name = BACKEND_NAME_RUST
@@ -2572,9 +2572,9 @@ def test_client_config_cannot_be_changed_rust():
 
 
 def test_factory_passes_preferred_locations_to_adapter_rust():
-    """make_backend puts preferred_locations into the adapter's client config.
+    """make_adapter puts preferred_locations into the adapter's client config.
     With no locations, the config is None."""
-    with_locations = make_backend(
+    with_locations = make_adapter(
         url="https://x.documents.azure.com",
         credential="k",
         preferred_locations=["West US", "East US"],
@@ -2584,7 +2584,7 @@ def test_factory_passes_preferred_locations_to_adapter_rust():
         preferred_locations=("West US", "East US")
     )
 
-    without_locations = make_backend(
+    without_locations = make_adapter(
         url="https://y.documents.azure.com", credential="k"
     )
     assert isinstance(without_locations, BindingAdapter)
@@ -2593,7 +2593,7 @@ def test_factory_passes_preferred_locations_to_adapter_rust():
 
 def test_async_factory_passes_preferred_locations_to_adapter_rust():
     """The async factory carries preferred_locations the same way."""
-    adapter = make_async_backend(
+    adapter = make_async_adapter(
         url="https://x.documents.azure.com",
         credential="k",
         preferred_locations=["West US"],
@@ -2605,11 +2605,11 @@ def test_async_factory_passes_preferred_locations_to_adapter_rust():
 
 
 def test_factory_passes_runtime_to_adapter_rust():
-    """make_backend gives the adapter the runtime that was passed in. Connection
+    """make_adapter gives the adapter the runtime that was passed in. Connection
     settings such as timeouts stay on the runtime, so the client config stays None."""
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
         connection_timeout=2.5, data_http_request_timeout=45))
-    adapter = make_backend(
+    adapter = make_adapter(
         url="https://timeouts-sync.documents.azure.com",
         credential="k",
         runtime=runtime,
@@ -2621,11 +2621,11 @@ def test_factory_passes_runtime_to_adapter_rust():
 
 
 def test_async_factory_passes_runtime_to_adapter_rust():
-    """make_async_backend also gives the adapter the runtime that was passed in,
+    """make_async_adapter also gives the adapter the runtime that was passed in,
     and the client config stays None."""
     runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(
         connection_timeout=1.5, data_http_request_timeout=30))
-    adapter = make_async_backend(
+    adapter = make_async_adapter(
         url="https://timeouts-async.documents.azure.com",
         credential="k",
         runtime=runtime,
@@ -3072,9 +3072,9 @@ def test_clients_keep_read_consistency_strategy_rust(module, strategy):
 
 
 def test_factory_passes_all_settings_to_adapter_rust():
-    """make_backend puts every supported client setting into the adapter's
+    """make_adapter puts every supported client setting into the adapter's
     client config."""
-    adapter = make_backend(
+    adapter = make_adapter(
         url="https://x.documents.azure.com",
         credential="k",
         excluded_locations=["Central US"],
@@ -3097,7 +3097,7 @@ def test_factory_passes_all_settings_to_adapter_rust():
 
 def test_async_factory_passes_all_settings_to_adapter_rust():
     """The async factory carries the same settings the same way."""
-    adapter = make_async_backend(
+    adapter = make_async_adapter(
         url="https://x.documents.azure.com",
         credential="k",
         excluded_locations=["Central US", "East US"],
@@ -3364,9 +3364,9 @@ def test_resolve_credential_permission_list_is_rejected_rust():
 
 
 def test_factory_passes_sync_token_credential_to_adapter_rust():
-    """make_backend gives the adapter the sync token credential and no account key."""
+    """make_adapter gives the adapter the sync token credential and no account key."""
     credential = _SyncTokenCredential()
-    adapter = make_backend(
+    adapter = make_adapter(
         url="https://x.documents.azure.com",
         credential=credential,
     )
@@ -3378,7 +3378,7 @@ def test_factory_passes_sync_token_credential_to_adapter_rust():
 def test_async_factory_passes_sync_token_credential_to_adapter_rust():
     """The async factory carries a sync token credential the same way."""
     credential = _SyncTokenCredential()
-    adapter = make_async_backend(
+    adapter = make_async_adapter(
         url="https://x.documents.azure.com",
         credential=credential,
     )
@@ -3388,20 +3388,20 @@ def test_async_factory_passes_sync_token_credential_to_adapter_rust():
 
 
 def test_factory_rejects_async_token_credential_rust():
-    """make_backend (used by the sync client) raises TypeError for an async credential."""
+    """make_adapter (used by the sync client) raises TypeError for an async credential."""
     credential = _AsyncTokenCredential()
     with pytest.raises(TypeError, match="Synchronous CosmosClient"):
-        make_backend(
+        make_adapter(
             url="https://x.documents.azure.com",
             credential=credential,
         )
 
 
 def test_async_factory_keeps_async_credential_rust():
-    """make_async_backend keeps an async credential as it is, even when no event loop
+    """make_async_adapter keeps an async credential as it is, even when no event loop
     is running yet."""
     credential = _AsyncTokenCredential()
-    adapter = make_async_backend(
+    adapter = make_async_adapter(
         url="https://x.documents.azure.com",
         credential=credential,
     )
@@ -3461,7 +3461,7 @@ def test_async_token_credential_is_sent_when_handle_opens_rust(monkeypatch):
 def _make_container_with_adapter(adapter):
     """Build a ContainerProxy that uses the given adapter and a fake connection."""
     fake_connection = MagicMock()
-    fake_connection._backend = adapter
+    fake_connection._adapter = adapter
     return ContainerProxy(fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(adapter))
 
 
@@ -3510,10 +3510,10 @@ def test_async_container_call_reaches_compiled_module_rust(monkeypatch):
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
 
     fake_connection = MagicMock()
-    fake_connection._backend = _new_async_adapter()
+    fake_connection._adapter = _new_async_adapter()
     try:
         container = AsyncContainerProxy(
-            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._adapter)
         )
 
         async def _run():
@@ -3522,7 +3522,7 @@ def test_async_container_call_reaches_compiled_module_rust(monkeypatch):
 
         asyncio.run(_run())
     finally:
-        asyncio.run(fake_connection._backend.close())
+        asyncio.run(fake_connection._adapter.close())
 
 
 # read_feed_ranges and feed_range_from_partition_key, called on the container.
@@ -3617,10 +3617,10 @@ def test_async_container_read_feed_ranges_sends_request_rust(monkeypatch):
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
 
     fake_connection = MagicMock()
-    fake_connection._backend = _new_async_adapter()
+    fake_connection._adapter = _new_async_adapter()
     try:
         container = AsyncContainerProxy(
-            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._adapter)
         )
 
         async def _run():
@@ -3635,7 +3635,7 @@ def test_async_container_read_feed_ranges_sends_request_rust(monkeypatch):
         assert sent_request.container_link == "dbs/test/colls/test"
         assert sent_request.body_bytes == b'{"forceRefresh":true}'
     finally:
-        asyncio.run(fake_connection._backend.close())
+        asyncio.run(fake_connection._adapter.close())
 
 
 def test_async_container_read_feed_ranges_with_unsupported_option_raises_rust(monkeypatch):
@@ -3653,10 +3653,10 @@ def test_async_container_read_feed_ranges_with_unsupported_option_raises_rust(mo
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
 
     fake_connection = MagicMock()
-    fake_connection._backend = _new_async_adapter()
+    fake_connection._adapter = _new_async_adapter()
     try:
         container = AsyncContainerProxy(
-            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._adapter)
         )
         container._get_properties_with_options = AsyncMock(return_value={})
         setattr(
@@ -3678,7 +3678,7 @@ def test_async_container_read_feed_ranges_with_unsupported_option_raises_rust(mo
         assert fake_module.read_feed_ranges_async.await_count == 0
         container._get_properties_with_options.assert_not_called()
     finally:
-        asyncio.run(fake_connection._backend.close())
+        asyncio.run(fake_connection._adapter.close())
 
 
 def test_async_container_read_feed_ranges_reply_without_ranges_raises_rust(monkeypatch):
@@ -3689,10 +3689,10 @@ def test_async_container_read_feed_ranges_reply_without_ranges_raises_rust(monke
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
 
     fake_connection = MagicMock()
-    fake_connection._backend = _new_async_adapter()
+    fake_connection._adapter = _new_async_adapter()
     try:
         container = AsyncContainerProxy(
-            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._adapter)
         )
 
         async def _run():
@@ -3701,7 +3701,7 @@ def test_async_container_read_feed_ranges_reply_without_ranges_raises_rust(monke
         with pytest.raises(ValueError, match="nonempty list of feed ranges"):
             asyncio.run(_run())
     finally:
-        asyncio.run(fake_connection._backend.close())
+        asyncio.run(fake_connection._adapter.close())
 
 
 def test_container_feed_range_from_partition_key_sends_request_rust(monkeypatch):
@@ -3832,10 +3832,10 @@ def test_async_container_feed_range_from_partition_key_sends_request_rust(monkey
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
 
     fake_connection = MagicMock()
-    fake_connection._backend = _new_async_adapter()
+    fake_connection._adapter = _new_async_adapter()
     try:
         container = AsyncContainerProxy(
-            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._adapter)
         )
 
         async def _run():
@@ -3852,7 +3852,7 @@ def test_async_container_feed_range_from_partition_key_sends_request_rust(monkey
         assert partition_key_header_text(sent_request) == '["pk-a"]'
         assert sent_request.body_bytes == b""
     finally:
-        asyncio.run(fake_connection._backend.close())
+        asyncio.run(fake_connection._adapter.close())
 
 
 def test_async_container_feed_range_from_partition_key_reply_without_range_raises_rust(monkeypatch):
@@ -3865,10 +3865,10 @@ def test_async_container_feed_range_from_partition_key_reply_without_range_raise
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
 
     fake_connection = MagicMock()
-    fake_connection._backend = _new_async_adapter()
+    fake_connection._adapter = _new_async_adapter()
     try:
         container = AsyncContainerProxy(
-            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._adapter)
         )
 
         async def _run():
@@ -3877,7 +3877,7 @@ def test_async_container_feed_range_from_partition_key_reply_without_range_raise
         with pytest.raises(ValueError, match="did not contain a valid feed range"):
             asyncio.run(_run())
     finally:
-        asyncio.run(fake_connection._backend.close())
+        asyncio.run(fake_connection._adapter.close())
 
 
 def test_async_container_feed_range_from_none_partition_key_value_rust(monkeypatch):
@@ -3895,10 +3895,10 @@ def test_async_container_feed_range_from_none_partition_key_value_rust(monkeypat
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
 
     fake_connection = MagicMock()
-    fake_connection._backend = _new_async_adapter()
+    fake_connection._adapter = _new_async_adapter()
     try:
         container = AsyncContainerProxy(
-            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._adapter)
         )
         container._get_properties = AsyncMock(
             return_value={"partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2, "systemKey": True}}
@@ -3916,7 +3916,7 @@ def test_async_container_feed_range_from_none_partition_key_value_rust(monkeypat
         sent_request = fake_module.feed_range_from_partition_key_async.await_args.args[1]
         assert partition_key_header_text(sent_request) == "[]"
     finally:
-        asyncio.run(fake_connection._backend.close())
+        asyncio.run(fake_connection._adapter.close())
 
 
 def test_async_container_feed_range_from_empty_list_partition_key_rust(monkeypatch):
@@ -3934,10 +3934,10 @@ def test_async_container_feed_range_from_empty_list_partition_key_rust(monkeypat
     monkeypatch.setattr("azure.cosmos.aio._backend.binding_adapter._rust_module", fake_module)
 
     fake_connection = MagicMock()
-    fake_connection._backend = _new_async_adapter()
+    fake_connection._adapter = _new_async_adapter()
     try:
         container = AsyncContainerProxy(
-            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._backend)
+            fake_connection, "dbs/test", "test", _client_context=CosmosClientContext(fake_connection._adapter)
         )
         container._get_properties_with_options = AsyncMock(
             return_value={
@@ -3957,7 +3957,7 @@ def test_async_container_feed_range_from_empty_list_partition_key_rust(monkeypat
         sent_request = fake_module.feed_range_from_partition_key_async.await_args.args[1]
         assert partition_key_header_text(sent_request) == "[[]]"
     finally:
-        asyncio.run(fake_connection._backend.close())
+        asyncio.run(fake_connection._adapter.close())
 
 
 # ---------------------------------------------------------------------------
@@ -4105,23 +4105,23 @@ def test_async_close_twice_releases_handle_once_rust(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Bad client inputs raise a clear ValueError when the client is created.
+# Bad client inputs raise a clear error when the client is created.
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("arg_name", ["preferred_locations", "excluded_locations"])
 def test_client_config_rejects_single_string_region_rust(arg_name):
     """A single string such as ``"West US"`` for preferred_locations or excluded_locations
-    raises ValueError. Without this check, the string would be split into one region per
+    raises TypeError. Without this check, the string would be split into one region per
     letter."""
-    with pytest.raises(ValueError, match=r"list of region names, such as \['West US'\], not a single string"):
+    with pytest.raises(TypeError, match=r"list of region names, such as \['West US'\], not a single string"):
         build_client_config(**{arg_name: "West US"})
 
 
 @pytest.mark.parametrize("arg_name", ["preferred_locations", "excluded_locations"])
 def test_client_config_rejects_bytes_region_rust(arg_name):
     """Bytes such as ``b"West US"`` are rejected the same way."""
-    with pytest.raises(ValueError, match=r"list of region names, such as \['West US'\], not a single string"):
+    with pytest.raises(TypeError, match=r"list of region names, such as \['West US'\], not a single string"):
         build_client_config(**{arg_name: b"West US"})
 
 
@@ -4131,11 +4131,21 @@ def test_client_config_accepts_one_region_in_a_list_rust():
     assert config == PreparedClientConfig(preferred_locations=("West US",))
 
 
-@pytest.mark.parametrize("bad_master_key", [None, 123, b"key", {"k": "v"}, "", "   "])
-def test_resolve_credential_rejects_bad_master_key_in_dict_rust(bad_master_key):
-    """A ``{"masterKey": ...}`` dict whose key is empty, blank or not a string raises
-    ValueError."""
-    with pytest.raises(ValueError, match="'masterKey' entry to be a non-empty string"):
+@pytest.mark.parametrize(
+    "bad_master_key, error, message",
+    [
+        (None, TypeError, "'masterKey' entry to be a string"),
+        (123, TypeError, "'masterKey' entry to be a string"),
+        (b"key", TypeError, "'masterKey' entry to be a string"),
+        ({"k": "v"}, TypeError, "'masterKey' entry to be a string"),
+        ("", ValueError, "'masterKey' entry to be a non-empty string"),
+        ("   ", ValueError, "'masterKey' entry to be a non-empty string"),
+    ],
+)
+def test_resolve_credential_rejects_bad_master_key_in_dict_rust(bad_master_key, error, message):
+    """A ``{"masterKey": ...}`` dict whose key is not a string raises TypeError. A key
+    that is an empty or blank string raises ValueError."""
+    with pytest.raises(error, match=message):
         resolve_credential({"masterKey": bad_master_key})
 
 
@@ -4149,11 +4159,11 @@ def test_resolve_credential_rejects_blank_account_key_rust(blank_key):
 def test_resolve_credential_generator_gets_general_error_rust():
     """An object that can be looped over but is not a list (here a generator) is not
     treated as a list of permissions. It gets the general "unsupported credential"
-    ValueError."""
+    TypeError."""
     def _generator():
         yield {"id": "perm"}
 
-    with pytest.raises(ValueError, match="requires a master-key credential"):
+    with pytest.raises(TypeError, match="requires a master-key credential"):
         resolve_credential(_generator())
 
 
@@ -4361,21 +4371,21 @@ class _FakeAsyncCredential:
 
 
 @pytest.mark.parametrize(
-    "bad_kwargs",
+    "bad_kwargs, error",
     [
-        {"read_consistency_strategy": "Unknown"},
-        {"operation_timeout": 0.5},
-        {"preferred_locations": "West US"},
+        ({"read_consistency_strategy": "Unknown"}, ValueError),
+        ({"operation_timeout": 0.5}, ValueError),
+        ({"preferred_locations": "West US"}, TypeError),
     ],
 )
-def test_failed_async_client_creation_leaves_no_token_helper_rust(bad_kwargs):
+def test_failed_async_client_creation_leaves_no_token_helper_rust(bad_kwargs, error):
     """When creating an async client fails because of a bad setting, no token helper is
     left behind for its credential."""
     from azure.cosmos._backend import _async_credential_bridge as token_helper_module
 
     credential = _FakeAsyncCredential()
-    with pytest.raises(ValueError):
-        make_async_backend(
+    with pytest.raises(error):
+        make_async_adapter(
             url="https://failed-create.documents.azure.com",
             credential=credential,
             **bad_kwargs,

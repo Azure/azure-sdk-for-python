@@ -16,7 +16,7 @@ import uuid
 
 import pytest
 
-from common._rust_checks import backend_name
+from common._rust_checks import adapter_name
 from config.provisioning import create_owned_container
 from common.throughput_fixtures import owned_database
 
@@ -89,7 +89,7 @@ def _make_variant_container_fixture(variant_database, request):
 
 def observe_rust_create(monkeypatch, client, *, asynchronous=False):
     """Wrap the Rust create function so tests can count calls and inspect their arguments."""
-    assert backend_name(client) == "rust"
+    assert adapter_name(client) == "rust"
     from azure.cosmos import _rust
 
     name = "create_item_async" if asynchronous else "create_item"

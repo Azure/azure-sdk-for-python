@@ -77,10 +77,6 @@ def test_unsupported_read_arguments_fail_before_sending_rust(
 @pytest.mark.parametrize("name,internal,value", [
     ("connection_timeout", "connection_timeout", 5),
     ("retry_write", "retry_write", 1),
-    ("initial_headers", "initialHeaders", {"Accept": "custom"}),
-    ("initial_headers", "initialHeaders", {"Cache-Control": "custom"}),
-    ("initial_headers", "initialHeaders", {"uSeR-aGeNt": "custom"}),
-    ("initial_headers", "initialHeaders", {"x-ms-version": "custom"}),
 ])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 def test_unsupported_read_settings_raise_type_error_rust(point_read, name, internal, value, source):
@@ -91,6 +87,17 @@ def test_unsupported_read_settings_raise_type_error_rust(point_read, name, inter
     assert point_read.compiled_calls == 0
     point_read.connection.ReadItem.assert_not_called()
     point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "uSeR-aGeNt", "x-ms-version"])
+def test_read_passes_standard_headers_on_rust(point_read, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the request instead of being rejected.
+    """
+    assert point_read.call("item", "pk", initial_headers={header: "custom"})["id"] == "item"
+    assert point_read.compiled_calls == 1
+    assert wire_headers(point_read.prepared)[header.lower()] == "custom"
+    point_read.connection.ReadItem.assert_not_called()
 
 
 @pytest.mark.parametrize("header", ["x-ms-documentdb-populatequerymetrics", "X-MS-MAX-ITEM-COUNT"])
@@ -182,12 +189,19 @@ def test_invalid_conditions_fail_before_container_lookup_rust(point_read, kwargs
     assert point_read.events == []
 
 
-@pytest.mark.parametrize("condition", [MatchConditions.IfPresent, MatchConditions.IfMissing])
+@pytest.mark.parametrize("condition, message", [
+    # read_item supports only If-None-Match, so IfPresent (an If-Match condition) is rejected first.
+    (MatchConditions.IfPresent, r"read_item\(\) does not support If-Match conditions"),
+    (MatchConditions.IfMissing, "etag cannot be combined with IfPresent or IfMissing"),
+])
 @pytest.mark.parametrize("etag", ['"v1"', "", False, 0])
-def test_etag_with_existence_condition_fails_before_sending_rust(point_read, condition, etag):
+def test_etag_with_existence_condition_fails_before_sending_rust(point_read, condition, message, etag):
+    if not isinstance(etag, str):
+        # An ETag must be a string, so that error is raised first.
+        message = "'etag' must be a string"
     options = {"initialHeaders": {"x-customer": "kept"}}
     hook = MagicMock()
-    with pytest.raises(TypeError, match="etag cannot be combined with IfPresent or IfMissing"):
+    with pytest.raises(TypeError, match=message):
         point_read.call(
             "item", "pk", etag=etag, match_condition=condition,
             request_options=options, response_hook=hook,
@@ -200,18 +214,15 @@ def test_etag_with_existence_condition_fails_before_sending_rust(point_read, con
     point_read.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
-@pytest.mark.parametrize("condition,etag,kind,value", [
-    (MatchConditions.IfModified, '"v1"', "IfNoneMatch", '"v1"'),
-    (MatchConditions.IfNotModified, '"v1"', "IfMatch", '"v1"'),
-    (MatchConditions.IfMissing, None, "IfNoneMatch", "*"),
-    (MatchConditions.IfPresent, None, "IfMatch", "*"),
+@pytest.mark.parametrize("condition,etag,value", [
+    (MatchConditions.IfModified, '"v1"', '"v1"'),
+    (MatchConditions.IfMissing, None, "*"),
 ])
-def test_conditions_and_options_are_isolated_rust(point_read, condition, etag, kind, value):
-    """Each match condition maps to the right header, and the caller's dict is left alone.
+def test_conditions_and_options_are_isolated_rust(point_read, condition, etag, value):
+    """Each supported match condition maps to the right header, and the caller's dict is left alone.
 
-    ``IfModified``/``IfMissing`` become ``If-None-Match``;
-    ``IfNotModified``/``IfPresent`` become ``If-Match``; the two "existence"
-    conditions use ``*``. The ``request_options`` dict the customer passed in
+    ``IfModified`` and ``IfMissing`` become ``If-None-Match``; ``IfMissing``
+    uses ``*``. The ``request_options`` dict the customer passed in
     must come back unchanged, because customers reuse one options dict across
     many calls and a mutation would leak a condition into later reads.
     """
@@ -220,8 +231,27 @@ def test_conditions_and_options_are_isolated_rust(point_read, condition, etag, k
     assert supplied == {"initialHeaders": {"x-customer": "kept"}}
     assert result["id"] == "item"
     headers = CaseInsensitiveDict(wire_headers(point_read.prepared))
-    assert headers["if-match" if kind == "IfMatch" else "if-none-match"] == value
+    assert headers["if-none-match"] == value
+    assert "if-match" not in headers
     assert headers["x-customer"] == "kept"
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"etag": '"v1"', "match_condition": MatchConditions.IfNotModified},
+    {"match_condition": MatchConditions.IfPresent},
+    {"if_match": '"v1"'},
+    {"request_options": {"accessCondition": {"type": "IfMatch", "condition": '"v1"'}}},
+    {"initial_headers": {"If-Match": '"v1"'}},
+])
+def test_if_match_is_rejected_before_sending_rust(point_read, kwargs):
+    """read_item supports only If-None-Match, so an If-Match condition fails before any request is sent."""
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match conditions"):
+        point_read.call("item", "pk", response_hook=hook, **kwargs)
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    hook.assert_not_called()
+    point_read.connection.ReadItem.assert_not_called()
 
 
 @pytest.mark.parametrize("status", [200, 304])
@@ -429,18 +459,19 @@ def test_service_412_is_preserved_and_does_not_invoke_success_hook_rust(point_re
     point_read.status = 412
     hook = MagicMock()
     with pytest.raises(CosmosAccessConditionFailedError):
-        point_read.call("item", "pk", etag='"old"', match_condition=MatchConditions.IfNotModified,
+        point_read.call("item", "pk", etag='"old"', match_condition=MatchConditions.IfModified,
                         response_hook=hook)
     hook.assert_not_called()
 
 
-def test_stale_if_match_does_not_invent_local_412_rust(point_read):
-    """Pass through the fixture's successful read despite a stale supplied etag.
+def test_old_if_none_match_etag_does_not_invent_local_result_rust(point_read):
+    """Pass through the fixture's successful read when an older etag is supplied.
 
-    The fake response supplies the current etag. This checks that Python does
-    not invent a 412, not how a real service evaluates the precondition.
+    The fake response supplies the current etag. This checks that the SDK
+    returns the service's reply as-is and does not compare etags itself, not
+    how a real service evaluates the condition.
     """
-    result = point_read.call("item", "pk", etag='"old"', match_condition=MatchConditions.IfNotModified)
+    result = point_read.call("item", "pk", etag='"old"', match_condition=MatchConditions.IfModified)
     assert result["id"] == "item"
     assert result.get_response_headers()["etag"] == '"current"'
 
@@ -453,8 +484,11 @@ def test_invalid_timeout_fails_before_container_lookup_rust(point_read, timeout)
     wrong type, NaN and infinity cannot be compared against a clock, and
     huge integers overflow the driver's duration type. All are caught before
     any request so the customer never gets a confusing transport error.
+    Booleans and strings raise ``TypeError``; the other values raise
+    ``ValueError``.
     """
-    with pytest.raises(ValueError, match="timeout"):
+    error = TypeError if isinstance(timeout, (bool, str)) else ValueError
+    with pytest.raises(error, match="timeout"):
         point_read.call("item", "pk", timeout=timeout)
     assert point_read.events == []
 

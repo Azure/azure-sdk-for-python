@@ -32,7 +32,9 @@ from azure.cosmos._backend.request_settings import (
 )
 from azure.cosmos._backend.binding_adapter import build_binding_request_from_page as sync_page
 from azure.cosmos.aio._backend.binding_adapter import build_binding_request_from_page as async_page
-from azure.cosmos._helpers._request_settings import build_request_headers_and_settings
+from azure.cosmos._helpers._request_settings import (
+    OPTION_FIELDS, OPTION_HEADER_NAMES, build_request_headers_and_settings,
+)
 
 
 _SETTINGS_TYPES = (
@@ -472,17 +474,42 @@ def test_customer_headers_and_typed_service_values_remain_separate_rust():
     assert settings.session_token == "session"
 
 
-def test_later_raw_condition_retains_existing_point_precedence_rust():
-    """A raw If-Match header that comes after the write condition is sent as given.
+@pytest.mark.parametrize("initial_first", [False, True])
+def test_access_condition_wins_over_a_raw_condition_header_in_either_order_rust(initial_first):
+    """The accessCondition option wins over an If-Match header for the same condition.
 
-    In that case the typed if_match field stays empty.
+    Both orders are checked. The header is dropped, so only one value is sent.
     """
-    headers, settings = build_request_headers_and_settings({
-        "accessCondition": {"type": "IfMatch", "condition": "typed"},
-        "initialHeaders": {"IF-MATCH": "later"},
-    })
-    assert headers == {"if-match": "later"}
-    assert settings.item.if_match is None
+    values = [
+        ("accessCondition", {"type": "IfMatch", "condition": "typed"}),
+        ("initialHeaders", {"IF-MATCH": "raw"}),
+    ]
+    headers, settings = build_request_headers_and_settings(dict(reversed(values) if initial_first else values))
+    assert headers == {}
+    assert settings.item.if_match == "typed"
+
+
+@pytest.mark.parametrize("header, field", [
+    ("x-ms-session-token", "session_token"), ("x-ms-activity-id", "activity_id"),
+])
+def test_last_raw_key_wins_when_the_same_header_is_given_in_different_cases_rust(header, field):
+    """Raw header keys in the options follow the same rule as headers: the last one wins."""
+    headers, settings = build_request_headers_and_settings({header: "first", header.upper(): "last"})
+    assert headers == {}
+    assert getattr(settings, field) == "last"
+
+
+@pytest.mark.parametrize("order", [
+    ("sessionToken", "x-ms-session-token", "X-MS-SESSION-TOKEN"),
+    ("x-ms-session-token", "sessionToken", "X-MS-SESSION-TOKEN"),
+    ("x-ms-session-token", "X-MS-SESSION-TOKEN", "sessionToken"),
+])
+def test_session_token_option_wins_over_raw_keys_in_any_order_rust(order):
+    """The session_token option wins over raw session-token keys, wherever it comes in the options."""
+    options = {key: ("named" if key == "sessionToken" else f"raw {index}") for index, key in enumerate(order)}
+    headers, settings = build_request_headers_and_settings(options)
+    assert headers == {}
+    assert settings.session_token == "named"
 
 
 @pytest.mark.parametrize("condition", [None, 42, False])
@@ -510,6 +537,49 @@ def test_explicit_activity_and_session_win_over_nested_headers_rust(wire, field,
     headers, settings = build_request_headers_and_settings(dict(reversed(values) if initial_first else values))
     assert headers == {}
     assert getattr(settings, field) == "explicit"
+
+
+_NAMED_OPTION_VALUES = {
+    "priorityLevel": "Low",
+    "disableRUPerMinuteUsage": True, "enableCrossPartitionQuery": True, "enableScanInQuery": True,
+    "enableScriptLogging": True, "isQueryPlanRequest": True, "offerEnableRUPerMinuteThroughput": True,
+    "populateIndexMetrics": True, "populatePartitionKeyRangeStatistics": True,
+    "populateQueryAdvice": True, "populateQueryMetrics": True, "populateQuotaInfo": True,
+    "indexingDirective": 5, "maxItemCount": 5, "throughputBucket": 5, "maxIntegratedCacheStaleness": 5,
+    "offerThroughput": 5, "responseContinuationTokenLimitInKb": 5,
+}
+
+
+@pytest.mark.parametrize("option, in_initial_headers", [
+    (option, in_initial_headers)
+    for option in sorted(OPTION_HEADER_NAMES)
+    for in_initial_headers in (True, False)
+    if in_initial_headers or OPTION_HEADER_NAMES[option].startswith("x-ms-")
+])
+@pytest.mark.parametrize("header_first", [False, True])
+def test_named_option_wins_over_the_same_header_in_either_order_rust(option, in_initial_headers, header_first):
+    """An option set by name beats the same header, whatever the order.
+
+    The header is checked inside initialHeaders and, for x-ms- headers, as a
+    plain options key. It is dropped, so the request carries only the named value.
+    """
+    value = _NAMED_OPTION_VALUES.get(option, "named")
+    header = OPTION_HEADER_NAMES[option]
+    raw = ("initialHeaders", {header.upper(): "raw"}) if in_initial_headers else (header, "raw")
+    values = [(option, value), raw]
+    headers, settings = build_request_headers_and_settings(dict(reversed(values) if header_first else values))
+    group, field = OPTION_FIELDS[option]
+    assert header not in headers
+    assert getattr(settings if group == "" else getattr(settings, group), field) == value
+
+
+@pytest.mark.parametrize("header_first", [False, True])
+def test_named_option_set_to_none_leaves_the_header_rust(header_first):
+    """An option set to None is not set, so the header in initialHeaders is kept."""
+    values = [("maxItemCount", None), ("initialHeaders", {"x-ms-max-item-count": "7"})]
+    headers, settings = build_request_headers_and_settings(dict(reversed(values) if header_first else values))
+    assert headers == {"x-ms-max-item-count": "7"}
+    assert settings.query.max_item_count is None
 
 
 @pytest.mark.parametrize("adapter", [sync_page, async_page])

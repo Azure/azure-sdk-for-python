@@ -262,6 +262,71 @@ def test_container_create_rejects_obsolete_options_in_option_dicts_rust(
     hook.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"no_response": True},
+        {"no_response": False},
+        {"no_response": None},
+        {"request_options": {"responsePayloadOnWriteDisabled": True}},
+        {"feed_options": {"no_response": False}},
+    ],
+)
+def test_container_create_rejects_no_response_rust(container_create_validation_case, kwargs):
+    """``no_response`` raises ``TypeError`` for every value, because the service
+    always returns the container's properties.
+
+    This covers the keyword and the option inside ``request_options`` or
+    ``feed_options``. Nothing is sent, no settings are cached, the response hook is
+    not called, and the caller's arguments are not changed.
+    """
+    case = container_create_validation_case
+    kwargs_before = deepcopy(kwargs)
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=rf"^{case.method}\(\) does not support the 'no_response' option"):
+        _call_container_create(
+            case, "c1", PartitionKey(path="/pk"), method=case.method, response_hook=hook, **kwargs
+        )
+    assert kwargs == kwargs_before
+    case.sender.execute.assert_not_called()
+    case.connection.CreateContainer.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
+    hook.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"max_item_count": 2},
+        {"max_item_count": None},
+        {"max_item_count": -1},
+        {"request_options": {"maxItemCount": 2}},
+        {"feed_options": {"max_item_count": None}},
+        {"request_options": {}, "feed_options": {"maxItemCount": 2}},
+    ],
+)
+def test_container_create_rejects_max_item_count_rust(container_create_validation_case, kwargs):
+    """``max_item_count`` raises ``TypeError`` for every value, because creating a
+    container returns no pages.
+
+    This covers the keyword and the option inside ``request_options`` or
+    ``feed_options``. Nothing is sent, the response hook is not called, and the
+    caller's arguments are not changed.
+    """
+    case = container_create_validation_case
+    kwargs_before = deepcopy(kwargs)
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=rf"^{case.method}\(\) does not support the 'max_item_count' option"):
+        _call_container_create(
+            case, "c1", PartitionKey(path="/pk"), method=case.method, response_hook=hook, **kwargs
+        )
+    assert kwargs == kwargs_before
+    case.sender.execute.assert_not_called()
+    case.connection.CreateContainer.assert_not_called()
+    case.client_context.container_metadata.set_properties.assert_not_called()
+    hook.assert_not_called()
+
+
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
 def test_container_create_rejects_non_callable_hook_before_sending_rust(
     container_create_validation_case, hook
@@ -635,9 +700,9 @@ def test_empty_body_create_reads_container_only_when_properties_requested_rust(
     settings and request charge.
 
     Both requests share one deadline, whether it comes from ``timeout``, the client
-    default, or is not set. The follow-up read does not send the create's match
-    condition. The response hook is called once, with the create's headers and an
-    empty body. Container settings are cached only when they were read.
+    default, or is not set. Neither request carries a match condition. The response
+    hook is called once, with the create's headers and an empty body. Container
+    settings are cached only when they were read.
     """
     case = empty_body_create_case
     kwargs = {"timeout": 5} if timeout_source == "call" else {}
@@ -651,7 +716,6 @@ def test_empty_body_create_reads_container_only_when_properties_requested_rust(
         case,
         "c1",
         PartitionKey("/pk"),
-        match_condition=MatchConditions.IfMissing,
         return_properties=return_properties,
         response_hook=hook,
         **kwargs,
@@ -689,8 +753,7 @@ def test_empty_body_create_follow_up_read_keeps_read_settings_rust(
     """The follow-up read keeps the read settings from the create call: excluded
     regions, priority, throughput bucket and custom headers.
 
-    It drops the create-only settings: ``no_response``, the match condition and
-    the throughput. Covered: settings given as keywords and inside
+    It drops the throughput, which only applies to the create. The settings are checked when given as keywords and inside
     ``request_options`` or ``feed_options``, with fixed and autoscale throughput.
     The caller's options are not changed.
     """
@@ -702,8 +765,6 @@ def test_empty_body_create_follow_up_read_keeps_read_settings_rust(
             "priority": "Low",
             "throughput_bucket": 7,
             "initial_headers": headers,
-            "no_response": True,
-            "match_condition": MatchConditions.IfMissing,
         }
     else:
         supplied = {
@@ -712,8 +773,6 @@ def test_empty_body_create_follow_up_read_keeps_read_settings_rust(
                 "priorityLevel": "Low",
                 "throughputBucket": 7,
                 "initialHeaders": headers,
-                "responsePayloadOnWriteDisabled": True,
-                "accessCondition": {"type": "IfNoneMatch", "condition": "*"},
             }
         }
     supplied_before = deepcopy(supplied)
@@ -743,10 +802,9 @@ def test_empty_body_create_follow_up_read_keeps_read_settings_rust(
         assert request.settings.priority == "Low"
         assert request.settings.throughput_bucket == 7
         assert wire_headers(request)["x-alpha-trace"] == "create-flow"
-    assert create.settings.no_response is True
-    assert read.settings.no_response is None
-    assert wire_headers(create)["if-none-match"] == "*"
-    assert "if-none-match" not in wire_headers(read)
+    for request in (create, read):
+        assert "if-none-match" not in wire_headers(request)
+        assert "if-match" not in wire_headers(request)
     throughput_header = (
         "x-ms-cosmos-offer-autopilot-settings" if autoscale else "x-ms-offer-throughput"
     )
@@ -761,17 +819,14 @@ def test_empty_body_create_follow_up_read_keeps_read_settings_rust(
 def test_empty_body_create_follow_up_read_keeps_only_custom_headers_rust(
     empty_body_create_case, header_source
 ):
-    """Match headers and throughput headers given in ``initial_headers`` or
-    ``request_options`` are sent on the create but not on the follow-up read,
-    whatever their letter case.
+    """Throughput headers given in ``initial_headers`` or ``request_options`` are
+    sent on the create but not on the follow-up read, whatever their letter case.
 
     A custom header such as ``x-ms-alpha-trace`` is sent on both. The caller's
     headers are not changed.
     """
     case = empty_body_create_case
     headers = {
-        "If-Match": '"old"',
-        "IF-NONE-MATCH": "*",
         "X-MS-OFFER-THROUGHPUT": "400",
         "X-MS-COSMOS-OFFER-AUTOPILOT-SETTINGS": '{"maxThroughput":4000}',
         "X-MS-OFFER-TYPE": "S3",
@@ -822,7 +877,6 @@ def test_empty_body_create_read_failure_does_not_resend_create_rust(empty_body_c
             case,
             "c1",
             PartitionKey("/pk"),
-            match_condition=MatchConditions.IfMissing,
             return_properties=True,
             response_hook=hook,
             timeout=5,
@@ -1046,7 +1100,6 @@ def test_container_create_gsi_invalid_timeout_prevents_lookup_rust(
         {"connection_timeout": 1},
         {"connection_timeout": None},
         {"unknown_option": True},
-        {"initial_headers": {"User-Agent": "custom"}},
         {"request_options": {"connection_timeout": 1}},
         {"feed_options": {"unknown_option": True}},
         {"request_options": {"timeout": 10}},
@@ -1056,8 +1109,7 @@ def test_container_create_gsi_rejects_options_before_lookup_rust(container_creat
     """Options the SDK cannot send raise ``TypeError`` before the source container
     lookup, whether or not the source container exists.
 
-    Covered: ``connection_timeout``, an unknown keyword, a ``User-Agent`` header,
-    and the same kinds of options inside ``request_options`` or ``feed_options``,
+    Covered: ``connection_timeout``, an unknown keyword, and the same kinds of options inside ``request_options`` or ``feed_options``,
     including ``timeout``. The caller's arguments are not changed and the response
     hook is not called.
     """
@@ -1129,37 +1181,55 @@ def test_container_create_gsi_keeps_options_after_lookup_rust(container_create_g
         {"timeout": False}, {"timeout": True}, {"timeout": 0}, {"timeout": -1}, {"timeout": 0.5},
         {"timeout": "10"}, {"timeout": float("nan")}, {"timeout": float("inf")},
         {"timeout": 2**64 - 1}, {"timeout": 10**400}, {"connection_timeout": 1},
-        {"unknown_option": True}, {"initial_headers": {"User-Agent": "custom"}},
-        {"initial_headers": {"X-MS-VERSION": "custom"}}, {"initial_headers": {"Accept": "custom"}},
-        {"initial_headers": {"Cache-Control": "custom"}}, {"request_options": {"timeout": 10}},
+        {"unknown_option": True},
+        {"retry_write": False}, {"request_options": {"retry_write": 1}},
+        {"request_options": {}, "feed_options": {"retry_write": 0}},
+        {"request_options": {"timeout": 10}},
         {"request_options": {Constants.ContainerRID: "unexpected"}},
     ],
 )
 def test_container_create_rejects_unsupported_options_before_sending_rust(container_create_case, kwargs):
     """Options the SDK cannot send raise an error, and nothing is sent.
 
-    A bad ``timeout`` raises ``ValueError``: ``False``, ``True``, 0, -1, 0.5, a
-    string, NaN, infinity, 2**64 - 1 and 10**400. 2**64 - 1 fails because it
-    becomes 2**64 as a float. Other options raise ``TypeError``:
-    ``connection_timeout``, an unknown keyword, the ``User-Agent``,
-    ``X-MS-VERSION``, ``Accept`` and ``Cache-Control`` headers, ``timeout`` inside
+    A bad ``timeout`` raises an error before anything is sent. ``False``, ``True``
+    and a string are the wrong type, so they raise ``TypeError``. 0, -1, 0.5, NaN,
+    infinity, 2**64 - 1 and 10**400 are numbers out of range, so they raise
+    ``ValueError``. 2**64 - 1 fails because it becomes 2**64 as a float. Other
+    options raise ``TypeError``:
+    ``connection_timeout``, an unknown keyword, ``timeout`` inside
     ``request_options``, and an internal container id inside ``request_options``.
+    A ``retry_write`` value other than None raises ``TypeError`` saying it applies
+    only to item writes.
     The response hook is not called.
     """
     case = container_create_case
     hook = MagicMock()
-    error, message = (
-        (ValueError, "timeout must be") if "timeout" in kwargs
-        else (TypeError, r"create_container\(\)")
-    )
-    with pytest.raises(error, match=message) as caught:
+    if "timeout" in kwargs:
+        wrong_type = isinstance(kwargs["timeout"], (bool, str))
+        error, message = (TypeError if wrong_type else ValueError), "timeout must be"
+    elif "retry_write" in repr(kwargs):
+        error, message = TypeError, "retry_write is not supported"
+    else:
+        error, message = TypeError, r"create_container\(\)"
+    with pytest.raises(error, match=message):
         _call_container_create(case, "c1", PartitionKey(path="/pk"), response_hook=hook, **kwargs)
-    if "initial_headers" in kwargs:
-        assert next(iter(kwargs["initial_headers"])) in str(caught.value)
-        assert "the SDK sets these headers" in str(caught.value)
     case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     hook.assert_not_called()
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "X-MS-VERSION"])
+def test_container_create_passes_on_standard_initial_headers_rust(container_create_case, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the create request instead of being
+    rejected.
+    """
+    case = container_create_case
+    result = _call_container_create(case, "c1", PartitionKey(path="/pk"), initial_headers={header: "custom"})
+    assert result.id == "c1"
+    case.sender.execute.assert_called_once()
+    assert wire_headers(case.sender.prepared)[header.lower()] == "custom"
+    case.connection.CreateContainer.assert_not_called()
 
 
 @pytest.mark.parametrize("operation", ["create_container", "read_container"])
@@ -1191,7 +1261,7 @@ def test_container_create_reports_broken_compiled_module_before_connection_setup
     elif failure == "non_callable_export":
         setattr(fake_compiled_module, function_name, 42)
     monkeypatch.setattr(sender_module, "_rust_module", None if failure == "missing_module" else fake_compiled_module)
-    case.connection._backend = sender
+    case.connection._adapter = sender
     case.connection.ReadContainer = AsyncMock() if asynchronous else MagicMock()
     case.client_context = CosmosClientContext(sender, container_metadata=case.client_context.container_metadata)
     case.database._client_context = case.client_context
@@ -1326,76 +1396,65 @@ def test_container_create_hook_cannot_change_result_or_cached_partition_key_rust
     assert case.sender.execute.call_count == (2 if outcome == "missing" else 1)
 
 
-@pytest.mark.parametrize(
-    "kwargs, expected",
-    [
-        ({}, {}),
-        (
-            {"etag": "v1", "match_condition": MatchConditions.IfNotModified},
-            {"If-Match": "v1"},
-        ),
-        (
-            {"etag": "v1", "match_condition": MatchConditions.IfModified},
-            {"If-None-Match": "v1"},
-        ),
-        ({"match_condition": MatchConditions.IfPresent}, {"If-Match": "*"}),
-        ({"match_condition": MatchConditions.IfMissing}, {"If-None-Match": "*"}),
-        (
-            {"etag": "unused", "match_condition": MatchConditions.IfPresent},
-            {"If-Match": "*"},
-        ),
-        (
-            {"etag": "unused", "match_condition": MatchConditions.IfMissing},
-            {"If-None-Match": "*"},
-        ),
-        ({"if_match": "v1"}, {"If-Match": "v1"}),
-        ({"if_none_match": "v1"}, {"If-None-Match": "v1"}),
-    ],
-)
-def test_container_create_sends_match_condition_headers_rust(
-    container_create_case, kwargs, expected
-):
-    """``etag`` and ``match_condition`` become the right ``If-Match`` or
-    ``If-None-Match`` header, with no warning.
-
-    Covered: no condition; an etag with ``IfNotModified`` and with ``IfModified``;
-    ``IfPresent`` and ``IfMissing`` alone, which send ``*``; the same two with an
-    etag, which is ignored; and the ``if_match`` and ``if_none_match`` keywords.
-    """
+def test_container_create_without_condition_sends_no_match_headers_rust(container_create_case):
+    """A create without a condition sends neither ``If-Match`` nor ``If-None-Match``,
+    and raises no warning."""
     case = container_create_case
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        _call_container_create(case, "c1", PartitionKey(path="/pk"), **kwargs)
+        _call_container_create(case, "c1", PartitionKey(path="/pk"))
     assert caught == []
     headers = wire_headers(case.sender.prepared)
     case.connection.CreateContainer.assert_not_called()
-    assert {
-        key.lower(): value for key, value in headers.items()
-        if key.lower() in ("if-match", "if-none-match")
-    } == {key.lower(): value for key, value in expected.items()}
+    assert not {"if-match", "if-none-match"}.intersection(key.lower() for key in headers)
 
 
 @pytest.mark.parametrize(
-    "kwargs, error_type, message",
+    "kwargs, kind",
     [
-        ({"etag": "v1"}, ValueError, "'etag' specified without 'match_condition'"),
-        ({"match_condition": MatchConditions.IfNotModified}, ValueError, None),
-        ({"match_condition": MatchConditions.IfModified}, ValueError, None),
-        ({"etag": "", "match_condition": MatchConditions.IfNotModified}, ValueError, None),
-        ({"etag": "v1", "match_condition": "invalid"}, TypeError, None),
+        ({"etag": "v1", "match_condition": MatchConditions.IfNotModified}, "If-Match"),
+        ({"etag": "v1", "match_condition": MatchConditions.IfModified}, "If-None-Match"),
+        ({"match_condition": MatchConditions.IfPresent}, "If-Match"),
+        ({"match_condition": MatchConditions.IfMissing}, "If-None-Match"),
+        ({"etag": "unused", "match_condition": MatchConditions.IfPresent}, "If-Match"),
+        ({"etag": "unused", "match_condition": MatchConditions.IfMissing}, "If-None-Match"),
+        ({"if_match": "v1"}, "If-Match"),
+        ({"if_none_match": "v1"}, "If-None-Match"),
+        ({"request_options": {"accessCondition": {"type": "IfNoneMatch", "condition": "*"}}}, "If-None-Match"),
+        ({"initial_headers": {"If-Match": '"old"'}}, "If-Match"),
     ],
 )
-def test_container_create_invalid_conditions_fail_before_sending_rust(
-    container_create_case, kwargs, error_type, message
+def test_container_create_rejects_conditions_before_sending_rust(
+    container_create_case, kwargs, kind
 ):
-    """An incomplete or invalid condition raises an error before anything is sent.
-
-    An etag with no condition, ``IfNotModified`` or ``IfModified`` with no etag,
-    and an empty etag raise ``ValueError``. A condition that is not a
-    ``MatchConditions`` value raises ``TypeError``.
+    """Creating a container does not support conditions, so any ``If-Match`` or
+    ``If-None-Match`` condition raises ``TypeError`` before anything is sent.
     """
     case = container_create_case
-    with pytest.raises(error_type, match=message):
+    with pytest.raises(TypeError, match=rf"create_container\(\) does not support {kind} conditions"):
+        _call_container_create(case, "c1", PartitionKey(path="/pk"), **kwargs)
+    case.sender.execute.assert_not_called()
+    case.connection.CreateContainer.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"etag": "v1"},
+        {"match_condition": MatchConditions.IfNotModified},
+        {"match_condition": MatchConditions.IfModified},
+        {"etag": "", "match_condition": MatchConditions.IfNotModified},
+        {"etag": "v1", "match_condition": "invalid"},
+    ],
+)
+def test_container_create_rejects_incomplete_conditions_before_sending_rust(
+    container_create_case, kwargs
+):
+    """An incomplete or invalid condition is still a condition, so it raises
+    ``TypeError`` before anything is sent.
+    """
+    case = container_create_case
+    with pytest.raises(TypeError, match=r"create_container\(\) does not support If-(None-)?Match conditions"):
         _call_container_create(case, "c1", PartitionKey(path="/pk"), **kwargs)
     case.sender.execute.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
@@ -1633,7 +1692,7 @@ def test_container_get_or_create_rejects_retry_write_before_read_rust(
         side_effect=AssertionError("unexpected source-container lookup")
     )
     with pytest.raises(
-        TypeError, match="create_container_if_not_exists.*retry_write.*write failures"
+        TypeError, match=r"^retry_write is not supported; omit this option or pass None\."
     ):
         _call_get_or_create(
             case,
@@ -1691,8 +1750,7 @@ def test_container_get_or_create_accepts_retry_write_none_rust(
 
 @pytest.mark.parametrize("kwargs", [
     {"timeout": 0.5}, {"timeout": False}, {"timeout": float("nan")}, {"timeout": float("inf")},
-    {"timeout": 2**64}, {"timeout": "10"}, {"connection_timeout": 1},
-    {"initial_headers": {"User-Agent": "override"}}, {"unknown_option": None},
+    {"timeout": 2**64}, {"timeout": "10"}, {"connection_timeout": 1}, {"unknown_option": None},
     {"populate_quota_info": True}, {"populate_partition_key_range_statistics": False},
     {"request_options": {Constants.ContainerRID: "rid1"}},
 ])
@@ -1700,24 +1758,23 @@ def test_container_get_or_create_checks_create_options_before_read_rust(containe
     """Options the SDK cannot send raise an error before the read, even when only
     the create would fail on them.
 
-    A bad ``timeout`` raises ``ValueError``: 0.5, ``False``, NaN, infinity, 2**64
-    and a string. Other options raise ``TypeError`` naming the method:
-    ``connection_timeout``, a ``User-Agent`` header, an unknown keyword,
+    A bad ``timeout`` raises an error. ``False`` and a string are the wrong type,
+    so they raise ``TypeError``. 0.5, NaN, infinity and 2**64 are numbers out of
+    range, so they raise ``ValueError``. Other options raise ``TypeError`` naming the method:
+    ``connection_timeout``, an unknown keyword,
     ``populate_quota_info``, ``populate_partition_key_range_statistics`` and an
     internal container id in ``request_options``. Nothing is sent, no settings are
     cached, and the response hook is not called.
     """
     case = container_get_or_create_case
     hook = MagicMock()
-    error, message = (
-        (ValueError, "timeout must be") if "timeout" in kwargs
-        else (TypeError, "create_container_if_not_exists")
-    )
-    with pytest.raises(error, match=message) as caught:
+    if "timeout" in kwargs:
+        wrong_type = isinstance(kwargs["timeout"], (bool, str))
+        error, message = (TypeError if wrong_type else ValueError), "timeout must be"
+    else:
+        error, message = TypeError, "create_container_if_not_exists"
+    with pytest.raises(error, match=message):
         _call_get_or_create(case, response_hook=hook, **kwargs)
-    if "initial_headers" in kwargs:
-        assert "User-Agent" in str(caught.value)
-        assert "the SDK sets these headers" in str(caught.value)
     case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
@@ -1726,72 +1783,37 @@ def test_container_get_or_create_checks_create_options_before_read_rust(containe
 
 
 @pytest.mark.parametrize(
-    "kwargs, error",
+    "kwargs, kind",
     [
-        ({"etag": "v1"}, ValueError),
-        ({"match_condition": MatchConditions.IfNotModified}, ValueError),
-        ({"match_condition": "invalid"}, TypeError),
+        ({"etag": "v1"}, "If-Match"),
+        ({"match_condition": MatchConditions.IfNotModified}, "If-Match"),
+        ({"match_condition": "invalid"}, "If-Match"),
+        ({"match_condition": MatchConditions.IfModified, "etag": '"v1"'}, "If-None-Match"),
+        ({"match_condition": MatchConditions.IfNotModified, "etag": '"v1"'}, "If-Match"),
+        ({"match_condition": MatchConditions.IfMissing, "etag": "unused"}, "If-None-Match"),
+        ({"match_condition": MatchConditions.IfPresent, "etag": "unused"}, "If-Match"),
+        ({"if_none_match": "*"}, "If-None-Match"),
     ],
 )
-def test_container_get_or_create_validates_conditions_before_read_rust(
-    container_get_or_create_case, kwargs, error
+def test_container_get_or_create_rejects_conditions_before_read_rust(
+    container_get_or_create_case, kwargs, kind
 ):
-    """An incomplete or invalid condition raises an error before the read.
+    """Get-or-create does not support conditions, so any condition, complete or
+    not, raises ``TypeError`` before the first read.
 
-    An etag with no condition and ``IfNotModified`` with no etag raise
-    ``ValueError``. A condition that is not a ``MatchConditions`` value raises
-    ``TypeError``. Nothing is sent and no settings are cached.
+    Nothing is sent, no settings are cached and the response hook is not called.
     """
     case = container_get_or_create_case
-    with pytest.raises(error):
-        _call_get_or_create(case, **kwargs)
+    hook = MagicMock()
+    with pytest.raises(
+        TypeError, match=rf"create_container_if_not_exists\(\) does not support {kind} conditions"
+    ):
+        _call_get_or_create(case, response_hook=hook, **kwargs)
     case.sender.execute.assert_not_called()
     case.connection.ReadContainer.assert_not_called()
     case.connection.CreateContainer.assert_not_called()
     case.client_context.container_metadata.set_properties.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    "kwargs, expected",
-    [
-        (
-            {"match_condition": MatchConditions.IfModified, "etag": '"v1"'},
-            ("If-None-Match", '"v1"'),
-        ),
-        (
-            {"match_condition": MatchConditions.IfNotModified, "etag": '"v1"'},
-            ("If-Match", '"v1"'),
-        ),
-        (
-            {"match_condition": MatchConditions.IfMissing, "etag": "unused"},
-            ("If-None-Match", "*"),
-        ),
-        (
-            {"match_condition": MatchConditions.IfPresent, "etag": "unused"},
-            ("If-Match", "*"),
-        ),
-    ],
-)
-def test_container_get_or_create_sends_match_condition_on_every_request_rust(
-    container_get_or_create_case, kwargs, expected
-):
-    """A valid condition is sent on every request the call makes, with no warning.
-
-    When the container is missing, that means both the read and the create.
-    Covered: ``IfModified`` and ``IfNotModified`` with an etag, and ``IfMissing``
-    and ``IfPresent``, which send ``*`` and ignore the etag.
-    """
-    case = container_get_or_create_case
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        _call_get_or_create(case, **kwargs)
-    assert not caught
-    for call in case.sender.execute.call_args_list:
-        assert (
-            CaseInsensitiveDict(wire_headers(call.args[0]))[expected[0]] == expected[1]
-        )
-    case.connection.ReadContainer.assert_not_called()
-    case.connection.CreateContainer.assert_not_called()
+    hook.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -1906,7 +1928,6 @@ def test_container_get_or_create_reads_again_once_after_create_conflict_rust(
         return_properties=return_properties, response_hook=hook, timeout=10,
         offer_throughput=400, default_ttl=99,
         initial_headers={"x-company-trace": "setup"},
-        etag='"v1"', match_condition=MatchConditions.IfNotModified,
     )
     if error_type is not None:
         with pytest.raises(error_type) as raised:
@@ -2127,52 +2148,32 @@ def test_container_get_or_create_unexpected_errors_are_raised_unchanged_rust(con
 @pytest.mark.parametrize(
     "header_source", ["initial_headers", "request_options", "feed_options"]
 )
-def test_container_get_or_create_handles_empty_body_read_and_create_rust(
-    container_get_or_create_case,
+def test_container_get_or_create_handles_empty_body_create_rust(
+    container_create_case,
     header_source,
 ):
-    """An empty response body is handled differently for the read and for the
-    create.
+    """When the container is missing and the create returns 201 with no body, the
+    SDK sends a follow-up read and returns the settings from that read.
 
-    The caller passes ``return_properties=True`` and ``match_condition=IfMissing``.
-
-    - Container exists: the read returns 304 (not modified) with no body. The
-      caller gets empty properties, and no create is sent.
-    - Container missing: the create returns 201 with no body. The SDK sends a
-      follow-up read without the ``if-none-match`` header, and returns the
-      settings from that read.
-
-    The custom header reaches every request, whether it was passed as
-    ``initial_headers`` or inside ``request_options`` or ``feed_options``. The
-    response hook is called once, with the first (empty) result, not with the
-    follow-up read.
+    The caller passes ``return_properties=True`` and no condition. The custom
+    header reaches every request, whether it was passed as ``initial_headers`` or
+    inside ``request_options`` or ``feed_options``. No request carries a match
+    condition. The response hook is called once, with the empty create result,
+    not with the follow-up read.
     """
-    case = container_get_or_create_case
+    case = make_container_get_or_create_case(container_create_case, True)
     empty_result = CosmosDict({}, response_headers=CaseInsensitiveDict({"etag": '"v1"'}))
-    responses = []
-    if case.missing:
-        responses.append(
-            BackendResponse(status_code=404, headers={}, body=b'{"message":"missing"}')
-        )
-    responses.append(
+    case.sender.execute.side_effect = [
+        BackendResponse(status_code=404, headers={}, body=b'{"message":"missing"}'),
+        BackendResponse(status_code=201, headers=empty_result.get_response_headers(), body=b""),
         BackendResponse(
-            status_code=201 if case.missing else 304,
-            headers=empty_result.get_response_headers(),
-            body=b"",
-        )
-    )
-    if case.missing:
-        responses.append(
-            BackendResponse(
-                status_code=200,
-                headers=case.existing_properties.get_response_headers(),
-                body=json.dumps(case.existing_properties).encode(),
-            )
-        )
-    case.sender.execute.side_effect = responses
+            status_code=200,
+            headers=case.existing_properties.get_response_headers(),
+            body=json.dumps(case.existing_properties).encode(),
+        ),
+    ]
     hook = MagicMock()
     kwargs = dict(
-        match_condition=MatchConditions.IfMissing,
         return_properties=True,
         response_hook=hook,
     )
@@ -2183,20 +2184,16 @@ def test_container_get_or_create_handles_empty_body_read_and_create_rust(
     proxy, properties = _call_get_or_create(case, **kwargs)
     assert proxy.id == "c1"
     for call in case.sender.execute.call_args_list:
-        assert wire_headers(call.args[0])["x-company-trace"] == "setup"
-    if case.missing:
-        assert properties == case.existing_properties
-        assert [call.args[0].op for call in case.sender.execute.call_args_list] == [
-            OP_READ_CONTAINER,
-            OP_CREATE_CONTAINER,
-            OP_READ_CONTAINER,
-        ]
-        assert "if-none-match" not in wire_headers(
-            case.sender.execute.call_args.args[0]
-        )
-    else:
-        assert properties == {}
-        case.connection.CreateContainer.assert_not_called()
+        headers = wire_headers(call.args[0])
+        assert headers["x-company-trace"] == "setup"
+        assert not {"if-match", "if-none-match"}.intersection(headers)
+    assert properties == case.existing_properties
+    assert [call.args[0].op for call in case.sender.execute.call_args_list] == [
+        OP_READ_CONTAINER,
+        OP_CREATE_CONTAINER,
+        OP_READ_CONTAINER,
+    ]
+    case.connection.CreateContainer.assert_not_called()
     hook.assert_called_once()
     assert hook.call_args.args[1] == {}
 

@@ -15,7 +15,7 @@ from .._backend.contracts import BackendPage, PreparedPageRequest
 from .._backend.errors import BindingProtocolError
 from .._operation_deadline import remaining_timeout
 from .._telemetry import RecordingOptions, trace_operation
-from ._response_parse import page_to_backend_response, process_backend_response
+from ._response_parse import call_response_hook, page_to_backend_response, process_backend_response
 
 
 class MetadataFeedConfig(Protocol):
@@ -32,7 +32,7 @@ class MetadataFeedConfig(Protocol):
     kwargs: dict[str, Any]
     recording_options: RecordingOptions
     hook: Optional[Callable[..., Any]]
-    backend: Any
+    adapter: Any
     response_state: Any
     telemetry_owner: Any
 
@@ -137,7 +137,7 @@ class MetadataFeedPageState:
         self.done = self.token is None
         if self.config.hook is not None:
             try:
-                self.config.hook(CaseInsensitiveDict(headers))
+                call_response_hook(self.config.hook, CaseInsensitiveDict(headers))
             except (StopIteration, StopAsyncIteration) as error:
                 raise RuntimeError(
                     f"{self.config.operation} response_hook raised an iteration-stop exception."
@@ -203,7 +203,7 @@ class MetadataFeedPageIterator(PageIterator):
 
         def fetch(_owner: Any, **_tracing_kwargs: Any) -> list[Any]:
             remaining_timeout(deadline)
-            pages = state.config.backend.execute_pages(
+            pages = state.config.adapter.execute_pages(
                 state.config.prepared(state.token, deadline),
                 deadline=deadline,
             )

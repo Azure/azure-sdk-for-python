@@ -52,7 +52,7 @@ def database_with_containers():
 
 @pytest.mark.parametrize("form", ["parameters", "dictionary"])
 def test_parameters_changed_before_iteration_rust(database_with_containers, form):
-    """The service receives the edited parameter, not its value when the pager was created."""
+    """The service receives the parameter given to the call, not a later edit."""
     database_id, container_ids = database_with_containers
     with _rust_client() as client:
         database = client.get_database_client(database_id)
@@ -66,7 +66,7 @@ def test_parameters_changed_before_iteration_rust(database_with_containers, form
             parameters[0]["value"] = container_ids[1]
             return list(containers)
 
-        assert _ids(run_on_rust(client, target)) == [container_ids[1]]
+        assert _ids(run_on_rust(client, target)) == [container_ids[0]]
 
 
 def test_one_container_per_page_resumes_from_continuation_token_rust(database_with_containers):

@@ -42,7 +42,7 @@ def test_constructor_rejects_user_agent_controls_before_any_setup(
     """
     adapter_factory = Mock(side_effect=AssertionError("Adapter must not be created"))
     asynchronous = ".aio." in client_module.__name__
-    monkeypatch.setattr(client_module, "make_async_backend" if asynchronous else "make_backend", adapter_factory)
+    monkeypatch.setattr(client_module, "make_async_adapter" if asynchronous else "make_adapter", adapter_factory)
     kwargs = {name: value}
 
     with pytest.raises(TypeError, match=f"{name} is not supported by this SDK") as error:

@@ -27,15 +27,15 @@ from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos import exceptions
 from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.database import DatabaseProxy as SyncDatabaseProxy
 from azure.cosmos.container import ContainerProxy as SyncContainerProxy
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 
 
-class _ReadBackend(CosmosBackend):
+class _ReadBackend(CosmosAdapter):
     name = "rust"
 
     def __init__(self) -> None:
@@ -56,7 +56,7 @@ class _ReadBackend(CosmosBackend):
         )
 
 
-class _AsyncReadBackend(AsyncCosmosBackend):
+class _AsyncReadBackend(AsyncCosmosAdapter):
     name = "rust"
 
     def __init__(self, recording) -> None:
@@ -225,12 +225,7 @@ def test_database_read_service_failure_keeps_headers_and_skips_hook_rust(databas
 @pytest.mark.parametrize("kwargs", [
     {"connection_timeout": 2},
     {"availability_strategy": {"type": "hedging"}},
-    {"initial_headers": {"Accept": "custom"}},
-    {"initial_headers": {"Cache-Control": "custom"}},
-    {"initial_headers": {"User-Agent": "custom"}},
-    {"initial_headers": {"x-ms-version": "custom"}},
     {"unknown_option": True},
-    {"request_options": {"initialHeaders": {"Accept": "custom"}}},
     {"timeout": 0.5},
 ])
 def test_database_read_rejects_unsupported_inputs_before_sending_rust(database_read, kwargs):
@@ -239,6 +234,7 @@ def test_database_read_rejects_unsupported_inputs_before_sending_rust(database_r
     hooks = []
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
+        else (TypeError, "availability_strategy applies only to item reads") if "availability_strategy" in kwargs
         else (TypeError, "throughput read does not support")
     )
     with pytest.raises(error, match=message):
@@ -247,6 +243,26 @@ def test_database_read_rejects_unsupported_inputs_before_sending_rust(database_r
     assert not hooks
     assert not metadata
     assert not recording.requests
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
+@pytest.mark.parametrize("operation", ["read", "replace"])
+def test_standard_initial_headers_are_passed_on_rust(database_read, operation, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the throughput requests instead of
+    being rejected.
+    """
+    invoke, proxy, recording, _ = database_read
+    if operation == "read":
+        invoke(request_options={"initialHeaders": {header: "custom"}})
+        expected_ops = 1
+    else:
+        result = proxy.replace_throughput(500, initial_headers={header: "custom"})
+        if isinstance(proxy, (AsyncDatabaseProxy, AsyncContainerProxy)):
+            asyncio.run(result)
+        expected_ops = 2
+    assert len(recording.requests) == expected_ops
+    assert all(request.headers[header.lower()] == "custom" for request in recording.requests)
 
 
 @pytest.mark.parametrize("database_read", ["container-sync", "container-async"], indirect=True)
@@ -304,7 +320,6 @@ def throughput_replace(database_read):
 @pytest.mark.parametrize("kwargs", [
     {"unsupported_keyword": True},
     {"availability_strategy": object()},
-    {"initial_headers": {"User-Agent": "not-allowed"}},
     {"timeout": -1},
     {"timeout": 0},
     {"timeout": 0.5},
@@ -314,6 +329,7 @@ def test_replacement_rejects_unsupported_inputs_before_metadata_rust(throughput_
     invoke, _, recording, metadata = throughput_replace
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
+        else (TypeError, "availability_strategy applies only to item reads") if "availability_strategy" in kwargs
         else (TypeError, "throughput replacement does not support")
     )
     with pytest.raises(error, match=message):
@@ -510,7 +526,7 @@ class _Backend:
         """Validate support and return a canned offer result."""
         self.calls.append(routing.op)
         self.eligibility.append(routing.supported)
-        routing.require_rust_support()
+        routing.raise_if_unsupported()
         return (CosmosList(self.offers, response_headers=CaseInsensitiveDict()) if routing.op == "get_throughput"
                 else CosmosDict(_offer(500), response_headers=CaseInsensitiveDict()))
 
@@ -522,7 +538,7 @@ class _AsyncBackend(_Backend):
         """Validate support and return a canned offer result."""
         self.calls.append(routing.op)
         self.eligibility.append(routing.supported)
-        routing.require_rust_support()
+        routing.raise_if_unsupported()
         return (CosmosList(self.offers, response_headers=CaseInsensitiveDict()) if routing.op == "get_throughput"
                 else CosmosDict(_offer(500), response_headers=CaseInsensitiveDict()))
 
@@ -533,7 +549,7 @@ def _sync_database(backend: Any) -> SyncDatabaseProxy:
     database.database_link = "dbs/db"
     database._get_properties = lambda: {"_self": "dbs/db/", "_rid": "dbRid"}
     database._response_state = SimpleNamespace(
-        _backend=backend,
+        _adapter=backend,
         default_headers={},
         last_response_headers={},
     )
@@ -552,7 +568,7 @@ def _async_database(backend: Any) -> AsyncDatabaseProxy:
 
     database._get_properties = _properties
     database._response_state = SimpleNamespace(
-        _backend=backend,
+        _adapter=backend,
         default_headers={},
         last_response_headers={},
     )

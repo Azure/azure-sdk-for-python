@@ -48,21 +48,53 @@ def page_to_backend_response(page: BackendPage) -> BackendResponse:
 def validate_response_hook_is_synchronous(response_hook: Any, operation: str) -> None:
     """Reject declared async hooks before an operation dispatches.
 
+    A hook wrapped with ``functools.partial`` is checked all the way down, because
+    calling the partial always calls the function inside it. A plain wrapper, such
+    as one made with ``functools.wraps``, may run an async function to completion
+    itself, so it is checked when it is called instead; see ``call_response_hook``.
+
     :param Any response_hook: The customer callback, or None.
     :param str operation: Public operation name used in the error.
     :raises TypeError: The callback is an async function or callable object.
     :rtype: None
     """
-    if response_hook is None:
-        return
     hook = response_hook
-    while isinstance(hook, partial):
-        hook = hook.func
-    if any(
-        inspect.iscoroutinefunction(candidate) or inspect.isasyncgenfunction(candidate)
-        for candidate in (hook, getattr(hook, "__call__", None))
-    ):
-        raise TypeError(f"{operation} response_hook must be synchronous; async hooks are not supported.")
+    seen: set[int] = set()
+    while hook is not None and id(hook) not in seen:
+        seen.add(id(hook))
+        if isinstance(hook, partial):
+            hook = hook.func
+            continue
+        if any(
+            inspect.iscoroutinefunction(candidate) or inspect.isasyncgenfunction(candidate)
+            for candidate in (hook, getattr(hook, "__call__", None))
+        ):
+            raise TypeError(f"{operation} response_hook must be synchronous; async hooks are not supported.")
+        hook = None
+
+
+def call_response_hook(response_hook: Callable[..., Any], *args: Any) -> None:
+    """Call a response hook, and raise if it turns out to be async.
+
+    A plain function that wraps an async function looks synchronous until it is
+    called. If the hook returns a coroutine or an async generator, the coroutine
+    is closed so it never runs, and ``TypeError`` is raised. The request has
+    already completed by then.
+
+    :param callable response_hook: The customer callback.
+    :param Any args: Arguments for the callback, such as the headers and the body.
+    :return: None.
+    :rtype: None
+    :raises TypeError: The callback returned a coroutine or an async generator.
+    """
+    result = response_hook(*args)
+    if inspect.iscoroutine(result):
+        result.close()
+    if inspect.isawaitable(result) or inspect.isasyncgen(result):
+        raise TypeError(
+            "response_hook returned a coroutine, so it is async and did not run; "
+            "async hooks are not supported. The request has already completed."
+        )
 
 
 def with_response_header_snapshot(
@@ -81,8 +113,8 @@ def with_response_header_snapshot(
         return None
 
     def on_response(headers: Mapping[str, Any], body: Any) -> None:
-        response_hook(
-            _copy_response_headers(headers), deepcopy(body) if copy_body else body
+        call_response_hook(
+            response_hook, _copy_response_headers(headers), deepcopy(body) if copy_body else body
         )
 
     return on_response
@@ -122,7 +154,7 @@ def process_database_read_response(
 
     def on_response(headers: Mapping[str, Any], body: Any) -> None:
         if response_hook is not None:
-            response_hook(headers, None if response.status_code == 304 else body)
+            call_response_hook(response_hook, headers, None if response.status_code == 304 else body)
 
     return process_backend_response(
         response,
@@ -147,7 +179,7 @@ def process_delete_response(
     """
     result = process_backend_response(response, response_state=response_state)
     if response_hook is not None:
-        response_hook(result.get_response_headers(), None)
+        call_response_hook(response_hook, result.get_response_headers(), None)
 
 
 def process_backend_response(
@@ -185,7 +217,7 @@ def process_backend_response(
     parsed = parse_response_body(replace(response, headers=headers))
     cosmos_dict = CosmosDict(parsed, response_headers=headers)
     if response_hook is not None:
-        response_hook(_copy_response_headers(headers), parsed)
+        call_response_hook(response_hook, _copy_response_headers(headers), parsed)
     return cosmos_dict
 
 
@@ -230,7 +262,7 @@ def parse_response_body(response: BackendResponse) -> Any:
 
 
 def _copy_response_headers(headers: Mapping[str, Any]) -> CaseInsensitiveDict:
-    """Reuse string header values while copying mutable backend-response values.
+    """Reuse string header values while copying mutable adapter-response values.
 
     :param Mapping[str, Any] headers: Headers to snapshot.
     :return: Case-insensitive headers isolated from mutable source values.
@@ -291,7 +323,7 @@ def complete_item_response(
             deepcopy(dict(result)) if len(result) else {},
             response_headers=CaseInsensitiveDict(headers),
         )
-        response_hook(CaseInsensitiveDict(headers), body)
+        call_response_hook(response_hook, CaseInsensitiveDict(headers), body)
     return result
 
 

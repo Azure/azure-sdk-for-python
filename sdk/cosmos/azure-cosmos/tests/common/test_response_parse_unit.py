@@ -15,7 +15,8 @@ raises an error. These tests use hand-built responses and check that:
   does not change the others;
 * the response hook is called once after a success, and its errors reach the caller;
 * an error status raises the matching error after the headers are saved, and the
-  hook is not called.
+  hook is not called;
+* a hook that turns out to be async when it is called raises ``TypeError``.
 
 Successful statuses are 2xx and 304 (not modified). A body that is not valid JSON
 raises an error and the hook is not called.
@@ -30,7 +31,9 @@ from azure.core.utils import CaseInsensitiveDict
 
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._cosmos_responses import CosmosDict
-from azure.cosmos._helpers._response_parse import complete_item_response, process_backend_response, process_delete_response
+from azure.cosmos._helpers._response_parse import (
+    call_response_hook, complete_item_response, process_backend_response, process_delete_response,
+)
 from azure.cosmos._helpers._client_context import ClientLastResponseHeaders
 from azure.cosmos.exceptions import (
     CosmosHttpResponseError,
@@ -655,6 +658,27 @@ class TestHeaderNormalization(unittest.TestCase):
         self.assertEqual(result.get_response_headers()["x-ms-request-charge"], "1.43")
         # ... and the caller's dict is unchanged.
         self.assertEqual(incoming["x-ms-request-charge"], 1.43)
+
+
+def test_hook_that_returns_async_work_raises_rust():
+    """A hook that looks synchronous but returns a coroutine or an async generator
+    raises ``TypeError``, because that work would never run. A hook that returns
+    any other value is fine.
+    """
+    calls = []
+
+    async def coroutine_hook(headers, body):
+        calls.append(body)
+
+    async def generator_hook(headers, body):
+        calls.append(body)
+        yield
+
+    for hook in (coroutine_hook, generator_hook):
+        with pytest.raises(TypeError, match="returned a coroutine"):
+            call_response_hook(lambda headers, body, hook=hook: hook(headers, body), {}, "body")
+    call_response_hook(lambda headers, body: calls.append(body) or "ignored", {}, "body")
+    assert calls == ["body"]
 
 
 if __name__ == "__main__":

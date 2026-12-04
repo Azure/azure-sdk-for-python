@@ -39,15 +39,19 @@ from azure.core.paging import ItemPaged
 
 from ._telemetry import BindingAlternatives, delegate_operation, trace_operation
 from ._base import build_options, _set_throughput_options, _build_properties_cache
+from ._utils import id_from_properties
 from .container import ContainerProxy
 from .offer import ThroughputProperties
 from .exceptions import CosmosResourceExistsError, CosmosResourceNotFoundError
 from .documents import IndexingMode
 from ._cosmos_responses import CosmosDict
 from ._operation_deadline import remaining_timeout
+from ._helpers._removed_attributes import REMOVED_DATABASE_ATTRIBUTES, missing_attribute
+from ._helpers._conditions import IF_MATCH, IF_NONE_MATCH, check_conditions
 from ._helpers._list_containers import list_containers as _list_containers, query_containers as _query_containers
 from ._helpers._container_operations import ContainerHelper, container_creation_retry_delay
 from ._helpers._response_parse import (
+    call_response_hook,
     validate_response_hook_is_synchronous,
     with_response_header_snapshot,
 )
@@ -57,10 +61,11 @@ from ._helpers._request_container import (
     parse_container_create_args,
     preflight_create_container,
     prepare_container_get_or_create_read,
-    validate_container_retry_write_kwargs,
+    reject_container_max_item_count,
+    reject_container_no_response,
 )
 from ._helpers._database_operations import DatabaseHelper
-from ._helpers._request_database import validate_obsolete_resource_options
+from ._helpers._request_database import reject_single_read_options, validate_obsolete_resource_options
 from ._helpers._database_throughput import (
     get_database_throughput,
     replace_database_throughput,
@@ -72,7 +77,7 @@ from ._helpers._client_context import _HasLastResponseHeaders, ClientLastRespons
 
 if TYPE_CHECKING:
     from azure.core.credentials import TokenCredential
-    from ._backend.cosmos_backend import CosmosBackend
+    from ._backend.cosmos_adapter import CosmosAdapter
     from ._helpers._client_context import CosmosClientContext
     from ._inference_client import InferenceClient
     from ._inference_service import _InferenceService
@@ -89,7 +94,7 @@ def _get_database_link(database_or_id: Union[str, 'DatabaseProxy', Mapping[str, 
         return "dbs/{}".format(database_or_id)
     if isinstance(database_or_id, DatabaseProxy):
         return database_or_id.database_link
-    database_id = database_or_id["id"]
+    database_id = id_from_properties(database_or_id, "database")
     return "dbs/{}".format(database_id)
 
 
@@ -122,7 +127,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         id: str,
         properties: Optional[dict[str, Any]] = None,
         *,
-        _client_context: "Optional[CosmosClientContext[CosmosBackend]]" = None,
+        _client_context: "Optional[CosmosClientContext[CosmosAdapter]]" = None,
         _inference_client: "Optional[InferenceClient[TokenCredential, _InferenceService]]" = None,
     ) -> None:
         """
@@ -139,12 +144,17 @@ class DatabaseProxy(_HasLastResponseHeaders):
     def __repr__(self) -> str:
         return "<DatabaseProxy [{}]>".format(self.database_link)[:1024]
 
+    if not TYPE_CHECKING:
+        # Hidden from type checkers so they still report misspelled attribute names.
+        def __getattr__(self, name):
+            raise missing_attribute(self, name, REMOVED_DATABASE_ATTRIBUTES)
+
     def _get_container_id(self, container_or_id: Union[str, ContainerProxy, Mapping[str, Any]]) -> str:
         if isinstance(container_or_id, str):
             return container_or_id
         if isinstance(container_or_id, ContainerProxy):
             return container_or_id.id
-        return container_or_id["id"]
+        return id_from_properties(container_or_id, "container")
 
     def _get_container_link(self, container_or_id: Union[str, ContainerProxy, Mapping[str, Any]]) -> str:
         return "{}/colls/{}".format(self.database_link, self._get_container_id(container_or_id))
@@ -158,6 +168,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         return self._properties
 
     @trace_operation(binding_operation="read_database")
+    @check_conditions(IF_NONE_MATCH)
     def read(  # pylint:disable=docstring-missing-param
         self,
         *,
@@ -182,15 +193,19 @@ class DatabaseProxy(_HasLastResponseHeaders):
             the client's default timeout, if one is set.
         :returns: A dict representing the database properties.
         :rtype: ~azure.cosmos.CosmosDict
-        :raises TypeError: An obsolete or unsupported argument or header override was supplied.
+        :raises TypeError: An obsolete or unsupported argument was supplied.
+            ``no_response`` and ``max_item_count`` are rejected for any value, including inside
+            ``request_options`` or ``feed_options``: this reads one resource's properties.
         :raises ValueError: The operation timeout is not a supported numeric duration.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the given database couldn't be retrieved.
         """
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
+            item_options_supported=False,
         )
         validate_obsolete_resource_options(kwargs, "DatabaseProxy.read")
+        reject_single_read_options(kwargs, "DatabaseProxy.read")
 
         # build_options mutates its options dictionary; keep caller inputs reusable.
         for name in ("request_options", "feed_options"):
@@ -374,6 +389,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         ...
 
     @trace_operation(binding_operation="create_container")
+    @check_conditions()
     def create_container(  # pylint:disable=docstring-missing-param, too-many-statements, docstring-should-be-keyword
         self,
         *args: Any,
@@ -402,8 +418,12 @@ class DatabaseProxy(_HasLastResponseHeaders):
             but not including, 2**64; booleans are not accepted. ``None`` uses the client's
             default timeout, if one is set. GSI source lookup, creation, and any required
             properties read share the same timeout.
-        :raises TypeError: An obsolete or unsupported setting, header override,
-            invalid response hook, or extra positional setting was supplied.
+        :raises TypeError: An obsolete or unsupported setting, invalid response hook,
+            or extra positional setting was supplied. ``etag``, ``match_condition`` and
+            access conditions are not supported, because the service ignores them when it
+            creates a container. ``None`` counts as not set. ``no_response``
+            is not supported, because container writes always return the container's properties.
+            ``max_item_count`` is not supported, because this call returns no pages.
         :raises ValueError: The operation timeout is invalid.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL. Please
@@ -456,9 +476,11 @@ class DatabaseProxy(_HasLastResponseHeaders):
         """
         started = time.monotonic()
         deadline = kwargs.pop("_item_operation_deadline", None)
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
         id, partition_key = parse_container_create_args(args, kwargs)
         validate_obsolete_resource_options(kwargs, "create_container")
+        reject_container_no_response(kwargs, "create_container")
+        reject_container_max_item_count(kwargs, "create_container")
         response_hook = kwargs.pop("response_hook", None)
         if response_hook is not None and not callable(response_hook):
             raise TypeError("create_container response_hook must be callable or None.")
@@ -499,9 +521,6 @@ class DatabaseProxy(_HasLastResponseHeaders):
             if name in kwargs:
                 kwargs[name] = dict(kwargs[name])
         request_options = build_options(kwargs)
-        # A wildcard match condition does not need an etag, so one may be left
-        # over in kwargs after the options are built. Drop it.
-        kwargs.pop("etag", None)
         _set_throughput_options(offer=offer_throughput, request_options=request_options)
         prepared = None
         if global_secondary_index is not None:
@@ -573,6 +592,10 @@ class DatabaseProxy(_HasLastResponseHeaders):
         A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
         raises ``TypeError`` before the first read, whether passed as a keyword or
         inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        ``no_response`` raises ``TypeError`` in any form, including
+        ``responsePayloadOnWriteDisabled`` in ``request_options``; container
+        writes always return the container's properties. ``max_item_count`` also
+        raises ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
         Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any GSI
         source-container read. For example, a three-second read with ``timeout=10``
@@ -674,6 +697,10 @@ class DatabaseProxy(_HasLastResponseHeaders):
         A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
         raises ``TypeError`` before the first read, whether passed as a keyword or
         inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        ``no_response`` raises ``TypeError`` in any form, including
+        ``responsePayloadOnWriteDisabled`` in ``request_options``; container
+        writes always return the container's properties. ``max_item_count`` also
+        raises ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
         Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any GSI
         source-container read. For example, a three-second read with ``timeout=10``
@@ -743,6 +770,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         ...
 
     @trace_operation(binding_operation=("read_container", "create_container", "read_container"))
+    @check_conditions()
     def create_container_if_not_exists(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
         self,
         *args: Any,
@@ -761,6 +789,10 @@ class DatabaseProxy(_HasLastResponseHeaders):
         A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
         raises ``TypeError`` before the first read, whether passed as a keyword or
         inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        ``no_response`` raises ``TypeError`` in any form, including
+        ``responsePayloadOnWriteDisabled`` in ``request_options``; container
+        writes always return the container's properties. ``max_item_count`` also
+        raises ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
         Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any GSI
         source-container read. For example, a three-second read with ``timeout=10``
@@ -828,14 +860,15 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The container read or creation failed.
         :rtype: ~azure.cosmos.ContainerProxy or tuple[ ~azure.cosmos.ContainerProxy,  ~azure.cosmos.CosmosDict]
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
 
         id, partition_key = parse_container_create_args(
             args, kwargs, method_name="create_container_if_not_exists"
         )
         validate_obsolete_resource_options(kwargs, "create_container_if_not_exists")
         context = require_client_context(self._client_context)
-        validate_container_retry_write_kwargs(kwargs, "create_container_if_not_exists")
+        reject_container_no_response(kwargs, "create_container_if_not_exists")
+        reject_container_max_item_count(kwargs, "create_container_if_not_exists")
         create_options = {
             option: kwargs.pop(option, None)
             for option in (
@@ -878,7 +911,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
                 nonlocal create_succeeded
                 create_succeeded = True
                 if response_hook is not None:
-                    response_hook(headers, body)
+                    call_response_hook(response_hook, headers, body)
 
             try:
                 with delegate_operation(self, "create_container"):
@@ -919,6 +952,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         return container_proxy, properties
 
     @trace_operation(binding_operation="delete_container")
+    @check_conditions(IF_MATCH)
     def delete_container(  # pylint:disable=docstring-missing-param
         self,
         container: Union[str, ContainerProxy, Mapping[str, Any]],
@@ -934,7 +968,10 @@ class DatabaseProxy(_HasLastResponseHeaders):
         entries in ``request_options`` or ``feed_options``.
         Unsupported settings raise ``TypeError``. ``retry_write`` must be omitted or
         ``None``, both as a keyword and inside ``request_options`` or ``feed_options``,
-        because the SDK decides itself when to retry a write.
+        because the SDK decides itself when to retry a write. ``max_item_count`` raises
+        ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
+        ``no_response`` raises ``TypeError`` in any form, including
+        ``responsePayloadOnWriteDisabled``; a delete returns no body to skip.
 
         Non-callable and declared async response hooks are rejected before a
         request. A valid hook runs once after success with copied headers and
@@ -959,10 +996,11 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the container couldn't be deleted.
         :rtype: None
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
+        prepare_operation_kwargs(self, kwargs, headers=initial_headers, item_options_supported=False)
         validate_obsolete_resource_options(kwargs, "delete_container")
         context = require_client_context(self._client_context)
-        validate_container_retry_write_kwargs(kwargs, "delete_container")
+        reject_container_max_item_count(kwargs, "delete_container")
+        reject_container_no_response(kwargs, "delete_container")
         if initial_headers is not None:
             kwargs['initial_headers'] = initial_headers
         response_hook = kwargs.pop("response_hook", None)
@@ -988,7 +1026,9 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :type container: Union[str, ~azure.cosmos.ContainerProxy, Mapping[str, Any]]
         :returns: A new `ContainerProxy` instance representing the container.
         :rtype: ~azure.cosmos.ContainerProxy
+        :raises TypeError: If ``container`` is not a string, ContainerProxy, or mapping.
         :raises KeyError: If the properties mapping does not contain ``id``.
+        :raises ValueError: If the ID is empty, or is ``None`` in a properties mapping.
 
         .. admonition:: Example:
 
@@ -1004,7 +1044,9 @@ class DatabaseProxy(_HasLastResponseHeaders):
         elif isinstance(container, str):
             id_value = container
         else:
-            id_value = str(container["id"])
+            id_value = str(id_from_properties(container, "container", "get_container_client"))
+        if id_value == "":
+            raise ValueError("get_container_client() needs a container ID; got an empty string.")
         return ContainerProxy(
             self._response_state, self.database_link, id_value,
             _client_context=self._client_context, _inference_client=self._inference_client,
@@ -1043,6 +1085,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         return gsi_dict
 
     @distributed_trace
+    @check_conditions()
     def list_containers(  # pylint:disable=docstring-missing-param
         self,
         *,
@@ -1069,18 +1112,22 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :rtype: Iterable[dict[str, Any]]
 
         All settings are keyword-only. ``session_token``, ``populate_query_metrics``,
-        and ``availability_strategy`` are rejected, including explicit ``None`` or ``False``.
-        Supplying these options inside ``request_options`` or ``feed_options`` also raises
-        ``TypeError`` when constructing the pager, whether using the names above or their
-        aliases ``sessionToken``, ``populateQueryMetrics``, and ``availabilityStrategy``.
+        and ``no_response`` are rejected, including explicit ``None`` or ``False``.
+        Supplying these options inside ``request_options`` or ``feed_options`` also
+        raises ``TypeError`` when constructing the pager, whether using the names above
+        or their aliases ``sessionToken``, ``populateQueryMetrics``, and
+        ``responsePayloadOnWriteDisabled``. ``availability_strategy`` applies only to
+        item reads and queries: ``None`` or ``False`` counts as not set, and any other
+        value raises ``TypeError``.
         For example, remove ``request_options={"sessionToken": None}`` rather than
         passing an unset session token.
-        When constructing the pager, invalid page sizes or timeouts raise ``ValueError``,
-        and non-callable or asynchronous hooks raise ``TypeError``. Use a synchronous
+        When constructing the pager, a page size or timeout of the wrong type raises
+        ``TypeError`` and one out of range raises ``ValueError``. Non-callable or
+        asynchronous hooks raise ``TypeError``. Use a synchronous
         ``def`` function for the hook. Page size must be ``None``, ``-1``, or a positive
-        integer below ``2**63``; booleans are not accepted.
-        Other unsupported options raise ``TypeError`` when a page is fetched, before its
-        request is sent.
+        integer up to ``2147483647``; booleans are not accepted.
+        Unknown and other unsupported options also raise ``TypeError`` when constructing
+        the pager, before any request is sent.
 
         Each page iterator owns its continuation token. Another operation, including
         one called by the response hook, cannot change it. A final empty
@@ -1101,8 +1148,9 @@ class DatabaseProxy(_HasLastResponseHeaders):
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
+            item_options_supported=False,
         )
-        for option in ("session_token", "populate_query_metrics", "availability_strategy"):
+        for option in ("session_token", "populate_query_metrics"):
             if option in kwargs:
                 raise TypeError(f"list_containers() does not support the '{option}' keyword argument")
         if initial_headers is not None:
@@ -1113,6 +1161,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         return _list_containers(self, kwargs)
 
     @distributed_trace
+    @check_conditions()
     def query_containers(   # pylint:disable=docstring-missing-param
         self,
         query: Optional[Union[str, dict[str, Any]]],
@@ -1131,7 +1180,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param query: SQL text or a dictionary containing query text and optional parameters.
-            Explicit ``None`` without parameters retains unfiltered listing behavior.
+            Explicit ``None`` without parameters lists every container. ``None`` with
+            parameters (even ``[]``) raises ``ValueError``.
         :type query: Union[str, dict[str, Any], None]
         :keyword parameters: Optional query parameters, each with ``name`` and ``value`` keys.
         :paramtype parameters: list[dict[str, Any]]
@@ -1150,24 +1200,24 @@ class DatabaseProxy(_HasLastResponseHeaders):
 
         ``query`` is required; all other settings are keyword-only. Use ``list_containers()``
         for an unfiltered inventory. ``session_token``, ``populate_query_metrics``,
-        ``availability_strategy``, and ``enable_cross_partition_query`` raise ``TypeError``
-        when constructing the pager, including explicit ``None`` or ``False``.
+        ``no_response``, ``enable_cross_partition_query``, and ``content_type`` raise
+        ``TypeError`` when constructing the pager, including explicit ``None`` or ``False``.
         The same rejection applies inside ``request_options`` and ``feed_options``,
         including the aliases ``sessionToken``, ``populateQueryMetrics``,
-        ``availabilityStrategy``, and ``enableCrossPartitionQuery``. Both dictionaries
-        are checked even when one overrides the other. For example,
-        ``request_options={"sessionToken": None}`` is rejected before any request.
-        A ``connection_timeout`` or reserved-header override raises ``TypeError``
-        when a page is fetched, before its request is sent.
+        ``responsePayloadOnWriteDisabled``, ``enableCrossPartitionQuery``, and
+        ``contentType``. Both dictionaries are checked even when one overrides the other.
+        For example, ``request_options={"sessionToken": None}`` is rejected before any
+        request. ``availability_strategy`` applies only to item reads and queries:
+        ``None`` or ``False`` counts as not set, and any other value raises ``TypeError``.
+        A ``connection_timeout`` raises ``TypeError`` when constructing the pager.
 
-        Settings are copied at construction, but query dictionaries and parameters remain
-        live until each page fetch. For example, changing a parameter from ``"orders"`` to
-        ``"receipts"`` before iteration queries ``"receipts"``. Later edits are validated
-        before sending the next page request. At construction, empty query text, malformed
+        The query, parameters, and settings are copied when the method is called, as for
+        ``query_databases``. For example, changing a parameter from ``"orders"`` to
+        ``"receipts"`` after the call still queries ``"orders"``. At construction, empty query text, malformed
         parameters, invalid page sizes, and invalid timeouts raise ``ValueError``;
         non-callable hooks, coroutine hooks, and async-generator hooks raise ``TypeError``.
         Page size must be ``None``,
-        ``-1``, or a positive integer below ``2**63``; booleans are not accepted.
+        ``-1``, or a positive integer up to ``2147483647``; booleans are not accepted.
         Requests still begin only when the results are consumed. Each page iterator owns
         its continuation token; other operations cannot overwrite it. A final empty page
         clears the token. After a failed fetch or hook, resume a new pager from the last
@@ -1177,8 +1227,9 @@ class DatabaseProxy(_HasLastResponseHeaders):
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
+            item_options_supported=False,
         )
-        for option in ("session_token", "populate_query_metrics", "availability_strategy",
+        for option in ("session_token", "populate_query_metrics",
                        "enable_cross_partition_query"):
             if option in kwargs:
                 raise TypeError(f"query_containers() does not support the '{option}' keyword argument")
@@ -1318,6 +1369,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         ...
 
     @trace_operation(binding_operation="replace_container")
+    @check_conditions(IF_MATCH)
     def replace_container(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
         self,
         *args: Any,
@@ -1332,7 +1384,9 @@ class DatabaseProxy(_HasLastResponseHeaders):
         required arguments raise ``TypeError``. ``session_token`` and ``populate_query_metrics``
         are rejected even when set to ``None`` or ``False``.
         Conditional ``etag`` and ``match_condition`` settings remain supported.
-        Unsupported options raise ``TypeError``.
+        ``no_response`` raises ``TypeError``, because container writes always return
+        the container's properties. ``max_item_count`` raises ``TypeError``, because this
+        call returns no pages. Other unsupported options raise ``TypeError``.
 
         :param Any args: args
         :param container: The ID (name), dict representing the properties or
@@ -1383,12 +1437,18 @@ class DatabaseProxy(_HasLastResponseHeaders):
         """
         started = time.monotonic()
         deadline = kwargs.pop("_item_operation_deadline", None)
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
 
         container, partition_key = parse_container_create_args(
             args, kwargs, method_name="replace_container", target_parameter="container",
         )
         validate_obsolete_resource_options(kwargs, "replace_container")
+        reject_container_no_response(kwargs, "replace_container")
+        reject_container_max_item_count(kwargs, "replace_container")
+        response_hook = kwargs.pop("response_hook", None)
+        if response_hook is not None and not callable(response_hook):
+            raise TypeError("replace_container response_hook must be callable or None.")
+        validate_response_hook_is_synchronous(response_hook, "replace_container")
         context = require_client_context(self._client_context)
         deadline = container_write_deadline(started, kwargs.get("timeout"), deadline)
         indexing_policy = kwargs.pop('indexing_policy', None)
@@ -1402,7 +1462,6 @@ class DatabaseProxy(_HasLastResponseHeaders):
         return_properties = kwargs.pop('return_properties', False)
         vector_embedding_policy = kwargs.pop('vector_embedding_policy', None)
 
-        response_hook = kwargs.pop("response_hook", None)
         if initial_headers is not None:
             kwargs['initial_headers'] = initial_headers
         request_options = build_options(kwargs, copy_options=True)
@@ -1449,6 +1508,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
             _inference_client=self._inference_client), container_properties
 
     @trace_operation(binding_operation=BindingAlternatives((("read_database", "get_throughput"), ("get_throughput",))))
+    @check_conditions()
     def get_throughput(
             self,
             *,
@@ -1472,13 +1532,14 @@ class DatabaseProxy(_HasLastResponseHeaders):
             The database does not exist or has no shared throughput.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The throughput could not be retrieved.
         :raises ValueError: The timeout is not valid.
-        :raises TypeError: An availability strategy is set, a header the SDK sets
-            itself is overridden, or an unsupported keyword is passed.
+        :raises TypeError: An availability strategy is set, or an unsupported keyword
+            is passed.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
         prepare_operation_kwargs(
             self, kwargs,
             read_consistency_strategy=read_consistency_strategy,
+            item_options_supported=False,
         )
 
         def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
@@ -1502,6 +1563,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
             )
         )
     )
+    @check_conditions()
     def replace_throughput(
         self,
         throughput: Union[int, ThroughputProperties],
@@ -1519,7 +1581,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
             If no throughput properties exists for the database or if the throughput properties could not be updated.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
 
         def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):

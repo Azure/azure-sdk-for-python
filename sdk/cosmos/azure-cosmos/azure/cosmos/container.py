@@ -35,6 +35,8 @@ from ._availability_strategy_config import _validate_request_hedging_strategy
 from ._base import _build_properties_cache, build_options, validate_cache_staleness_value
 from ._constants import _Constants as Constants
 from ._cosmos_responses import CosmosDict, CosmosList, CosmosItemPaged
+from ._helpers._removed_attributes import REMOVED_CONTAINER_ATTRIBUTES, missing_attribute
+from ._helpers._conditions import IF_MATCH, IF_NONE_MATCH, check_conditions
 from ._helpers._item_arguments import (
     merge_create_item_explicit_kwargs,
     merge_delete_item_explicit_kwargs,
@@ -51,7 +53,7 @@ from ._helpers._query_items import query_items as _query_items
 from ._helpers._response_parse import complete_item_response, validate_response_hook_is_synchronous
 from ._operation_deadline import deadline_lock, remaining_timeout
 from ._helpers._container_operations import ContainerHelper
-from ._helpers._request_database import validate_obsolete_resource_options
+from ._helpers._request_database import reject_single_read_options, validate_obsolete_resource_options
 from ._helpers._feed_range_operations import (
     feed_range_from_partition_key as _feed_range_from_partition_key,
     is_feed_range_subset as _is_feed_range_subset,
@@ -74,7 +76,7 @@ from ._helpers._client_context import _HasLastResponseHeaders, ClientLastRespons
 
 if TYPE_CHECKING:
     from azure.core.credentials import TokenCredential
-    from ._backend.cosmos_backend import CosmosBackend
+    from ._backend.cosmos_adapter import CosmosAdapter
     from ._helpers._client_context import CosmosClientContext
     from ._inference_client import InferenceClient
     from ._inference_service import _InferenceService
@@ -108,7 +110,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         id: str,
         properties: Optional[dict[str, Any]] = None,
         *,
-        _client_context: "Optional[CosmosClientContext[CosmosBackend]]" = None,
+        _client_context: "Optional[CosmosClientContext[CosmosAdapter]]" = None,
         _inference_client: "Optional[InferenceClient[TokenCredential, _InferenceService]]" = None,
     ) -> None:
         self.id = id
@@ -116,7 +118,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         self._response_state = response_state
         self._client_context = _client_context
         self._inference_client = _inference_client
-        self._item_helper_cache: "Optional[tuple[CosmosClientContext[CosmosBackend], ItemHelper]]" = None
+        self._item_helper_cache: "Optional[tuple[CosmosClientContext[CosmosAdapter], ItemHelper]]" = None
         if properties and _client_context is not None:
             _client_context.container_metadata.set_properties(
                 self.container_link, _build_properties_cache(properties, self.container_link)
@@ -124,6 +126,11 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
 
     def __repr__(self) -> str:
         return "<ContainerProxy [{}]>".format(self.container_link)[:1024]
+
+    if not TYPE_CHECKING:
+        # Hidden from type checkers so they still report misspelled attribute names.
+        def __getattr__(self, name):
+            raise missing_attribute(self, name, REMOVED_CONTAINER_ATTRIBUTES)
 
     def _get_item_helper(self) -> ItemHelper:
         """Return the item helper, cached while the client context stays the same.
@@ -183,6 +190,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         return cast(Union[str, int, float, bool, list[Union[str, int, float, bool]]], partition_key)
 
     @trace_operation(binding_operation="read_container")
+    @check_conditions(IF_NONE_MATCH)
     def read(  # pylint:disable=docstring-missing-param
         self,
         *,
@@ -217,6 +225,8 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be retrieved.
             This includes if the container does not exist.
         :raises TypeError: A positional argument, retired option, unsupported setting, or invalid hook is supplied.
+            ``no_response`` and ``max_item_count`` are rejected for any value, including inside
+            ``request_options`` or ``feed_options``: this reads one resource's properties.
         :returns: Container properties with response headers available through ``get_response_headers()``.
         :rtype: ~azure.cosmos.CosmosDict
         """
@@ -224,8 +234,10 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
+            item_options_supported=False,
         )
         validate_obsolete_resource_options(kwargs, "ContainerProxy.read")
+        reject_single_read_options(kwargs, "ContainerProxy.read")
         if response_hook is not None and not callable(response_hook):
             raise TypeError("ContainerProxy.read response_hook must be callable or None.")
         validate_response_hook_is_synchronous(response_hook, "ContainerProxy.read")
@@ -255,6 +267,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         return container
 
     @trace_operation(binding_operation="read_item")
+    @check_conditions(IF_NONE_MATCH)
     def read_item(  # pylint:disable=docstring-missing-param
         self,
         item: Union[str, Mapping[str, Any]],
@@ -354,6 +367,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         return complete_item_response(result, response_hook, deadline)
 
     @trace_operation(binding_operation=RepeatedBinding("read_items"))
+    @check_conditions()
     def read_items(
             self,
             items: Sequence[Tuple[str, PartitionKeyType]],
@@ -420,6 +434,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
 
 
     @distributed_trace
+    @check_conditions()
     def read_all_items(  # pylint:disable=docstring-missing-param
         self,
         *,
@@ -429,7 +444,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         max_integrated_cache_staleness_in_ms: Optional[int] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
@@ -467,12 +481,12 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Per-call availability
-            overrides are not supported by this API. Non-None values, including False,
-            raise TypeError before iteration. Omit this option or pass None.
+        :raises TypeError: ``availability_strategy`` was passed with a value other than ``None`` or ``False``.
+            This option is not supported here.
         :returns: An Iterable of items (dicts).
         :rtype: Iterable[dict[str, Any]]
         """
+        availability_strategy = kwargs.pop("availability_strategy", None)
         if read_consistency_strategy is not None:
             kwargs["read_consistency_strategy"] = read_consistency_strategy
         if session_token is not None:
@@ -502,7 +516,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             partition_key: PartitionKeyType,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
@@ -536,12 +549,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :returns: An Iterable of items (dicts).
@@ -558,7 +565,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
@@ -588,12 +594,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :returns: An Iterable of items (dicts).
@@ -608,7 +608,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             continuation: str,
             max_item_count: Optional[int] = None,
             priority: Optional[Literal["High", "Low"]] = None,
-            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
@@ -627,12 +626,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :returns: An Iterable of items (dicts).
@@ -648,7 +641,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
@@ -676,12 +668,6 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500),
-            False (disable hedging even if client has it enabled),
-            or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :returns: An Iterable of items (dicts).
@@ -690,6 +676,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         ...
 
     @distributed_trace
+    @check_conditions(hint="To resume a change feed, use continuation with a token returned by query_items_change_feed.")
     def query_items_change_feed(
             self,
             *,
@@ -739,15 +726,12 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Not supported. Passing it raises
-            ``TypeError``, even with ``None`` or ``False``.
-        :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :keyword response_hook: Synchronous callback that receives the response headers and body for a page.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword float timeout: Time limit in seconds for one page fetch, including the lookups and
             extra requests the SDK makes for that page.
-        :raises TypeError: ``availability_strategy`` or ``max_integrated_cache_staleness_in_ms``
-            is passed, even with ``None`` or another false value.
+        :raises TypeError: ``max_integrated_cache_staleness_in_ms`` is passed, even with ``None``,
+            or ``availability_strategy`` is passed with a value other than ``None`` or ``False``.
             Change-feed calls do not accept these options.
         :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: Iterable[dict[str, Any]]
@@ -967,6 +951,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         ...
 
     @distributed_trace
+    @check_conditions()
     def query_items(  # pylint:disable=docstring-missing-param,too-many-statements
         self,
         *args: Any,
@@ -1075,6 +1060,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         return _query_items(self, kwargs)
 
     @distributed_trace
+    @check_conditions()
     def semantic_rerank(
         self,
         *,
@@ -1120,6 +1106,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         return result
 
     @trace_operation(binding_operation="replace_item")
+    @check_conditions(IF_MATCH)
     def replace_item(  # pylint:disable=docstring-missing-param
         self,
         item: Union[str, Mapping[str, Any]],
@@ -1132,9 +1119,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         **kwargs: Any
     ) -> CosmosDict:
@@ -1161,21 +1146,21 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :keyword bool no_response: Indicates whether service should be instructed to skip
             sending response payloads. When not specified explicitly here, the default value will be determined from
             kwargs or when also not specified there from client-level kwargs.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
-            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported.
-            Omit this option or pass ``None`` or ``False``. Enabling it raises ``TypeError``.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The replace operation failed or the item with
             given id does not exist.
+        :raises TypeError: A ``retry_write`` value other than ``None``, or write hedging through
+            ``availability_strategy``, was passed. These options are not supported.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        retry_write = kwargs.pop("retry_write", None)
+        availability_strategy = kwargs.pop("availability_strategy", None)
         prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
         prepare_item_target(kwargs, item)
         item_id = item if isinstance(item, str) else None
@@ -1202,6 +1187,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         )
 
     @trace_operation(binding_operation="upsert_item")
+    @check_conditions(IF_MATCH)
     def upsert_item(  # pylint:disable=docstring-missing-param
         self,
         body: Mapping[str, Any],
@@ -1213,9 +1199,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         **kwargs: Any
     ) -> CosmosDict:
@@ -1241,21 +1225,21 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
-            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported. Omit this option or pass
-            ``None`` or ``False``. Enabling it raises ``TypeError``.
         :raises ValueError: The item has no ``id`` or its ``id`` is an empty string.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item could not be upserted.
+        :raises TypeError: A ``retry_write`` value other than ``None``, or write hedging through
+            ``availability_strategy``, was passed. These options are not supported.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        retry_write = kwargs.pop("retry_write", None)
+        availability_strategy = kwargs.pop("availability_strategy", None)
         prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
         # Upsert sends a body, like create, so the partition key is read out
         # of that body during the send. It also accepts etag and
@@ -1284,6 +1268,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         )
 
     @trace_operation(binding_operation="create_item")
+    @check_conditions()
     def create_item(  # pylint:disable=docstring-missing-param
         self,
         body: dict[str, Any],
@@ -1294,9 +1279,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         initial_headers: Optional[dict[str, str]] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         **kwargs: Any
     ) -> CosmosDict:
@@ -1306,8 +1289,9 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :func:`ContainerProxy.upsert_item` method.
 
         Only ``body`` may be positional. The caller's body is not modified.
-        ``populate_query_metrics``, ``etag``, and ``match_condition`` are rejected
-        even when supplied as ``None``. Automatically generated IDs are available
+        ``populate_query_metrics`` is rejected even when supplied as ``None``.
+        ``etag`` and ``match_condition`` are rejected unless they are ``None``,
+        which counts as not set. Automatically generated IDs are available
         in the returned item when a response body is requested.
 
         Options that belong to other operations, such as ``filter_predicate`` or
@@ -1332,20 +1316,15 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Not supported. Values other than ``None``, including ``0`` and ``False``,
-            raise ``TypeError``. The SDK retries writes automatically when it is safe, so passing ``None``
-            does not turn retries off.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Not supported for writes. ``True`` or a
-            strategy dictionary raises ``TypeError``. Omit it or pass ``None`` or ``False``.
         :keyword float timeout: One time limit for the container lookup and the write; finite and at
             least one second.
         :raises TypeError: A retired keyword, invalid body type, non-string ID, or non-callable or async
-            response hook was supplied, or an unsupported retry setting, connection timeout, header override,
+            response hook was supplied, or an unsupported retry setting, connection timeout,
             or write-hedging strategy was supplied.
         :raises ValueError: The ID, JSON body, or timeout is invalid.
         :raises ~azure.cosmos.exceptions.CosmosResourceExistsError: The ID already exists in the logical partition.
@@ -1353,6 +1332,8 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        retry_write = kwargs.pop("retry_write", None)
+        availability_strategy = kwargs.pop("availability_strategy", None)
         prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
         deadline = prepare_create_item_kwargs(kwargs, response_hook=response_hook)
         # Fold the named keyword arguments back into kwargs so the helper
@@ -1379,6 +1360,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         return complete_item_response(result, response_hook, deadline)
 
     @trace_operation(binding_operation="patch_item")
+    @check_conditions(IF_MATCH)
     def patch_item(
         self,
         item: Union[str, dict[str, Any]],
@@ -1391,9 +1373,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         **kwargs: Any
     ) -> CosmosDict:
@@ -1426,21 +1406,21 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
-            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported.
-            Omit this option or pass ``None`` or ``False``.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The patch operations failed or the item with
             given id does not exist.
+        :raises TypeError: A ``retry_write`` value other than ``None``, or write hedging through
+            ``availability_strategy``, was passed. These options are not supported.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        retry_write = kwargs.pop("retry_write", None)
+        availability_strategy = kwargs.pop("availability_strategy", None)
         prepare_operation_kwargs(self, kwargs, strategy=availability_strategy)
         # Fold the named keyword arguments into kwargs, then hand off.
         merge_patch_item_explicit_kwargs(
@@ -1473,6 +1453,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         )
 
     @trace_operation(binding_operation="execute_item_batch")
+    @check_conditions()
     def execute_item_batch(
         self,
         batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
@@ -1480,9 +1461,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         *,
         session_token: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], list[dict[str, Any]]], None]] = None,
         **kwargs: Any
     ) -> CosmosList:
@@ -1496,22 +1475,22 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
-            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Write hedging is not supported.
-            Omit this option or pass ``None`` or ``False``.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword response_hook: A synchronous callback that receives the headers and results of a successful batch.
         :paramtype response_hook: Callable[[Mapping[str, str], list[dict[str, Any]]], None]
+        :raises TypeError: A ``retry_write`` value other than ``None``, or write hedging through
+            ``availability_strategy``, was passed. These options are not supported.
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
+        retry_write = kwargs.pop("retry_write", None)
+        availability_strategy = kwargs.pop("availability_strategy", None)
         prepare_operation_kwargs(self, kwargs, strategy=availability_strategy)
         etag = kwargs.get('etag')
         if etag is not None:
@@ -1541,6 +1520,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         return execute_batch(self, batch_operations, partition_key, kwargs)
 
     @trace_operation(binding_operation="delete_item")
+    @check_conditions(IF_MATCH)
     def delete_item(  # pylint:disable=docstring-missing-param
         self,
         item: Union[Mapping[str, Any], str],
@@ -1552,9 +1532,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
         **kwargs: Any
     ) -> None:
@@ -1574,23 +1552,22 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int retry_write: Not supported. Values other than ``None`` raise ``TypeError``.
-            The SDK retries writes automatically when it is safe.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword bool availability_strategy: Omit this option or pass ``None`` or ``False``.
-            Sending a delete to multiple regions at once is not supported.
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
-        :raises TypeError: An option is not supported for delete.
+        :raises TypeError: An option is not supported for delete, such as a ``retry_write`` value other than
+            ``None`` or write hedging through ``availability_strategy``.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The item wasn't deleted successfully.
         :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The item does not exist in the container.
         :return: None after the item is deleted.
         :rtype: None
         """
+        retry_write = kwargs.pop("retry_write", None)
+        availability_strategy = kwargs.pop("availability_strategy", None)
         prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
         if populate_query_metrics is not None:
             # populate_query_metrics does nothing on a single-item delete, since
@@ -1633,6 +1610,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             )
         )
     )
+    @check_conditions()
     def get_throughput(
             self,
             *,
@@ -1655,13 +1633,14 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :returns: Throughput for the container.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exists for the container or
             the throughput properties could not be retrieved.
-        :raises TypeError: An unsupported option was supplied, a header set by the SDK
-            was overridden, or the response hook or an options dictionary is invalid.
+        :raises TypeError: An unsupported option was supplied, or the response hook or an
+            options dictionary is invalid.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
         prepare_operation_kwargs(
             self, kwargs,
             read_consistency_strategy=read_consistency_strategy,
+            item_options_supported=False,
         )
 
         def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
@@ -1692,6 +1671,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
             )
         )
     )
+    @check_conditions()
     def replace_throughput(
         self,
         throughput: Union[int, ThroughputProperties],
@@ -1714,12 +1694,12 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         :returns: ThroughputProperties for the container, updated with new throughput.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
             or the throughput properties could not be updated.
-        :raises TypeError: A request option is unsupported, an SDK-managed header was overridden,
-            or the response hook or an options dictionary is invalid.
+        :raises TypeError: A request option is unsupported, or the response hook or an
+            options dictionary is invalid.
         :raises ValueError: Manual and autoscale settings were supplied together.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
-        prepare_operation_kwargs(self, kwargs)
+        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
 
         def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):
@@ -1740,6 +1720,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         )
 
     @trace_operation(binding_operation="delete_all_items_by_partition_key")
+    @check_conditions()
     def delete_all_items_by_partition_key(
         self,
         partition_key: PartitionKeyType,
@@ -1776,6 +1757,7 @@ class ContainerProxy(_HasLastResponseHeaders):  # pylint: disable=too-many-publi
         )
 
     @distributed_trace
+    @check_conditions()
     def read_feed_ranges(
             self,
             *,

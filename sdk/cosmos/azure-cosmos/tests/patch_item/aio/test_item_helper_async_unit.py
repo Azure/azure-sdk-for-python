@@ -13,7 +13,7 @@ from azure.core import MatchConditions
 from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
 
 
@@ -23,10 +23,10 @@ _OPERATIONS = [
 ]
 
 
-class _CapturingAsyncSender(AsyncCosmosBackend):
-    """A real ``AsyncCosmosBackend`` whose ``execute`` is a spy: it records
+class _CapturingAsyncSender(AsyncCosmosAdapter):
+    """A real ``AsyncCosmosAdapter`` whose ``execute`` is a spy: it records
     calls (so ``.execute_mock.assert_not_awaited()`` still works) and returns
-    ``response``. Inheriting from ``AsyncCosmosBackend`` gives
+    ``response``. Inheriting from ``AsyncCosmosAdapter`` gives
     ``run_operation`` its genuine default implementation, so ``rust_eligible``
     is honoured exactly as it is for the real Rust backend."""
 
@@ -43,7 +43,7 @@ class _CapturingAsyncSender(AsyncCosmosBackend):
 
 
 def _async_dispatch_backend(response):
-    """A real ``AsyncCosmosBackend`` whose ``execute`` returns ``response``
+    """A real ``AsyncCosmosAdapter`` whose ``execute`` returns ``response``
     (the Rust dispatch path -- the helper parses it instead of falling
     through to ``PatchItem``)."""
     return _CapturingAsyncSender(response)

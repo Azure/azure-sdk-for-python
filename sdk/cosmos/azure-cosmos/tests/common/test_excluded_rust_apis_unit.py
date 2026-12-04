@@ -10,6 +10,7 @@ import ast
 import asyncio
 import importlib
 import inspect
+import typing
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -51,7 +52,7 @@ def api_case(request):
     asynchronous = request.param
     sender = AsyncFakeSender() if asynchronous else FakeSender()
     connection = MagicMock()
-    connection._backend = sender
+    connection._adapter = sender
     context = CosmosClientContext(sender)
     container = (AsyncContainerProxy if asynchronous else ContainerProxy)(
         connection, "dbs/sales", "orders", _client_context=context,
@@ -204,6 +205,33 @@ def test_client_headers_cannot_reintroduce_triggers_rust(header):
         build_client_config(headers={header: "validateOrder"})
 
 
+@pytest.mark.parametrize("header", ["If-Match", "IF-NONE-MATCH"])
+def test_client_headers_cannot_set_a_condition_rust(header):
+    """A condition compares one resource's ETag, so it cannot be a client-wide header.
+    Otherwise it would reach calls that do not support it, or be sent next to a
+    different condition given on the call.
+    """
+    with pytest.raises(TypeError, match="cannot be a client-wide header"):
+        build_client_config(headers={header: '"v1"'})
+
+
+@pytest.mark.parametrize("header,hint", [
+    ("x-ms-documentdb-query-enable-scan", "matching option on each call"),
+    ("X-MS-MAX-ITEM-COUNT", "matching option on each call"),
+    ("x-ms-cosmos-priority-level", "client's priority keyword"),
+    ("x-ms-cosmos-throughput-bucket", "client's throughput_bucket keyword"),
+])
+def test_client_headers_cannot_set_a_call_setting_rust(header, hint):
+    """A setting that each call checks, and can override, cannot be a client-wide header.
+
+    A client-wide header would be added after those checks, so it could override a
+    value the call chose, or send a value the call would reject.
+    """
+    with pytest.raises(TypeError, match=f"cannot be a client-wide header; .*{hint}"):
+        build_client_config(headers={header: "1"})
+    build_client_config(headers={"X-Custom": "1"})
+
+
 @pytest.mark.parametrize("name", ["scripts", "is_system_key"])
 def test_removed_container_properties_are_absent_rust(api, name):
     """Containers have no scripts or is_system_key property, and looking them up
@@ -217,6 +245,71 @@ def test_removed_container_properties_are_absent_rust(api, name):
     assert api.connection.mock_calls == []
 
 
+_USERS = "Cosmos DB users and permissions are not supported in vNext."
+_OFFER = "It was removed in vNext. Use get_throughput() instead."
+_CONFLICTS = "Conflict APIs are not available in this vNext preview. They are planned for general availability."
+REMOVED_MEMBERS = [
+    ("client", "get_database_account",
+     "Account settings are not part of the vNext client. Read them through the Azure management API, "
+     "for example with the azure-mgmt-cosmosdb package."),
+    ("database", "read_offer", _OFFER),
+    *[("database", name, _USERS) for name in (
+        "get_user_client", "list_users", "query_users", "create_user", "upsert_user", "replace_user", "delete_user",
+    )],
+    ("container", "scripts", "Stored procedures, triggers, and user-defined functions are not supported in vNext."),
+    ("container", "is_system_key",
+     "Containers with a system-defined partition key are not supported in vNext. To check a container, "
+     'use container.read()["partitionKey"].get("systemKey", False).'),
+    ("container", "read_offer", _OFFER),
+    *[("container", name, _CONFLICTS) for name in (
+        "list_conflicts", "query_conflicts", "get_conflict", "delete_conflict",
+    )],
+]
+
+
+def _target(api, kind):
+    """Return the client, database or container for the sync or async case."""
+    if kind == "client":
+        client_type = AsyncCosmosClient if api.asynchronous else CosmosClient
+        return client_type.__new__(client_type)
+    return getattr(api, kind)
+
+
+@pytest.mark.parametrize("kind,name,reason", REMOVED_MEMBERS)
+def test_removed_member_error_says_why_rust(api, kind, name, reason):
+    """Looking up a removed member raises AttributeError that says why it is gone
+    and what to use instead. hasattr and getattr with a default still behave as
+    for any missing attribute, and nothing is sent.
+    """
+    target = _target(api, kind)
+    if api.asynchronous and name == "is_system_key":
+        # The async client must await read().
+        reason = reason.replace("container.read()", "(await container.read())")
+    with pytest.raises(AttributeError) as error:
+        getattr(target, name)
+
+    assert str(error.value) == f"'{type(target).__name__}' object has no attribute '{name}'. {reason}"
+    assert error.value.name is None, "a 'Did you mean' hint would point at an unrelated member"
+    assert not hasattr(target, name)
+    assert getattr(target, name, "default") == "default"
+    assert api.sender.events == []
+    assert api.connection.mock_calls == []
+
+
+@pytest.mark.parametrize("kind", ["client", "database", "container"])
+def test_misspelled_member_keeps_the_usual_error_rust(api, kind):
+    """A misspelled name gets Python's usual message with nothing added, and keeps
+    the name so Python can suggest the right one.
+    """
+    target = _target(api, kind)
+    with pytest.raises(AttributeError) as error:
+        getattr(target, "reed_item")
+
+    assert str(error.value) == f"'{type(target).__name__}' object has no attribute 'reed_item'"
+    assert error.value.name == "reed_item"
+    assert error.value.obj is target
+
+
 @pytest.mark.parametrize("method", [name for name, _ in ITEM_CALLS] + ["read_items"])
 def test_public_item_signatures_do_not_advertise_triggers_rust(api, method):
     """Item methods do not list pre_trigger_include or post_trigger_include as
@@ -225,6 +318,41 @@ def test_public_item_signatures_do_not_advertise_triggers_rust(api, method):
     parameters = inspect.signature(getattr(type(api.container), method)).parameters
     assert "pre_trigger_include" not in parameters
     assert "post_trigger_include" not in parameters
+
+
+@pytest.mark.parametrize("proxy", [ContainerProxy, AsyncContainerProxy])
+@pytest.mark.parametrize("method,hidden", [
+    *[(name, ("retry_write", "availability_strategy")) for name in (
+        "create_item", "upsert_item", "replace_item", "patch_item", "delete_item", "execute_item_batch",
+    )],
+    ("read_all_items", ("availability_strategy",)),
+    ("query_items_change_feed", ("availability_strategy",)),
+])
+def test_signatures_do_not_advertise_unsupported_options_rust(proxy, method, hidden):
+    """Write methods do not list retry_write or availability_strategy, and
+    read_all_items and query_items_change_feed (including its overloads) do not
+    list availability_strategy, because these options cannot be used there.
+    """
+    function = inspect.unwrap(getattr(proxy, method))
+    for signature in [inspect.signature(function)] + [
+        inspect.signature(overload)
+        for overload in getattr(typing, "get_overloads", lambda _function: [])(function)
+    ]:
+        for name in hidden:
+            assert name not in signature.parameters
+
+
+@pytest.mark.parametrize("method,arguments", [
+    call for call in ITEM_CALLS if call[0] not in ("read_item", "query_items", "read_all_items")
+])
+@pytest.mark.parametrize("options", [{"retry_write": 1}, {"availability_strategy": True}])
+def test_unsupported_write_options_still_raise_rust(api, method, arguments, options):
+    """retry_write and availability_strategy are still accepted as keywords on write
+    methods, and enabling them raises TypeError before anything is sent.
+    """
+    with pytest.raises(TypeError, match="retry_write|availability_strategy|hedging"):
+        finish(getattr(api.container, method)(**arguments, **options))
+    assert api.sender.events == []
 
 
 def test_samples_do_not_use_removed_apis_rust():
@@ -386,14 +514,14 @@ def test_user_management_is_removed_rust(api, method):
 
 
 @pytest.mark.parametrize("module,names", [
-    ("azure.cosmos", ("UserProxy", "Permission", "PermissionMode")),
+    ("azure.cosmos", ("UserProxy", "Permission", "PermissionMode", "DatabaseAccount")),
     ("azure.cosmos.aio", ("UserProxy",)),
-    ("azure.cosmos.documents", ("PermissionMode",)),
+    ("azure.cosmos.documents", ("PermissionMode", "DatabaseAccount")),
     ("azure.cosmos.database", ("UserProxy",)),
     ("azure.cosmos.aio._database", ("UserProxy",)),
 ])
-def test_user_permission_types_are_not_exported_rust(module, names):
-    """User and permission types are not exported from public modules."""
+def test_removed_types_are_not_exported_rust(module, names):
+    """Removed types are not exported from public modules."""
     public_module = importlib.import_module(module)
     for name in names:
         assert not hasattr(public_module, name)
@@ -480,28 +608,37 @@ def construct_client(cls, connection_string, **kwargs):
     return cls("https://example.invalid", "ZmFrZQ==", **kwargs)
 
 
-@pytest.mark.parametrize("credential_factory", [
-    lambda: {"dbs/sales/colls/orders": "removed-token"},
-    lambda: {"resourceTokens": {"dbs/sales": "removed-token"}},
-    lambda: {"permissionFeed": [{"resource": "dbs/sales", "_token": "removed-token"}]},
-    lambda: {"masterKey": "ZmFrZQ==", "resourceTokens": None},
-    lambda: {"masterKey": "ZmFrZQ==", "permissionFeed": []},
-    lambda: [{"resource": "dbs/sales", "_token": "removed-token"}],
-    lambda: ({"resource": "dbs/sales", "_token": "removed-token"},),
-    lambda: ({"resource": "dbs/sales", "_token": "removed-token"} for _ in range(1)),
-    lambda: {},
-    lambda: [],
+@pytest.mark.parametrize("connection_string", [False, True])
+@pytest.mark.parametrize("expiry", [None, 60])
+def test_constructor_rejects_resource_token_expiry_rust(client_constructor, connection_string, expiry):
+    with pytest.raises(TypeError, match="resource_token_expiry_seconds"):
+        construct_client(client_constructor.cls, connection_string, resource_token_expiry_seconds=expiry)
+    client_constructor.setup.assert_not_called()
+
+
+@pytest.mark.parametrize("credential_factory,error", [
+    (lambda: {"dbs/sales/colls/orders": "removed-token"}, ValueError),
+    (lambda: {"resourceTokens": {"dbs/sales": "removed-token"}}, ValueError),
+    (lambda: {"permissionFeed": [{"resource": "dbs/sales", "_token": "removed-token"}]}, ValueError),
+    (lambda: {"masterKey": "ZmFrZQ==", "resourceTokens": None}, ValueError),
+    (lambda: {"masterKey": "ZmFrZQ==", "permissionFeed": []}, ValueError),
+    (lambda: [{"resource": "dbs/sales", "_token": "removed-token"}], ValueError),
+    (lambda: ({"resource": "dbs/sales", "_token": "removed-token"},), ValueError),
+    (lambda: ({"resource": "dbs/sales", "_token": "removed-token"} for _ in range(1)), TypeError),
+    (lambda: {}, ValueError),
+    (lambda: [], ValueError),
 ])
 def test_removed_credentials_fail_before_any_setup_rust(
-    client_constructor, credential_factory, monkeypatch,
+    client_constructor, credential_factory, error, monkeypatch,
 ):
     """Resource-token credentials, including ones mixed with a master key, and empty
-    credentials raise ValueError before anything is set up.
+    credentials raise ValueError before anything is set up. A generator is not a
+    supported credential type, so it raises TypeError.
     """
-    factory_name = "make_async_backend" if client_constructor.cls is AsyncCosmosClient else "make_backend"
+    factory_name = "make_async_adapter" if client_constructor.cls is AsyncCosmosClient else "make_adapter"
     factory = MagicMock()
     monkeypatch.setattr(client_constructor.module + "." + factory_name, factory)
-    with pytest.raises(ValueError, match="Resource-token|resource-token"):
+    with pytest.raises(error, match="Resource-token|resource-token"):
         client_constructor.cls(
             "https://example.invalid", credential_factory(),
         )
@@ -593,7 +730,7 @@ def test_constructor_rejects_excluded_inputs_before_any_setup_rust(
     """Excluded options passed to the client constructor raise TypeError before
     anything is set up, both with an endpoint and key and with a connection string.
     """
-    factory_name = "make_async_backend" if client_constructor.cls is AsyncCosmosClient else "make_backend"
+    factory_name = "make_async_adapter" if client_constructor.cls is AsyncCosmosClient else "make_adapter"
     factory = MagicMock()
     monkeypatch.setattr(client_constructor.module + "." + factory_name, factory)
     with pytest.raises(TypeError, match="not supported"):

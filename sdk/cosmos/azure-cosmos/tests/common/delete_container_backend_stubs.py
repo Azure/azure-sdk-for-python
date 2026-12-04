@@ -42,7 +42,7 @@ def make_delete_case(is_async):
     sender = (_AsyncFakeBackend if is_async else _FakeBackend)(response)
     sender.execute = mock(wraps=sender.execute)
     connection = SimpleNamespace(
-        _backend=sender,
+        _adapter=sender,
         last_response_headers={},
         ReadContainer=mock(
             side_effect=AssertionError("delete_container should not read the container first")

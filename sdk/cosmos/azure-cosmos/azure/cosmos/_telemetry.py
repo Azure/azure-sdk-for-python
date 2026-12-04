@@ -49,7 +49,7 @@ _UNREADABLE_ERROR_DIAGNOSTICS = "Cosmos telemetry could not read error diagnosti
 
 @dataclass(frozen=True)
 class BindingAlternatives:
-    """Alternative sequences of backend calls that may contribute to one operation."""
+    """Alternative sequences of adapter calls that may contribute to one operation."""
 
     paths: tuple[tuple[str, ...], ...]
 
@@ -62,7 +62,7 @@ class BindingAlternatives:
 
 @dataclass(frozen=True)
 class RepeatedBinding:
-    """A backend operation that may contribute diagnostics once per page."""
+    """An adapter operation that may contribute diagnostics once per page."""
 
     operation: str
 
@@ -305,7 +305,7 @@ class _AttemptSpanRecorder:
 
 @dataclass
 class _DiagnosticCollector:
-    """Collect backend diagnostics for one operation.
+    """Collect adapter diagnostics for one operation.
 
     Each contributing call reserves a slot. A limit of None allows one slot, not an unlimited
     number.
@@ -436,10 +436,10 @@ class _DiagnosticCollector:
 
 @dataclass
 class _Operation:  # pylint: disable=too-many-instance-attributes
-    """Expected backend calls, handlers, and diagnostics for one public operation."""
+    """Expected adapter calls, handlers, and diagnostics for one public operation."""
 
     operation: str
-    backend: object
+    adapter: object
     task: object
     thread: int
     binding_operation: _BindingOperation
@@ -471,7 +471,7 @@ class _Operation:  # pylint: disable=too-many-instance-attributes
         return self.thread == get_ident() and (self.task is task or task in self.delegated_tasks)
 
     def begin_contribution(self) -> Optional[_Contribution]:
-        """Reserve a diagnostics slot for one backend call.
+        """Reserve a diagnostics slot for one adapter call.
 
         :return: A single-use contribution, or None when collection is rejected.
         :rtype: _Contribution or None
@@ -671,7 +671,7 @@ def delegate_operation(owner: object, operation: str) -> Iterator[None]:
         and not state.closed
         and state.owns_execution()
         and isinstance(state.binding_operation, (tuple, BindingAlternatives))
-        and state.backend is getattr(getattr(owner, "_client_context", None), "adapter", None)
+        and state.adapter is getattr(getattr(owner, "_client_context", None), "adapter", None)
     ):
         call = _DelegatedCall(state, owner, operation, _current_task())
     token = _DELEGATED_CALL.set(call)
@@ -690,7 +690,7 @@ def _consume_delegated_call(owner: object, operation: str) -> bool:
         or call.state is not _OPERATION.get()
         or call.state.closed
         or not call.state.owns_execution()
-        or call.state.backend is not getattr(getattr(owner, "_client_context", None), "adapter", None)
+        or call.state.adapter is not getattr(getattr(owner, "_client_context", None), "adapter", None)
     ):
         return False
     call.consumed = True
@@ -765,15 +765,15 @@ def _new_operation(
         and not isinstance(binding_operation, (tuple, BindingAlternatives))
     ):
         return None
-    backend = getattr(context, "adapter", None)
-    if backend is None:
+    adapter = getattr(context, "adapter", None)
+    if adapter is None:
         return None
     binding_operation = operation if binding_operation is None else binding_operation
     state = None
     if handlers or diagnostic_logging.level is not None or not tracing:
         state = _Operation(
             operation,
-            backend,
+            adapter,
             _current_task(),
             get_ident(),
             binding_operation,
@@ -800,7 +800,7 @@ def _new_operation(
         recorder = _AttemptSpanRecorder(trace.get_current_span().get_span_context(), attributes)
         recorder.namespace, recorder.collection = _resource_names(owner, operation, args, kwargs)
         if state is None:
-            state = _Operation(operation, backend, _current_task(), get_ident(), binding_operation)
+            state = _Operation(operation, adapter, _current_task(), get_ident(), binding_operation)
         state.handlers += (CompletionHandler(recorder.record, collect_attempts=True, start=recorder.start),)
     except Exception:  # pylint: disable=broad-except
         _report("Cosmos telemetry could not capture the caller span; attempt recording is skipped")
@@ -872,7 +872,7 @@ def trace_operation(
     operation_name: Optional[str] = None,
     name_of_span: Optional[str] = None,
 ) -> Callable[[Callable[_P, _T]], Callable[_P, _T]]:
-    """Trace a synchronous public method and collect diagnostics for its expected backend calls.
+    """Trace a synchronous public method and collect diagnostics for its expected adapter calls.
 
     :keyword binding_operation: Expected calls: one name, an ordered sequence (which may stop early),
         alternative sequences, or one name repeated per page. An empty tuple records only duration
@@ -922,7 +922,7 @@ def trace_operation_async(
     operation_name: Optional[str] = None,
     name_of_span: Optional[str] = None,
 ) -> Callable[[Callable[_P, Awaitable[_T]]], Callable[_P, Awaitable[_T]]]:
-    """Trace an asynchronous public method and collect diagnostics for its expected backend calls.
+    """Trace an asynchronous public method and collect diagnostics for its expected adapter calls.
 
     :keyword binding_operation: Expected calls: one name, an ordered sequence (which may stop early),
         alternative sequences, or one name repeated per page. An empty tuple records only duration
@@ -966,14 +966,14 @@ def trace_operation_async(
     return decorate
 
 
-def get_operation(backend: object, operation: str) -> Optional[_Operation]:
+def get_operation(adapter: object, operation: str) -> Optional[_Operation]:
     """Return the matching active operation if a handler requested attempt diagnostics.
 
-    Require the same backend and an authorized thread and task. An unexpected call marks
+    Require the same adapter and an authorized thread and task. An unexpected call marks
     the collected diagnostics incomplete.
 
-    :param backend: The client backend running the call.
-    :type backend: object
+    :param adapter: The client adapter running the call.
+    :type adapter: object
     :param operation: The azure.cosmos._rust operation name.
     :type operation: str
     :return: Matching active state, or None when recording is not requested.
@@ -983,7 +983,7 @@ def get_operation(backend: object, operation: str) -> Optional[_Operation]:
     if state is None or state.closed:
         return None
     if (
-        state.backend is not backend
+        state.adapter is not adapter
         or not state.owns_execution()
         or not any(handler.collect_attempts for handler in state.handlers)
     ):
@@ -1016,30 +1016,30 @@ def get_operation(backend: object, operation: str) -> Optional[_Operation]:
     return state
 
 
-def _logging_operation(backend: object) -> Optional[_Operation]:
-    """Return the active operation only when this backend call belongs to it.
+def _logging_operation(adapter: object) -> Optional[_Operation]:
+    """Return the active operation only when this adapter call belongs to it.
 
-    :param backend: Backend executing the current call.
-    :type backend: object
+    :param adapter: The client adapter running the current call.
+    :type adapter: object
     :return: Owned active operation, or None outside its execution scope.
     :rtype: _Operation or None
     """
     state = _OPERATION.get()
-    if state is None or state.closed or state.backend is not backend or not state.owns_execution():
+    if state is None or state.closed or state.adapter is not adapter or not state.owns_execution():
         return None
     return state
 
 
-def log_response_diagnostics(backend: object, operation: str, response: BackendResponse) -> None:
+def log_response_diagnostics(adapter: object, operation: str, response: BackendResponse) -> None:
     """Log the diagnostic summary of a response that belongs to the current call or page.
 
-    :param backend: Backend executing the call.
-    :type backend: object
+    :param adapter: The client adapter running the call.
+    :type adapter: object
     :param str operation: Operation name to attach to the diagnostic record.
     :param response: Backend response containing the supplied diagnostic summary.
     :type response: ~azure.cosmos._backend.contracts.BackendResponse
     """
-    state = _logging_operation(backend)
+    state = _logging_operation(adapter)
     if state is None:
         return
     try:
@@ -1048,20 +1048,20 @@ def log_response_diagnostics(backend: object, operation: str, response: BackendR
         _report("Cosmos diagnostic logging failed; operation result is unchanged")
 
 
-def log_error_diagnostics(backend: object, error: BaseException, operation: Optional[str] = None) -> None:
+def log_error_diagnostics(adapter: object, error: BaseException, operation: Optional[str] = None) -> None:
     """Log diagnostics from a service error response when no response was returned.
 
     Use the active operation name when none is supplied. Errors without a service response are
     not logged.
 
-    :param backend: Backend executing the failed call.
-    :type backend: object
+    :param adapter: The client adapter running the failed call.
+    :type adapter: object
     :param error: Failure that may contain service-response diagnostics.
     :type error: BaseException
     :param operation: Explicit diagnostic operation name, or None to use the active operation.
     :type operation: str or None
     """
-    state = _logging_operation(backend)
+    state = _logging_operation(adapter)
     if state is None:
         return
     log_exception_diagnostics(state.diagnostic_logging, error, operation or state.operation)

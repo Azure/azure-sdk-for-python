@@ -29,7 +29,12 @@ from ._request_settings import (
     get_match_headers,
     reject_unsupported_feed_options,
 )
-from ._response_parse import build_response_headers, parse_response_body, validate_response_hook_is_synchronous
+from ._response_parse import (
+    build_response_headers,
+    call_response_hook,
+    parse_response_body,
+    validate_response_hook_is_synchronous,
+)
 from ._wire_encoding import serialize_body_to_bytes
 
 
@@ -149,7 +154,7 @@ def complete_batch(
         )
     remaining_timeout(deadline)
     if hook is not None:
-        hook(CaseInsensitiveDict(headers), results)
+        call_response_hook(hook, CaseInsensitiveDict(headers), results)
     return CosmosList(results, response_headers=headers)
 
 

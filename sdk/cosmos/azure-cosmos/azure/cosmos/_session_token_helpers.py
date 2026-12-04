@@ -239,13 +239,17 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
 def _normalize_feed_range(feed_range: dict[str, Any], name: str) -> Range:
     if not isinstance(feed_range, dict):
         raise TypeError(f"{name} must be a feed-range dictionary returned by the SDK.")
-    bounds = feed_range.get("Range")
-    if not isinstance(bounds, dict):
+    if "Range" not in feed_range:
         raise ValueError(f"{name} must contain a Range dictionary.")
+    bounds = feed_range["Range"]
+    if not isinstance(bounds, dict):
+        raise TypeError(f"{name} 'Range' must be a dictionary.")
+    if any(key not in bounds for key in ("min", "max", "isMinInclusive", "isMaxInclusive")):
+        raise ValueError(f"{name} must contain range bounds and inclusion flags in the SDK-returned format.")
     if not all(isinstance(bounds.get(key), str) for key in ("min", "max")):
-        raise ValueError(f"{name} must contain string range bounds.")
+        raise TypeError(f"{name} must contain string range bounds.")
     if not all(isinstance(bounds.get(key), bool) for key in ("isMinInclusive", "isMaxInclusive")):
-        raise ValueError(f"{name} must contain boolean range inclusivity values.")
+        raise TypeError(f"{name} must contain boolean range inclusivity values.")
     if bounds["min"].upper() > bounds["max"].upper():
         raise ValueError(f"{name} has a minimum greater than its maximum.")
     return FeedRangeInternalEpk.from_json(feed_range).get_normalized_range()

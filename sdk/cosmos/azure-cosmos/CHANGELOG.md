@@ -8,6 +8,16 @@
 
 #### Breaking Changes
 
+* Removed `DatabaseAccount` from `azure.cosmos` and `azure.cosmos.documents`.
+  To read account settings, use `CosmosDBManagementClient.database_accounts.get`
+  from `azure-mgmt-cosmosdb`, which returns `DatabaseAccountGetResults`.
+* Both clients reject `resource_token_expiry_seconds` at construction, including `None`.
+* `create_container` and `replace_container` now reject non-`None` `retry_write`
+  values instead of ignoring them, including values in either options dictionary.
+* Both clients reject a non-`None` `connection_policy.ConnectionRetryConfiguration`.
+  The synchronous client previously ignored it.
+* Database listing, querying, creation, and get-or-create now reject `sessionToken`
+  in `feed_options` even when `request_options` is also supplied.
 * Use `client.last_response_headers` instead of `client.client_connection.last_response_headers`.
   The same change applies to database and container proxies.
 * On Rust-backed clients and supported reads, use `read_consistency_strategy`
@@ -21,6 +31,8 @@
 
 #### Bugs Fixed
 
+* `replace_container`, `list_databases`, and `query_databases` reject async or
+  non-callable response hooks before sending a request.
 * The Rust backend now preserves original Python credential exceptions, including
   their type and identity. Credential timeouts are no longer reported as SDK
   operation deadline failures.

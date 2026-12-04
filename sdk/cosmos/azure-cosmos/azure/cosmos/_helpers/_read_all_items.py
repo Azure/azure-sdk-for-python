@@ -45,6 +45,11 @@ class ReadAllConfig(ClientFeedConfig):
         validate_read_all_continuation_token(self.options.get("continuation"))
         # Check exclusions even when a keyword or another dictionary overrides the supplied value.
         for options in supplied:
+            # None, or False for availability_strategy, means the option is not set.
+            options = {
+                key: value for key, value in options.items()
+                if not (key == "availabilityStrategy" and (value is None or value is False))
+            }
             self._validate_option_mapping({}, options, supports_cache_staleness=True)
             validate_read_all_continuation_token(options.get("continuation"))
         if self.hook:
@@ -100,7 +105,7 @@ def _fetch_rust_page(
     :return: The rows to deliver, or None when the page was empty and another fetch is needed.
     :rtype: list[dict[str, Any]] or None
     """
-    pages = config.backend.execute_pages(config.prepared(None, state.cursor, deadline), deadline=deadline)
+    pages = config.adapter.execute_pages(config.prepared(None, state.cursor, deadline), deadline=deadline)
     try:
         page = next(pages)
     except StopIteration as error:

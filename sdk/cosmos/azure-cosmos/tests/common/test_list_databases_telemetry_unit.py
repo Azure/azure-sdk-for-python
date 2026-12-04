@@ -484,8 +484,8 @@ def test_database_listing_telemetry_with_tracing_off_or_rejected_options(
 ):
     """An invalid page size fails when the pager is created and records nothing.
     Turning tracing off for one call still sends a completion record. An unknown
-    keyword fails before any request and is recorded as an error. With tracing off
-    and no handlers, OpenTelemetry is not imported.
+    keyword also fails when the pager is created, before any request, and records
+    nothing. With tracing off and no handlers, OpenTelemetry is not imported.
     """
     setup = listing_telemetry
     if scenario == "construction":
@@ -500,11 +500,9 @@ def test_database_listing_telemetry_with_tracing_off_or_rejected_options(
         assert not setup.calls[0][1] and not fetch_spans(recording) and not attempt_spans(recording)
         return
     if scenario == "unsupported":
-        pages = setup.create_iterable(unknown_setting=True).by_page()
         with pytest.raises(TypeError, match="unknown_setting"):
-            setup.next(pages)
-        assert not setup.calls and len(setup.seen) == 1 and setup.seen[0].outcome == "error"
-        assert len(fetch_spans(recording)) == 1
+            setup.create_iterable(unknown_setting=True)
+        assert not setup.calls and not setup.seen and not fetch_spans(recording)
         return
     settings.tracing_enabled = False
     setup.client._client_context = replace(setup.client._client_context, telemetry_handlers=())
@@ -592,7 +590,7 @@ def test_database_query_telemetry_preserves_inputs_and_rows(listing_telemetry, r
     elif shape == "none":
         query = None
     original = deepcopy(parameters)
-    kwargs = {} if shape == "specification" else {"parameters": parameters}
+    kwargs = {} if shape in ("specification", "none") else {"parameters": parameters}
     iterable = setup.client.query_databases(query, **kwargs)
     parameters[0]["value"]["nested"][0] = "mutated"
     if isinstance(query, dict):

@@ -6,7 +6,8 @@ from contextlib import contextmanager
 import os
 import uuid
 
-from azure.cosmos import CosmosClient, PartitionKey, _base, http_constants
+from azure.cosmos import CosmosClient, PartitionKey
+from config.account_discovery import create_test_udf
 
 
 REVIEW_BAND = """function reviewBand(total) {
@@ -20,26 +21,16 @@ REVIEW_BAND = """function reviewBand(total) {
 @contextmanager
 def deployed_review_band():
     database_id = "query_deployed_udf_" + uuid.uuid4().hex
-    with CosmosClient(
-        os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
-    ) as setup_client:
+    endpoint, key = os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
+    with CosmosClient(endpoint, key) as setup_client:
         database = setup_client.create_database(database_id)
         try:
             print(f"\nOwned UDF query database: {database_id}")
             container = database.create_container(
                 id="orders", partition_key=PartitionKey(path="/customerId"),
             )
-            connection = setup_client._response_state
             container_link = f"dbs/{database_id}/colls/orders"
-            # Test-only deployment through the legacy signed transport. ScriptsProxy
-            # is intentionally absent; neither query client deploys the UDF.
-            deployed = connection.Create(
-                {"id": "reviewBand", "body": REVIEW_BAND},
-                _base.GetPathFromLink(container_link, http_constants.ResourceType.UserDefinedFunction),
-                http_constants.ResourceType.UserDefinedFunction,
-                _base.GetResourceIdOrFullNameFromLink(container_link),
-                None,
-            )
+            deployed = create_test_udf(endpoint, key, container_link, {"id": "reviewBand", "body": REVIEW_BAND})
             assert deployed["id"] == "reviewBand"
             for item in (
                 {"id": "order-42", "customerId": "customer-42", "type": "order", "total": 25},

@@ -13,7 +13,7 @@ from typing import Any, Callable, Mapping, Optional
 
 from .. import exceptions
 from .._backend.capabilities import OperationRouting
-from .._backend.cosmos_backend import CosmosBackend
+from .._backend.cosmos_adapter import CosmosAdapter
 
 from .._backend.operations import (
     OP_CREATE_DATABASE,
@@ -33,6 +33,7 @@ from .._helpers._request_database import (
     is_create_database_supported,
 )
 from .._helpers._response_parse import (
+    call_response_hook,
     process_backend_response,
     process_database_read_response,
     process_delete_response,
@@ -45,13 +46,13 @@ class DatabaseHelperBase:
     """State and response parsing shared by the sync and async database helpers."""
 
     def __init__(self, client_context: CosmosClientContext) -> None:
-        self._backend = client_context.adapter
+        self._adapter = client_context.adapter
         self._response_state = client_context.response_state
 
     def _parse_response(self, response: Any) -> CosmosDict:
         """Turn a create or read response into database properties and save its headers.
 
-        :param Any response: The response returned by the backend.
+        :param Any response: The response returned by the adapter.
         :return: Database properties with response headers.
         :rtype: ~azure.cosmos.CosmosDict
         """
@@ -64,7 +65,7 @@ class DatabaseHelperBase:
 class DatabaseHelper(DatabaseHelperBase):
     """Run database operations for the sync client."""
 
-    _backend: CosmosBackend
+    _adapter: CosmosAdapter
 
     def create_database(
         self,
@@ -97,7 +98,7 @@ class DatabaseHelper(DatabaseHelperBase):
         hook = with_response_header_snapshot(response_hook, copy_body=True)
         request_options = dict(request_options)
         remaining_timeout(deadline)
-        result = self._backend.run_operation(
+        result = self._adapter.run_operation(
             build_request=lambda: build_create_database_prepared(
                 database,
                 request_options,
@@ -112,7 +113,7 @@ class DatabaseHelper(DatabaseHelperBase):
         )
         remaining_timeout(deadline)
         if hook is not None:
-            hook(result.get_response_headers(), result)
+            call_response_hook(hook, result.get_response_headers(), result)
         return result
 
     def read_database(
@@ -148,7 +149,7 @@ class DatabaseHelper(DatabaseHelperBase):
         if response_hook is not None:
             operation_kwargs["response_hook"] = response_hook
         remaining_timeout(deadline)
-        result = self._backend.run_operation(
+        result = self._adapter.run_operation(
             build_request=lambda: build_read_database_prepared(
                 database_id,
                 request_options,
@@ -195,7 +196,7 @@ class DatabaseHelper(DatabaseHelperBase):
         )
         if on_response is not None:
             operation_kwargs["response_hook"] = on_response
-        self._backend.run_operation(
+        self._adapter.run_operation(
             build_request=lambda: build_delete_database_prepared(
                 database_link,
                 request_options,
@@ -256,7 +257,7 @@ class DatabaseHelper(DatabaseHelperBase):
 
         def read_database() -> CosmosDict:
             remaining_timeout(deadline)
-            return self._backend.run_operation(
+            return self._adapter.run_operation(
                 build_request=lambda: build_read_database_prepared(
                     database["id"],
                     read_options,
@@ -276,7 +277,7 @@ class DatabaseHelper(DatabaseHelperBase):
         except exceptions.CosmosResourceNotFoundError:
             try:
                 remaining_timeout(deadline)
-                result = self._backend.run_operation(
+                result = self._adapter.run_operation(
                     build_request=lambda: build_create_database_prepared(
                         database,
                         request_options,
@@ -294,5 +295,5 @@ class DatabaseHelper(DatabaseHelperBase):
                 result = read_database()
         remaining_timeout(deadline)
         if hook is not None:
-            hook(result.get_response_headers(), result)
+            call_response_hook(hook, result.get_response_headers(), result)
         return result

@@ -94,7 +94,7 @@ def make_point_read(request, monkeypatch):
     backend = backend_type("https://point-read.invalid", master_key="ZmFrZQ==")
     monkeypatch.setattr(backend, "_ensure_driver_handle", wrap(ensure_driver_handle))
 
-    connection._backend = backend
+    connection._adapter = backend
     client_context = CosmosClientContext(backend)
     proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(
         connection, "dbs/db", "c", _client_context=client_context,

@@ -55,6 +55,8 @@ namespace azure.cosmos
         container_link: str
         id: str
 
+        def __getattr__(self, name): ...
+
         def __init__(
                 self, 
                 response_state: ClientLastResponseHeaders, 
@@ -432,6 +434,8 @@ namespace azure.cosmos
     class azure.cosmos.CosmosClient(_HasLastResponseHeaders): implements ContextManager 
         property last_response_headers: CaseInsensitiveDict    # Read-only
 
+        def __getattr__(self, name): ...
+
         @unwind_client_construction
         def __init__(
                 self, 
@@ -642,22 +646,11 @@ namespace azure.cosmos
         String: Literal["String"] = String
 
 
-    class azure.cosmos.DatabaseAccount:
-        property ReadableLocations: list[dict[str, str]]    # Read-only
-        property WritableLocations: list[dict[str, str]]    # Read-only
-        ConsistencyPolicy: dict[str, Any]
-        CurrentMediaStorageUsageInMB: int
-        DatabaseLink: str
-        EnableMultipleWritableLocations: boolean
-        MaxMediaStorageUsageInMB: int
-        MediaLink: str
-
-        def __init__(self) -> None: ...
-
-
     class azure.cosmos.DatabaseProxy(_HasLastResponseHeaders):
         property last_response_headers: CaseInsensitiveDict    # Read-only
         id
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -961,6 +954,8 @@ namespace azure.cosmos.aio
         property last_response_headers: CaseInsensitiveDict    # Read-only
         id: str
         session_token: str
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -1358,6 +1353,8 @@ namespace azure.cosmos.aio
     class azure.cosmos.aio.CosmosClient(_HasLastResponseHeaders): implements AsyncContextManager 
         property last_response_headers: CaseInsensitiveDict    # Read-only
 
+        def __getattr__(self, name): ...
+
         @unwind_client_construction
         def __init__(
                 self, 
@@ -1510,6 +1507,8 @@ namespace azure.cosmos.aio
     class azure.cosmos.aio.DatabaseProxy(_HasLastResponseHeaders):
         property last_response_headers: CaseInsensitiveDict    # Read-only
         id
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -2524,19 +2523,6 @@ namespace azure.cosmos.documents
         Point: Literal["Point"] = Point
         Polygon: Literal["Polygon"] = Polygon
         String: Literal["String"] = String
-
-
-    class azure.cosmos.documents.DatabaseAccount:
-        property ReadableLocations: list[dict[str, str]]    # Read-only
-        property WritableLocations: list[dict[str, str]]    # Read-only
-        ConsistencyPolicy: dict[str, Any]
-        CurrentMediaStorageUsageInMB: int
-        DatabaseLink: str
-        EnableMultipleWritableLocations: boolean
-        MaxMediaStorageUsageInMB: int
-        MediaLink: str
-
-        def __init__(self) -> None: ...
 
 
     class azure.cosmos.documents.IndexKind:

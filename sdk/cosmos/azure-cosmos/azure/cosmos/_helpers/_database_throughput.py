@@ -82,7 +82,7 @@ def _read_database_offers(
     client_context: CosmosClientContext,
     database_link: str,
     get_properties: Callable[..., Mapping[str, Any]],
-    backend: Any,
+    adapter: Any,
     options: Mapping[str, Any],
     routing: OperationRouting,
     deadline: Optional[float],
@@ -102,7 +102,7 @@ def _read_database_offers(
     properties = get_properties() if deadline is None else get_properties(deadline=deadline)
     remaining_timeout(deadline)
     query_spec = offer_query(properties["_self"])
-    offers = backend.run_operation(
+    offers = adapter.run_operation(
         build_request=lambda: build_get_throughput_from_context(
             client_context=client_context,
             resource_link=database_link,
@@ -124,7 +124,7 @@ async def _read_database_offers_async(
     client_context: CosmosClientContext,
     database_link: str,
     get_properties: Callable[..., Awaitable[Mapping[str, Any]]],
-    backend: Any,
+    adapter: Any,
     options: Mapping[str, Any],
     routing: OperationRouting,
     deadline: Optional[float],
@@ -134,7 +134,7 @@ async def _read_database_offers_async(
     :keyword CosmosClientContext client_context: The owning client's context.
     :keyword str database_link: Name-based database resource link.
     :keyword callable get_properties: Async metadata reader accepting an optional deadline.
-    :keyword Any backend: The client's async backend.
+    :keyword Any adapter: The client's async adapter.
     :keyword Mapping[str, Any] options: Internal offer-query options.
     :keyword OperationRouting routing: Routing for the offer query, already checked.
     :keyword float or None deadline: Deadline of the whole call (time.monotonic), or None.
@@ -149,7 +149,7 @@ async def _read_database_offers_async(
     query_spec = offer_query(properties["_self"])
 
     offers = await run_with_deadline(
-        lambda: backend.run_operation(
+        lambda: adapter.run_operation(
             build_request=lambda: build_get_throughput_from_context(
                 client_context=client_context,
                 resource_link=database_link,
@@ -190,7 +190,7 @@ def get_database_throughput(
     """
     started = time.monotonic()
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
+    adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     routing = _read_routing(options, leftover_kwargs)
     timeout = options.get("timeout")
     deadline = None if timeout is None else started + float(timeout)
@@ -198,7 +198,7 @@ def get_database_throughput(
         client_context=client_context,
         database_link=database_link,
         get_properties=get_properties,
-        backend=backend,
+        adapter=adapter,
         options=options,
         routing=routing,
         deadline=deadline,
@@ -229,7 +229,7 @@ async def get_database_throughput_async(
     """
     started = time.monotonic()
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
+    adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     routing = _read_routing(options, leftover_kwargs)
     timeout = options.get("timeout")
     deadline = None if timeout is None else started + float(timeout)
@@ -237,7 +237,7 @@ async def get_database_throughput_async(
         client_context=client_context,
         database_link=database_link,
         get_properties=get_properties,
-        backend=backend,
+        adapter=adapter,
         options=options,
         routing=routing,
         deadline=deadline,
@@ -272,7 +272,7 @@ def replace_database_throughput(
     validate_replacement_throughput(throughput)
     validate_response_hook_is_synchronous(response_hook, "DatabaseProxy.replace_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
+    adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     supported = are_throughput_options_supported(
         options=options,
         kwargs=leftover_kwargs,
@@ -286,7 +286,7 @@ def replace_database_throughput(
         client_context=client_context,
         database_link=database_link,
         get_properties=get_properties,
-        backend=backend,
+        adapter=adapter,
         options=options,
         routing=routing,
         deadline=deadline,
@@ -294,7 +294,7 @@ def replace_database_throughput(
     _require_offers(offers, not_found_message)
     new_offer = deepcopy(offers[0])
     _replace_throughput(throughput=throughput, new_throughput_properties=new_offer)
-    updated_offer = backend.run_operation(
+    updated_offer = adapter.run_operation(
         build_request=lambda: build_replace_throughput_from_context(
             client_context=client_context,
             resource_link=database_link,
@@ -337,7 +337,7 @@ async def replace_database_throughput_async(
     validate_replacement_throughput(throughput)
     validate_response_hook_is_synchronous(response_hook, "DatabaseProxy.replace_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
+    adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     supported = are_throughput_options_supported(
         options=options,
         kwargs=leftover_kwargs,
@@ -351,7 +351,7 @@ async def replace_database_throughput_async(
         client_context=client_context,
         database_link=database_link,
         get_properties=get_properties,
-        backend=backend,
+        adapter=adapter,
         options=options,
         routing=routing,
         deadline=deadline,
@@ -361,7 +361,7 @@ async def replace_database_throughput_async(
     _replace_throughput(throughput=throughput, new_throughput_properties=new_offer)
 
     updated_offer = await run_with_deadline(
-        lambda: backend.run_operation(
+        lambda: adapter.run_operation(
             build_request=lambda: build_replace_throughput_from_context(
                 client_context=client_context,
                 resource_link=database_link,

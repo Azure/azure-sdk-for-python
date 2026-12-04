@@ -53,8 +53,8 @@ from azure.cosmos import CosmosClient, CosmosDict
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos._backend.contracts import BackendResponse, ContainerMetadata, PreparedRequest
 from azure.cosmos._backend.errors import BindingProtocolError
 from azure.cosmos._constants import _Constants as Constants
@@ -84,10 +84,10 @@ def fake_reply(body=None, status=200, headers=None):
     )
 
 
-class FakeSender(CosmosBackend):
+class FakeSender(CosmosAdapter):
     """Fake sender that records requests instead of sending them.
 
-    It has the same methods as the SDK's sender (``CosmosBackend``), so the code
+    It has the same methods as the SDK's sender (``CosmosAdapter``), so the code
     that calls it runs unchanged. Every prepared request and every container
     details lookup is added to one list, ``events``, in the order it happened. A
     test can then check what was sent, how many times, and in what order.
@@ -138,7 +138,7 @@ class FakeSender(CosmosBackend):
         raise AssertionError("Item operations must call execute, not run_operation")
 
 
-class AsyncFakeSender(AsyncCosmosBackend, FakeSender):
+class AsyncFakeSender(AsyncCosmosAdapter, FakeSender):
     """Async version of ``FakeSender``.
 
     It reuses the sync methods and records into the same ``events`` list, so a
@@ -509,9 +509,8 @@ def test_item_call_options_and_404_and_304_replies_rust(async_mode):
     - ``no_response=False`` on create overrides the client default and asks for
       the response body.
     - ``filter_predicate`` on patch is sent in the patch body as ``condition``.
-    - patch refuses ``retry_write``, headers the SDK always sets itself (such as
-      User-Agent), and an If-None-Match condition. Each raises
-      NotImplementedError.
+    - patch refuses ``retry_write`` and an If-None-Match condition. Each raises
+      TypeError.
     - A timeout below 1 second raises ValueError.
     - None of the refused calls sends anything.
     - A 404 reply raises ``CosmosResourceNotFoundError``, does not call the
@@ -533,7 +532,6 @@ def test_item_call_options_and_404_and_304_replies_rust(async_mode):
     }
     sender.events.clear()
     for kwargs in ({"retry_write": 1},
-                   {"initial_headers": {"User-Agent": "caller"}},
                    {"access_condition": {"type": "IfNoneMatch", "condition": '"e"'}}):
         with pytest.raises(TypeError):
             invoke(helper, "patch_item", **kwargs)
@@ -796,7 +794,7 @@ def test_client_shares_one_context_and_keeps_connection_headers_in_sync_rust(
     sender = AsyncFakeSender() if async_mode else FakeSender()
     client_module = "azure.cosmos.aio._cosmos_client" if async_mode else "azure.cosmos.cosmos_client"
     sender._client_config = None
-    factory_name = ".make_async_backend" if async_mode else ".make_backend"
+    factory_name = ".make_async_adapter" if async_mode else ".make_adapter"
     monkeypatch.setattr(client_module + factory_name, lambda *a, **kw: sender)
     created_contexts = []
 
@@ -820,7 +818,7 @@ def test_client_shares_one_context_and_keeps_connection_headers_in_sync_rust(
     connection = client._response_state
     # Point the connection at a different sender, so a create that used the
     # connection would not reach the fake sender.
-    connection._backend = AsyncFakeSender() if async_mode else FakeSender()
+    connection._adapter = AsyncFakeSender() if async_mode else FakeSender()
 
     class PolicyThatMustNotBeRead:
         @property
@@ -860,7 +858,7 @@ def test_read_items_uses_only_client_context_rust(async_mode, with_context):
 
     proxy, sender = make_proxy(async_mode, [page([{"id": "x", "pk": "p"}], 2)])
     connection = MagicMock()
-    connection._backend = AsyncFakeSender() if async_mode else FakeSender()
+    connection._adapter = AsyncFakeSender() if async_mode else FakeSender()
     proxy._response_state = connection
     if not with_context:
         proxy._client_context = None

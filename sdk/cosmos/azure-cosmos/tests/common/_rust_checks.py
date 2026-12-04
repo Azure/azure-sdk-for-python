@@ -53,7 +53,7 @@ def assert_live_page_headers(page_headers: Sequence[Mapping[str, Any]]) -> None:
     assert len(set(activity_ids)) == len(activity_ids), "page activity IDs were reused"
 
 
-def backend_name(client: Any) -> str:
+def adapter_name(client: Any) -> str:
     """Return the backend (``"core-python"`` or ``"rust"``) ``client`` was built on."""
     name = client._adapter.name
     assert name in ("core-python", "rust"), "client has an unexpected backend: {!r}".format(name)
@@ -62,7 +62,7 @@ def backend_name(client: Any) -> str:
 
 def assert_rust_client(client: Any) -> None:
     """Fail unless ``client`` was constructed on the Rust backend."""
-    name = backend_name(client)
+    name = adapter_name(client)
     assert name == "rust", "expected a Rust-backed client, got {!r}".format(name)
 
 

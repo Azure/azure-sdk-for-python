@@ -21,9 +21,10 @@ from .._metadata_feed_requests import (
     is_list_databases_supported,
     is_query_databases_supported,
 )
+from ._request_database import reject_shadowed_session_token
+from ._response_parse import validate_response_hook_is_synchronous
 from ._request_settings import (
     compose_item_options,
-    driver_owned_header_names,
     validate_operation_timeout,
     normalize_metadata_page_size,
     normalize_query_specification,
@@ -48,7 +49,6 @@ class ListDatabasesConfig(MetadataFeedTiming):
     unsupported_options: tuple[tuple[str, str], ...] = (
         ("session_token", "sessionToken"),
         ("populate_query_metrics", "populateQueryMetrics"),
-        ("availability_strategy", "availabilityStrategy"),
         ("no_response", "responsePayloadOnWriteDisabled"),
     )
 
@@ -57,6 +57,8 @@ class ListDatabasesConfig(MetadataFeedTiming):
         self.hook = kwargs.pop("response_hook", None)
         if self.hook is not None and not callable(self.hook):
             raise TypeError(f"{self.operation} response_hook must be callable or None.")
+        validate_response_hook_is_synchronous(self.hook, self.operation)
+        reject_shadowed_session_token(kwargs, self.operation)
         self.options = deepcopy(compose_item_options(kwargs))
         for name, key in self.unsupported_options:
             if name in kwargs or key in self.options:
@@ -71,20 +73,22 @@ class ListDatabasesConfig(MetadataFeedTiming):
         self.kwargs = kwargs
         self.recording_options = RecordingOptions.snapshot(kwargs)
         self.telemetry_owner = client
-        self.backend = client._client_context.adapter
+        self.adapter = client._client_context.adapter
         self.response_state = client._client_context.response_state
+        self.check_options()
 
     @property
     def binding_operation(self) -> str:
         return "list_databases" if self.query_payload is None else "query_databases"
 
-    def prepared(self, token: Optional[str], deadline: Optional[float]) -> PreparedPageRequest:
-        """Build the request for one page.
+    def check_options(self) -> None:
+        """Reject unsupported keywords and options.
 
-        :param str or None token: Continuation token for the page, or None for the first page.
-        :param float or None deadline: End time for this page.
-        :return: The page request.
-        :rtype: PreparedPageRequest
+        Runs when the listing is created, so mistakes are reported by the call
+        itself, and again before each page.
+
+        :return: None.
+        :rtype: None
         :raises TypeError: An option is not supported.
         """
         remaining_kwargs = self.kwargs.keys() - self.recording_options.kwargs.keys() - {_Constants.OperationStartTime}
@@ -111,20 +115,21 @@ class ListDatabasesConfig(MetadataFeedTiming):
                     f"{self.operation}() does not support 'changeFeedState'; "
                     "database feeds do not support change feed state."
                 )
-            overridden = driver_owned_header_names(self.options)
-            if overridden:
-                hint = (
-                    " To add an application label, set user_agent_suffix on CosmosClient."
-                    if any(name.lower() == "user-agent" for name in overridden) else ""
-                )
-                raise TypeError(
-                    f"{self.operation}() does not support 'initial_headers' overrides for "
-                    f"{', '.join(repr(name) for name in overridden)}; remove these headers.{hint}"
-                )
             raise TypeError(
                 f"{self.operation}() does not support these request options: "
                 f"{', '.join(repr(name) for name in sorted(self.options))}."
             )
+
+    def prepared(self, token: Optional[str], deadline: Optional[float]) -> PreparedPageRequest:
+        """Build the request for one page.
+
+        :param str or None token: Continuation token for the page, or None for the first page.
+        :param float or None deadline: End time for this page.
+        :return: The page request.
+        :rtype: PreparedPageRequest
+        :raises TypeError: An option is not supported.
+        """
+        self.check_options()
         options = dict(self.options)
         if token is not None:
             options["continuation"] = token
@@ -171,6 +176,11 @@ class QueryDatabasesConfig(ListDatabasesConfig):
         parameters: Any,
         kwargs: dict[str, Any],
     ) -> None:
+        if query is None and parameters is not None:
+            raise ValueError(
+                f"{self.operation}() received parameters but no query. "
+                "Pass the SQL query with the parameters, or call list_databases() to get every database."
+            )
         if query is not None:
             text, values = normalize_query_specification(query, parameters, operation=self.operation)
             self.query_payload = {"query": text, "parameters": list(values)}

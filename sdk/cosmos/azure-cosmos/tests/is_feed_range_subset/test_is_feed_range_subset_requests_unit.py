@@ -23,9 +23,9 @@ from azure.core.utils import CaseInsensitiveDict
 
 from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.operations import OP_IS_FEED_RANGE_SUBSET
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 from azure.cosmos._feed_range_requests import (
@@ -46,36 +46,40 @@ def _feed_range(range_min, range_max, is_min_inclusive=True, is_max_inclusive=Fa
 
 
 @pytest.mark.parametrize(
-    "parent",
+    "parent,error",
     [
-        {},
-        {"Range": {}},
-        {"Range": {"min": ""}},
-        {"Range": None},
-        None,
-        [],
-        _feed_range("FF", "00"),
-        _feed_range("80", "7F", True, True),
-        _feed_range("not-hex", "zz"),
-        _feed_range("0", "F"),
-        _feed_range("00", "FF", 1, 0),
-        {**_feed_range("", "FF"), "ignored": float("nan")},
+        ({}, ValueError),
+        ({"Range": {}}, ValueError),
+        ({"Range": {"min": ""}}, ValueError),
+        ({"Range": None}, TypeError),
+        (None, TypeError),
+        ([], TypeError),
+        (_feed_range("FF", "00"), ValueError),
+        (_feed_range("80", "7F", True, True), ValueError),
+        (_feed_range("not-hex", "zz"), ValueError),
+        (_feed_range("0", "F"), ValueError),
+        (_feed_range("00", "FF", 1, 0), TypeError),
+        ({**_feed_range("", "FF"), "ignored": float("nan")}, ValueError),
     ],
 )
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize("invalid_side", ["parent", "child"])
-def test_invalid_feed_ranges_are_rejected(parent, async_mode, invalid_side, monkeypatch):
-    """An invalid parent or child feed range raises ValueError and sends no request."""
+def test_invalid_feed_ranges_are_rejected(parent, error, async_mode, invalid_side, monkeypatch):
+    """An invalid parent or child feed range is rejected and no request is sent.
+
+    A value that is not a dictionary, or inclusion flags that are not Booleans,
+    raise TypeError. Other invalid feed ranges raise ValueError.
+    """
     from azure.cosmos.container import ContainerProxy
     from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 
-    class Sync(CosmosBackend):
+    class Sync(CosmosAdapter):
         name = "rust"
 
         def execute(self, prepared, *, deadline=None):
             pytest.fail("An invalid feed range must not send a request")
 
-    class Async(AsyncCosmosBackend):
+    class Async(AsyncCosmosAdapter):
         name = "rust"
 
         async def execute(self, prepared, *, deadline=None):
@@ -88,10 +92,10 @@ def test_invalid_feed_ranges_are_rejected(parent, async_mode, invalid_side, monk
         FeedRangeInternalEpk, "from_json",
         lambda *_: pytest.fail("Invalid feed ranges must not be compared"),
     )
-    connection = SimpleNamespace(_backend=Async() if async_mode else Sync())
+    connection = SimpleNamespace(_adapter=Async() if async_mode else Sync())
     container_type = AsyncContainerProxy if async_mode else ContainerProxy
-    container = container_type(connection, "dbs/db", "orders", _client_context=CosmosClientContext(connection._backend))
-    with pytest.raises(ValueError, match=f"{invalid_side}_feed_range"):
+    container = container_type(connection, "dbs/db", "orders", _client_context=CosmosClientContext(connection._adapter))
+    with pytest.raises(error, match=f"{invalid_side}_feed_range"):
         result = container.is_feed_range_subset(
             parent_feed_range=parent,
             child_feed_range=child,
@@ -186,13 +190,13 @@ def test_subset_comparison_preserves_previous_response_headers(async_mode, is_su
     )
     execute = (AsyncMock if async_mode else Mock)(return_value=response)
 
-    class Sync(CosmosBackend):
+    class Sync(CosmosAdapter):
         name = "rust"
 
         def execute(self, prepared, *, deadline=None):
             return execute(prepared, deadline=deadline)
 
-    class Async(AsyncCosmosBackend):
+    class Async(AsyncCosmosAdapter):
         name = "rust"
 
         async def execute(self, prepared, *, deadline=None):
@@ -202,9 +206,9 @@ def test_subset_comparison_preserves_previous_response_headers(async_mode, is_su
         FeedRangeInternalEpk, "from_json", Mock(side_effect=AssertionError("Feed ranges must not be compared locally"))
     )
     previous = CaseInsensitiveDict({"x-ms-activity-id": "previous-read", "x-ms-request-charge": "2"})
-    connection = SimpleNamespace(_backend=Async() if async_mode else Sync(), last_response_headers=previous.copy())
+    connection = SimpleNamespace(_adapter=Async() if async_mode else Sync(), last_response_headers=previous.copy())
     container_type = AsyncContainerProxy if async_mode else ContainerProxy
-    container = container_type(connection, "dbs/db", "orders", _client_context=CosmosClientContext(connection._backend))
+    container = container_type(connection, "dbs/db", "orders", _client_context=CosmosClientContext(connection._adapter))
     arguments = {
         "parent_feed_range": parent,
         "child_feed_range": _feed_range("3F", "7F"),

@@ -3,7 +3,8 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""``delete_container`` with ``etag`` and ``match_condition``: a condition that isn't met raises 412 and keeps the container; a condition that is met deletes it."""
+"""``delete_container`` with ``etag`` and ``match_condition``: a condition that isn't met raises 412 and keeps the container; a condition that is met deletes it.
+If-None-Match is not supported, so ``IfMissing`` and ``IfModified`` raise ``TypeError`` before anything is sent."""
 
 import os
 import uuid
@@ -118,42 +119,17 @@ def test_item_read_after_rejected_container_delete_preserves_session_rust(
         )
 
 
-@pytest.mark.cosmosLong
-def test_delete_container_with_if_missing_deletes_container_rust(owned_database):
-    # IfMissing deletion succeeds and subsequent reads return 404.
-    """A delete with ``IfMissing`` succeeds and removes the container."""
+@pytest.mark.parametrize("options", [
+    {"match_condition": MatchConditions.IfMissing},
+    {"etag": '"other-version"', "match_condition": MatchConditions.IfModified},
+], ids=["IfMissing", "IfModified"])
+def test_delete_container_with_if_none_match_condition_is_rejected_rust(owned_database, options):
+    """A delete with ``IfMissing`` or ``IfModified`` raises ``TypeError`` before sending, and the container is kept."""
     name = "conditional_" + uuid.uuid4().hex
     owned_database.create_container(name, PartitionKey(path="/id"))
 
-    assert (
-        _delete(owned_database.id, name, match_condition=MatchConditions.IfMissing)
-        is None
-    )
+    with _rust_client() as client:
+        with pytest.raises(TypeError, match=r"delete_container\(\) does not support If-None-Match conditions"):
+            client.get_database_client(owned_database.id).delete_container(name, **options)
 
-    with pytest.raises(exceptions.CosmosResourceNotFoundError):
-        owned_database.get_container_client(name).read()
-
-
-def test_delete_container_with_nonmatching_etag_if_modified_deletes_container_rust(
-    owned_database,
-):
-    """A delete with ``IfModified`` and an etag that doesn't match the container's deletes it, and a later read returns 404."""
-    container = owned_database.create_container(
-        "conditional_" + uuid.uuid4().hex, PartitionKey(path="/pk")
-    )
-
-    assert (
-        _delete(
-            owned_database.id,
-            container.id,
-            etag=str(uuid.uuid4()),
-            match_condition=MatchConditions.IfModified,
-        )
-        is None
-    )
-
-    try:
-        container.read()
-        pytest.fail("Container read should have failed")
-    except exceptions.CosmosHttpResponseError as error:
-        assert error.status_code == 404
+    assert owned_database.get_container_client(name).read()["id"] == name

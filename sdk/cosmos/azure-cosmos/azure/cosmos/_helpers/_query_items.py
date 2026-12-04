@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import replace
 import os
-from typing import TYPE_CHECKING, Any, Iterator, Optional
+from typing import TYPE_CHECKING, Any, Iterator, Literal, Optional, cast
 from uuid import uuid4
 
 from azure.core.exceptions import AzureError
@@ -52,10 +52,13 @@ def validate_query_continuation(token: Optional[str]) -> None:
     :param str or None token: The token, or None to start from the beginning.
     :return: None.
     :rtype: None
-    :raises ValueError: The token is not a string, or it starts with "q1." or "cf1."
+    :raises TypeError: The token is not a string or None.
+    :raises ValueError: The token starts with "q1." or "cf1."
         (a change-feed token or a format this SDK no longer uses).
     """
-    if token is not None and (not isinstance(token, str) or token.startswith(("q1.", "cf1."))):
+    if token is not None and not isinstance(token, str):
+        raise TypeError("query_items continuation token must be a string or None.")
+    if token is not None and token.startswith(("q1.", "cf1.")):
         raise ValueError("query_items cannot use this continuation token; pass a token returned by query_items.")
 
 
@@ -121,7 +124,9 @@ class QueryConfig(ClientFeedConfig):
         if (explicit_limit := kwargs.pop("continuation_token_limit", None)) is not None:
             limit = explicit_limit
         if limit is not None:
-            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+            if isinstance(limit, bool) or not isinstance(limit, int):
+                raise TypeError("continuation_token_limit must be an integer.")
+            if limit < 0:
                 raise ValueError(
                     "continuation_token_limit must be a nonnegative integer."
                 )
@@ -130,9 +135,11 @@ class QueryConfig(ClientFeedConfig):
         scope = options.pop("fullTextScoreScope", None)
         if (explicit_scope := kwargs.pop("full_text_score_scope", None)) is not None:
             scope = explicit_scope
+        if scope is not None and not isinstance(scope, str):
+            raise TypeError("full_text_score_scope must be a string or None.")
         if scope is not None and scope not in ("Local", "Global"):
             raise ValueError("full_text_score_scope must be 'Local' or 'Global'.")
-        self.full_text_score_scope = scope
+        self.full_text_score_scope = cast(Optional[Literal["Local", "Global"]], scope)
         options["correlatedActivityId"] = str(uuid4())
         kwargs["request_options"] = options
         super().__init__(proxy, kwargs, operation=OP_QUERY_ITEMS)
@@ -169,8 +176,8 @@ class QueryConfig(ClientFeedConfig):
         if strategy is not None:
             if not isinstance(strategy, (bool, dict)):
                 raise TypeError("availability_strategy must be a bool, dict, or None.")
-            if strategy is True and self.backend._client_config is not None:  # pylint: disable=protected-access
-                threshold = self.backend._client_config.hedging_threshold_ms  # pylint: disable=protected-access
+            if strategy is True and self.adapter._client_config is not None:  # pylint: disable=protected-access
+                threshold = self.adapter._client_config.hedging_threshold_ms  # pylint: disable=protected-access
                 if threshold is not None:
                     strategy = {"threshold_ms": threshold}
             self.options["availabilityStrategy"] = _validate_request_hedging_strategy(strategy)
@@ -188,6 +195,8 @@ class QueryConfig(ClientFeedConfig):
                     raise ValueError("x-ms-max-item-count must be an integer.") from error
                 if count == 0 or count < -1:
                     raise ValueError("x-ms-max-item-count must be a positive integer or -1.")
+                if count > 4_294_967_295:
+                    raise ValueError("x-ms-max-item-count cannot exceed 4294967295.")
                 self.options["maxItemCount"] = count
         if any(
             name.lower()
@@ -384,7 +393,7 @@ def _fetch_rust_page(
     :rtype: list[Any] or None
     """
     previous = state.token
-    pages = config.backend.execute_pages(
+    pages = config.adapter.execute_pages(
         config.prepared(state.token, state.cursor, deadline),
         deadline=deadline,
     )

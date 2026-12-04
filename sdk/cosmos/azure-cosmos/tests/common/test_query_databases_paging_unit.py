@@ -88,6 +88,7 @@ async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client
     assert [headers["x-ms-activity-id"] for headers in snapshots] == ["page-0", "page-1"]
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize(
     "name,key",
@@ -101,35 +102,49 @@ async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client
     ],
 )
 @pytest.mark.parametrize("value", [None, False, True, "customer-value"])
-def test_rejected_options_have_no_nested_bypass_rust(query_client, source, name, key, value):
-    """Unsupported options raise TypeError naming the option, wherever they are passed.
+async def test_rejected_options_have_no_nested_bypass_rust(query_client, source, name, key, value):
+    """Unsupported options raise TypeError, wherever they are passed.
 
     Six options are covered: `session_token`, `populate_query_metrics`,
     `availability_strategy`, `enable_cross_partition_query`, `no_response`, and
     `content_type`. Each is passed as a keyword, inside `request_options`, and
     inside `feed_options`, with the values None, False, True, and a string. The
     customer's arguments are not changed and no request is sent.
+
+    `availability_strategy` set to None or False means it is not set, so the query
+    works as normal. Any other value raises TypeError saying it applies only to
+    item reads and queries. The other options raise TypeError naming the option.
     """
+    client, _, _, is_async = query_client
     kwargs = {name: value} if source == "keyword" else {source: {key: value}}
     original = deepcopy(kwargs)
-    with pytest.raises(TypeError, match=name):
-        query_client[0].query_databases(SQL, **kwargs)
+    if name == "availability_strategy" and value in (None, False):
+        pager = client.query_databases(SQL, **kwargs)
+        assert kwargs == original
+        assert await _next_listing_page(pager.by_page(), is_async)
+        assert kwargs == original
+        return
+    message = "availability_strategy applies only to item reads" if name == "availability_strategy" else name
+    with pytest.raises(TypeError, match=message):
+        client.query_databases(SQL, **kwargs)
     assert kwargs == original
     assert request_count(query_client) == 0
 
 
-@pytest.mark.parametrize("value", [0, -2, 2**63, 2**80, True, 1.5, "invalid"])
+@pytest.mark.parametrize("value", [0, -2, 2**31, 2**80, True, 1.5, "invalid"])
 @pytest.mark.parametrize("source", ["typed", "initial", "nested", "raw", "default"])
 def test_invalid_effective_page_size_fails_before_iteration_rust(query_client, value, source):
-    """An invalid page size raises ValueError when the pager is built, wherever it
+    """An invalid page size raises an error when the pager is built, wherever it
     comes from.
 
     The value is passed as `max_item_count`, in `initial_headers`, as
     `initialHeaders` inside `feed_options`, as a header directly in
     `request_options`, and in the client's default headers. The rejected values are
-    zero, negative numbers other than -1, numbers of 2**63 or more, booleans,
-    fractions, and text that is not a number. The customer's arguments are not
-    changed and no request is sent.
+    zero, negative numbers other than -1, numbers above 2147483647, booleans,
+    fractions, and text that is not a number. A boolean, fraction, or text passed
+    as `max_item_count` is the wrong type and raises TypeError. Every other case
+    raises ValueError. The customer's arguments are not changed and no request is
+    sent.
     """
     client, _, _, _ = query_client
     header = {"X-MS-MAX-ITEM-COUNT": str(value)}
@@ -145,14 +160,15 @@ def test_invalid_effective_page_size_fails_before_iteration_rust(query_client, v
         client._client_context.default_headers.update(header)
         kwargs = {}
     original = deepcopy(kwargs)
-    with pytest.raises(ValueError, match="max.item.count"):
+    error = TypeError if source == "typed" and type(value) is not int else ValueError
+    with pytest.raises(error, match="max.item.count"):
         client.query_databases(SQL, **kwargs)
     assert kwargs == original
     assert request_count(query_client) == 0
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("count", [-1, 1, 2**63 - 1])
+@pytest.mark.parametrize("count", [-1, 1, 2**31 - 1])
 async def test_named_page_size_wins_over_invalid_headers_rust(query_client, count):
     """The `max_item_count` keyword is used even when the headers hold invalid page
     sizes.
@@ -208,25 +224,29 @@ async def test_query_parameters_and_options_are_snapshotted_rust(query_client, s
 
 
 @pytest.mark.parametrize(
-    "query,parameters",
+    "query,parameters,error",
     [
-        ("", None), ("  ", None), (False, None), (12, None),
-        ({}, None), ({"query": ""}, None), ({"query": SQL, "extra": True}, None),
-        ({"query": SQL, "parameters": []}, []),
-        (SQL, {}), (SQL, [{"name": "id", "value": 1}]),
-        (SQL, [{"name": "@id"}]), (SQL, [{"name": 1, "value": 2}]),
+        ("", None, ValueError), ("  ", None, ValueError), (False, None, TypeError), (12, None, TypeError),
+        ({}, None, ValueError), ({"query": ""}, None, ValueError), ({"query": SQL, "extra": True}, None, ValueError),
+        ({"query": SQL, "parameters": []}, [], ValueError),
+        (SQL, {}, TypeError), (SQL, [{"name": "id", "value": 1}], ValueError),
+        (SQL, [{"name": "@id"}], ValueError), (SQL, [{"name": 1, "value": 2}], TypeError),
+        (None, [], ValueError), (None, [{"name": "@id", "value": "sales"}], ValueError),
     ],
 )
-def test_invalid_query_inputs_fail_before_iteration_rust(query_client, query, parameters):
-    """Invalid queries and parameters raise ValueError when the pager is built, and no
+def test_invalid_query_inputs_fail_before_iteration_rust(query_client, query, parameters, error):
+    """Invalid queries and parameters raise an error when the pager is built, and no
     request is sent.
 
-    Covered: empty or blank text, False, a number, a dictionary without query text
-    or with an unknown key, parameters given both in the dictionary and separately,
-    parameters given as a dictionary instead of a list, a parameter name that is not
-    a string or has no leading `@`, and a parameter without a value.
+    Values of the wrong type raise TypeError: False, a number, parameters given as
+    a dictionary instead of a list, and a parameter name that is not a string.
+    Values of the right type that cannot be used raise ValueError: empty or blank
+    text, a dictionary without query text or with an unknown key, parameters
+    given both in the dictionary and separately, a parameter name with no leading
+    `@`, a parameter without a value, and parameters (even `[]`) with no query, which
+    would otherwise drop the filter and return every database.
     """
-    with pytest.raises(ValueError):
+    with pytest.raises(error):
         query_client[0].query_databases(query, parameters=parameters)
     assert request_count(query_client) == 0
 

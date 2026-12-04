@@ -61,7 +61,8 @@ def test_listing_timeout_accounts_for_option_preparation_rust(monkeypatch, modul
         return deepcopy(options)
 
     monkeypatch.setattr(module, "deepcopy", slow_copy)
-    config = config_type(MagicMock(), {"timeout": 1, "request_options": {"timeoutScope": scope}})
+    proxy = MagicMock(database_link="dbs/db1")
+    config = config_type(proxy, {"timeout": 1, "request_options": {"timeoutScope": scope}})
     assert config.deadline() == expected
 
 
@@ -90,14 +91,15 @@ def requests(listing):
 async def test_rejected_database_feed_keywords_are_named_before_any_request_rust(
     listing_client, operation, name, value, hint,
 ):
-    """Unsupported inputs raise TypeError with actionable guidance without sending a page."""
+    """Unsupported inputs raise TypeError with actionable guidance when the method is
+    called, and no page is requested.
+    """
     client, connection, adapter, is_async = listing_client
     kwargs = {name: value, "logging_enable": True}
     if operation == "query_databases":
         kwargs["query"] = "SELECT * FROM c"
-    pager = getattr(client, operation)(**kwargs).by_page()
     with pytest.raises(TypeError, match=name) as raised:
-        await _next_listing_page(pager, is_async)
+        getattr(client, operation)(**kwargs)
     assert hint in str(raised.value)
     adapter.execute_pages.assert_not_called()
 
@@ -109,24 +111,21 @@ async def test_rejected_database_feed_keywords_are_named_before_any_request_rust
     ({"connection_timeout": None}, "connection_timeout", "ConnectionPoolOptions.connection_timeout"),
     ({"retry_total": 0}, "retry_total", "retry_throttle_total"),
     ({"changeFeedState": {}}, "changeFeedState", "do not support change feed state"),
-    ({"initialHeaders": {"USER-AGENT": "custom"}}, "user-agent", "user_agent_suffix"),
-    ({"initialHeaders": {"x-ms-version": "custom"}}, "x-ms-version", "remove these headers"),
 ])
 async def test_rejected_database_feed_dictionary_options_are_named_rust(
     listing_client, operation, source, options, name, hint,
 ):
     """Unsupported settings passed inside `request_options` or `feed_options` raise
-    `TypeError` that names the setting and suggests a fix. The caller's dictionary
-    is not changed and no request is sent.
+    `TypeError` when the method is called. The error names the setting and suggests
+    a fix. The caller's dictionary is not changed and no request is sent.
     """
     client, connection, adapter, is_async = listing_client
     original = deepcopy(options)
     kwargs = {source: options}
     if operation == "query_databases":
         kwargs["query"] = "SELECT * FROM c"
-    pager = getattr(client, operation)(**kwargs).by_page()
     with pytest.raises(TypeError, match=name) as raised:
-        await _next_listing_page(pager, is_async)
+        getattr(client, operation)(**kwargs)
     assert hint in str(raised.value)
     assert options == original
     adapter.execute_pages.assert_not_called()
@@ -212,6 +211,19 @@ async def test_iteration_stop_callback_cannot_hide_results_rust(listing, kind):
     requests(listing).assert_called_once()
 
 
+@pytest.mark.parametrize("method,args", [("list_databases", ()), ("query_databases", ("SELECT * FROM c",))])
+def test_invalid_options_rejected_at_pager_creation_rust(listing, method, args):
+    async def hook(headers):
+        pass
+
+    operation = getattr(listing[0], method)
+    with pytest.raises(TypeError, match="response_hook must be synchronous"):
+        operation(*args, response_hook=hook)
+    with pytest.raises(TypeError, match="sessionToken"):
+        operation(*args, request_options={}, feed_options={"sessionToken": None})
+    requests(listing).assert_not_called()
+
+
 @pytest.mark.parametrize("hook", [False, 0, "not callable", {}])
 def test_invalid_hook_rejected_without_request_rust(listing, hook):
     """A callback that cannot be called is refused before any request goes out.
@@ -229,6 +241,7 @@ def test_invalid_hook_rejected_without_request_rust(listing, hook):
     requests(listing).assert_not_called()
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize(
     "name,key",
@@ -240,15 +253,26 @@ def test_invalid_hook_rejected_without_request_rust(listing, hook):
     ],
 )
 @pytest.mark.parametrize("value", [None, False, True, "customer-value"])
-def test_inapplicable_options_rejected_through_each_input_route_rust(listing, source, name, key, value):
+async def test_inapplicable_options_rejected_through_each_input_route_rust(listing, source, name, key, value):
     """Options that do not apply to listing databases are rejected when the pager is
     created, whether passed as a keyword or inside `request_options` or
     `feed_options`. The caller's input is not changed and no request is sent.
+
+    `availability_strategy` set to None or False means it is not set, so the
+    listing works as normal. Any other value raises TypeError.
     """
+    client, _, _, is_async = listing
     kwargs = {name: value} if source == "keyword" else {source: {key: value}}
     original = deepcopy(kwargs)
-    with pytest.raises(TypeError, match=name):
-        listing[0].list_databases(**kwargs)
+    if name == "availability_strategy" and value in (None, False):
+        pager = client.list_databases(**kwargs)
+        assert kwargs == original
+        assert await _next_listing_page(pager.by_page(), is_async)
+        assert kwargs == original
+        return
+    message = "availability_strategy applies only to item reads" if name == "availability_strategy" else name
+    with pytest.raises(TypeError, match=message):
+        client.list_databases(**kwargs)
     assert kwargs == original
     requests(listing).assert_not_called()
 
@@ -272,7 +296,8 @@ async def test_content_type_forwarded_without_mutating_options_rust(listing, sou
 @pytest.mark.asyncio
 async def test_named_content_type_overrides_dictionary_and_header_rust(listing):
     """The `content_type` keyword wins over `contentType` in the options and over a
-    `Content-Type` header. The SDK does not change the caller's options.
+    `Content-Type` header. The header is passed on, but the keyword's value replaces
+    it when the request is sent. The SDK does not change the caller's options.
     """
     client, _, adapter, is_async = listing
     options = {"contentType": "text/plain", "initialHeaders": {"Content-Type": "application/xml"}}
@@ -281,12 +306,12 @@ async def test_named_content_type_overrides_dictionary_and_header_rust(listing):
     options["contentType"] = "application/octet-stream"
     assert await _next_listing_page(pager, is_async)
     assert adapter.prepared.settings.resource.content_type == "application/json"
-    assert "content-type" not in adapter.prepared.headers
+    assert adapter.prepared.headers["content-type"] == "application/xml"
     assert options == {**original, "contentType": "application/octet-stream"}
 
 
 @pytest.mark.parametrize("source", ["initial_headers", "request_options", "feed_options", "raw_option", "default"])
-@pytest.mark.parametrize("value", ["0", "-2", str(2**63), str(2**80), "True", "1.5", "invalid"])
+@pytest.mark.parametrize("value", ["0", "-2", str(2**31), str(2**80), "True", "1.5", "invalid"])
 def test_invalid_header_page_size_rejected_before_iteration_rust(listing, source, value):
     """An invalid page-size header is rejected with `ValueError` when the pager is
     created, wherever it comes from: initial headers, options, a raw option key, or
@@ -311,7 +336,7 @@ def test_invalid_header_page_size_rejected_before_iteration_rust(listing, source
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("count", [-1, 1, 2**63 - 1])
+@pytest.mark.parametrize("count", [-1, 1, 2**31 - 1])
 @pytest.mark.parametrize("typed", [False, True])
 async def test_effective_page_size_is_validated_and_forwarded_rust(listing, count, typed):
     """The page size that applies is checked and sent with the request. A valid
@@ -498,26 +523,32 @@ def test_invalid_timeout_rejected_before_iteration_rust(listing, timeout):
     everything, so the timeout would never expire.
 
     Refusing up front turns all of them into one clear message about the argument.
+    `False` and text are the wrong type, so they raise TypeError. The other values
+    are numbers out of range, so they raise ValueError.
     """
-    with pytest.raises(ValueError, match="timeout"):
+    error = TypeError if isinstance(timeout, (bool, str)) else ValueError
+    with pytest.raises(error, match="timeout"):
         listing[0].list_databases(timeout=timeout)
     requests(listing).assert_not_called()
 
 
-@pytest.mark.parametrize("count", [False, 0, -2, 2.5, "2", 2**63])
+@pytest.mark.parametrize("count", [False, 0, -2, 2.5, "2", 2**31])
 def test_invalid_page_size_rejected_before_iteration_rust(listing, count):
     """A page size that is not a positive whole number, -1, or None is refused before
     any request is sent.
 
     Six values are covered: `False`, zero, a negative number other than -1, a
-    fraction, text, and a number too large for a 64-bit integer. `False` and zero
+    fraction, text, and a number above 2147483647. `False` and zero
     matter most. A check that only asks whether a value was given would treat both
     as "no page size", ignore the caller's mistake, and let the service choose a
     size.
 
-    The message names the argument, so the fix is clear.
+    The message names the argument, so the fix is clear. `False`, the fraction, and
+    text are not whole numbers, so they raise TypeError. The other values are whole
+    numbers out of range, so they raise ValueError.
     """
-    with pytest.raises(ValueError, match="max_item_count"):
+    error = ValueError if type(count) is int else TypeError
+    with pytest.raises(error, match="max_item_count"):
         listing[0].list_databases(max_item_count=count)
     requests(listing).assert_not_called()
 

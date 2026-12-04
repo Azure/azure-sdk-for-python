@@ -25,6 +25,15 @@ def read_account(endpoint, key):
 
     Plain HTTP is allowed only for localhost.
     """
+    return _request_json(endpoint, key, "GET", "", "", "")
+
+
+def create_test_udf(endpoint, key, container_link, definition):
+    """Deploy a test function so the query client only has to invoke it."""
+    return _request_json(endpoint, key, "POST", "udfs", container_link, f"{container_link}/udfs", definition)
+
+
+def _request_json(endpoint, key, method, resource_type, resource_link, path, body=None):
     address = urlparse(endpoint)
     if address.scheme != "https" and not (
         address.scheme == "http" and address.hostname in ("localhost", "127.0.0.1")
@@ -45,11 +54,17 @@ def read_account(endpoint, key):
         context.verify_mode = ssl.CERT_NONE
     opener = build_opener(HTTPSHandler(context=context), _NoAccountRedirect())
     date = formatdate(usegmt=True)
-    payload = f"get\n\n\n{date.lower()}\n\n".encode("utf-8")
+    payload = f"{method.lower()}\n{resource_type}\n{resource_link}\n{date.lower()}\n\n".encode("utf-8")
     signature = base64.b64encode(hmac.new(base64.b64decode(key), payload, hashlib.sha256).digest()).decode()
-    request = Request(endpoint, headers={
+    headers = {
         "authorization": quote(f"type=master&ver=1.0&sig={signature}", safe=""),
         "x-ms-date": date, "x-ms-version": "2018-12-31",
-    })
+    }
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    url = f"{endpoint.rstrip('/')}/{path}" if path else endpoint
+    request = Request(url, method=method, headers=headers, data=data)
     with opener.open(request, timeout=30) as response:
         return json.load(response)

@@ -10,10 +10,10 @@ from ..._cosmos_responses import CosmosList
 from ..._helpers._client_context import CosmosClientContext
 from ..._helpers._read_many import ReadManyRequest
 from ..._operation_deadline import run_with_deadline
-from .._backend.cosmos_backend import AsyncCosmosBackend
+from .._backend.cosmos_adapter import AsyncCosmosAdapter
 
 
-async def _fetch_page(request: ReadManyRequest[AsyncCosmosBackend]) -> bool:
+async def _fetch_page(request: ReadManyRequest[AsyncCosmosAdapter]) -> bool:
     """Fetch and add one page; look up the container first if this is the first page.
 
     :param ReadManyRequest request: The read_items call in progress.
@@ -23,13 +23,13 @@ async def _fetch_page(request: ReadManyRequest[AsyncCosmosBackend]) -> bool:
     if request.cursor is None:
         # Resolve the container before the first page, so a lookup failure is logged and traced.
         metadata = await run_with_deadline(
-            lambda: request.backend.get_container_metadata(
+            lambda: request.adapter.get_container_metadata(
                 request.container_link, deadline=request.deadline, op="read_items"
             ),
             request.deadline,
         )
         request.initialize(metadata)
-    pages = request.backend.execute_pages(request.prepared(), deadline=request.deadline)
+    pages = request.adapter.execute_pages(request.prepared(), deadline=request.deadline)
     try:
         page = await run_with_deadline(pages.__anext__, request.deadline)
     except StopAsyncIteration as error:
@@ -42,7 +42,7 @@ async def _fetch_page(request: ReadManyRequest[AsyncCosmosBackend]) -> bool:
 
 
 async def read_items(
-    context: Optional[CosmosClientContext[AsyncCosmosBackend]],
+    context: Optional[CosmosClientContext[AsyncCosmosAdapter]],
     container_link: str,
     items: Any,
     kwargs: dict[str, Any],

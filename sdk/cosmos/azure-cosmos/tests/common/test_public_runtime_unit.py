@@ -173,8 +173,8 @@ def runtime_for_rejection():
 
 
 @pytest.mark.parametrize("client_type,factory_path", [
-    (CosmosClient, "azure.cosmos.cosmos_client.make_backend"),
-    (AsyncCosmosClient, "azure.cosmos.aio._cosmos_client.make_async_backend"),
+    (CosmosClient, "azure.cosmos.cosmos_client.make_adapter"),
+    (AsyncCosmosClient, "azure.cosmos.aio._cosmos_client.make_async_adapter"),
 ])
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("include_runtime", [False, True])
@@ -246,9 +246,11 @@ def test_connection_policy_timeout_is_also_rejected_rust(client_type):
 @pytest.mark.parametrize("timeout", [0.5, True, float("nan"), float("inf"), 2**64])
 def test_invalid_overall_client_timeouts_are_rejected_rust(client_type, timeout):
     """The client `timeout` must be a finite number of seconds, at least 1 and below
-    2**64, and not a boolean. Other values raise `ValueError`.
+    2**64. A boolean is the wrong type and raises `TypeError`. Other bad values
+    raise `ValueError`.
     """
-    with pytest.raises(ValueError, match="timeout"):
+    error = TypeError if isinstance(timeout, bool) else ValueError
+    with pytest.raises(error, match="timeout"):
         client_type("https://runtime.invalid", "key", timeout=timeout)
 
 

@@ -202,13 +202,18 @@ def validate_is_feed_range_subset(
     :paramtype parent_feed_range: dict[str, Any]
     :keyword child_feed_range: Feed-range dictionary to check.
     :paramtype child_feed_range: dict[str, Any]
-    :raises ValueError: A feed range is malformed.
+    :raises TypeError: A feed range is not a dictionary, or its bounds or inclusion flags have the wrong type.
+    :raises ValueError: A feed range is missing fields, has extra fields, or has invalid bounds.
     """
     for name, value in (("parent_feed_range", parent_feed_range), ("child_feed_range", child_feed_range)):
-        if not isinstance(value, dict) or set(value) != {"Range"}:
+        if not isinstance(value, dict):
+            raise TypeError(f"{name} must be a feed-range dictionary returned by the SDK.")
+        if set(value) != {"Range"}:
             raise ValueError(f"{name} must be an SDK-returned feed-range dictionary with only a 'Range' field.")
         interval = value["Range"]
-        if not isinstance(interval, dict) or set(interval) != {
+        if not isinstance(interval, dict):
+            raise TypeError(f"{name} 'Range' must be a dictionary.")
+        if set(interval) != {
             "min",
             "max",
             "isMinInclusive",
@@ -219,14 +224,12 @@ def validate_is_feed_range_subset(
             not isinstance(interval.get(key), bool)
             for key in ("isMinInclusive", "isMaxInclusive")
         ):
-            raise ValueError(f"{name} must have Boolean inclusion flags.")
+            raise TypeError(f"{name} must have Boolean inclusion flags.")
         for key in ("min", "max"):
             bound = interval.get(key)
-            if (
-                not isinstance(bound, str)
-                or len(bound) % 2
-                or any(char not in "0123456789abcdefABCDEF" for char in bound)
-            ):
+            if not isinstance(bound, str):
+                raise TypeError(f"{name} must have string range bounds.")
+            if len(bound) % 2 or any(char not in "0123456789abcdefABCDEF" for char in bound):
                 raise ValueError(f"{name} must have hexadecimal string bounds of even length.")
         # Trailing zero bytes do not change the order; for example, "80" and "8000" are the same point.
         minimum = bytes.fromhex(interval["min"]).rstrip(b"\0")

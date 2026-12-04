@@ -1,10 +1,12 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
-"""Checks that etag and match_condition still protect delete_database and create_container.
+"""Checks that etag and match_condition still protect delete_database, and that
+create_container rejects them.
 
-When a caller passes etag with match_condition, the request must carry that condition,
-so the service only applies it if the resource still has that etag. If etag is passed
-without match_condition, the SDK must raise ValueError.
+When a caller passes etag with match_condition to delete_database, the request must
+carry that condition, so the service only applies it if the resource still has that
+etag. If etag is passed without match_condition, the SDK must raise ValueError.
+create_container does not support conditions, so it raises TypeError instead.
 """
 import unittest
 from unittest import mock
@@ -70,35 +72,28 @@ class TestAccessConditionPassthroughUnit(unittest.TestCase):
             with self.assertRaises(ValueError):
                 client.delete_database("db-id", etag="etag-value")
 
-    def test_create_container_forwards_access_condition_rust(self):
-        """The same guard must survive ``DatabaseProxy.create_container``."""
+    def test_create_container_rejects_access_condition_before_sending_rust(self):
+        """``DatabaseProxy.create_container`` does not support conditions, so it
+        raises ``TypeError`` before anything is sent."""
         import azure.cosmos.database as database_module
 
         connection = mock.MagicMock()
-        connection._backend = mock.MagicMock(name="backend")
+        connection._adapter = mock.MagicMock(name="backend")
         database = database_module.DatabaseProxy(
-            connection, "db-id", _client_context=CosmosClientContext(connection._backend)
+            connection, "db-id", _client_context=CosmosClientContext(connection._adapter)
         )
-        captured = {}
-
-        def fake_create(database_link, definition, request_options, **kwargs):
-            """Record the options so the test can check that ``accessCondition`` arrived."""
-            captured["options"] = request_options
-            return {"id": "c"}
-
         with mock.patch.object(database_module, "ContainerHelper") as helper:
-            helper.return_value.create_container.side_effect = fake_create
-            database.create_container(
-                "c",
-                PartitionKey(path="/pk"),
-                etag="etag-value",
-                match_condition=MatchConditions.IfNotModified,
-            )
-
-        self.assertEqual(
-            captured["options"].get("accessCondition"),
-            {"type": "IfMatch", "condition": "etag-value"},
-        )
+            with self.assertRaisesRegex(
+                TypeError, r"create_container\(\) does not support If-Match conditions"
+            ):
+                database.create_container(
+                    "c",
+                    PartitionKey(path="/pk"),
+                    etag="etag-value",
+                    match_condition=MatchConditions.IfNotModified,
+                )
+            helper.return_value.create_container.assert_not_called()
+        connection._adapter.execute.assert_not_called()
 
     def test_access_condition_becomes_a_request_setting_rust(self):
         """Each kind of etag condition becomes its own request setting.

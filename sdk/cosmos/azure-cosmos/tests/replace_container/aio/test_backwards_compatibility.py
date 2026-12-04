@@ -26,14 +26,15 @@ class TestBackwardsCompatibilityAsync(AsyncReplacementCase):
                     await database.replace_container("orders", PartitionKey(path="/pk"), session_token=token)
             execute.assert_not_called()
 
-    async def test_etag_match_condition_compatibility_async_rust(self):
-        self.created_database = self.key_db
-        container2 = await self.key_db.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"))
-        container2_read = await container2.read()
-        assert container2_read is not None
-        replace_container = await self.created_database.replace_container(container2, PartitionKey(path="/pk"), default_ttl=30,
-                                                             etag=str(uuid.uuid4()), match_condition=MatchConditions.IfModified)
-        replace_container_read = await replace_container.read()
-        assert replace_container is not None
-        assert replace_container_read != container2_read
-        assert 'defaultTtl' in replace_container_read
+    async def test_if_modified_is_rejected_before_sending_async_rust(self):
+        # replace_container supports only If-Match, so IfModified raises TypeError and the container is unchanged.
+        # A fresh client for the database, because the shared one also checks that every call reaches the service.
+        database = self.client.get_database_client(self.database_id)
+        container = await database.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"))
+        before = await container.read()
+        with pytest.raises(TypeError, match=r"replace_container\(\) does not support If-None-Match conditions"):
+            await database.replace_container(container, PartitionKey(path="/pk"), default_ttl=30,
+                                       etag=str(uuid.uuid4()), match_condition=MatchConditions.IfModified)
+        after = await container.read()
+        assert "defaultTtl" not in after
+        assert after["_etag"] == before["_etag"]

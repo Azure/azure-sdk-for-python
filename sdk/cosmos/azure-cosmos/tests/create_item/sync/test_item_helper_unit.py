@@ -13,7 +13,7 @@ from common.typed_requests import partition_key_header_text
 import unittest
 from unittest.mock import MagicMock
 
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._helpers._item_operations import ItemHelper
@@ -25,11 +25,11 @@ from azure.cosmos._backend.errors import BindingProtocolError
 # ---------------------------------------------------------------------------
 
 def _capturing_backend(response):
-    """A ``CosmosBackend`` that records the request it gets and returns ``response``.
+    """A ``CosmosAdapter`` that records the request it gets and returns ``response``.
 
-    It subclasses ``CosmosBackend``, so the real ``run_operation`` runs.
+    It subclasses ``CosmosAdapter``, so the real ``run_operation`` runs.
     """
-    class _CapturingSender(CosmosBackend):
+    class _CapturingSender(CosmosAdapter):
         name = "rust"
 
         def __init__(self) -> None:

@@ -114,19 +114,35 @@ def point_create(point_read, monkeypatch):
     return context
 
 
-@pytest.mark.parametrize("name", ["populate_query_metrics", "etag", "match_condition"])
-@pytest.mark.parametrize("value", [None, False, True])
+@pytest.mark.parametrize("name, value", [
+    (name, value)
+    for name in ["populate_query_metrics", "etag", "match_condition"]
+    for value in [None, False, True]
+    if not (value is None and name in ("etag", "match_condition"))
+])
 def test_retired_options_are_rejected_before_sending_rust(point_create, name, value):
     """Arguments that used to be accepted now raise ``TypeError``, naming the argument.
 
     ``etag`` and ``match_condition`` never applied to create, and
     ``populate_query_metrics`` was dropped. Passing any of them is a mistake
-    worth reporting loudly rather than ignoring, so the call must fail even when
-    the value is ``None``. The empty ``events`` list proves nothing was sent.
+    worth reporting loudly rather than ignoring. ``populate_query_metrics`` fails
+    even as ``None``; ``etag`` and ``match_condition`` set to ``None`` count as
+    not set. The empty ``events`` list proves nothing was sent.
     """
     with pytest.raises(TypeError, match=name):
         point_create.call({"id": "item"}, **{name: value})
     assert point_create.events == []
+
+
+@pytest.mark.parametrize("name", ["etag", "match_condition", "if_match", "if_none_match", "access_condition"])
+def test_condition_set_to_none_is_treated_as_not_set_rust(point_create, name):
+    """A condition argument set to ``None`` counts as not set, so the create is
+    sent as if the argument were left out, with no condition header."""
+    point_create.call({"id": "item"}, **{name: None})
+    assert point_create.events
+    headers = wire_headers(point_create.prepared)
+    assert "if-match" not in headers
+    assert "if-none-match" not in headers
 
 
 @pytest.mark.parametrize(
@@ -186,10 +202,7 @@ def test_unknown_and_transport_create_options_fail_before_sending_rust(point_cre
     point_create.proxy._client_context.adapter._ensure_driver_handle.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
-)
-@pytest.mark.parametrize("name,internal,value", [
+_INAPPLICABLE_CREATE_OPTIONS = [
     ("filter_predicate", "filterPredicate", "FROM c WHERE false"),
     ("patch_operations", "patch_operations", []),
     ("max_item_count", "maxItemCount", 1),
@@ -202,15 +215,27 @@ def test_unknown_and_transport_create_options_fail_before_sending_rust(point_cre
     ("if_none_match", "if_none_match", "*"),
     ("access_condition", "accessCondition", {"type": "IfMatch", "condition": '"version"'}),
     ("item_id", "item_id", "another-item"),
+]
+_CONDITION_KEYWORDS = ("if_match", "if_none_match", "access_condition")
+
+
+@pytest.mark.parametrize(
+    "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
+)
+@pytest.mark.parametrize("name,internal,value,empty,source", [
+    (name, internal, value, empty, source)
+    for name, internal, value in _INAPPLICABLE_CREATE_OPTIONS
+    for empty in (None, False, "supplied")
+    for source in ("keyword", "request_options", "feed_options")
+    if not (empty is None and source == "keyword" and name in _CONDITION_KEYWORDS)
 ])
-@pytest.mark.parametrize("empty", [None, False, "supplied"])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 def test_inapplicable_create_options_fail_before_sending_rust(
     point_create, name, internal, value, empty, source
 ):
     """Settings that don't apply to create, such as ``continuation`` or ``if_match``,
     raise ``TypeError`` before anything is sent. This holds for the keyword name
-    and the internal option name, and for empty values.
+    and the internal option name, and for empty values. A condition keyword set
+    to ``None`` counts as not set, so it is checked in a separate test.
     """
     value = value if empty == "supplied" else empty
     key = name if source == "keyword" else internal
@@ -336,10 +361,6 @@ def test_supported_create_request_and_telemetry_options_still_send_rust(point_cr
     ("connection_timeout", "connection_timeout", 0),
     ("connection_timeout", "connection_timeout", False),
     ("connection_timeout", "connection_timeout", 2),
-    ("initial_headers", "initialHeaders", {"Accept": "custom"}),
-    ("initial_headers", "initialHeaders", {"Cache-Control": "custom"}),
-    ("initial_headers", "initialHeaders", {"uSeR-aGeNt": "custom"}),
-    ("initial_headers", "initialHeaders", {"x-ms-version": "custom"}),
     ("availability_strategy", "availabilityStrategy", True),
     ("availability_strategy", "availabilityStrategy", {}),
     ("availability_strategy", "availabilityStrategy", {"threshold_ms": 100}),
@@ -349,9 +370,9 @@ def test_supported_create_request_and_telemetry_options_still_send_rust(point_cr
 def test_unsupported_create_settings_raise_type_error_before_sending_rust(
     point_create, name, internal, value, source
 ):
-    """``retry_write``, ``connection_timeout``, ``availability_strategy`` and reserved
-    headers such as ``User-Agent`` are not supported on create. Setting any of them
-    raises ``TypeError`` before anything is sent.
+    """``retry_write``, ``connection_timeout`` and ``availability_strategy`` are not
+    supported on create. Setting any of them raises ``TypeError`` before anything
+    is sent.
     """
     kwargs = {name: value} if source == "keyword" else {source: {internal: value}}
     hook = MagicMock()
@@ -387,6 +408,21 @@ def test_create_without_unsupported_overrides_still_sends_rust(point_create, str
     assert point_create.call({"id": "order-42"}, **kwargs)["id"] == "order-42"
     assert point_create.compiled_calls == 1
     assert wire_headers(point_create.prepared)["x-ms-custom"] == "value"
+    point_create.connection.CreateItem.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
+)
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "uSeR-aGeNt", "x-ms-version"])
+def test_create_passes_standard_headers_on_rust(point_create, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the request instead of being rejected.
+    """
+    result = point_create.call({"id": "order-42"}, initial_headers={header: "custom"})
+    assert result["id"] == "order-42"
+    assert point_create.compiled_calls == 1
+    assert wire_headers(point_create.prepared)[header.lower()] == "custom"
     point_create.connection.CreateItem.assert_not_called()
 
 

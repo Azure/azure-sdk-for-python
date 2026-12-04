@@ -287,9 +287,9 @@ def test_filter_and_operations_are_snapshotted_before_metadata_rust(rust_patch):
             TypeError,
         ),
         ({"access_condition": {"type": "invalid", "condition": "*"}}, ValueError),
-        ({"access_condition": {"type": "IfMatch", "condition": 1}}, ValueError),
-        ({"if_match": '"v1"', "initial_headers": {"IF-MATCH": '"v2"'}}, ValueError),
-        ({"initial_headers": {"if-match": '"v1"', "IF-MATCH": '"v2"'}}, ValueError),
+        ({"access_condition": {"type": "IfMatch", "condition": 1}}, TypeError),
+        ({"if_match": '"v1"', "initial_headers": {"IF-MATCH": '"v2"'}}, TypeError),
+        ({"initial_headers": {"if-match": '"v1"', "IF-MATCH": '"v2"'}}, TypeError),
         ({"filter_predicate": 1}, TypeError),
         ({"request_options": {"filterPredicate": {"condition": "FROM c"}}}, TypeError),
         ({"response_hook": False}, TypeError),
@@ -297,7 +297,6 @@ def test_filter_and_operations_are_snapshotted_before_metadata_rust(rust_patch):
         ({"connection_timeout": 2}, TypeError),
         ({"availability_strategy": True}, TypeError),
         ({"feed_options": {"availabilityStrategy": {"threshold_ms": 10}}}, TypeError),
-        ({"initial_headers": {"User-Agent": "custom"}}, TypeError),
         ({"request_options": {"retry_total": 1}}, TypeError),
         ({"raw_response_hook": None}, TypeError),
         ({"pre_trigger_include": None}, TypeError),
@@ -308,6 +307,16 @@ def test_invalid_or_unsupported_options_fail_before_io_rust(rust_patch, kwargs, 
     with pytest.raises(error):
         rust_patch.call(**kwargs)
     assert rust_patch.events == []
+    rust_patch.connection.PatchItem.assert_not_called()
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
+def test_standard_initial_headers_are_passed_on_rust(rust_patch, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the patch instead of being rejected.
+    """
+    rust_patch.call(initial_headers={header: "custom"})
+    assert wire_headers(rust_patch.prepared)[header.lower()] == "custom"
     rust_patch.connection.PatchItem.assert_not_called()
 
 
@@ -329,7 +338,8 @@ def test_invalid_timeout_fails_before_io_rust(rust_patch, timeout, nested):
 
     Covers zero and negative values, a value too small to be meaningful,
     ``nan`` and ``inf``, a string, a bool, and a number too large to convert.
-    Each must raise ``ValueError`` naming ``timeout`` rather than being
+    A string or a bool is the wrong type and raises ``TypeError``. The other
+    values raise ``ValueError``. Each error names ``timeout``; the value is not
     clamped, ignored, or passed down to overflow inside the driver.
 
     Running each case both as ``timeout=`` and inside ``request_options``
@@ -338,7 +348,8 @@ def test_invalid_timeout_fails_before_io_rust(rust_patch, timeout, nested):
     kwargs = (
         {"request_options": {"timeout": timeout}} if nested else {"timeout": timeout}
     )
-    with pytest.raises(ValueError, match="timeout"):
+    error = TypeError if isinstance(timeout, (bool, str)) else ValueError
+    with pytest.raises(error, match="timeout"):
         rust_patch.call(**kwargs)
     assert rust_patch.events == []
 

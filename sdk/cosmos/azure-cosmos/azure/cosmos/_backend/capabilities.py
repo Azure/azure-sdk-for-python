@@ -62,6 +62,7 @@ def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
 def prepare_operation_kwargs(
     proxy: Any, kwargs: dict[str, Any], *, strategy: Any = None, headers: Any = None,
     inherit_timeout: bool = True, read_consistency_strategy: Any = _NOT_A_READ,
+    item_options_supported: bool = True,
 ) -> None:
     """Validate operation options and apply the client timeout when inheritance is enabled.
 
@@ -77,8 +78,13 @@ def prepare_operation_kwargs(
     :paramtype read_consistency_strategy: str or None
     :keyword inherit_timeout: Whether to add the client's default timeout when the call did not set one.
     :paramtype inherit_timeout: bool
+    :keyword item_options_supported: False for database, container and client calls, which reject
+        retry_write and availability_strategy unless they are left unset.
+    :paramtype item_options_supported: bool
     """
     reject_removed_options(kwargs)
+    if not item_options_supported:
+        remove_unset_item_options(kwargs)
     if read_consistency_strategy is _NOT_A_READ:
         for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options")):
             if isinstance(options, Mapping) and "read_consistency_strategy" in options:
@@ -89,6 +95,44 @@ def prepare_operation_kwargs(
     reject_unsupported_arguments(kwargs, strategy=strategy, headers=headers)
     if inherit_timeout and context is not None:
         context.defaults.apply_timeout(kwargs)
+
+
+def remove_unset_item_options(kwargs: dict[str, Any]) -> None:
+    """Check retry_write and availability_strategy on a call that is not an item operation.
+
+    availability_strategy applies only to item reads and queries, and retry_write
+    is not supported. On these calls, None (and False for availability_strategy)
+    means "not set" and is removed; any other value raises TypeError. The caller's
+    request_options and feed_options are copied, not changed.
+
+    :param kwargs: Operation keyword arguments, updated in place.
+    :type kwargs: dict[str, typing.Any]
+    """
+    def unset(name: str, value: Any) -> bool:
+        if name == "retry_write":
+            if value is not None:
+                raise TypeError(
+                    "retry_write is not supported; omit this option or pass None. "
+                    "The SDK chooses which write failures to retry."
+                )
+            return True
+        if name in ("availability_strategy", "availabilityStrategy"):
+            if value is not None and value is not False:
+                raise TypeError(
+                    "availability_strategy applies only to item reads and queries; "
+                    "omit this option or pass None or False."
+                )
+            return True
+        return False
+
+    for name in [name for name, value in kwargs.items() if unset(name, value)]:
+        del kwargs[name]
+    for container in ("request_options", "feed_options"):
+        options = kwargs.get(container)
+        if isinstance(options, Mapping):
+            removed = [name for name, value in options.items() if unset(name, value)]
+            if removed:
+                kwargs[container] = {name: value for name, value in options.items() if name not in removed}
 
 
 def reject_unsupported_arguments(
@@ -350,8 +394,8 @@ class OperationRouting:
             )
         return policy
 
-    def require_rust_support(self) -> None:
-        """Raise unless the registered operation supports this request on Rust."""
+    def raise_if_unsupported(self) -> None:
+        """Raise if this operation does not support the options in this request."""
         policy = self.policy
         if self.supported:
             return

@@ -13,12 +13,12 @@ from .credentials import resolve_credential
 from .binding_adapter import BindingAdapter
 from ..runtime import CosmosRuntime
 
-_BackendT = TypeVar("_BackendT")
+_AdapterT = TypeVar("_AdapterT")
 
 
-def _make_backend(
+def _make_adapter(
     *,
-    rust_backend_type: Callable[..., _BackendT],
+    adapter_type: Callable[..., _AdapterT],
     allow_async_credential: bool = False,
     url: Optional[str] = None,
     credential: Any = None,
@@ -34,15 +34,15 @@ def _make_backend(
     utf8_decoding_mode: Optional[str] = None,
     fault_injection_rules: Any = None,
     headers: Optional[Mapping[str, str]] = None,
-) -> _BackendT:
+) -> _AdapterT:
     """Create the Rust adapter without acquiring a driver or binding a credential to an event
     loop.
 
     The endpoint must not be empty. The driver checks the URL format when it is first
     created.
 
-    :keyword rust_backend_type: Constructor for the sync or async adapter.
-    :paramtype rust_backend_type: typing.Callable
+    :keyword adapter_type: Constructor for the sync or async adapter.
+    :paramtype adapter_type: typing.Callable
     :keyword allow_async_credential: Whether the adapter accepts asynchronous credentials.
     :paramtype allow_async_credential: bool
     :keyword url: Account endpoint URL.
@@ -81,7 +81,7 @@ def _make_backend(
         raise ValueError("The account endpoint URL must not be empty.")
     # The async adapter links an async credential to its event loop on first use.
     master_key, token_credential = resolve_credential(credential, allow_async=allow_async_credential)
-    return rust_backend_type(
+    return adapter_type(
         endpoint=url,
         master_key=master_key,
         token_credential=token_credential,
@@ -102,7 +102,7 @@ def _make_backend(
     )
 
 
-def make_backend(
+def make_adapter(
     *,
     url: Optional[str] = None,
     credential: Any = None,
@@ -153,8 +153,8 @@ def make_backend(
     :return: The sync adapter; no driver handle is created yet.
     :rtype: ~azure.cosmos._backend.binding_adapter.BindingAdapter
     """
-    return _make_backend(
-        rust_backend_type=BindingAdapter,
+    return _make_adapter(
+        adapter_type=BindingAdapter,
         url=url,
         credential=credential,
         runtime=runtime,

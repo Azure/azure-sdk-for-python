@@ -12,7 +12,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._backend.capabilities import reject_removed_options, reject_unsupported_arguments
 from .._backend.contracts import BackendPage, ContainerMetadata, PreparedPageRequest, ReadManyItem
-from .._backend.cosmos_backend import CosmosBackend
+from .._backend.cosmos_adapter import CosmosAdapter
 from .._backend.partition_key_input import BindingPartitionKey
 from .._cosmos_responses import CosmosList
 from .._operation_deadline import remaining_timeout
@@ -27,7 +27,6 @@ from ._read_items import (
     prepare_read_items,
 )
 from ._request_settings import (
-    HEADERS_THE_DRIVER_REGENERATES,
     OPTION_HEADER_NAMES,
     build_customer_headers,
     build_request_headers_and_settings,
@@ -37,23 +36,26 @@ from ._response_parse import ResponseHeaderAccumulator, page_to_backend_response
 from ..partition_key import _Undefined
 
 if TYPE_CHECKING:
-    from ..aio._backend.cosmos_backend import AsyncCosmosBackend
+    from ..aio._backend.cosmos_adapter import AsyncCosmosAdapter
     from .._rust import _ItemFeedCursor
 
-_BackendT = TypeVar("_BackendT", "CosmosBackend", "AsyncCosmosBackend")
+_AdapterT = TypeVar("_AdapterT", "CosmosAdapter", "AsyncCosmosAdapter")
 
 _READ_MANY_OPTIONS = frozenset({
     "timeout", "read_consistency_strategy", "sessionToken", "initialHeaders", "excludedLocations",
     "priorityLevel", "throughputBucket", "availabilityStrategy", "maxItemCount",
     "maxIntegratedCacheStaleness", "utf8DecodingMode",
 })
-_UNSUPPORTED_HEADERS = HEADERS_THE_DRIVER_REGENERATES | {
+_UNSUPPORTED_HEADERS = {
     "if-match", "if-none-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
     "x-ms-documentdb-isquery",
-} | {header for option, header in OPTION_HEADER_NAMES.items() if option not in _READ_MANY_OPTIONS}
+} | {
+    header for option, header in OPTION_HEADER_NAMES.items()
+    if option not in _READ_MANY_OPTIONS and option != "contentType"
+}
 
 
-class ReadManyRequest(Generic[_BackendT]):  # pylint: disable=too-many-instance-attributes
+class ReadManyRequest(Generic[_AdapterT]):  # pylint: disable=too-many-instance-attributes
     """One read_items call: the checked inputs, the page cursor, and the rows received so far.
 
     The constructor checks the items and options. initialize runs once the
@@ -62,12 +64,12 @@ class ReadManyRequest(Generic[_BackendT]):  # pylint: disable=too-many-instance-
     """
 
     def __init__(
-        self, context: CosmosClientContext[_BackendT], container_link: str, items: Any, kwargs: dict[str, Any]
+        self, context: CosmosClientContext[_AdapterT], container_link: str, items: Any, kwargs: dict[str, Any]
     ) -> None:
         reject_removed_options(kwargs)
         reject_unsupported_arguments(kwargs)
-        self._client_context: CosmosClientContext[_BackendT] = context
-        self.backend: _BackendT = context.adapter
+        self._client_context: CosmosClientContext[_AdapterT] = context
+        self.adapter: _AdapterT = context.adapter
         self.container_link = container_link
         context.defaults.apply_timeout(kwargs)
         self.items, self.deadline = prepare_read_items(items, kwargs)
@@ -76,10 +78,13 @@ class ReadManyRequest(Generic[_BackendT]):  # pylint: disable=too-many-instance-
         # The public read_items decorator already used these tracing and logging options.
         RecordingOptions.take(kwargs)
         for headers in (kwargs.get("initial_headers"), kwargs["request_options"].get("initialHeaders")):
-            for name in build_customer_headers(headers):
+            for name in build_customer_headers(headers, keep_unset_conditions=True):
                 if name in _UNSUPPORTED_HEADERS:
                     raise TypeError(f"read_items does not support initial_headers option '{name}'.")
         options = deepcopy(compose_options_from_kwargs(kwargs))
+        # None means retry_write is not set.
+        if "retry_write" in options and options["retry_write"] is None:
+            del options["retry_write"]
         if "timeout" in kwargs:
             options["timeout"] = kwargs.pop("timeout")
         if kwargs or set(options) - _READ_MANY_OPTIONS:
@@ -88,10 +93,14 @@ class ReadManyRequest(Generic[_BackendT]):  # pylint: disable=too-many-instance-
         count = options.get("maxItemCount")
         # Only a plain int is accepted; bool and int subclasses are rejected.
         builtin_int = type(count) is int  # pylint: disable=unidiomatic-typecheck
-        if count is not None and (not builtin_int or count == 0 or count < -1):
+        if count is not None and not builtin_int:
+            raise TypeError("read_items max_item_count must be an integer or None.")
+        if count is not None and (count == 0 or count < -1):
             raise ValueError("read_items max_item_count must be a positive integer, -1, or None.")
         cache = options.get("maxIntegratedCacheStaleness")
-        if cache is not None and (isinstance(cache, bool) or not isinstance(cache, int) or cache < 0):
+        if cache is not None and (isinstance(cache, bool) or not isinstance(cache, int)):
+            raise TypeError("read_items cache staleness must be an integer or None.")
+        if cache is not None and cache < 0:
             raise ValueError("read_items cache staleness must be a nonnegative integer or None.")
         context.defaults.apply_to_options(options)
         self.headers, self.settings = build_request_headers_and_settings(options)
@@ -126,7 +135,7 @@ class ReadManyRequest(Generic[_BackendT]):  # pylint: disable=too-many-instance-
             for item_id, key in items
         )
         remaining_timeout(self.deadline)
-        self.cursor = self.backend.create_item_feed_cursor()
+        self.cursor = self.adapter.create_item_feed_cursor()
 
     def consume(self, page: BackendPage) -> bool:
         """Check one page, add its rows and request charge, and say whether more pages follow.
@@ -186,7 +195,7 @@ class ReadManyRequest(Generic[_BackendT]):  # pylint: disable=too-many-instance-
         return complete_read_items_response(result, self.hook if self.items else None, self.deadline)
 
 
-def _fetch_page(request: ReadManyRequest[CosmosBackend]) -> bool:
+def _fetch_page(request: ReadManyRequest[CosmosAdapter]) -> bool:
     """Fetch and add one page; look up the container first if this is the first page.
 
     :param ReadManyRequest request: The read_items call in progress.
@@ -196,9 +205,9 @@ def _fetch_page(request: ReadManyRequest[CosmosBackend]) -> bool:
     if request.cursor is None:
         # Resolve the container before the first page, so a lookup failure is logged and traced.
         request.initialize(
-            request.backend.get_container_metadata(request.container_link, deadline=request.deadline, op="read_items")
+            request.adapter.get_container_metadata(request.container_link, deadline=request.deadline, op="read_items")
         )
-    pages = request.backend.execute_pages(request.prepared(), deadline=request.deadline)
+    pages = request.adapter.execute_pages(request.prepared(), deadline=request.deadline)
     try:
         page = next(pages)
     except StopIteration as error:
@@ -211,7 +220,7 @@ def _fetch_page(request: ReadManyRequest[CosmosBackend]) -> bool:
 
 
 def read_items(
-    context: Optional[CosmosClientContext[CosmosBackend]],
+    context: Optional[CosmosClientContext[CosmosAdapter]],
     container_link: str,
     items: Any,
     kwargs: dict[str, Any],

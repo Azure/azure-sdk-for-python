@@ -11,7 +11,7 @@ from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import OP_PATCH_ITEM
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.aio._container import ContainerProxy
 from azure.cosmos._helpers._client_context import CosmosClientContext
 
@@ -22,7 +22,7 @@ _OPERATIONS = [
 ]
 
 
-class _CapturingAsyncSender(AsyncCosmosBackend):
+class _CapturingAsyncSender(AsyncCosmosAdapter):
     """A fake async backend that records the request it was given."""
 
     name = "rust"

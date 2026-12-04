@@ -54,7 +54,12 @@ async def test_delete_with_stale_etag_if_not_modified_raises_precondition_failed
 
 
 @pytest.mark.asyncio
-async def test_delete_honors_feed_options_unless_request_options_are_supplied_async_rust(container):
+async def test_delete_keeps_feed_options_condition_when_request_options_are_also_given_async_rust(container):
+    """A condition in feed_options still applies when request_options is also given.
+
+    The item changes after its etag is read, so both deletes fail with 412 and the item stays.
+    The SDK does not change either dictionary the app passed in.
+    """
     _, orders = container
     order = await orders.create_item({"id": "order-42", "pk": "a"})
     await orders.upsert_item({"id": order["id"], "pk": "a", "version": 2})
@@ -62,13 +67,13 @@ async def test_delete_honors_feed_options_unless_request_options_are_supplied_as
     with pytest.raises(CosmosAccessConditionFailedError):
         await orders.delete_item(order["id"], partition_key="a", feed_options=feed_options)
     assert (await orders.read_item(order["id"], partition_key="a"))["version"] == 2
-    assert "partitionKey" not in feed_options
 
     request_options = {}
-    await orders.delete_item(order["id"], partition_key="a", request_options=request_options, feed_options=feed_options)
+    with pytest.raises(CosmosAccessConditionFailedError):
+        await orders.delete_item(order["id"], partition_key="a", request_options=request_options, feed_options=feed_options)
+    assert (await orders.read_item(order["id"], partition_key="a"))["version"] == 2
     assert request_options == {}
-    with pytest.raises(CosmosResourceNotFoundError):
-        await orders.read_item(order["id"], partition_key="a")
+    assert feed_options == {"accessCondition": {"type": "IfMatch", "condition": order["_etag"]}}
 
 
 @pytest.mark.asyncio

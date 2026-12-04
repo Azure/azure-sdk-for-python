@@ -206,7 +206,7 @@ def validate_page_request(
     prepared: PreparedPageRequest,
     binding: Optional[Any],
     lookup_binding_function: Callable[[Optional[str]], Optional[Any]],
-    backend_name: str,
+    adapter_name: str,
 ) -> None:
     """Check page support for the requested operation and cursor mode without fetching data.
 
@@ -219,8 +219,8 @@ def validate_page_request(
     :type binding: typing.Any
     :param lookup_binding_function: Lookup accepting a function name or None.
     :type lookup_binding_function: typing.Callable
-    :param backend_name: Adapter name included in error messages.
-    :type backend_name: str
+    :param adapter_name: Adapter name included in error messages.
+    :type adapter_name: str
     """
     if binding is None:
         raise PagePreflightError(
@@ -231,7 +231,7 @@ def validate_page_request(
     binding_function_name = get_page_binding_function_name(prepared.op, uses_cursor=uses_cursor)
     if binding_function_name is None:
         raise PagePreflightError(
-            f"{backend_name}.execute_pages does not yet support op={prepared.op!r}."
+            f"{adapter_name}.execute_pages does not yet support op={prepared.op!r}."
         )
     binding_function = lookup_binding_function(binding_function_name)
     if not callable(binding_function):

@@ -28,7 +28,7 @@ from .._operation_deadline import remaining_timeout
 from .._telemetry import get_operation, log_error_diagnostics, log_response_diagnostics, record_failed_lookup
 from ..runtime import CosmosRuntime
 
-from .cosmos_backend import CosmosBackend
+from .cosmos_adapter import CosmosAdapter
 from .operations import (
     OP_TO_BINDING_FUNCTION_NAME,
     get_page_binding_function_name,
@@ -114,7 +114,7 @@ def _binding_function_by_name(binding_function_name: Optional[str]) -> Optional[
     return getattr(_rust_module, binding_function_name, None)
 
 
-class BindingAdapter(BindingAdapterShared, CosmosBackend):
+class BindingAdapter(BindingAdapterShared, CosmosAdapter):
     """Keep one client's settings and run its operations.
 
     The adapter connects to the service on first use and reuses that

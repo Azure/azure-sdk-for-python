@@ -104,13 +104,15 @@ def validate_credential(credential: Any) -> None:
     """Check that the credential has a supported form.
 
     Supported forms are an account key string, a dict with a "masterKey" entry,
-    or a Microsoft Entra token credential (sync or async). Raise ValueError for
-    anything else, including a blank key and resource tokens. This does not
+    or a Microsoft Entra token credential (sync or async). Raise TypeError for
+    an unsupported credential type or a non-string key, and ValueError for a
+    blank key or resource tokens. This does not
     contact the service, so it cannot tell whether the key is correct.
 
     :param credential: Account key, master-key mapping, or token credential to validate.
     :type credential: typing.Any
-    :raises ValueError: The credential is blank, a resource token, or an unsupported type.
+    :raises TypeError: The credential type is unsupported, or the 'masterKey' entry is not a string.
+    :raises ValueError: The key is blank, or the credential is a resource token.
     """
     if isinstance(credential, Mapping):
         reject_resource_token_fields(credential)
@@ -120,8 +122,10 @@ def validate_credential(credential: Any) -> None:
         return
     if isinstance(credential, Mapping) and "masterKey" in credential:
         master_key = credential["masterKey"]
-        if not isinstance(master_key, str) or not master_key.strip():
-            # Reject a blank or non-string key before any request is sent.
+        if not isinstance(master_key, str):
+            raise TypeError("CosmosClient requires the 'masterKey' entry to be a string.")
+        if not master_key.strip():
+            # Reject a blank key before any request is sent.
             raise ValueError(
                 "CosmosClient requires the 'masterKey' entry to be a non-empty string."
             )
@@ -133,7 +137,7 @@ def validate_credential(credential: Any) -> None:
         return
     if _is_resource_token_credential(credential):
         raise ValueError(_RESOURCE_TOKEN_ERROR)
-    raise ValueError(
+    raise TypeError(
         "CosmosClient requires a master-key credential (a string, or a dict "
         "with a 'masterKey' entry) or a Microsoft Entra token credential "
         "(synchronous or asynchronous). Resource-token authentication is intentionally excluded."

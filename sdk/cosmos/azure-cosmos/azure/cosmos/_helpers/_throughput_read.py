@@ -12,7 +12,7 @@ from .._base import _deserialize_throughput
 from .._cosmos_responses import CosmosDict, CosmosList
 from ..offer import ThroughputProperties
 from ._request_settings import COMMON_OPTIONS, prepare_service_request_settings, validate_operation_timeout
-from ._response_parse import with_response_header_snapshot
+from ._response_parse import call_response_hook, with_response_header_snapshot
 from ._throughput_requests import offer_response_headers
 
 
@@ -65,7 +65,7 @@ def read_routing(
     """
     routing = OperationRouting("get_throughput", supported, capability=capability)
     validate_operation_timeout(options.get("timeout"))
-    routing.require_rust_support()
+    routing.raise_if_unsupported()
     prepare_service_request_settings(options, {}, resource_type="offers")
     return routing
 
@@ -89,5 +89,5 @@ def finish_read(
     )
     hook = with_response_header_snapshot(response_hook, copy_body=True)
     if hook is not None:
-        hook(headers, offers)
+        call_response_hook(hook, headers, offers)
     return result

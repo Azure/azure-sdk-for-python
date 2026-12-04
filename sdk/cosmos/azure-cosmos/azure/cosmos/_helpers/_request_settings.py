@@ -131,8 +131,11 @@ def normalize_metadata_page_size(
             raise ValueError(f"{operation} x-ms-max-item-count must be an integer.") from error
     # Exact builtin integers are required: accepting bool or subclasses changes the existing validation contract.
     builtin_int = type(count) is int  # pylint: disable=unidiomatic-typecheck
-    if count is not None and (not builtin_int or count == 0 or count < -1 or count >= 2**63):
-        raise ValueError(f"{operation} max_item_count must be a positive i64 integer, -1, or None.")
+    if count is not None and not builtin_int:
+        raise TypeError(f"{operation} max_item_count must be an integer or None.")
+    # The service backend rejects database and container page sizes above 2147483647.
+    if count is not None and (count == 0 or count < -1 or count > 2_147_483_647):
+        raise ValueError(f"{operation} max_item_count must be a positive integer up to 2147483647, -1, or None.")
     if count is not None:
         options["maxItemCount"] = count
     if "initialHeaders" in options:
@@ -155,21 +158,26 @@ def normalize_query_specification(
     if isinstance(query, dict):
         if set(query) - {"query", "parameters"} or parameters is not None:
             raise ValueError("Supply query parameters once, with a query string or SQL query specification.")
+        if "query" not in query:
+            raise ValueError(f"{operation} requires the query specification to contain 'query'.")
         parameters = query.get("parameters")
         query = query.get("query")
-    if not isinstance(query, str) or not query.strip():
+    if not isinstance(query, str):
+        raise TypeError(f"{operation} requires the SQL query to be a string.")
+    if not query.strip():
         raise ValueError(f"{operation} requires a nonempty SQL query string.")
-    if parameters is not None and (
-        not isinstance(parameters, (list, tuple))
-        or any(
-            not isinstance(parameter, dict)
-            or set(parameter) != {"name", "value"}
-            or not isinstance(parameter["name"], str)
-            or not parameter["name"].startswith("@")
-            for parameter in parameters
-        )
-    ):
-        raise ValueError("Query parameters must be name/value objects with @-prefixed names.")
+    if parameters is not None:
+        if not isinstance(parameters, (list, tuple)):
+            raise TypeError("Query parameters must be a list of name/value objects.")
+        for parameter in parameters:
+            if not isinstance(parameter, dict):
+                raise TypeError("Each query parameter must be a dictionary with 'name' and 'value'.")
+            if set(parameter) != {"name", "value"}:
+                raise ValueError("Query parameters must be name/value objects with @-prefixed names.")
+            if not isinstance(parameter["name"], str):
+                raise TypeError("Query parameter names must be strings.")
+            if not parameter["name"].startswith("@"):
+                raise ValueError("Query parameters must be name/value objects with @-prefixed names.")
     return query, tuple(parameters or ())
 
 # snake_case kwarg name -> internal option-dict key.
@@ -365,62 +373,6 @@ OPTION_HEADER_NAMES = {
     "sessionToken": "x-ms-session-token",
 }
 
-# The SDK always sets these headers itself. A custom value in initial_headers
-# would be replaced without warning, so callers reject it instead.
-HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE = frozenset(
-    {
-        "accept",
-        "cache-control",
-        "user-agent",
-        "x-ms-version",
-    }
-)
-
-
-# Protocol headers the SDK creates for every request. Client default values for
-# these headers are dropped, not sent. This list adds authorization, x-ms-date
-# and content-type to the list above.
-HEADERS_THE_DRIVER_REGENERATES = frozenset(
-    {
-        "accept",
-        "authorization",
-        "cache-control",
-        "content-type",
-        "user-agent",
-        "x-ms-date",
-        "x-ms-version",
-    }
-)
-
-
-def driver_owned_header_names(request_options: Mapping[str, Any]) -> list[str]:
-    """Return the initialHeaders names that the SDK always sets itself, sorted.
-
-    :param Mapping[str, Any] request_options: Internal options containing optional initialHeaders.
-    :return: The matching header names as the customer wrote them.
-    :rtype: list[str]
-    """
-    initial_headers = request_options.get("initialHeaders")
-    if not isinstance(initial_headers, Mapping):
-        return []
-    return sorted(
-        name for name in initial_headers
-        if isinstance(name, str) and name.lower() in HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE
-    )
-
-
-def overrides_driver_owned_header(request_options: Mapping[str, Any]) -> bool:
-    """Return whether initialHeaders sets a header that the SDK always sets itself.
-
-    Callers use this result to reject the call instead of replacing the
-    customer's value without warning. Each caller chooses its own error.
-
-    :param Mapping[str, Any] request_options: Internal options containing optional initialHeaders.
-    :return: Whether any customer header would be replaced by the SDK.
-    :rtype: bool
-    """
-    return bool(driver_owned_header_names(request_options))
-
 
 def is_supported_operation_timeout(timeout: Any) -> bool:
     """Accept None or finite numeric seconds with ``1 <= float(timeout) < 2**64``.
@@ -445,17 +397,32 @@ def validate_operation_timeout(timeout: Any, operation: str = "") -> None:
     """Accept None or a finite timeout in seconds with ``1 <= float(timeout) < 2**64``.
 
     Only integers and floats are accepted as durations, not booleans. Raise
-    ValueError for invalid values, naming the operation when one is supplied.
+    TypeError for a value that is not a number and ValueError for a number
+    outside the supported range, naming the operation when one is supplied.
 
     :param timeout: The timeout to validate, in seconds, or None.
     :type timeout: Any
     :param str operation: Optional operation name for the error message.
+    :raises TypeError: The timeout is not None, an int, or a float.
+    :raises ValueError: The timeout is not finite, is below 1, or is too large.
     """
-    if not is_supported_operation_timeout(timeout):
-        prefix = f"{operation} timeout" if operation else "timeout"
-        raise ValueError(
-            f"{prefix} must be None or a finite number of seconds >= 1 and < 2**64 after conversion to float."
-        )
+    raise_for_unsupported_timeout(timeout, f"{operation} timeout" if operation else "timeout")
+
+
+def raise_for_unsupported_timeout(timeout: Any, name: str = "timeout") -> None:
+    """Raise if a timeout is not None or a supported number of seconds.
+
+    :param timeout: The timeout to validate, in seconds, or None.
+    :type timeout: Any
+    :param str name: Setting name used in the error message.
+    :raises TypeError: The timeout is a bool or is not an int or float.
+    :raises ValueError: The timeout is not finite, is below 1, or is too large.
+    """
+    if is_supported_operation_timeout(timeout):
+        return
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+        raise TypeError(f"{name} must be None or a number of seconds, not {type(timeout).__name__}.")
+    raise ValueError(f"{name} must be a finite number of seconds >= 1 and < 2**64 after conversion to float.")
 
 
 def apply_no_response_on_write_default(
@@ -554,15 +521,24 @@ _HEADER_FIELDS.update(
 )
 
 
+_CONDITION_HEADERS = ("if-match", "if-none-match")
+
+
 def build_customer_headers(
     initial_headers: Optional[Mapping[str, Any]],
+    *,
+    keep_unset_conditions: bool = False,
 ) -> dict[str, str]:
     """Return a copy of initial_headers with lowercase names and text values.
 
-    When two names differ only in case, the later one wins.
+    When two names differ only in case, the later one wins. An If-Match or
+    If-None-Match header set to None means "not set", so it is left out rather
+    than sent as the text "None".
 
     :param initial_headers: Customer headers, or None.
     :type initial_headers: Mapping[str, Any] or None
+    :keyword bool keep_unset_conditions: Keep If-Match and If-None-Match headers set
+        to None, for a call that rejects those headers by name whatever their value.
     :return: Headers keyed by lowercase name.
     :rtype: dict[str, str]
     :raises TypeError: initial_headers is not a mapping, a name is not a string,
@@ -572,22 +548,28 @@ def build_customer_headers(
         return {}
     if not isinstance(initial_headers, Mapping):
         raise TypeError("initial_headers must be a mapping or None.")
-    result = {}
+    result: dict[str, str] = {}
     for name, value in initial_headers.items():
         if not isinstance(name, str):
             raise TypeError("Request header names must be strings")
         reject_unsupported_header(name)
+        if value is None and name.lower() in _CONDITION_HEADERS and not keep_unset_conditions:
+            result.pop(name.lower(), None)
+            continue
         result[name.lower()] = str(value)
     return result
 
 
-def build_request_headers_and_settings(
+def build_request_headers_and_settings(  # pylint: disable=too-many-statements
     options: Mapping[str, Any],
 ) -> tuple[dict[str, str], RequestSettings]:
     """Return request headers and typed settings without changing the options mapping.
 
     Known options become fields, such as maxItemCount -> settings.query.max_item_count.
-    Explicit headers retain their existing precedence; an unknown option raises
+    A named option set to a value, including False, always beats a raw header for
+    the same setting, whichever comes first; the raw header is dropped. None counts
+    as not set, and so do 0 and "" on options that skip empty values, such as
+    throughputBucket. An unknown option raises
     rather than silently disappearing.
 
     :param Mapping[str, Any] options: Internal options to translate in insertion order.
@@ -602,6 +584,12 @@ def build_request_headers_and_settings(
         "query": {},
         "resource": {},
     }
+    # Settings last given by a raw header key. A later raw key with the same
+    # name in a different case replaces them; a named option does not.
+    from_raw_keys: set[tuple[str, str]] = set()
+    # Settings a named option turned off with False. No raw header may turn them
+    # back on. Other empty values, such as 0 or "", count as not set.
+    named_off: set[tuple[str, str]] = set()
     for key, value in options.items():
         reject_trigger_option(key)
         if isinstance(key, str):
@@ -613,8 +601,8 @@ def build_request_headers_and_settings(
         if key == "initialHeaders":
             for name, text in build_customer_headers(value).items():
                 target = _HEADER_FIELDS.get(name)
-                if target and name not in ("x-ms-activity-id", "x-ms-session-token"):
-                    groups[target[0]].pop(target[1], None)
+                if target and (target[1] in groups[target[0]] or target in named_off):
+                    continue
                 headers[name] = text
             continue
         if key == "accessCondition":
@@ -632,21 +620,31 @@ def build_request_headers_and_settings(
                 )
             ):
                 name = key.lower()
-                prior = _HEADER_FIELDS.get(name)
-                if name in ("x-ms-activity-id", "x-ms-session-token"):
-                    groups[""][
-                        "activity_id" if name == "x-ms-activity-id" else "session_token"
-                    ] = str(value)
+                if value is None and name in _CONDITION_HEADERS:
+                    # Not set, so it is not sent as the text "None".
                     headers.pop(name, None)
                     continue
-                if prior:
-                    groups[prior[0]].pop(prior[1], None)
+                prior = _HEADER_FIELDS.get(name)
+                if prior and (
+                    (prior[1] in groups[prior[0]] and prior not in from_raw_keys) or prior in named_off
+                ):
+                    continue
+                if name in ("x-ms-activity-id", "x-ms-session-token"):
+                    groups[""][_HEADER_FIELDS[name][1]] = str(value)
+                    from_raw_keys.add(_HEADER_FIELDS[name])
+                    headers.pop(name, None)
+                    continue
                 headers[name] = str(value)
                 continue
             raise TypeError(f"Unknown request option: {key}")
         if value is None:
             continue
         if key in _TRUTHY_GATED_OPTION_KEYS and not value:
+            if value is False:
+                named_off.add(target)
+                groups[target[0]].pop(target[1], None)
+                from_raw_keys.discard(target)
+                headers.pop(OPTION_HEADER_NAMES.get(key, ""), None)
             continue
         if key == "availabilityStrategy":
             value = _hedging_settings(value)
@@ -657,6 +655,7 @@ def build_request_headers_and_settings(
                 )
             value = tuple(value)
         groups[target[0]][target[1]] = value
+        from_raw_keys.discard(target)
         wire_name = OPTION_HEADER_NAMES.get(key, "")
         headers.pop(wire_name, None)
     for name in ("x-ms-activity-id", "x-ms-session-token"):
@@ -684,7 +683,9 @@ def _apply_access_condition(
     """
     if value is None:
         return
-    if not isinstance(value, Mapping) or value.get("type") not in ("IfMatch", "IfNoneMatch"):
+    if not isinstance(value, Mapping):
+        raise TypeError("accessCondition must be a dictionary with 'type' and 'condition'.")
+    if value.get("type") not in ("IfMatch", "IfNoneMatch"):
         raise ValueError("accessCondition requires type IfMatch or IfNoneMatch")
     name = "if_match" if value["type"] == "IfMatch" else "if_none_match"
     if not isinstance(value.get("condition"), str):
@@ -718,9 +719,9 @@ def prepare_service_request_settings(
     """Return headers and settings for a query, offer or throughput request.
 
     Client default headers are merged with the call's initial headers, and the
-    call's value wins. Protocol headers the SDK creates are dropped. Options the
-    resource does not use are removed: sessionToken unless resource_type is
-    "docs", the container rid when resource_type is "dbs", and contentType always.
+    call's value wins. Options the resource does not use are removed:
+    sessionToken unless resource_type is "docs", the container rid when
+    resource_type is "dbs", and contentType always.
 
     :param Mapping[str, Any] options: Internal options for the call.
     :param Mapping[str, Any] default_headers: Client default headers.
@@ -730,11 +731,6 @@ def prepare_service_request_settings(
     """
     initial = build_customer_headers(default_headers)
     initial.update(build_customer_headers(options.get("initialHeaders")))
-    initial = {
-        key: value
-        for key, value in initial.items()
-        if key not in HEADERS_THE_DRIVER_REGENERATES
-    }
     normalized = {"initialHeaders": initial}
     normalized.update(
         (key, value) for key, value in options.items() if key != "initialHeaders"

@@ -45,7 +45,7 @@ def database_with_containers():
 
 @pytest.mark.parametrize("form", ["parameters", "dictionary"])
 async def test_parameters_changed_before_iteration_async_rust(database_with_containers, form):
-    """The service receives the edited parameter, not its value when the pager was created."""
+    """The service receives the parameter given to the call, not a later edit."""
     database_id, container_ids = database_with_containers
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
@@ -60,7 +60,7 @@ async def test_parameters_changed_before_iteration_async_rust(database_with_cont
             return [container async for container in containers]
 
         rows = await run_on_rust_async(client, target)
-        assert [container["id"] for container in rows] == [container_ids[1]]
+        assert [container["id"] for container in rows] == [container_ids[0]]
 
 
 async def test_one_container_per_page_resumes_from_continuation_token_async_rust(database_with_containers):

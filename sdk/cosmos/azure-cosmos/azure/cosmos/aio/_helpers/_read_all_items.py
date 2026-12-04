@@ -31,7 +31,7 @@ async def _fetch_rust_page(
     :rtype: list[dict[str, Any]] or None
     """
     async def fetch_one() -> list[dict[str, Any]]:
-        pages = config.backend.execute_pages(config.prepared(None, state.cursor, deadline), deadline=deadline)
+        pages = config.adapter.execute_pages(config.prepared(None, state.cursor, deadline), deadline=deadline)
         try:
             page = await pages.__anext__()
         except StopAsyncIteration as error:

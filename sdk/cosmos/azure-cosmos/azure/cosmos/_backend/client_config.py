@@ -57,8 +57,9 @@ def _normalize_locations(
     Preserve order and spelling, including surrounding whitespace on nonblank
     names. Region names are later matched without regard to case or spaces, so
     "West US" and "westus" select the same region. This checks the input shape,
-    not whether a region exists in the account. Invalid sequences or
-    blank/non-string entries raise ValueError.
+    not whether a region exists in the account. A single string, a
+    non-sequence, or a non-string entry raises TypeError; a blank entry
+    raises ValueError.
 
     :param value: Region-name sequence to snapshot, or None.
     :type value: typing.Sequence[str] or None
@@ -66,17 +67,21 @@ def _normalize_locations(
     :type arg_name: str
     :return: Tuple of validated region names in their supplied order.
     :rtype: tuple[str, ...]
+    :raises TypeError: The value is not a list of strings.
+    :raises ValueError: A region name is blank.
     """
     if value is None:
         return ()
     if isinstance(value, (str, bytes)):
-        raise ValueError(
+        raise TypeError(
             "{name} must be a list of region names, such as ['West US'], "
             "not a single string; got {val!r}.".format(name=arg_name, val=value)
         )
     if not isinstance(value, Sequence):
-        raise ValueError("{} must be a list of region names.".format(arg_name))
-    if any(not isinstance(region, str) or not region.strip() for region in value):
+        raise TypeError("{} must be a list of region names.".format(arg_name))
+    if any(not isinstance(region, str) for region in value):
+        raise TypeError("{} must contain only region-name strings.".format(arg_name))
+    if any(not region.strip() for region in value):
         raise ValueError("{} must contain non-empty region-name strings.".format(arg_name))
     return tuple(value)
 
@@ -121,7 +126,9 @@ def build_client_config(
     :paramtype operation_timeout_seconds: float or None
     :keyword fault_injection_rules: Internal test-only fault rule mappings, or None.
     :paramtype fault_injection_rules: typing.Sequence[typing.Mapping[str, typing.Any]] or None
-    :keyword headers: Default application request headers to snapshot, or None.
+    :keyword headers: Default application request headers to snapshot, or None. A header that
+        a named option controls, such as If-Match or x-ms-max-item-count, raises ``TypeError``;
+        give that setting on each call, or with the matching client keyword.
     :paramtype headers: typing.Mapping[str, str] or None
     :return: Prepared configuration, or None when no options require a record.
     :rtype: ~azure.cosmos._backend.contracts.PreparedClientConfig or None
@@ -129,38 +136,51 @@ def build_client_config(
     preferred = _normalize_locations(preferred_locations, "preferred_locations")
     if operation_timeout_seconds is not None:
         from .._helpers._request_settings import (
-            is_supported_operation_timeout,  # pylint: disable=import-outside-toplevel
+            raise_for_unsupported_timeout,  # pylint: disable=import-outside-toplevel
         )
 
-        if not is_supported_operation_timeout(operation_timeout_seconds):
-            raise ValueError("timeout must be finite, non-boolean seconds >= 1 and < 2**64 after conversion to float.")
+        raise_for_unsupported_timeout(operation_timeout_seconds)
     excluded = _normalize_locations(excluded_locations, "excluded_locations")
-    if throttling_max_retry_count is not None and (
-        isinstance(throttling_max_retry_count, bool)
-        or not isinstance(throttling_max_retry_count, int)
-        or not 0 <= throttling_max_retry_count <= 2**32 - 1
-    ):
-        raise ValueError(
-            "retry_throttle_total must be an integer between 0 and 2**32 - 1."
-        )
-    if throttling_max_retry_wait_time_seconds is not None and (
-        isinstance(throttling_max_retry_wait_time_seconds, bool)
-        or not isinstance(throttling_max_retry_wait_time_seconds, Real)
-        or not 0 <= throttling_max_retry_wait_time_seconds < 2**64
-        # Converting a large integer to float can round it up to 2**64.
-        or float(throttling_max_retry_wait_time_seconds) >= 2**64
-    ):
-        raise ValueError(
-            "throttle_retry_wait_threshold_seconds "
-            "must be finite nonnegative seconds below 2**64 after conversion to float."
-        )
+    if throttling_max_retry_count is not None:
+        if isinstance(throttling_max_retry_count, bool) or not isinstance(throttling_max_retry_count, int):
+            raise TypeError("retry_throttle_total must be an integer.")
+        if not 0 <= throttling_max_retry_count <= 2**32 - 1:
+            raise ValueError("retry_throttle_total must be an integer between 0 and 2**32 - 1.")
+    if throttling_max_retry_wait_time_seconds is not None:
+        if isinstance(throttling_max_retry_wait_time_seconds, bool) or not isinstance(
+            throttling_max_retry_wait_time_seconds, Real
+        ):
+            raise TypeError("throttle_retry_wait_threshold_seconds must be a number of seconds.")
+        if (
+            not 0 <= throttling_max_retry_wait_time_seconds < 2**64
+            # Converting a large integer to float can round it up to 2**64.
+            or float(throttling_max_retry_wait_time_seconds) >= 2**64
+        ):
+            raise ValueError(
+                "throttle_retry_wait_threshold_seconds "
+                "must be finite nonnegative seconds below 2**64 after conversion to float."
+            )
     hedging_threshold_ms = _resolve_hedging(availability_strategy)
     # An empty label should not add anything to the User-Agent header.
     suffix = user_agent_suffix or None
     prepared_fault_rules = _prepare_fault_injection_rules(fault_injection_rules)
     prepared_headers = freeze_headers(headers if headers is not None else {})
+    from .._helpers._request_settings import _HEADER_FIELDS  # pylint: disable=import-outside-toplevel
+
     for name in prepared_headers:
         reject_unsupported_header(name)
+        lowered = name.lower()
+        # A condition compares one resource's ETag, so it cannot apply to every request.
+        if lowered in ("if-match", "if-none-match"):
+            raise TypeError(f"{name} cannot be a client-wide header; give the condition on each call that needs it.")
+        # Each call checks these settings and lets its own options override them, which
+        # a client-wide header would skip.
+        if lowered in _HEADER_FIELDS:
+            hint = {
+                "x-ms-cosmos-priority-level": "use the client's priority keyword or set it on each call",
+                "x-ms-cosmos-throughput-bucket": "use the client's throughput_bucket keyword or set it on each call",
+            }.get(lowered, "set it with the matching option on each call that needs it")
+            raise TypeError(f"{name} cannot be a client-wide header; {hint}.")
     if (
         not preferred
         and not excluded

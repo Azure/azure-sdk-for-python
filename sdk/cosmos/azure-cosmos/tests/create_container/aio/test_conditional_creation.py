@@ -1,9 +1,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""With match_condition=IfMissing, the service replies to create_container with an empty body.
-
-create_container still returns a container client, and reads the container's
-properties only when return_properties=True.
+"""create_container does not support conditions, so match_condition=IfMissing raises
+TypeError before anything is sent, and no container is created.
 """
 
 import uuid
@@ -11,30 +9,24 @@ import uuid
 import pytest
 from azure.core import MatchConditions
 from azure.cosmos import PartitionKey
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
 from create_container._setup import AsyncCreationCase
 
 
 @pytest.mark.cosmosLong
 class TestConditionalCreationAsync(AsyncCreationCase):
-    async def test_if_missing_bodyless_creation_outcome_async_rust(self):
-        for return_properties in (False, True):
-            with self.subTest(return_properties=return_properties):
-                container_id = "conditional_" + uuid.uuid4().hex
-                hook_bodies = []
-                result = await self.test_db.create_container(
-                    container_id,
-                    PartitionKey("/pk"),
-                    match_condition=MatchConditions.IfMissing,
-                    return_properties=return_properties,
-                    response_hook=lambda _headers, body: hook_bodies.append(body),
-                )
-                container = result[0] if return_properties else result
-                assert container.id == container_id
-                if return_properties:
-                    assert result[1]["id"] == container_id
-                    assert result[1]["partitionKey"]["paths"] == ["/pk"]
-                    assert result[1].get_response_headers()["x-ms-request-charge"]
-                assert hook_bodies == [{}]
-                persisted = await self.test_db.get_container_client(container_id).read()
-                assert persisted["id"] == container_id
-                assert persisted["partitionKey"]["paths"] == ["/pk"]
+    async def test_if_missing_is_rejected_before_sending_async_rust(self):
+        container_id = "conditional_" + uuid.uuid4().hex
+        hook_calls = []
+        # A fresh client for the database, because the shared one also checks that every call reaches the service.
+        database = self.client.get_database_client(self._database_id)
+        with pytest.raises(TypeError, match=r"create_container\(\) does not support If-None-Match conditions"):
+            await database.create_container(
+                container_id,
+                PartitionKey("/pk"),
+                match_condition=MatchConditions.IfMissing,
+                response_hook=lambda headers, body: hook_calls.append(body),
+            )
+        assert hook_calls == []
+        with pytest.raises(CosmosResourceNotFoundError):
+            await database.get_container_client(container_id).read()

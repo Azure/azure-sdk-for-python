@@ -36,8 +36,8 @@ from azure.cosmos._backend.contracts import (
     PreparedPageRequest,
     PreparedRequest,
 )
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos._backend.errors import (
     BindingProtocolError,
     PagePreflightError,
@@ -131,7 +131,7 @@ def test_client_context_field_is_named_adapter_rust():
         "adapter", "defaults", "response_state", "telemetry_handlers", "diagnostic_logging", "tracing_attributes",
         "container_metadata", "default_headers",
     ]
-    adapter = MagicMock(spec=CosmosBackend)
+    adapter = MagicMock(spec=CosmosAdapter)
     context = CosmosClientContext(adapter=adapter)
     assert context.adapter is adapter
     assert context.telemetry_handlers == ()
@@ -280,7 +280,7 @@ def test_sync_and_async_use_the_same_typed_builder_rust(method, request_type):
     named `build_request`. The older name `prepare_request` is gone, and
     `process_response` is still there.
     """
-    for adapter in (CosmosBackend, AsyncCosmosBackend):
+    for adapter in (CosmosAdapter, AsyncCosmosAdapter):
         function = getattr(adapter, method)
         assert get_type_hints(function)["build_request"] == Callable[[], request_type]
         assert "prepare_request" not in inspect.signature(function).parameters
@@ -294,7 +294,7 @@ def test_single_requests_have_one_send_method_and_take_deadline_per_call_rust():
     The time limit is a keyword argument on each call and defaults to none. It is
     not stored on the request types.
     """
-    for adapter in (CosmosBackend, AsyncCosmosBackend):
+    for adapter in (CosmosAdapter, AsyncCosmosAdapter):
         assert not hasattr(adapter, "run_item_operation")
         hints = get_type_hints(adapter.execute)
         assert hints["prepared"] is PreparedRequest

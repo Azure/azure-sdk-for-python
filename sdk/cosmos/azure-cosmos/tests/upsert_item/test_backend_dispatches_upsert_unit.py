@@ -42,7 +42,7 @@ def public_upsert(request, monkeypatch):
     send = AsyncMock() if asynchronous else MagicMock()
     monkeypatch.setattr(backend, "execute", send)
     connection = MagicMock()
-    connection._backend = backend
+    connection._adapter = backend
     container = (AsyncContainerProxy if asynchronous else ContainerProxy)(
         connection, "dbs/sales", "orders", _client_context=CosmosClientContext(backend)
     )
@@ -62,7 +62,6 @@ def public_upsert(request, monkeypatch):
     ({"raw_request_hook": None}, "raw_request_hook"),
     ({"raw_response_hook": None}, "raw_response_hook"),
     ({"post_trigger_include": "audit"}, "post_trigger_include"),
-    ({"initial_headers": {"User-Agent": "custom"}}, "user-agent"),
     ({"availability_strategy": True}, "availability_strategy"),
     ({"request_options": {"availabilityStrategy": {"threshold_ms": 5}}}, "availability_strategy"),
     ({"patch_operations": []}, "patch_operations"),
@@ -72,6 +71,21 @@ def test_unsupported_upsert_options_do_not_send_or_fall_back_rust(public_upsert,
     with pytest.raises(TypeError, match=option):
         call(**kwargs)
     send.assert_not_called()
+    legacy.assert_not_called()
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
+def test_standard_initial_headers_are_passed_on_rust(public_upsert, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the upsert instead of being rejected.
+    """
+    call, send, legacy = public_upsert
+    send.side_effect = TimeoutError("stop after dispatch")
+    with pytest.raises(TimeoutError, match="stop after dispatch"):
+        call(initial_headers={header: "custom"})
+    send.assert_called_once()
+    headers = {name.lower(): value for name, value in send.call_args.args[0].headers.items()}
+    assert headers[header.lower()] == "custom"
     legacy.assert_not_called()
 
 

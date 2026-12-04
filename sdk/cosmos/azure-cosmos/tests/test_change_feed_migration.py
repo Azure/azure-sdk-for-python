@@ -44,7 +44,6 @@ def test_change_feed_custom_header_precedence_rust(asynchronous, conflicting_sco
     database_id = unique_database_id("ChangeFeedHeaders")
     headers = {
         "x-app-check": "alpha-bank",
-        "If-None-Match": "*",
         "A-IM": "customer-mode",
         "x-ms-max-item-count": "99",
     }

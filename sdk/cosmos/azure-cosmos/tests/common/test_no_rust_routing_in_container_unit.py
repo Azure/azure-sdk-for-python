@@ -37,11 +37,13 @@ from azure.cosmos.aio import _container as async_container_module
 #:
 #: There are no offer ``try_*_with_rust_backend`` entries here because those
 #: executors no longer exist: engine selection for the offer operations runs
-#: through ``CosmosBackend.run_operation`` like every other operation, so there
+#: through ``CosmosAdapter.run_operation`` like every other operation, so there
 #: is no second executor for a proxy to reach for.
 _FORBIDDEN_SUBSTRINGS = (
     'getattr(self._response_state, "_backend"',
     "getattr(self._response_state, '_backend'",
+    'getattr(self._response_state, "_adapter"',
+    "getattr(self._response_state, '_adapter'",
     "are_throughput_options_supported",
     "is_read_feed_ranges_supported",
     "can_use_rust_backend_for_is_feed_range_subset",
@@ -115,11 +117,11 @@ class _NoRustRoutingInContainerBase:
         violations = []
         for method_name in _THROUGHPUT_AND_FEED_RANGE_METHODS:
             method_source = _method_source(tree, source, method_name)
-            if "_backend" in method_source:
+            if "_backend" in method_source or "_adapter" in method_source:
                 violations.append(method_name)
         self.assertEqual(
             violations, [],
-            "{}: these methods still reference `_backend` directly: {}".format(
+            "{}: these methods still reference the adapter directly: {}".format(
                 self.module.__name__, violations
             ),
         )

@@ -68,7 +68,7 @@ def _read_container_offers(
     *,
     client_context: CosmosClientContext,
     container_link: str,
-    backend: Any,
+    adapter: Any,
     options: dict[str, Any],
     routing: OperationRouting,
     get_properties: Callable[..., Mapping[str, Any]],
@@ -81,7 +81,7 @@ def _read_container_offers(
 
     :keyword client_context: The owning client's context.
     :keyword container_link: Name-based container address.
-    :keyword backend: The client's backend.
+    :keyword adapter: The client's adapter.
     :keyword options: Internal request options; the current container resource ID is set on them.
     :keyword routing: Routing for the offer query, already checked.
     :keyword get_properties: Read the container properties (cached if available).
@@ -99,7 +99,7 @@ def _read_container_offers(
         options[Constants.ContainerRID] = properties["_rid"]
         recovery_error = None
         try:
-            offers = backend.run_operation(
+            offers = adapter.run_operation(
                 build_request=lambda query_spec=query_spec: build_get_throughput_from_context(
                     client_context=client_context,
                     resource_link=container_link,
@@ -139,7 +139,7 @@ async def _read_container_offers_async(
     *,
     client_context: CosmosClientContext,
     container_link: str,
-    backend: Any,
+    adapter: Any,
     options: dict[str, Any],
     routing: OperationRouting,
     get_properties: Callable[..., Awaitable[Mapping[str, Any]]],
@@ -152,7 +152,7 @@ async def _read_container_offers_async(
 
     :keyword client_context: The owning client's context.
     :keyword container_link: Name-based container address.
-    :keyword backend: The client's async backend.
+    :keyword adapter: The client's async adapter.
     :keyword options: Internal request options; the current container resource ID is set on them.
     :keyword routing: Routing for the offer query, already checked.
     :keyword get_properties: Read the container properties (cached if available).
@@ -168,7 +168,7 @@ async def _read_container_offers_async(
     remaining_timeout(deadline)
 
     async def query_offers(query_spec: dict[str, Any]) -> CosmosList:
-        return await backend.run_operation(
+        return await adapter.run_operation(
             build_request=lambda: build_get_throughput_from_context(
                 client_context=client_context,
                 resource_link=container_link,
@@ -237,7 +237,7 @@ def get_container_throughput(
     """
     started = time.monotonic()
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
+    adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     routing = read_routing(
         options,
         supported=are_throughput_options_supported(
@@ -249,7 +249,7 @@ def get_container_throughput(
     deadline = None if timeout is None else started + float(timeout)
     offers = _read_container_offers(
         client_context=client_context, container_link=container_link,
-        backend=backend, options=options, routing=routing,
+        adapter=adapter, options=options, routing=routing,
         get_properties=get_properties, refresh_properties=refresh_properties,
         deadline=deadline,
     )
@@ -279,7 +279,7 @@ async def get_container_throughput_async(
     """
     started = time.monotonic()
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
+    adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     routing = read_routing(
         options,
         supported=are_throughput_options_supported(
@@ -291,7 +291,7 @@ async def get_container_throughput_async(
     deadline = None if timeout is None else started + float(timeout)
     offers = await _read_container_offers_async(
         client_context=client_context, container_link=container_link,
-        backend=backend, options=options, routing=routing,
+        adapter=adapter, options=options, routing=routing,
         get_properties=get_properties, refresh_properties=refresh_properties,
         deadline=deadline,
     )
@@ -327,7 +327,7 @@ def replace_container_throughput(
     validate_replacement_throughput(throughput)
     validate_response_hook_is_synchronous(response_hook, "ContainerProxy.replace_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
+    adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     supported = are_throughput_options_supported(
         options=options,
         kwargs=leftover_kwargs,
@@ -339,14 +339,14 @@ def replace_container_throughput(
     deadline = None if timeout is None else started + float(timeout)
     offers = _read_container_offers(
         client_context=client_context, container_link=container_link,
-        backend=backend, options=options, routing=routing,
+        adapter=adapter, options=options, routing=routing,
         get_properties=get_properties, refresh_properties=refresh_properties,
         deadline=deadline,
     )
     remaining_timeout(deadline)
     new_offer = deepcopy(offers[0])
     _replace_throughput(throughput=throughput, new_throughput_properties=new_offer)
-    updated_offer = backend.run_operation(
+    updated_offer = adapter.run_operation(
         build_request=lambda: build_replace_throughput_from_context(
             client_context=client_context,
             resource_link=container_link,
@@ -391,7 +391,7 @@ async def replace_container_throughput_async(
     validate_replacement_throughput(throughput)
     validate_response_hook_is_synchronous(response_hook, "ContainerProxy.replace_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
-    backend, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
+    adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     supported = are_throughput_options_supported(
         options=options,
         kwargs=leftover_kwargs,
@@ -403,7 +403,7 @@ async def replace_container_throughput_async(
     deadline = None if timeout is None else started + float(timeout)
     offers = await _read_container_offers_async(
         client_context=client_context, container_link=container_link,
-        backend=backend, options=options, routing=routing,
+        adapter=adapter, options=options, routing=routing,
         get_properties=get_properties, refresh_properties=refresh_properties,
         deadline=deadline,
     )
@@ -412,7 +412,7 @@ async def replace_container_throughput_async(
     _replace_throughput(throughput=throughput, new_throughput_properties=new_offer)
 
     updated_offer = await run_with_deadline(
-        lambda: backend.run_operation(
+        lambda: adapter.run_operation(
             build_request=lambda: build_replace_throughput_from_context(
                 client_context=client_context,
                 resource_link=container_link,

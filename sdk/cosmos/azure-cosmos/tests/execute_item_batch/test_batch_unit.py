@@ -14,18 +14,18 @@ import pytest
 
 from azure.core import MatchConditions
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.errors import BindingProtocolError
 from azure.cosmos._backend.operations import OP_TO_BINDING_FUNCTION_NAME
 from azure.cosmos._cosmos_responses import CosmosList
 from azure.cosmos._helpers._client_context import CosmosClientContext, ClientOperationDefaults
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
 
 
-class BatchBackend(CosmosBackend):
+class BatchBackend(CosmosAdapter):
     name = "rust"
 
     def __init__(self):
@@ -41,7 +41,7 @@ class BatchBackend(CosmosBackend):
         return self.send(prepared, deadline=deadline)
 
 
-class AsyncBatchBackend(AsyncCosmosBackend):
+class AsyncBatchBackend(AsyncCosmosAdapter):
     name = "rust"
 
     def __init__(self):
@@ -114,8 +114,23 @@ def test_native_batch_request_and_result_rust(batch_client):
 )
 def test_invalid_batch_entry_fails_before_dispatch_rust(batch_client, operations, index):
     call, backend, _ = batch_client
-    with pytest.raises(AttributeError, match=rf"batch index {index}\b"):
+    with pytest.raises(ValueError, match=rf"batch index {index}\b"):
         call(operations)
+    backend.send.assert_not_called()
+
+
+@pytest.mark.parametrize("entry", [("read",), ()])
+def test_batch_entry_missing_field_raises_value_error_rust(batch_client, entry):
+    call, backend, _ = batch_client
+    with pytest.raises(ValueError, match=r"Operation 0 in batch is missing a field"):
+        call([entry])
+    backend.send.assert_not_called()
+
+
+def test_batch_operation_name_must_be_string_rust(batch_client):
+    call, backend, _ = batch_client
+    with pytest.raises(TypeError, match=r"batch index 0 must be a string"):
+        call([(1, ("a",))])
     backend.send.assert_not_called()
 
 
@@ -131,9 +146,11 @@ def test_extra_batch_field_is_not_silently_discarded_rust(batch_client):
     {"match_condition": MatchConditions.IfNotModified},
     {"match_condition": MatchConditions.IfModified},
 ])
-def test_incomplete_batch_condition_does_not_send_rust(batch_client, kwargs):
+def test_batch_level_condition_is_rejected_before_sending_rust(batch_client, kwargs):
+    """A batch does not support a condition for the whole batch, so any condition
+    fails before a request is sent, even an incomplete one."""
     call, backend, _ = batch_client
-    with pytest.warns(DeprecationWarning), pytest.raises(ValueError, match="specified without"):
+    with pytest.raises(TypeError, match=r"execute_item_batch\(\) does not support If-(None-)?Match conditions"):
         call(**kwargs)
     backend.send.assert_not_called()
 
@@ -186,6 +203,44 @@ def test_conditions_patch_and_caller_snapshot_rust(batch_client):
     assert body[2]["resourceBody"]["condition"] == "from c where c.balance = 0"
     assert operations == original
     assert prepared.partition_key.values == ("bank", "branch")
+
+
+def test_operation_with_both_etag_conditions_is_rejected_before_sending_rust(batch_client):
+    call, backend, _ = batch_client
+    operations = [("read", ("a",), {"if_match_etag": "etag", "if_none_match_etag": "etag"})]
+    with pytest.raises(TypeError, match=r"Batch index 0 cannot use if_match_etag and if_none_match_etag together"):
+        call(operations)
+    backend.send.assert_not_called()
+
+
+@pytest.mark.parametrize("option", ["if_match_etag", "if_none_match_etag"])
+@pytest.mark.parametrize("etag, error", [(False, TypeError), (0, TypeError), ("", ValueError), ("  ", ValueError)])
+def test_etag_that_is_not_a_usable_string_is_rejected_before_sending_rust(batch_client, option, etag, error):
+    """An entry's ETag must be a non-empty string.
+
+    Any other value could be sent as something that is not a real ETag, so an entry
+    the app meant to protect would not be checked as intended. The whole batch is
+    rejected and nothing is sent.
+    """
+    call, backend, _ = batch_client
+    operations = [("read", ("a",)), ("delete", ("b",), {option: etag})]
+    with pytest.raises(error, match=f"{option} at batch index 1"):
+        call(operations)
+    backend.send.assert_not_called()
+
+
+@pytest.mark.parametrize("form", ["request_options", "initial_headers"])
+def test_call_priority_and_bucket_beat_the_client_defaults_rust(batch_client, form):
+    """A priority or throughput bucket given on the call wins over the client's defaults.
+
+    This holds whether the call gives them as headers in ``initial_headers`` or as
+    keys in ``request_options``. The client's defaults are High and 7.
+    """
+    call, backend, _ = batch_client
+    call(**{form: {"x-ms-cosmos-priority-level": "Low", "x-ms-cosmos-throughput-bucket": 3}})
+    headers = {name.lower(): value for name, value in backend.send.call_args.args[0].headers.items()}
+    assert headers["x-ms-cosmos-priority-level"] == "Low"
+    assert headers["x-ms-cosmos-throughput-bucket"] == "3"
 
 
 @pytest.mark.parametrize(
@@ -278,7 +333,6 @@ def test_hook_failure_is_not_replayed_rust(batch_client):
     "options,error,name", [
         ({"retry_write": 0}, TypeError, "retry_write"),
         ({"connection_timeout": 2}, TypeError, "connection_timeout"),
-        ({"initial_headers": {"User-Agent": "custom"}}, TypeError, "initial_headers"),
         ({"availability_strategy": True}, TypeError, "availability_strategy"),
         ({"request_options": {"availabilityStrategy": {"threshold_ms": 10}}}, TypeError, "availability_strategy"),
         ({"feed_options": {"retry_total": 1}}, TypeError, "retry_total"),
@@ -293,6 +347,19 @@ def test_unsupported_options_fail_before_dispatch_rust(batch_client, options, er
     with pytest.raises(error, match=name):
         call(**options)
     backend.send.assert_not_called()
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
+def test_standard_initial_headers_are_passed_on_rust(batch_client, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the batch instead of being rejected.
+    """
+    call, backend, _ = batch_client
+    result = call(initial_headers={header: "custom"})
+    assert result[0]["resourceBody"]["id"] == "a"
+    backend.send.assert_called_once()
+    headers = {name.lower(): value for name, value in backend.send.call_args.args[0].headers.items()}
+    assert headers[header.lower()] == "custom"
 
 
 @pytest.mark.parametrize("body", [b"{}", b"[{}]", b'[{"statusCode":424}]'])

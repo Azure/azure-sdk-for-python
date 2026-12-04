@@ -24,7 +24,7 @@ pytestmark = pytest.mark.parametrize(
 @pytest.fixture
 def rust_create(point_create):
     assert point_create.current_path
-    assert isinstance(point_create.connection._backend, (BindingAdapter, AsyncBindingAdapter))
+    assert isinstance(point_create.connection._adapter, (BindingAdapter, AsyncBindingAdapter))
     point_create.connection.CreateItem.side_effect = AssertionError("Rust create fell back to the old request path")
     point_create.proxy.read.side_effect = AssertionError("Rust create looked up the container on the old request path")
     yield point_create

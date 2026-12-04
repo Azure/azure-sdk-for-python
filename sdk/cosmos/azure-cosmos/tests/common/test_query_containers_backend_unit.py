@@ -126,18 +126,18 @@ def test_query_payload_and_lazy_resumable_pages_rust(listing_case, form):
 
 @pytest.mark.parametrize("form", ["parameters", "dictionary"])
 @pytest.mark.parametrize("mutation", ["entry", "sequence", "nested"])
-def test_query_parameter_changes_reach_each_page_rust(listing_case, form, mutation):
-    """Changes the customer makes to the query parameters are picked up by the next
-    page request, without changing a request already sent.
+def test_query_parameter_changes_after_call_are_not_sent_rust(listing_case, form, mutation):
+    """The parameters are copied when the method is called, as for query_databases.
 
     The parameters are passed separately or inside the query dictionary. Three kinds
     of change are covered: changing a parameter's value, replacing the whole list,
     and changing a value nested inside a parameter. The parameters are changed once
-    after the pager is built and again from the hook after the first page. The first
-    request uses the first change and the second request uses the second.
+    after the pager is built and again from the hook after the first page. Every
+    request still sends the values given to the call.
     """
     case = listing_case
     parameters = [{"name": "@excluded", "value": {"id": "missing"} if mutation == "nested" else "missing"}]
+    original = copy.deepcopy(parameters)
     query = {"query": SQL, "parameters": parameters} if form == "dictionary" else SQL
     kwargs = {"parameters": parameters} if form == "parameters" else {}
 
@@ -154,47 +154,34 @@ def test_query_parameter_changes_reach_each_page_rust(listing_case, form, mutati
 
     pager = case.database.query_containers(query, response_hook=hook, **kwargs)
     change("before-first-page")
-    first_parameters = copy.deepcopy(parameters)
     assert case.requests == []
     assert _drain(case, pager) == [{"id": "c1"}, {"id": "c2"}]
-    second_parameters = copy.deepcopy(parameters)
-    assert first_parameters != second_parameters
-    assert [request.parameters for request in case.requests] == [
-        tuple(first_parameters), tuple(second_parameters),
-    ]
+    assert [request.parameters for request in case.requests] == [tuple(original), tuple(original)]
 
 
-def test_query_dictionary_changes_before_iteration_rust(listing_case):
-    """Changes to the query dictionary made after the pager is built, but before
-    iterating, are picked up.
-
-    The test replaces both the query text and the parameter list. Every request uses
-    the new values, and the SDK does not change the dictionary.
+def test_query_dictionary_changes_after_call_are_not_sent_rust(listing_case):
+    """Replacing the query text and parameters in the query dictionary after the
+    call changes nothing: every request sends what the call received.
     """
     case = listing_case
     query = {"query": SQL, "parameters": copy.deepcopy(PARAMETERS)}
     pager = case.database.query_containers(query)
     query["query"] = "SELECT * FROM c WHERE c.id = @id"
     query["parameters"] = [{"name": "@id", "value": "receipts"}]
-    expected = copy.deepcopy(query)
     assert _drain(case, pager) == [{"id": "c1"}, {"id": "c2"}]
-    assert query == expected
-    assert all(request.query == expected["query"] for request in case.requests)
-    assert all(request.parameters == tuple(expected["parameters"]) for request in case.requests)
+    assert all(request.query == SQL for request in case.requests)
+    assert all(request.parameters == tuple(PARAMETERS) for request in case.requests)
 
 
-def test_invalid_parameter_mutation_fails_before_request_rust(listing_case):
-    """If a parameter becomes invalid after the pager is built, iterating raises
-    ValueError and sends no request.
-
-    Here the parameter's value is deleted before the first page is fetched.
+def test_parameter_broken_after_call_does_not_fail_iteration_rust(listing_case):
+    """Parameters are checked once, when the method is called. Deleting a
+    parameter's value afterwards does not fail the loop; the saved copy is sent.
     """
     parameters = copy.deepcopy(PARAMETERS)
     pager = listing_case.database.query_containers(SQL, parameters=parameters)
     del parameters[0]["value"]
-    with pytest.raises(ValueError, match="Query parameters"):
-        _drain(listing_case, pager)
-    assert listing_case.requests == []
+    assert _drain(listing_case, pager) == [{"id": "c1"}, {"id": "c2"}]
+    assert all(request.parameters == tuple(PARAMETERS) for request in listing_case.requests)
 
 
 @pytest.mark.parametrize("empty", ["first", "all", "neither"])
@@ -298,18 +285,29 @@ def test_shared_hook_keeps_each_query_iterator_rust(listing_case):
 
 @pytest.mark.parametrize("option", [
     "session_token", "populate_query_metrics", "availability_strategy", "enable_cross_partition_query",
+    "content_type",
 ])
 @pytest.mark.parametrize("value", [None, False, True])
 def test_retired_options_rejected_before_requests_rust(listing_case, option, value):
     """Unsupported options raise TypeError naming the option when the pager is built,
     whatever their value.
 
-    Four options are covered: `session_token`, `populate_query_metrics`,
-    `availability_strategy`, and `enable_cross_partition_query`. Each is tried with
+    Five options are covered: `session_token`, `populate_query_metrics`,
+    `availability_strategy`, `enable_cross_partition_query`, and `content_type`
+    (rejected as for query_databases). Each is tried with
     None, False, and True. No request is sent, so the error appears at the call that
     caused it rather than later, when the pager is iterated.
+
+    `availability_strategy` set to None or False means it is not set, so the query
+    works as normal. True raises TypeError saying it applies only to item reads and
+    queries.
     """
-    with pytest.raises(TypeError, match=option):
+    if option == "availability_strategy" and value in (None, False):
+        pager = listing_case.database.query_containers(SQL, **{option: value})
+        assert _drain(listing_case, pager) == [{"id": "c1"}, {"id": "c2"}]
+        return
+    message = "availability_strategy applies only to item reads" if option == "availability_strategy" else option
+    with pytest.raises(TypeError, match=message):
         listing_case.database.query_containers(SQL, **{option: value})
     assert listing_case.requests == []
 
@@ -343,6 +341,22 @@ def test_nested_cross_partition_option_rejected_at_construction_rust(listing_cas
     hook.assert_not_called()
 
 
+@pytest.mark.parametrize("source", ["request_options", "feed_options"])
+@pytest.mark.parametrize("key", ["contentType", "content_type"])
+@pytest.mark.parametrize("value", [None, "application/json", "text/plain"])
+def test_nested_content_type_rejected_at_construction_rust(listing_case, source, key, value):
+    """`content_type` is rejected inside `request_options` and `feed_options` too,
+    in both spellings, as for query_databases. The customer's dictionary is not
+    changed and no request is sent.
+    """
+    kwargs = {source: {key: value}}
+    original = copy.deepcopy(kwargs)
+    with pytest.raises(TypeError, match="query_containers.*content_type"):
+        listing_case.database.query_containers(SQL, **kwargs)
+    assert kwargs == original
+    assert listing_case.requests == []
+
+
 @pytest.mark.parametrize("args", [(), (SQL, []), (SQL, [], 1), (SQL, [], 1, False)])
 def test_query_required_and_only_positional_argument_rust(listing_case, args):
     """The query is required, and it is the only argument that may be positional.
@@ -368,7 +382,9 @@ def test_supported_timeout_headers_and_explicit_none_query_rust(listing_case, qu
     Passing None as the query is not an error. It means "no filter", and the request
     sent is a container listing rather than a query.
 
-    In both cases the customer's header is on every page request. With a timeout,
+    In both cases the customer's headers are on every page request, including
+    standard ones such as ``User-Agent`` and ``x-ms-version``, which are passed
+    along rather than rejected. With a timeout,
     each page gets a time limit that is greater than zero and no larger than the
     timeout. Without a timeout, no time limit is set. These request details are
     checked on the current request path.
@@ -377,7 +393,9 @@ def test_supported_timeout_headers_and_explicit_none_query_rust(listing_case, qu
     hooks = []
     rows = _drain(case, case.database.query_containers(
         query, timeout=timeout,
-        initial_headers={"x-company-trace": "query-containers"},
+        initial_headers={
+            "x-company-trace": "query-containers", "User-Agent": "override", "x-ms-version": "override",
+        },
         response_hook=lambda headers, results: hooks.append(headers),
     ))
     assert rows == [{"id": "c1"}, {"id": "c2"}]
@@ -385,29 +403,27 @@ def test_supported_timeout_headers_and_explicit_none_query_rust(listing_case, qu
     for prepared in case.requests:
         assert prepared.op == (OP_LIST_CONTAINERS if query is None else OP_QUERY_CONTAINERS)
         assert wire_headers(prepared)["x-company-trace"] == "query-containers"
+        assert wire_headers(prepared)["user-agent"] == "override"
+        assert wire_headers(prepared)["x-ms-version"] == "override"
         page_timeout = settings_options(prepared).get("timeout_seconds")
         assert page_timeout is None if timeout is None else 0 < page_timeout <= timeout
 
 
 @pytest.mark.parametrize("kwargs", [
-    {"initial_headers": {"User-Agent": "override"}},
-    {"initial_headers": {"x-ms-version": "override"}},
     {"connection_timeout": 10}, {"unknown_option": None},
 ])
 def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
     """Options that the current request path does not support raise TypeError without
     sending a request.
 
-    Building the pager sends nothing. The error is raised when iteration starts,
-    still without a request, and the hook does not run. The fixture also checks that
-    the old request path was not used instead. This test runs only on the current
-    request path.
+    The error is raised when the method is called, no request is sent, and the
+    hook does not run. The fixture also checks that the old request path was not
+    used instead. This test runs only on the current request path.
     """
     case = listing_case
     hook = MagicMock()
-    pager = case.database.query_containers(SQL, response_hook=hook, **kwargs)
     with pytest.raises(TypeError, match="query_containers"):
-        _drain(case, pager)
+        case.database.query_containers(SQL, response_hook=hook, **kwargs)
     assert case.requests == []
     hook.assert_not_called()
 
@@ -415,8 +431,9 @@ def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
 @pytest.mark.parametrize("query,kwargs,error", [
     ([], {}, TypeError), (False, {}, TypeError), ({}, {}, ValueError),
     ({"query": ""}, {}, ValueError), (None, {"parameters": []}, ValueError),
-    ("", {}, ValueError), ("  ", {}, ValueError), ({"query": 123}, {}, ValueError),
-    (SQL, {"parameters": {}}, ValueError),
+    (None, {"parameters": PARAMETERS}, ValueError),
+    ("", {}, ValueError), ("  ", {}, ValueError), ({"query": 123}, {}, TypeError),
+    (SQL, {"parameters": {}}, TypeError),
     (SQL, {"parameters": [{"name": "missing-at", "value": 1}]}, ValueError),
     (SQL, {"parameters": [{"name": "@id"}]}, ValueError),
     ({"query": SQL, "parameters": PARAMETERS}, {"parameters": PARAMETERS}, ValueError),
@@ -425,15 +442,15 @@ def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
 def test_invalid_queries_preserve_errors_at_construction_rust(listing_case, query, kwargs, error):
     """Malformed queries are rejected when the pager is built, and no request is sent.
 
-    A list or a boolean as the query raises TypeError. Queries of the right type
-    that cannot be used raise ValueError: a dictionary without query text, empty or
-    blank text, query text that is not a string, parameters given as a dictionary
-    instead of a list, a parameter name without a leading `@`, a parameter without a
-    value, parameters given both in the dictionary and separately, and a dictionary
-    with an unknown key.
+    A query that is not a string raises TypeError: a list, a boolean, and query
+    text that is not a string. Parameters given as a dictionary instead of a list
+    also raise TypeError. Values of the right type that cannot be used raise
+    ValueError: a dictionary without query text, empty or blank text, a parameter
+    name without a leading `@`, a parameter without a value, parameters given both
+    in the dictionary and separately, a dictionary with an unknown key, and
+    parameters (even `[]`) with no query, as for query_databases.
 
-    None with no parameters is valid and means "no filter". None with parameters is
-    not, because there is no query for them to apply to.
+    None with no parameters is valid and means "no filter".
     """
     with pytest.raises(error):
         listing_case.database.query_containers(query, **kwargs)
@@ -467,13 +484,28 @@ def test_container_feed_excluded_nested_options_fail_at_construction_rust(listin
     set values, and also when another options dictionary is passed alongside. The
     error names the option, the customer's dictionaries are not changed, no request
     is sent, and the hook does not run.
+
+    `availability_strategy` set to None or False means it is not set, so the call
+    works as normal. Any other value raises TypeError saying it applies only to
+    item reads and queries.
     """
     original = copy.deepcopy(kwargs)
     hook = MagicMock()
-    with pytest.raises(TypeError, match=rf"{operation}.*{option}"):
-        getattr(listing_case.database, operation)(
-            *([SQL] if operation == "query_containers" else []), response_hook=hook, **kwargs,
-        )
+    args = [SQL] if operation == "query_containers" else []
+    strategy = next(
+        (value for options in kwargs.values() for name, value in options.items()
+         if name in ("availabilityStrategy", "availability_strategy")),
+        True,
+    )
+    if option == "availability_strategy" and strategy in (None, False):
+        pager = getattr(listing_case.database, operation)(*args, **kwargs)
+        assert kwargs == original
+        assert _drain(listing_case, pager) == [{"id": "c1"}, {"id": "c2"}]
+        assert kwargs == original
+        return
+    message = "availability_strategy applies only to item reads" if option == "availability_strategy" else rf"{operation}.*{option}"
+    with pytest.raises(TypeError, match=message):
+        getattr(listing_case.database, operation)(*args, response_hook=hook, **kwargs)
     assert kwargs == original
     assert listing_case.requests == []
     hook.assert_not_called()
@@ -484,25 +516,28 @@ def test_container_feed_excluded_nested_options_fail_at_construction_rust(listin
 @pytest.mark.parametrize("name,value", [
     ("max_item_count", 0), ("max_item_count", False), ("max_item_count", True),
     ("max_item_count", -2), ("max_item_count", 1.5), ("max_item_count", "2"),
-    ("max_item_count", 2**63),
+    ("max_item_count", 2**31),
     ("timeout", 0), ("timeout", 0.5), ("timeout", False), ("timeout", True),
     ("timeout", -1), ("timeout", float("nan")), ("timeout", float("inf")),
     ("timeout", "10"), ("timeout", 2**64 - 1), ("timeout", 10**400),
 ])
 def test_container_feed_invalid_settings_fail_at_construction_rust(listing_case, operation, source, name, value):
-    """Invalid `max_item_count` and `timeout` values raise ValueError when the pager is
+    """Invalid `max_item_count` and `timeout` values raise an error when the pager is
     built, for both listing and querying containers.
 
     Each value is passed as a keyword, inside `request_options`, and inside
-    `feed_options`. For `max_item_count`, zero, booleans, negative numbers other
-    than -1, fractions, strings, and 2**63 are rejected. For `timeout`, values below
-    one second, booleans, negative numbers, NaN, infinity, strings, and very large
-    numbers are rejected. No request is sent and the hook does not run.
+    `feed_options`. Values of the wrong type raise TypeError: booleans and strings
+    for both settings, and fractions for `max_item_count`. Numbers out of range
+    raise ValueError: for `max_item_count`, zero, negative numbers other than -1,
+    and numbers above 2147483647; for `timeout`, values below one second, negative
+    numbers, NaN, infinity, and very large numbers. No request is sent and the hook
+    does not run.
     """
     option = "maxItemCount" if name == "max_item_count" else name
     kwargs = {name: value} if source == "keyword" else {source: {option: value}}
+    wrong_type = isinstance(value, (bool, str)) or (name == "max_item_count" and isinstance(value, float))
     hook = MagicMock()
-    with pytest.raises(ValueError, match=name):
+    with pytest.raises(TypeError if wrong_type else ValueError, match=name):
         getattr(listing_case.database, operation)(
             *([SQL] if operation == "query_containers" else []), response_hook=hook, **kwargs,
         )
@@ -599,7 +634,7 @@ def test_container_feed_invalid_header_page_size_fails_at_construction_rust(list
 
 
 @pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
-@pytest.mark.parametrize("count", [-1, 1, 2**63 - 1])
+@pytest.mark.parametrize("count", [-1, 1, 2**31 - 1])
 @pytest.mark.parametrize("typed", [False, True])
 def test_container_feed_page_size_precedence_and_snapshot_rust(listing_case, operation, count, typed):
     """The page size follows a fixed order of precedence and is read once, when the

@@ -43,6 +43,7 @@ from .._feed_range_requests import (
 )
 from .._helpers._response_parse import build_response_headers, parse_response_body, process_backend_response
 from .._helpers._item_prep import prepare_item_deadline
+from .._helpers._request_settings import validate_operation_timeout
 from .._operation_deadline import remaining_timeout, run_with_deadline
 from .._telemetry import trace_operation, trace_operation_async
 
@@ -145,7 +146,7 @@ def read_feed_ranges(
     The first iteration sends the request. Later iterations of the same pager
     return copies of that result. Only ``timeout`` is accepted in ``kwargs``;
     any other keyword, including ``tracing_options`` and ``tracing_attributes``,
-    raises TypeError when iteration starts.
+    raises TypeError when this function is called.
 
     :keyword CosmosClientContext client_context: The owning client's context.
     :keyword str container_link: Container link made from database and container names.
@@ -157,10 +158,12 @@ def read_feed_ranges(
     """
     validate_read_feed_ranges_force_refresh(force_refresh)
     kwargs = dict(kwargs)
-    backend = client_context.adapter
+    adapter = client_context.adapter
     supported = is_read_feed_ranges_supported(
         kwargs=kwargs
     )
+    OperationRouting("read_feed_ranges", supported).raise_if_unsupported()
+    validate_operation_timeout(kwargs.get("timeout"), "read_feed_ranges")
     result = _FeedRangesResult()
 
     def get_next(
@@ -176,7 +179,7 @@ def read_feed_ranges(
             deadline = (
                 prepare_item_deadline(dict(kwargs), "read_feed_ranges", time.monotonic()) if supported else None
             )
-            ranges = backend.run_operation(
+            ranges = adapter.run_operation(
                 build_request=lambda: build_read_feed_ranges_request(
                     container_link=container_link,
                     force_refresh=force_refresh,
@@ -218,8 +221,8 @@ def feed_range_from_partition_key(
     :return: The feed-range dictionary for the partition key.
     :rtype: dict[str, Any]
     """
-    backend = client_context.adapter
-    return backend.run_operation(
+    adapter = client_context.adapter
+    return adapter.run_operation(
         build_request=lambda: build_partition_key_range_request(
             container_link=container_link,
             partition_key_value=partition_key_value,
@@ -243,9 +246,9 @@ def is_feed_range_subset(
     :return: True if the child range is inside the parent range.
     :rtype: bool
     """
-    backend = client_context.adapter
+    adapter = client_context.adapter
 
-    return backend.run_operation(
+    return adapter.run_operation(
         build_request=lambda: build_feed_range_subset_request(
             parent_feed_range=parent_feed_range,
             child_feed_range=child_feed_range,
@@ -275,10 +278,12 @@ def read_feed_ranges_async(
     """
     validate_read_feed_ranges_force_refresh(force_refresh)
     kwargs = dict(kwargs)
-    backend = client_context.adapter
+    adapter = client_context.adapter
     supported = is_read_feed_ranges_supported(
         kwargs=kwargs
     )
+    OperationRouting("read_feed_ranges", supported).raise_if_unsupported()
+    validate_operation_timeout(kwargs.get("timeout"), "read_feed_ranges")
     result = _FeedRangesResult()
 
     async def get_next(
@@ -301,7 +306,7 @@ def read_feed_ranges_async(
                 prepare_item_deadline(dict(kwargs), "read_feed_ranges", time.monotonic()) if supported else None
             )
             ranges = await run_with_deadline(
-                lambda: backend.run_operation(
+                lambda: adapter.run_operation(
                     build_request=build_request,
                     routing=OperationRouting("read_feed_ranges", supported),
                     process_response=result.process_response,
@@ -342,7 +347,7 @@ async def feed_range_from_partition_key_async(
     :return: The feed-range dictionary for the partition key.
     :rtype: dict[str, Any]
     """
-    backend = client_context.adapter
+    adapter = client_context.adapter
 
     def build_request() -> PreparedRequest:
         return build_partition_key_range_request(
@@ -350,7 +355,7 @@ async def feed_range_from_partition_key_async(
             partition_key_value=partition_key_value,
         )
 
-    return await backend.run_operation(
+    return await adapter.run_operation(
         build_request=build_request,
         routing=OperationRouting("feed_range_from_partition_key"),
         process_response=_partition_key_range_parser(client_context),
@@ -371,7 +376,7 @@ async def is_feed_range_subset_async(
     :return: True if the child range is inside the parent range.
     :rtype: bool
     """
-    backend = client_context.adapter
+    adapter = client_context.adapter
 
     def build_request() -> PreparedRequest:
         return build_feed_range_subset_request(
@@ -379,7 +384,7 @@ async def is_feed_range_subset_async(
             child_feed_range=child_feed_range,
         )
 
-    return await backend.run_operation(
+    return await adapter.run_operation(
         build_request=build_request,
         routing=OperationRouting("is_feed_range_subset"),
         process_response=_parse_subset_response,

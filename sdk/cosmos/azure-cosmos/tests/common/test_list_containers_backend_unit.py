@@ -245,17 +245,24 @@ def test_hook_keeps_each_listings_iterator_and_can_retain_it_rust(listing_case):
     assert observed == [("c1", first), ("c2", first), ("c1", second), ("c2", second)]
 
 
-@pytest.mark.parametrize("option", ["session_token", "populate_query_metrics", "availability_strategy"])
+@pytest.mark.parametrize("option", ["session_token", "populate_query_metrics", "availability_strategy", "no_response"])
 @pytest.mark.parametrize("value", [None, False, True])
 def test_obsolete_options_fail_before_paging_rust(listing_case, option, value):
     """Retired options are rejected when the pager is built, not on the first fetch.
 
-    `session_token`, `populate_query_metrics` and `availability_strategy` each raise
-    TypeError naming the option, whatever the value, and nothing is sent. Failing
-    early means the error points at the call that caused it.
+    `session_token`, `populate_query_metrics` and `no_response` each raise TypeError
+    naming the option, whatever the value, and nothing is sent. Failing early means the error
+    points at the call that caused it. `availability_strategy` set to None or False
+    means it is not set, so the listing works as normal; any other value raises
+    TypeError saying it applies only to item reads and queries.
     """
     case = listing_case
-    with pytest.raises(TypeError, match=option):
+    if option == "availability_strategy" and value in (None, False):
+        pager = case.database.list_containers(**{option: value})
+        assert _drain(case, pager) == [{"id": "c1"}, {"id": "c2"}]
+        return
+    message = "availability_strategy applies only to item reads" if option == "availability_strategy" else option
+    with pytest.raises(TypeError, match=message):
         case.database.list_containers(**{option: value})
     assert case.requests == []
 
@@ -275,19 +282,24 @@ def test_options_are_keyword_only_rust(listing_case, args):
 
 @pytest.mark.parametrize("timeout", [None, 1, 1.5, 10])
 def test_supported_timeout_and_application_headers_rust(listing_case, timeout):
-    """A supported timeout and the customer's own header reach every page request.
+    """A supported timeout and the customer's own headers reach every page request.
 
-    Both page requests carry the header. With no
+    Both page requests carry the headers, including standard ones such as
+    ``User-Agent`` and ``x-ms-version``, which are passed on rather than
+    rejected. With no
     timeout, no page timeout is set. With a timeout, each page gets a remaining time
     that is more than zero and no larger than the timeout the customer gave.
     """
     case = listing_case
     pager = case.database.list_containers(
-        timeout=timeout, initial_headers={"x-company-trace": "listing"}
+        timeout=timeout,
+        initial_headers={"x-company-trace": "listing", "User-Agent": "override", "x-ms-version": "override"},
     )
     assert len(_drain(case, pager)) == 2
     for prepared in case.requests:
         assert wire_headers(prepared)["x-company-trace"] == "listing"
+        assert wire_headers(prepared)["user-agent"] == "override"
+        assert wire_headers(prepared)["x-ms-version"] == "override"
         page_timeout = settings_options(prepared).get("timeout_seconds")
         if timeout is None:
             assert page_timeout is None
@@ -296,24 +308,20 @@ def test_supported_timeout_and_application_headers_rust(listing_case, timeout):
 
 
 @pytest.mark.parametrize("kwargs", [
-    {"initial_headers": {"User-Agent": "override"}},
-    {"initial_headers": {"x-ms-version": "override"}},
     {"connection_timeout": 10}, {"unknown_option": None},
 ])
 def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
     """Options that the Rust driver does not support raise TypeError without
     sending a request.
 
-    Building the pager sends nothing. The error is raised when iteration starts,
-    still without a request, and the hook does not run. The fixture also checks that
-    the connection's own HTTP GET was not used instead.
+    The error is raised when the method is called, no request is sent, and the
+    hook does not run. The fixture also checks that the connection's own HTTP GET
+    was not used instead.
     """
     case = listing_case
     hook = MagicMock()
-    pager = case.database.list_containers(response_hook=hook, **kwargs)
-    assert case.requests == []
     with pytest.raises(TypeError, match="list_containers"):
-        _drain(case, pager)
+        case.database.list_containers(response_hook=hook, **kwargs)
     assert case.requests == []
     hook.assert_not_called()
 
@@ -324,12 +332,13 @@ def test_unsupported_options_send_no_request_rust(listing_case, kwargs):
     ("unknown_option", None),
     ("connection_timeout", None),
     ("retry_total", 0),
+    ("no_response", None),
 ])
 def test_rejected_container_feed_keywords_are_named_before_any_request_rust(
     listing_case, operation, name, value,
 ):
-    """Unknown and unsupported keywords raise TypeError naming the keyword before any
-    request is sent.
+    """Unknown and unsupported keywords raise TypeError naming the keyword when the
+    method is called, before any request is sent.
 
     Both listing and querying containers are covered.
     """
@@ -337,9 +346,24 @@ def test_rejected_container_feed_keywords_are_named_before_any_request_rust(
     kwargs = {name: value, "logging_enable": True}
     if operation == "query_containers":
         kwargs["query"] = "SELECT * FROM c"
-    pager = getattr(case.database, operation)(**kwargs)
     with pytest.raises(TypeError, match=name):
-        _drain(case, pager)
+        getattr(case.database, operation)(**kwargs)
+    assert case.requests == []
+
+
+@pytest.mark.parametrize("operation", ["list_containers", "query_containers"])
+@pytest.mark.parametrize("source", ["request_options", "feed_options"])
+@pytest.mark.parametrize("key", ["no_response", "responsePayloadOnWriteDisabled"])
+def test_no_response_inside_options_dict_rejected_rust(listing_case, operation, source, key):
+    """``no_response`` inside ``request_options`` or ``feed_options`` raises TypeError
+    when the method is called, as it does for database listings, and nothing is sent.
+    """
+    case = listing_case
+    kwargs = {source: {key: True}}
+    if operation == "query_containers":
+        kwargs["query"] = "SELECT * FROM c"
+    with pytest.raises(TypeError, match="no_response"):
+        getattr(case.database, operation)(**kwargs)
     assert case.requests == []
 
 

@@ -102,27 +102,20 @@ async def test_batch_headers_lsn_and_session_progression_rust(fault_client):
 
 
 @pytest.mark.cosmosEmulator
-async def test_batch_ignored_top_level_conditions_rust(fault_client):
+async def test_batch_top_level_conditions_are_rejected_rust(fault_client):
+    # The service ignores a condition on the batch call itself, so the SDK rejects it before sending.
+    # Conditions on individual operations inside the batch are still supported.
     run = await fault_client()
-    item = await invoke(run.container.create_item, {"id": "first", "pk": 0})
-    item2 = await invoke(run.container.upsert_item, {"id": "second", "pk": 0})
-    batch_operations = [
-        ("create", ({"id": str(uuid.uuid4()), "pk": 0},)),
-        ("replace", (item2["id"], {"id": str(uuid.uuid4()), "pk": 0})),
-        ("read", (item["id"],)),
-        ("upsert", ({"id": str(uuid.uuid4()), "pk": 0},)),
-    ]
-    batch_results = await invoke(
-        run.container.execute_item_batch,
-        batch_operations,
-        partition_key=0,
-        etag=str(uuid.uuid4()),
-        match_condition=MatchConditions.IfModified,
-    )
-    run.native.assert_called_once()
-    assert len(batch_results) == 4
-    for result in batch_results:
-        assert result["statusCode"] in (200, 201)
+    batch_operations = [("create", ({"id": str(uuid.uuid4()), "pk": 0},))]
+    with pytest.raises(TypeError, match=r"execute_item_batch\(\) does not support If-None-Match conditions"):
+        await invoke(
+            run.container.execute_item_batch,
+            batch_operations,
+            partition_key=0,
+            etag=str(uuid.uuid4()),
+            match_condition=MatchConditions.IfModified,
+        )
+    run.native.assert_not_called()
 
 
 @pytest.mark.cosmosAADLong

@@ -36,7 +36,7 @@ async def _fetch_rust_page(
     previous = state.token
 
     async def fetch_one() -> list[Any]:
-        pages = config.backend.execute_pages(
+        pages = config.adapter.execute_pages(
             config.prepared(state.token, state.cursor, deadline),
             deadline=deadline,
         )

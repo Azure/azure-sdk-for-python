@@ -62,6 +62,7 @@ async def _exercise(surface, topology):
                 return 304, None, headers
             return (*item_response(request), headers)
         if (request.method, path) in (("POST", "/dbs/db/colls"), ("GET", "/dbs/db/colls/other")):
+            # cspell:ignore AQAAAAIAAAA
             return 201 if request.method == "POST" else 200, {
                 "id": "other", "_rid": "AQAAAAIAAAA=", "partitionKey": {"paths": ["/pk"], "kind": "Hash"},
             }

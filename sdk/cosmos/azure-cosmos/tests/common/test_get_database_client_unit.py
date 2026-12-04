@@ -11,6 +11,7 @@ client from elsewhere can be passed in, but the result is a new client that uses
 this client's connection, and the original is left unchanged.
 """
 
+import asyncio
 import inspect
 from collections import UserDict
 from types import MappingProxyType
@@ -48,13 +49,13 @@ def client_and_proxy_type(request):
 
 
 @pytest.mark.parametrize("mapping_type", [dict, UserDict, MappingProxyType])
-@pytest.mark.parametrize("database_id", ["sales", 123, 0, None, "00123"])
+@pytest.mark.parametrize("database_id", ["sales", 123, 0, False, 1.5, "00123"])
 def test_properties_id_is_converted_to_string_rust(client_and_proxy_type, database_id, mapping_type):
     """When the database is given as properties, the client is named by the string form
     of its id, and the caller's properties are not changed.
 
     The properties are given as a dict, a dictionary-like mapping and a read-only
-    mapping. The ids include values that are not strings, such as 0 and None, which
+    mapping. The ids include values that are not strings, such as 0 and False, which
     are converted rather than rejected. "00123" keeps its leading zeros. No
     properties are stored on the new client.
     """
@@ -73,10 +74,10 @@ def test_properties_id_is_converted_to_string_rust(client_and_proxy_type, databa
     assert client._response_state.mock_calls == []
 
 
-@pytest.mark.parametrize("database_id", ["Sales", "", "00123"])
+@pytest.mark.parametrize("database_id", ["Sales", "00123"])
 def test_string_name_is_preserved_rust(client_and_proxy_type, database_id):
-    """A database name is used exactly as given, including letter case, leading zeros
-    and an empty name. Each call returns a separate client.
+    """A database name is used exactly as given, including letter case and leading
+    zeros. Each call returns a separate client.
     """
     client, proxy_type = client_and_proxy_type
 
@@ -130,6 +131,33 @@ def test_missing_id_still_raises_key_error_rust(client_and_proxy_type):
         client.get_database_client({})
 
     assert client._response_state.mock_calls == []
+
+
+@pytest.mark.parametrize("database, message", [
+    ("", "got an empty string"),
+    ({"id": ""}, "got an empty string"),
+    (UserDict(id=""), "got an empty string"),
+    ({"id": None}, "has 'id': None"),
+    (UserDict(id=None), "has 'id': None"),
+])
+def test_empty_or_none_id_raises_value_error_rust(client_and_proxy_type, database, message):
+    """An empty name, or properties whose id is None, raise ValueError at once.
+    The mistake is reported here, not later as a 404 or a confusing error on the
+    first request.
+    """
+    client, _ = client_and_proxy_type
+
+    with pytest.raises(ValueError, match=rf"^get_database_client\(\) needs a database ID; .*{message}"):
+        client.get_database_client(database)
+
+
+def test_database_client_with_empty_id_raises_value_error_rust(client_and_proxy_type):
+    """A database client whose id is empty is rejected the same way as an empty name."""
+    client, proxy_type = client_and_proxy_type
+    other = proxy_type(MagicMock(), "", _client_context=CosmosClientContext(MagicMock()))
+
+    with pytest.raises(ValueError, match=r"^get_database_client\(\) needs a database ID; got an empty string"):
+        client.get_database_client(other)
 
 
 @pytest.mark.parametrize("input_form", ["name", "properties", "proxy"])
@@ -200,3 +228,16 @@ def test_public_signature_describes_mapping_and_local_return_rust(client_and_pro
     assert annotations["database"] == Union[str, proxy_type, Mapping[str, Any]]
     assert annotations["return"] is proxy_type
     assert not inspect.iscoroutinefunction(method)
+
+
+@pytest.mark.parametrize("database", [{"id": None}, UserDict(id=None)])
+def test_delete_database_rejects_none_id_rust(client_and_proxy_type, database):
+    """Deleting a database given as properties whose id is None raises ValueError and
+    sends nothing, instead of deleting a database named "None".
+    """
+    client, _ = client_and_proxy_type
+
+    with pytest.raises(ValueError, match="needs a database ID; the properties mapping has 'id': None"):
+        result = client.delete_database(database)
+        if inspect.isawaitable(result):
+            asyncio.run(result)

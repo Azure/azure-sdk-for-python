@@ -363,7 +363,7 @@ def test_pinned_backend_and_partial_iteration_use_consumption_settings_rust(quer
     assert first == {"id": "a"} and h.states[0].closed
     second = asyncio.run(iterable.__anext__()) if f.async_mode else next(iterable)
     assert second == {"id": "b"} and len(h.calls) == len(h.seen) == len(fetch_spans(recording)) == 1
-    assert h.states[0].backend is f.backend and telemetry._OPERATION.get() is None
+    assert h.states[0].adapter is f.backend and telemetry._OPERATION.get() is None
     settings.tracing_enabled = False
     assert f.next_page(iterable.by_page()) == [{"id": "a"}, {"id": "b"}]
     assert not h.calls[-1][2] and len(fetch_spans(recording)) == 1

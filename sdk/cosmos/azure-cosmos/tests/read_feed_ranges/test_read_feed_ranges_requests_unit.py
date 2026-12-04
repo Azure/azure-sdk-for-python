@@ -32,9 +32,9 @@ from azure.cosmos.aio import ContainerProxy as AsyncContainerProxy
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from azure.cosmos.partition_key import NonePartitionKeyValue, _Undefined
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._cosmos_responses import CosmosAsyncItemPaged, CosmosItemPaged
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos._backend.operations import OP_FEED_RANGE_FROM_PARTITION_KEY
 from azure.cosmos._feed_range_requests import (
     build_partition_key_range_request,
@@ -157,7 +157,7 @@ def test_feed_range_from_partition_key_payload_requires_boolean_flags():
         )
 
 
-class _RecordingBackend(CosmosBackend):
+class _RecordingBackend(CosmosAdapter):
     name = "rust"
 
     def __init__(self):
@@ -178,7 +178,7 @@ class _RecordingBackend(CosmosBackend):
         return self.response
 
 
-class _AsyncRecordingBackend(AsyncCosmosBackend):
+class _AsyncRecordingBackend(AsyncCosmosAdapter):
     name = "rust"
 
     def __init__(self):
@@ -196,7 +196,7 @@ class _AsyncRecordingBackend(AsyncCosmosBackend):
 def _container(async_client=False):
     backend = _AsyncRecordingBackend() if async_client else _RecordingBackend()
     connection = SimpleNamespace(
-        _backend=backend,
+        _adapter=backend,
         last_response_headers={"previous": "response"},
     )
     proxy_type = AsyncContainerProxy if async_client else ContainerProxy
@@ -269,10 +269,10 @@ def test_read_feed_ranges_builder_does_not_coerce_refresh(value):
     {"raw_response_hook": None}, {"transport": object()},
 ])
 def test_read_feed_ranges_rejects_extra_options_before_sending(async_client, options):
-    """Unsupported options raise TypeError and no request is sent."""
+    """Unsupported options raise TypeError when the method is called, and no request is sent."""
     container, recording = _container(async_client)
     with pytest.raises(TypeError):
-        _collect(container.read_feed_ranges(**options), async_client)
+        container.read_feed_ranges(**options)
     assert not recording.requests
     container._get_properties_with_options.assert_not_called()
 
@@ -322,10 +322,15 @@ def test_read_feed_ranges_is_lazy_and_returns_an_owned_result(async_client, forc
 @pytest.mark.parametrize("async_client", [False, True])
 @pytest.mark.parametrize("timeout", [True, False, 0, -1, 0.5, "5", float("inf"), float("nan"), 2**64])
 def test_read_feed_ranges_rejects_invalid_timeout_without_dispatch(async_client, timeout):
-    """An invalid timeout raises ValueError and no request is sent."""
+    """An invalid timeout raises an error when the method is called, and no request is sent.
+
+    A value that is not a number, including a boolean or text, raises TypeError. A
+    number below one second, infinity, NaN, or a value that is too large raises ValueError.
+    """
     container, recording = _container(async_client)
-    with pytest.raises(ValueError, match="read_feed_ranges timeout"):
-        _collect(container.read_feed_ranges(timeout=timeout), async_client)
+    expected = TypeError if isinstance(timeout, (bool, str)) else ValueError
+    with pytest.raises(expected, match="read_feed_ranges timeout"):
+        container.read_feed_ranges(timeout=timeout)
     assert not recording.requests
     container._get_properties_with_options.assert_not_called()
 
@@ -366,7 +371,7 @@ def test_read_feed_ranges_does_not_cache_success_after_deadline(async_client, mo
 async def test_read_feed_ranges_timeout_releases_async_fetch_for_retry():
     """After an async read times out, the results can be read again."""
     container, recording = _container(True)
-    backend = container._response_state._backend
+    backend = container._response_state._adapter
     backend.started, backend.release = asyncio.Event(), asyncio.Event()
     results = container.read_feed_ranges(timeout=1)
     with pytest.raises(CosmosClientTimeoutError):
@@ -403,7 +408,7 @@ def test_read_feed_ranges_rejects_missing_or_empty_routing_data(payload):
 async def test_read_feed_ranges_rejects_overlapping_async_fetches():
     """Reading the same async results twice at once raises RuntimeError, and only one request is sent."""
     container, recording = _container(True)
-    backend = container._response_state._backend
+    backend = container._response_state._adapter
     backend.started, backend.release = asyncio.Event(), asyncio.Event()
     results = container.read_feed_ranges()
     first = asyncio.create_task(results.by_page().__anext__())
@@ -511,7 +516,7 @@ def test_read_feed_ranges_new_iterators_have_independent_results_and_headers(asy
 async def test_read_feed_ranges_cancellation_releases_the_fetch_guard():
     """After an async read is cancelled, the results can be read again."""
     container, recording = _container(True)
-    backend = container._response_state._backend
+    backend = container._response_state._adapter
     backend.started, backend.release = asyncio.Event(), asyncio.Event()
     results = container.read_feed_ranges()
     attempt = asyncio.create_task(results.by_page().__anext__())
@@ -539,7 +544,7 @@ def test_read_feed_ranges_unsupported_hooks_are_not_copied_or_called(async_clien
 
     container, recording = _container(async_client)
     with pytest.raises(TypeError, match="read_feed_ranges"):
-        _collect(container.read_feed_ranges(response_hook=Hook()), async_client)
+        container.read_feed_ranges(response_hook=Hook())
     assert not recording.requests
 
 

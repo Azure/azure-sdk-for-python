@@ -34,13 +34,13 @@ from ..._helpers._response_parse import (
     with_response_header_snapshot,
 )
 from ..._helpers._wire_encoding import serialize_body_to_bytes
-from .._backend.cosmos_backend import AsyncCosmosBackend
+from .._backend.cosmos_adapter import AsyncCosmosAdapter
 
 
 class AsyncContainerHelper(ContainerHelperBase):
     """Run container operations for the async client."""
 
-    _backend: AsyncCosmosBackend
+    _adapter: AsyncCosmosAdapter
 
     async def create_container(
         self,
@@ -82,7 +82,7 @@ class AsyncContainerHelper(ContainerHelperBase):
 
         remaining_timeout(deadline)
         result = await run_with_deadline(
-            lambda: self._backend.run_operation(
+            lambda: self._adapter.run_operation(
                 build_request=build_request,
                 routing=container_change_routing(OP_CREATE_CONTAINER, request_options, operation_kwargs),
                 process_response=lambda response: process_create_response(
@@ -143,7 +143,7 @@ class AsyncContainerHelper(ContainerHelperBase):
         # Stop here if the time limit has already run out.
         remaining_timeout(deadline)
         result = await run_with_deadline(
-            lambda: self._backend.run_operation(
+            lambda: self._adapter.run_operation(
                 build_request=build_request,
                 routing=routing,
                 process_response=process_response,
@@ -188,7 +188,7 @@ class AsyncContainerHelper(ContainerHelperBase):
                 kwargs=operation_kwargs,
             )
 
-        await self._backend.run_operation(
+        await self._adapter.run_operation(
             build_request=build_request,
             routing=container_change_routing(OP_DELETE_CONTAINER, request_options, operation_kwargs),
             process_response=lambda response: process_delete_response(
@@ -234,7 +234,7 @@ class AsyncContainerHelper(ContainerHelperBase):
             )
 
         remaining_timeout(deadline)
-        result = await self._backend.run_operation(
+        result = await self._adapter.run_operation(
             build_request=build_request,
             routing=container_change_routing(OP_REPLACE_CONTAINER, request_options, operation_kwargs),
             deadline=deadline,

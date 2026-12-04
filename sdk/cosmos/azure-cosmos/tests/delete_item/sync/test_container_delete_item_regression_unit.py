@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 from azure.core.utils import CaseInsensitiveDict
 
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import OP_DELETE_ITEM
@@ -25,7 +25,7 @@ from azure.cosmos.http_constants import HttpHeaders
 from common.typed_requests import partition_key_header_text, wire_headers
 
 
-class _CapturingSender(CosmosBackend):
+class _CapturingSender(CosmosAdapter):
     """A fake backend that records the request it was given."""
 
     name = "rust"
@@ -52,7 +52,7 @@ def _make_proxy():
     """Build a real container over a fake connection and a fake Rust backend."""
     cc = MagicMock()
     backend = _CapturingSender()
-    cc._backend = backend
+    cc._adapter = backend
     proxy = ContainerProxy(cc, "dbs/db", "c", _client_context=CosmosClientContext(backend))
     return proxy, cc, backend
 

@@ -18,10 +18,6 @@ import pytest
 
 from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos._backend.operations import OP_GET_THROUGHPUT, OP_TO_BINDING_FUNCTION_NAME
-from azure.cosmos._helpers._request_settings import (
-    HEADERS_THE_DRIVER_REGENERATES,
-    HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE,
-)
 from azure.cosmos._helpers._request_throughput import build_get_throughput_request, build_replace_throughput_request
 from azure.cosmos._helpers._throughput_requests import (
     are_throughput_options_supported,
@@ -78,40 +74,19 @@ def test_offer_read_gate(options, kwargs, expected):
     assert are_throughput_options_supported(options=options, kwargs=kwargs) is expected
 
 
-@pytest.mark.parametrize("header", sorted(HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE))
-def test_offer_read_refuses_customer_overrides(header):
-    """Setting a header that the SDK always sets itself makes the throughput read unsupported.
+@pytest.mark.parametrize(
+    "header",
+    ["accept", "authorization", "cache-control", "content-type", "user-agent", "x-ms-date", "x-ms-version"],
+)
+def test_offer_read_accepts_headers_the_sdk_also_sets(header):
+    """A custom header that the SDK also sets does not make the throughput read unsupported.
 
-    This way the caller's value is never silently replaced. The header is given in
-    upper case to check that header names are compared without regard to case.
+    The header is passed on with the request. The header is given in upper case to check that names are compared without regard to case.
     """
-    assert not are_throughput_options_supported(
+    assert are_throughput_options_supported(
         options={"initialHeaders": {header.upper(): "custom"}},
         kwargs={},
     )
-
-
-def test_header_policies_remain_distinct():
-    """Check which headers are refused, which are replaced, and which are passed through.
-
-    ``accept``, ``cache-control``, ``user-agent`` and ``x-ms-version`` cannot be set
-    by the caller; setting one makes the call unsupported.
-    ``authorization``, ``content-type`` and ``x-ms-date`` are always regenerated for
-    each request. The activity id and session token are in neither list, so the
-    caller's values are sent unchanged.
-    """
-    assert HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE == {
-        "accept",
-        "cache-control",
-        "user-agent",
-        "x-ms-version",
-    }
-    assert HEADERS_THE_DRIVER_REGENERATES - HEADERS_THE_DRIVER_WOULD_SILENTLY_OVERWRITE == {
-        "authorization",
-        "content-type",
-        "x-ms-date",
-    }
-    assert not {"x-ms-activity-id", "x-ms-session-token"} & HEADERS_THE_DRIVER_REGENERATES
 
 
 @pytest.mark.parametrize("resource_link", ["dbs/db", "/dbs/db/colls/coll/"])
@@ -121,8 +96,9 @@ def test_offer_read_preparation_resolves_header_conflicts(resource_link):
     - The throughput bucket is set in the client defaults, the initial headers and
       the options; the value from the options wins.
     - The activity id from the initial headers wins over the client default.
-    - Headers that are regenerated for each request are dropped.
     - A custom header such as ``X-Custom`` is kept.
+    - Headers the SDK also sets, such as ``User-Agent`` and ``Authorization``,
+      are passed on.
     - A session-token header is kept, but the ``sessionToken`` option is ignored,
       because session tokens do not apply to throughput settings.
 
@@ -130,7 +106,6 @@ def test_offer_read_preparation_resolves_header_conflicts(resource_link):
     partition key is empty because throughput settings have no partition key.
     """
     defaults = {
-        **{name.upper(): "SDK default" for name in HEADERS_THE_DRIVER_REGENERATES},
         "x-app-default": "retained",
         "x-ms-cosmos-throughput-bucket": "1",
         "x-ms-activity-id": "default-activity",
@@ -145,6 +120,8 @@ def test_offer_read_preparation_resolves_header_conflicts(resource_link):
             "X-MS-ACTIVITY-ID": "caller-activity",
             "X-MS-SESSION-TOKEN": "raw-session",
             "X-Custom": "retained",
+            "User-Agent": "customer-agent",
+            "Authorization": "customer-auth",
             "X-MS-COSMOS-THROUGHPUT-BUCKET": "2",
         },
     }
@@ -164,6 +141,8 @@ def test_offer_read_preparation_resolves_header_conflicts(resource_link):
         "x-ms-activity-id": "caller-activity",
         "x-ms-session-token": "raw-session",
         "x-custom": "retained",
+        "user-agent": "customer-agent",
+        "authorization": "customer-auth",
         "x-ms-cosmos-intended-collection-rid": "owner-rid",
     }
     assert settings_options(prepared) == {"excludedLocations": ["West US"], "timeout_seconds": 7}

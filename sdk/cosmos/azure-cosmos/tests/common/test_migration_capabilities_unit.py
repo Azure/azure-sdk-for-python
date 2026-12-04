@@ -20,8 +20,8 @@ from azure.cosmos._backend.contracts import (
     BackendPage,
     QueryScope,
 )
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos._backend.errors import (
     BindingProtocolError,
     PagePreflightError,
@@ -58,7 +58,7 @@ def adapter(request):
         if state.preflight_error is not None:
             raise state.preflight_error
 
-    class Sync(CosmosBackend):
+    class Sync(CosmosAdapter):
         def execute(self, prepared, *, deadline=None):
             return reply()
 
@@ -69,7 +69,7 @@ def adapter(request):
             finally:
                 state.closed += 1
 
-    class Async(AsyncCosmosBackend):
+    class Async(AsyncCosmosAdapter):
         async def execute(self, prepared, *, deadline=None):
             return reply()
 
@@ -281,8 +281,8 @@ def test_throughput_replacement_policy_applies_to_both_steps_rust(monkeypatch):
     )
     for op in ("get_throughput", "replace_throughput"):
         with pytest.raises(TypeError, match="throughput replacement"):
-            OperationRouting(op, False, capability=REPLACE_THROUGHPUT).require_rust_support()
-        OperationRouting(op, True, capability=REPLACE_THROUGHPUT).require_rust_support()
+            OperationRouting(op, False, capability=REPLACE_THROUGHPUT).raise_if_unsupported()
+        OperationRouting(op, True, capability=REPLACE_THROUGHPUT).raise_if_unsupported()
 
 
 
@@ -321,5 +321,5 @@ def test_unused_batch_and_old_operation_types_are_absent_rust():
     for name in ("LegacyOperation", "PreparedBatch", "BatchResponse"):
         assert not hasattr(contracts, name)
     assert not hasattr(operations, "BATCH_TO_BINDING_METHOD")
-    assert not hasattr(CosmosBackend, "execute_batch")
-    assert not hasattr(AsyncCosmosBackend, "execute_batch")
+    assert not hasattr(CosmosAdapter, "execute_batch")
+    assert not hasattr(AsyncCosmosAdapter, "execute_batch")

@@ -10,6 +10,7 @@ The returned client always belongs to this database, whatever form the container
 given in, and anything passed in is left unchanged.
 """
 
+import asyncio
 import inspect
 from collections import UserDict
 from collections.abc import Mapping
@@ -46,7 +47,7 @@ def database_and_proxy_type(request):
 
 
 @pytest.mark.parametrize("mapping_type", [dict, UserDict])
-@pytest.mark.parametrize("container_id", ["orders", 123, 0, None, False, 1.5, "00123"])
+@pytest.mark.parametrize("container_id", ["orders", 123, 0, False, 1.5, "00123"])
 def test_properties_id_is_converted_to_string_rust(database_and_proxy_type, mapping_type, container_id):
     """When the container is given as properties, the client is named by the string
     form of its id, and the caller's properties are not changed.
@@ -125,6 +126,24 @@ def test_missing_id_still_raises_key_error_rust(database_and_proxy_type, mapping
         database.get_container_client(mapping_type())
 
 
+@pytest.mark.parametrize("container, message", [
+    ("", "got an empty string"),
+    ({"id": ""}, "got an empty string"),
+    (UserDict(id=""), "got an empty string"),
+    ({"id": None}, "has 'id': None"),
+    (UserDict(id=None), "has 'id': None"),
+])
+def test_empty_or_none_id_raises_value_error_rust(database_and_proxy_type, container, message):
+    """An empty name, or properties whose id is None, raise ValueError at once.
+    The mistake is reported here, not later as a 404 or a confusing error on the
+    first request.
+    """
+    database, _ = database_and_proxy_type
+
+    with pytest.raises(ValueError, match=rf"^get_container_client\(\) needs a container ID; .*{message}"):
+        database.get_container_client(container)
+
+
 def test_id_conversion_errors_propagate_rust(database_and_proxy_type):
     """An error raised while turning the id into a string reaches the caller unchanged.
     """
@@ -169,3 +188,48 @@ def test_annotation_accepts_general_properties_mappings_rust(database_and_proxy_
     database, _ = database_and_proxy_type
     annotation = get_type_hints(database.get_container_client)["container"]
     assert any(get_origin(argument) is Mapping for argument in get_args(annotation))
+
+
+class _IdChangesAfterTwoReads(Mapping):
+    """Properties whose id is "orders" for the first two reads and None after that."""
+
+    def __init__(self):
+        self.reads = 0
+
+    def __getitem__(self, key):
+        if key != "id":
+            raise KeyError(key)
+        self.reads += 1
+        return "orders" if self.reads <= 2 else None
+
+    def __iter__(self):
+        return iter(["id"])
+
+    def __len__(self):
+        return 1
+
+
+def test_properties_id_is_read_once_rust(database_and_proxy_type):
+    """The id is read once, so the id that is checked is the id that is used.
+
+    Reading it again could give a different value, so a client checked as
+    "orders" could end up named "None".
+    """
+    database, _ = database_and_proxy_type
+    properties = _IdChangesAfterTwoReads()
+
+    assert database.get_container_client(properties).id == "orders"
+    assert properties.reads == 1
+
+
+@pytest.mark.parametrize("container", [{"id": None}, UserDict(id=None)])
+def test_delete_container_rejects_none_id_rust(database_and_proxy_type, container):
+    """Deleting a container given as properties whose id is None raises ValueError and
+    sends nothing, instead of deleting a container named "None".
+    """
+    database, _ = database_and_proxy_type
+
+    with pytest.raises(ValueError, match="needs a container ID; the properties mapping has 'id': None"):
+        result = database.delete_container(container)
+        if inspect.isawaitable(result):
+            asyncio.run(result)

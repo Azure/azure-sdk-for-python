@@ -14,8 +14,14 @@ order = orders.read_item(item="order-42", partition_key="customer-17")
 headers = order.get_response_headers()
 ```
 
-```text
-Customer app -> Python wrapper -> compiled binding -> Rust driver -> Cosmos DB service backend
+```mermaid
+flowchart TD
+    App["Customer app"]
+    Wrapper["Python wrapper: azure/cosmos"]
+    Binding["Compiled binding: azure_cosmos_rust"]
+    Driver["Rust driver: azure_data_cosmos_driver"]
+    Service["Cosmos DB service backend"]
+    App <--> Wrapper <--> Binding <--> Driver <--> Service
 ```
 
 1. **Python wrapper:** `azure\cosmos\container.py` accepts the public arguments.

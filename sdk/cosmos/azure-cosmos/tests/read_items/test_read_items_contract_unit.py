@@ -137,17 +137,15 @@ def test_empty_partition_key_rejected_before_backend_work_rust(mode):
     ([], {"max_concurrency": 0}, TypeError), ([], {"max_concurrency": 1}, TypeError),
     ([], {"max_concurrency": None}, TypeError), ([], {"executor": None}, TypeError),
     ([], {"response_hook": False}, TypeError), ([], {"timeout": 0.5}, ValueError),
-    ([], {"timeout": float("nan")}, ValueError), ([], {"timeout": True}, ValueError),
+    ([], {"timeout": float("nan")}, ValueError), ([], {"timeout": True}, TypeError),
     ([], {"continuation": "token"}, TypeError), ([], {"max_item_count": 0}, ValueError),
-    ([], {"max_integrated_cache_staleness_in_ms": False}, ValueError),
+    ([], {"max_integrated_cache_staleness_in_ms": False}, TypeError),
     ([], {"max_integrated_cache_staleness_in_ms": -1}, ValueError),
     ([], {"request_options": {"maxIntegratedCacheStaleness": -1}}, ValueError),
     ([], {"initial_headers": {"x-ms-continuation": "token"}}, TypeError),
     ([], {"request_options": {"maxConcurrency": 1}}, TypeError),
     ([("a", "p")], {"initial_headers": {"If-Match": "version"}}, TypeError),
     ([("a", "p")], {"feed_options": {"initialHeaders": {"X-MS-DocumentDB-PopulateQueryMetrics": "true"}}}, TypeError),
-    ([("a", "p")], {"initial_headers": {"x-test": "ok"},
-                    "request_options": {"initialHeaders": {"User-Agent": "not-supported"}}}, TypeError),
     ([("a", "p")], {"request_options": {"raw_response_hook": None}}, TypeError),
     ([("a", "p")], {"feed_options": {"availabilityStrategy": {"threshold_steps_ms": 10}},
                     "availability_strategy": False}, TypeError),
@@ -158,6 +156,18 @@ def test_validation_precedes_container_lookup_even_for_empty_input_rust(mode, it
         mode.run(proxy.read_items(items, **kwargs))
     backend.get_container_metadata.assert_not_called()
     assert not backend.calls
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
+def test_standard_initial_headers_are_passed_on_rust(mode, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the request instead of being rejected.
+    """
+    proxy, backend = mode.make()
+    mode.run(proxy.read_items([("a", "p")], initial_headers={header: "custom"}))
+    assert len(backend.calls) == 1
+    headers = {name.lower(): value for name, value in backend.calls[0].headers.items()}
+    assert headers[header.lower()] == "custom"
 
 
 def test_input_keys_snapshot_before_container_lookup_rust(mode):

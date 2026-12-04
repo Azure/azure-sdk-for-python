@@ -14,8 +14,8 @@ from azure.cosmos import exceptions
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.http_constants import HttpHeaders, SubStatusCodes
 from common.typed_requests import wire_headers
 
@@ -49,13 +49,13 @@ def read(request):
         state.requests.append(prepared)
         return state.responses.pop(0)
 
-    class Backend(CosmosBackend):
+    class Backend(CosmosAdapter):
         name = "rust"
 
         def execute(self, prepared, *, deadline=None):
             return execute(prepared)
 
-    class AsyncBackend(AsyncCosmosBackend):
+    class AsyncBackend(AsyncCosmosAdapter):
         name = "rust"
 
         async def execute(self, prepared, *, deadline=None):
@@ -65,10 +65,10 @@ def read(request):
     state.container = proxy.__new__(proxy)
     state.container.container_link = "dbs/sales/colls/orders"
     state.container._response_state = SimpleNamespace(
-        _backend=AsyncBackend() if asynchronous else Backend(),
+        _adapter=AsyncBackend() if asynchronous else Backend(),
         default_headers={}, last_response_headers={},
     )
-    state.container._client_context = CosmosClientContext(state.container._response_state._backend)
+    state.container._client_context = CosmosClientContext(state.container._response_state._adapter)
     mock = AsyncMock if asynchronous else Mock
     state.container._get_properties = mock(return_value={"_rid": "old", "_self": "dbs/db/colls/old/"})
     state.container.read = mock(return_value={"_rid": "new", "_self": "dbs/db/colls/new/"})

@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from copy import deepcopy
 from typing import Any, Dict, Optional
 
-from .._backend.cosmos_backend import CosmosBackend
+from .._backend.cosmos_adapter import CosmosAdapter
 from .._backend.contracts import BackendResponse, PreparedRequest
 from ..partition_key import (
     _Empty, NonePartitionKeyValue, NullPartitionKeyValue, PartitionKeyType,
@@ -22,7 +22,6 @@ from . import _request_item
 from ._client_context import ClientOperationDefaults, ClientLastResponseHeaders
 from ._request_settings import (
     compose_item_options, validate_operation_timeout,
-    overrides_driver_owned_header,
 )
 from ._item_prep import (
     prepare_item_deadline,
@@ -154,11 +153,6 @@ def validate_item_options(
                 )
     timeout = args["kwargs"].get("timeout", options.get("timeout"))
     validate_operation_timeout(timeout, "Item")
-    if overrides_driver_owned_header(options):
-        raise TypeError(
-            f"{name} cannot set accept, cache-control, user-agent or x-ms-version in "
-            "initial_headers; the SDK sets these headers itself."
-        )
 
 
 def normalize_item_partition_key(value: Any, system_key: bool) -> Any:
@@ -290,19 +284,19 @@ def finish_item_response(
 class ItemHelper:
     """Runs one item operation, from caller arguments to finished result.
 
-    Holds the client's backend, the client-wide defaults, and an optional
+    Holds the client's adapter, the client-wide defaults, and an optional
     place to record the headers of the most recent response.
     """
 
     def __init__(
-        self, backend: CosmosBackend, defaults: Optional[ClientOperationDefaults] = None,
+        self, adapter: CosmosAdapter, defaults: Optional[ClientOperationDefaults] = None,
         response_state: Optional[ClientLastResponseHeaders] = None,
     ) -> None:
         if defaults is not None and not isinstance(defaults, ClientOperationDefaults):
             raise TypeError("defaults must be ClientOperationDefaults, not a client connection")
         if response_state is not None and not isinstance(response_state, ClientLastResponseHeaders):
             raise TypeError("response_state must be ClientLastResponseHeaders")
-        self._backend = backend
+        self._adapter = adapter
         self._defaults = defaults if defaults is not None else ClientOperationDefaults()
         self._response_state = response_state
 
@@ -329,7 +323,7 @@ class ItemHelper:
             )
         self._defaults.apply_to_options(options)
         prepared = build_item_request(op, args, options, self._defaults)
-        response = self._backend.execute(prepared, deadline=args["deadline"])
+        response = self._adapter.execute(prepared, deadline=args["deadline"])
         return finish_item_response(
             op, response, self._response_state, args["kwargs"].get("response_hook"), args["deadline"]
         )

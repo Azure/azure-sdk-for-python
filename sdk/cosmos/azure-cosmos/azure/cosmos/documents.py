@@ -22,7 +22,7 @@
 """Classes and enums for documents in the Azure Cosmos database service.
 """
 
-from typing import Optional, TYPE_CHECKING, Union, Any
+from typing import Optional, TYPE_CHECKING, Union
 
 from typing_extensions import Literal, TypedDict
 
@@ -42,61 +42,6 @@ class UserConsistencyPolicy(TypedDict, total=False):
     maxStalenessIntervalInSeconds: int
     """In bounded staleness consistency, the maximum allowed staleness in
     terms time interval."""
-
-
-class DatabaseAccount:  # pylint: disable=too-many-instance-attributes
-    """Database account.
-
-    A DatabaseAccount is the container for databases.
-
-    :ivar str DatabaseLink:
-        The self-link for Databases in the databaseAccount.
-    :ivar str MediaLink:
-        The self-link for Media in the databaseAccount.
-    :ivar int MaxMediaStorageUsageInMB:
-        Attachment content (media) storage quota in MBs (Retrieved from gateway).
-    :ivar int CurrentMediaStorageUsageInMB:
-        Current attachment content (media) usage in MBs (Retrieved from gateway).
-        Value is returned from cached information updated periodically and
-        is not guaranteed to be real time.
-    :ivar ConsistencyPolicy:
-        UserConsistencyPolicy settings.
-    :vartype ConsistencyPolicy:
-        dict[str, Any]
-    :ivar boolean EnableMultipleWritableLocations:
-        Flag on the azure Cosmos account that indicates if writes can take
-        place in multiple locations.
-    """
-
-    def __init__(self) -> None:
-        self.DatabasesLink: str = ""
-        self.MediaLink: str = ""
-        self.MaxMediaStorageUsageInMB: int = 0
-        self.CurrentMediaStorageUsageInMB: int = 0
-        self.ConsumedDocumentStorageInMB: int = 0
-        self.ReservedDocumentStorageInMB: int = 0
-        self.ProvisionedDocumentStorageInMB: int = 0
-        self.ConsistencyPolicy: Optional[dict[str, Any]] = None
-        self._WritableLocations: list[dict[str, str]] = []
-        self._ReadableLocations: list[dict[str, str]] = []
-        self._EnableMultipleWritableLocations = False
-        self._EnablePerPartitionFailoverBehavior = False
-
-    @property
-    def WritableLocations(self) -> list[dict[str, str]]:
-        """The list of writable locations for a geo-replicated database account.
-        :returns: List of writable locations for the database account.
-        :rtype: list[dict[str, str]]
-        """
-        return self._WritableLocations
-
-    @property
-    def ReadableLocations(self) -> list[dict[str, str]]:
-        """The list of readable locations for a geo-replicated database account.
-        :returns: List of readable locations for the database account.
-        :rtype: list[dict[str, str]]
-        """
-        return self._ReadableLocations
 
 
 class ConsistencyLevel:
@@ -263,8 +208,7 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         is passed to a client.
     :ivar ConnectionRetryConfiguration:
         Leave this field at None; the SDK retries failed connections itself.
-        The async client raises ``TypeError`` when it is not None. The sync
-        client replaces it with its own value, so a value set here is not used.
+        Both clients raise ``TypeError`` if it is not None.
     :vartype ConnectionRetryConfiguration:
         int or ~azure.cosmos.ConnectionRetryPolicy
     :ivar boolean ResponsePayloadOnWriteDisabled:

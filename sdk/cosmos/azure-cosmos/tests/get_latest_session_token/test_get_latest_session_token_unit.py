@@ -133,14 +133,17 @@ def test_invalid_pair_entries_fail_explicitly_rust(async_client, entry):
 
 
 @pytest.mark.parametrize("async_client", [False, True])
-@pytest.mark.parametrize("target", [
-    {}, {"Range": {}}, {"Range": "not an object"},
-    {"Range": {"min": 1, "max": "DD", "isMinInclusive": True, "isMaxInclusive": False}},
-    {"Range": {"min": "AA", "max": "DD", "isMinInclusive": "true", "isMaxInclusive": False}},
-    {"Range": {"min": "DD", "max": "AA", "isMinInclusive": True, "isMaxInclusive": False}},
+@pytest.mark.parametrize("target,error", [
+    ({}, ValueError), ({"Range": {}}, ValueError), ({"Range": "not an object"}, TypeError), ({"Range": None}, TypeError),
+    ({"Range": {"min": 1, "max": "DD", "isMinInclusive": True, "isMaxInclusive": False}}, TypeError),
+    ({"Range": {"min": "AA", "max": "DD", "isMinInclusive": "true", "isMaxInclusive": False}}, TypeError),
+    ({"Range": {"min": "DD", "max": "AA", "isMinInclusive": True, "isMaxInclusive": False}}, ValueError),
 ])
-def test_invalid_range_contents_raise_value_error_rust(async_client, target):
-    with pytest.raises(ValueError, match="target_feed_range"):
+def test_invalid_range_contents_raise_value_error_rust(async_client, target, error):
+    """A target range whose Range, bound or flag has the wrong type raises TypeError.
+    A target range that is missing parts or has reversed bounds raises ValueError.
+    """
+    with pytest.raises(error, match="target_feed_range"):
         _call(async_client, [(_range(), "0:1#1")], target)
 
 

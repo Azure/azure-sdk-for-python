@@ -58,11 +58,13 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
             for name, key in (
                 ("session_token", "sessionToken"),
                 ("populate_query_metrics", "populateQueryMetrics"),
-                ("availability_strategy", "availabilityStrategy"),
+                ("no_response", "responsePayloadOnWriteDisabled"),
             ):
                 if name in options or key in options:
                     raise TypeError(f"{self.operation}() does not support the '{name}' option")
         self.options = deepcopy(compose_item_options(kwargs))
+        if "no_response" in kwargs or "responsePayloadOnWriteDisabled" in self.options:
+            raise TypeError(f"{self.operation}() does not support the 'no_response' option")
         kwargs.pop("timeout", None)
         self.options.pop(_Constants.OperationStartTime, None)
         self.kwargs = kwargs
@@ -72,11 +74,12 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
         super().__init__(timeout, self.options.get(_Constants.TimeoutScope) == TimeoutScope.OPERATION, started)
         self.telemetry_owner = proxy
         context = require_client_context(proxy._client_context)
-        self.backend = context.adapter
+        self.adapter = context.adapter
         self.response_state = context.response_state
         self.default_headers = dict(context.default_headers)
         normalize_metadata_page_size(self.options, self.default_headers, operation=self.operation)
         self.path = _base.GetPathFromLink(proxy.database_link, http_constants.ResourceType.Collection)
+        self.check_options(self._page_query_payload())
 
     @property
     def query_payload(self) -> Optional[dict[str, Any]]:
@@ -104,16 +107,18 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
         if hook is not None:
             self.hook = lambda headers: hook(headers, pager)
 
-    def prepared(self, token: Optional[str], deadline: Optional[float]) -> PreparedPageRequest:
-        """Build the request for one page.
+    def check_options(self, query: Optional[dict[str, Any]]) -> None:
+        """Reject unsupported keywords and options.
 
-        :param str or None token: Continuation token for the page, or None for the first page.
-        :param float or None deadline: End time for this page.
-        :return: The page request.
-        :rtype: PreparedPageRequest
+        Runs when the listing is created, so mistakes are reported by the call
+        itself, and again before each page.
+
+        :param query: The query body for the page, or None for a plain listing.
+        :type query: dict[str, Any] or None
+        :return: None.
+        :rtype: None
         :raises TypeError: An option is not supported.
         """
-        query = self._page_query_payload()
         eligible = (
             is_list_containers_supported(
                 path=self.path,
@@ -139,6 +144,18 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
             reject_unknown_feed_kwargs(self.operation, remaining_kwargs)
             detail = f": {', '.join(repr(name) for name in sorted(remaining_kwargs))}" if remaining_kwargs else ""
             raise TypeError(f"{self.operation}() does not support these options{detail}.")
+
+    def prepared(self, token: Optional[str], deadline: Optional[float]) -> PreparedPageRequest:
+        """Build the request for one page.
+
+        :param str or None token: Continuation token for the page, or None for the first page.
+        :param float or None deadline: End time for this page.
+        :return: The page request.
+        :rtype: PreparedPageRequest
+        :raises TypeError: An option is not supported.
+        """
+        query = self._page_query_payload()
+        self.check_options(query)
         options = dict(self.options)
         options["continuation"] = token
         prepared = (
@@ -164,7 +181,8 @@ class ListContainersConfig(MetadataFeedTiming):  # pylint: disable=too-many-inst
 class QueryContainersConfig(ListContainersConfig):
     """The settings of one query_containers call.
 
-    The query is checked when the listing is created and again before each page.
+    The query is checked and saved when the listing is created, as for
+    query_databases. Later changes to the caller's query or parameters are not sent.
 
     :param proxy: The DatabaseProxy that owns the listing.
     :param query: The query text, or a dict with "query" and optional "parameters".
@@ -180,25 +198,26 @@ class QueryContainersConfig(ListContainersConfig):
                 "enable_cross_partition_query" in options or "enableCrossPartitionQuery" in options
             ):
                 raise TypeError(f"{self.operation}() does not support the 'enable_cross_partition_query' option")
+            if isinstance(options, Mapping) and ("content_type" in options or "contentType" in options):
+                raise TypeError(f"{self.operation}() does not support the 'content_type' option")
+        if "content_type" in kwargs:
+            raise TypeError(f"{self.operation}() does not support the 'content_type' option")
         self._query: Optional[dict[str, Any]] = None
-        if query is not None or parameters is not None:
+        if query is None and parameters is not None:
+            raise ValueError(
+                f"{self.operation}() received parameters but no query. "
+                "Pass the SQL query with the parameters, or call list_containers() to get every container."
+            )
+        if query is not None:
             if query is not None and not isinstance(query, (str, dict)):
                 raise TypeError("query body must be a dict or string.")
-            normalize_query_specification(query, parameters, operation=self.operation)
-            # The query is checked again on every fetch, so changes the caller makes
-            # to the query dict before a page is fetched are sent.
-            self._query = query if isinstance(query, dict) else {"query": query, "parameters": parameters}
+            text, values = normalize_query_specification(query, parameters, operation=self.operation)
+            self._query = {"query": text, "parameters": list(values)}
         super().__init__(proxy, kwargs)
 
     @property
     def query_payload(self) -> Optional[dict[str, Any]]:
         return self._query
-
-    def _page_query_payload(self) -> Optional[dict[str, Any]]:
-        if self._query is None:
-            return None
-        text, values = normalize_query_specification(self._query, None, operation=self.operation)
-        return {"query": text, "parameters": list(values)}
 
 
 def list_containers(proxy: Any, kwargs: dict[str, Any]) -> ItemPaged[dict[str, Any]]:

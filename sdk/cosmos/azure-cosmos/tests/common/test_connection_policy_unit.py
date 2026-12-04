@@ -167,7 +167,7 @@ def test_routing_options_are_refused_before_client_starts_rust(
     context = MagicMock()
     sender_factory = MagicMock()
     monkeypatch.setattr(client_module, "CosmosClientContext", context)
-    factory_name = "make_async_backend" if client_module is async_client else "make_backend"
+    factory_name = "make_async_adapter" if client_module is async_client else "make_adapter"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
     with pytest.raises(TypeError, match=rejected_name + " is not supported by this SDK"):
         if from_connection_string:
@@ -260,7 +260,7 @@ def test_fixed_throttled_retry_wait_is_refused_rust(
     context = MagicMock()
     sender_factory = MagicMock()
     monkeypatch.setattr(client_module, "CosmosClientContext", context)
-    factory_name = "make_async_backend" if client_module is async_client else "make_backend"
+    factory_name = "make_async_adapter" if client_module is async_client else "make_adapter"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
     with pytest.raises(TypeError, match="Fixed throttle retry intervals are not supported by this SDK"):
         if from_connection_string:
@@ -299,7 +299,7 @@ def test_connection_retry_keywords_are_refused_rust(
     build_policy = MagicMock()
     monkeypatch.setattr(client_module, "CosmosClientContext", context)
     monkeypatch.setattr(client_module, "_build_connection_policy", build_policy)
-    factory_name = "make_async_backend" if client_module is async_client else "make_backend"
+    factory_name = "make_async_adapter" if client_module is async_client else "make_adapter"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
     with pytest.raises(TypeError, match=keyword + " is not supported by this SDK; omit this keyword"):
         if from_connection_string:
@@ -330,7 +330,7 @@ def test_hedging_concurrency_options_are_refused_rust(
         else "availability_strategy_executor"
     )
     kwargs = {keyword: value}
-    factory_name = "make_async_backend" if client_module is async_client else "make_backend"
+    factory_name = "make_async_adapter" if client_module is async_client else "make_adapter"
     sender_factory = MagicMock()
     context = MagicMock()
     build_policy = MagicMock()
@@ -351,33 +351,27 @@ def test_hedging_concurrency_options_are_refused_rust(
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("custom_policy", [0, False, 4, MagicMock()])
-def test_async_client_refuses_policy_connection_retry_rust(
-    monkeypatch, from_connection_string, custom_policy,
+def test_client_refuses_policy_connection_retry_rust(
+    client_module, monkeypatch, from_connection_string, custom_policy,
 ):
-    """The async client refuses a policy whose ``ConnectionRetryConfiguration`` is not ``None``.
-
-    Even ``0`` and ``False`` are refused. The compiled module chooses its own
-    retries, so a retry setting on the policy cannot be applied. The error must
-    come before the sender, the client context or the built policy is created,
-    and the caller's policy must keep its value. The sync client does not read this
-    field from the caller's policy, so only the async client is tested.
-    """
+    """Reject the override before client setup without modifying the caller's policy."""
     policy = ConnectionPolicy()
     policy.ConnectionRetryConfiguration = custom_policy
     kwargs = {"connection_policy": policy}
     sender_factory = MagicMock()
     context = MagicMock()
     build_policy = MagicMock()
-    monkeypatch.setattr(async_client, "make_async_backend", sender_factory)
-    monkeypatch.setattr(async_client, "CosmosClientContext", context)
-    monkeypatch.setattr(async_client, "_build_connection_policy", build_policy)
+    factory = "make_async_adapter" if client_module is async_client else "make_adapter"
+    monkeypatch.setattr(client_module, factory, sender_factory)
+    monkeypatch.setattr(client_module, "CosmosClientContext", context)
+    monkeypatch.setattr(client_module, "_build_connection_policy", build_policy)
     with pytest.raises(TypeError, match=r"connection_policy\.ConnectionRetryConfiguration"):
         if from_connection_string:
-            async_client.CosmosClient.from_connection_string(
+            client_module.CosmosClient.from_connection_string(
                 "AccountEndpoint=https://policy.invalid;AccountKey=ZmFrZQ==;", **kwargs,
             )
         else:
-            async_client.CosmosClient("https://policy.invalid", "ZmFrZQ==", **kwargs)
+            client_module.CosmosClient("https://policy.invalid", "ZmFrZQ==", **kwargs)
     sender_factory.assert_not_called()
     context.assert_not_called()
     build_policy.assert_not_called()
@@ -444,7 +438,7 @@ def test_old_throttled_wait_keyword_name_is_refused_rust(
     context = MagicMock()
     sender_factory = MagicMock()
     monkeypatch.setattr(client_module, "CosmosClientContext", context)
-    factory_name = "make_async_backend" if client_module is async_client else "make_backend"
+    factory_name = "make_async_adapter" if client_module is async_client else "make_adapter"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
     with pytest.raises(
         TypeError,
@@ -526,7 +520,7 @@ def test_removed_network_options_are_refused_rust(
     context = MagicMock()
     sender_factory = MagicMock()
     monkeypatch.setattr(client_module, "CosmosClientContext", context)
-    factory_name = "make_async_backend" if client_module is async_client else "make_backend"
+    factory_name = "make_async_adapter" if client_module is async_client else "make_adapter"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
     kwargs = {option: value}
     with pytest.raises(TypeError, match=rf"{option} has been removed"):
@@ -596,7 +590,7 @@ def test_removed_raw_hooks_are_refused_rust(
     context = MagicMock()
     sender_factory = MagicMock()
     monkeypatch.setattr(client_module, "CosmosClientContext", context)
-    factory_name = "make_async_backend" if client_module is async_client else "make_backend"
+    factory_name = "make_async_adapter" if client_module is async_client else "make_adapter"
     monkeypatch.setattr(client_module, factory_name, sender_factory)
     kwargs = {option: value}
     with pytest.raises(TypeError, match=rf"{option} has been removed"):

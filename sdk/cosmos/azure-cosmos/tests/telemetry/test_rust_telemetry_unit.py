@@ -2141,7 +2141,7 @@ def item_runtime_harness(request, recording):  # pylint: disable=unused-argument
 def range_discovery_harness(item_runtime, monkeypatch):
     harness = item_runtime
     harness.asynchronous = isinstance(harness.backend, binding_adapter.AsyncBindingAdapter)
-    harness.connection = SimpleNamespace(_backend=harness.backend, last_response_headers={"previous": "response"})
+    harness.connection = SimpleNamespace(_adapter=harness.backend, last_response_headers={"previous": "response"})
     harness.container._response_state = harness.connection
     harness.body = {
         "PartitionKeyRanges": [
@@ -2367,11 +2367,14 @@ def test_feed_range_discovery_does_not_run_for_construction_or_rejected_inputs(r
     if case == "bad-refresh":
         with pytest.raises(TypeError, match="force_refresh"):
             harness.container.read_feed_ranges(force_refresh="true")
+    elif case in ("unsupported", "disabled-option"):
+        kwargs = (
+            {"unsupported_option": True} if case == "unsupported" else {"tracing_options": {"enabled": False}}
+        )
+        with pytest.raises(TypeError, match="read_feed_ranges"):
+            harness.container.read_feed_ranges(**kwargs)
     else:
-        kwargs = {"unsupported_option": True} if case == "unsupported" else {}
-        if case == "disabled-option":
-            kwargs = {"tracing_options": {"enabled": False}}
-        pager = harness.container.read_feed_ranges(**kwargs)
+        pager = harness.container.read_feed_ranges()
         assert not seen
         if case == "continuation":
             with pytest.raises(ValueError, match="continuation"):
@@ -2380,14 +2383,9 @@ def test_feed_range_discovery_does_not_run_for_construction_or_rejected_inputs(r
                     asyncio.run(pages.__anext__())
                 else:
                     next(pages)
-        elif case in ("unsupported", "disabled-option"):
-            with pytest.raises(TypeError, match="read_feed_ranges"):
-                harness.collect(pager)
     assert not harness.calls
-    assert len(seen) == int(case in ("unsupported", "disabled-option"))
-    if seen:
-        assert seen[0].outcome == "error" and seen[0].diagnostics is None
-    assert len(discovery_spans(recording)) == int(case == "unsupported")
+    assert not seen
+    assert not discovery_spans(recording)
     assert telemetry._OPERATION.get() is None
 
 
@@ -2509,7 +2507,7 @@ def range_subset_harness(item_runtime, monkeypatch):
         }
     }
     harness.child_range = {"Range": {**harness.parent_range["Range"], "min": "20", "max": "40"}}
-    harness.connection = SimpleNamespace(_backend=harness.backend, last_response_headers={"owned": "unchanged"})
+    harness.connection = SimpleNamespace(_adapter=harness.backend, last_response_headers={"owned": "unchanged"})
     harness.container._response_state = harness.connection
     harness.result_body = {"IsSubset": True}
     harness.gate = None
@@ -2654,9 +2652,13 @@ def test_range_subset_rejects_unsupported_input_before_binding(range_subset, rec
         "nonhex": "must have hexadecimal string bounds of even length",
         "missing": "must contain range bounds and inclusion flags",
         "flag": "must have Boolean inclusion flags",
+        "type": "must be a feed-range dictionary returned by the SDK",
     }.get(invalid, "must be an SDK-returned feed-range dictionary with only a 'Range' field")
     name = side.replace("_range", "_feed_range")
-    with pytest.raises(ValueError, match=re.escape(f"{name} {reason}")):
+    # A flag that is not a Boolean, or a value that is not a dictionary, is the
+    # wrong type and raises TypeError. The other bad values raise ValueError.
+    error = TypeError if invalid in ("flag", "type") else ValueError
+    with pytest.raises(error, match=re.escape(f"{name} {reason}")):
         harness.compare()
     assert not harness.calls
     harness.backend._ensure_driver_handle.assert_not_called()
@@ -2870,7 +2872,7 @@ def partition_key_range_harness(item_runtime, monkeypatch):
     metadata = harness.container._client_context.container_metadata
     metadata.set_properties = Mock(wraps=metadata.set_properties)
     harness.connection = SimpleNamespace(
-        _backend=harness.backend,
+        _adapter=harness.backend,
         default_headers={},
         last_response_headers={},
         ReadContainer=Mock(side_effect=AssertionError("Unexpected connection read")),
@@ -3481,7 +3483,7 @@ def container_read_harness(item_runtime):
     metadata.set_properties = Mock(wraps=metadata.set_properties)
     item_runtime.response_status = 200
     item_runtime.connection = SimpleNamespace(
-        _backend=item_runtime.backend,
+        _adapter=item_runtime.backend,
         ReadContainer=Mock(side_effect=AssertionError("Unexpected connection container read")),
         last_response_headers={},
     )
@@ -3494,7 +3496,7 @@ def container_read_harness(item_runtime):
 def container_delete_harness(item_runtime):
     item_runtime.response_status = 204
     item_runtime.connection = SimpleNamespace(
-        _backend=item_runtime.backend,
+        _adapter=item_runtime.backend,
         DeleteContainer=Mock(side_effect=AssertionError("Unexpected connection container delete")),
         ReadContainer=Mock(side_effect=AssertionError("Unexpected Python metadata read")),
         last_response_headers={},
@@ -3517,7 +3519,7 @@ def container_delete_harness(item_runtime):
 def database_read_harness(item_runtime):
     item_runtime.response_status = 200
     item_runtime.connection = SimpleNamespace(
-        _backend=item_runtime.backend,
+        _adapter=item_runtime.backend,
         ReadDatabase=Mock(side_effect=AssertionError("Unexpected connection database read")),
         last_response_headers={},
     )
@@ -4138,7 +4140,7 @@ def container_throughput_harness(item_runtime, monkeypatch, request):  # pylint:
     metadata = harness.container._client_context.container_metadata
     metadata.set_properties = Mock(wraps=metadata.set_properties)
     harness.connection = SimpleNamespace(
-        _backend=harness.backend,
+        _adapter=harness.backend,
         default_headers={},
         last_response_headers={},
         ReadContainer=Mock(side_effect=AssertionError("Unexpected connection container read")),
@@ -5558,7 +5560,7 @@ def test_binding_alternatives_reject_duplicate_or_empty_paths_rust(paths):
 def database_create_harness(item_runtime):
     item_runtime.response_status = 201
     item_runtime.connection = SimpleNamespace(
-        _backend=item_runtime.backend,
+        _adapter=item_runtime.backend,
         CreateDatabase=Mock(side_effect=AssertionError("Unexpected connection database creation")),
         ReadDatabase=Mock(side_effect=AssertionError("Unexpected database existence read")),
         last_response_headers={},
@@ -5639,7 +5641,7 @@ def container_create_harness(item_runtime):
     metadata.set_properties = Mock(wraps=metadata.set_properties)
     item_runtime.response_status = 201
     item_runtime.connection = SimpleNamespace(
-        _backend=item_runtime.backend,
+        _adapter=item_runtime.backend,
         CreateContainer=Mock(side_effect=AssertionError("Unexpected connection container create")),
         ReadContainer=Mock(side_effect=AssertionError("Unexpected Python metadata read")),
         last_response_headers={},
@@ -5848,7 +5850,7 @@ def test_container_create_owns_returned_proxy_and_properties_rust(  # pylint: di
     def hook(headers, body):
         state = telemetry._OPERATION.get()
         assert state is not None and not state.closed
-        assert state.backend is harness.database._client_context.adapter is harness.connection._backend
+        assert state.adapter is harness.database._client_context.adapter is harness.connection._adapter
         assert state.binding_operation == "create_container" and state.collector.received == int(collect)
         assert not seen and not attempt_spans(recording)
         assert body["partitionKey"]["paths"] == ["/customerId"]
@@ -5961,7 +5963,7 @@ def test_container_replace_owns_hook_snapshots_and_proxy_completion_rust(  # pyl
     def hook(headers, body):
         state = telemetry._OPERATION.get()
         assert state is not None and not state.closed
-        assert state.backend is harness.database._client_context.adapter is harness.connection._backend
+        assert state.adapter is harness.database._client_context.adapter is harness.connection._adapter
         assert state.binding_operation == "replace_container" and state.collector.received == int(collect)
         assert not seen and not attempt_spans(recording)
         assert body["defaultTtl"] == 600 and body["partitionKey"]["paths"] == ["/customerId"]
@@ -6125,7 +6127,7 @@ def test_container_write_preserves_errors_when_reporting_fails_rust(
 def test_async_container_write_cancellation_closes_database_operation_rust(create, recording, operation):
     harness = create
     connection = SimpleNamespace(
-        _backend=harness.backend,
+        _adapter=harness.backend,
         CreateContainer=Mock(side_effect=AssertionError("Unexpected connection create")),
         ReplaceContainer=Mock(side_effect=AssertionError("Unexpected connection replacement")),
     )
@@ -6208,7 +6210,7 @@ def test_container_delete_owns_database_context_until_completion_rust(  # pylint
     def hook(headers, body):
         state = telemetry._OPERATION.get()
         assert state is not None and not state.closed
-        assert state.backend is harness.database._client_context.adapter is harness.connection._backend
+        assert state.adapter is harness.database._client_context.adapter is harness.connection._adapter
         assert state.binding_operation == "delete_container"
         assert state.collector.received == int(collect)
         assert not seen and not attempt_spans(recording)
@@ -6348,7 +6350,7 @@ def test_container_delete_internal_metadata_is_not_a_second_contribution_rust(co
 def test_async_container_delete_cancellation_closes_database_operation_rust(create, recording):
     harness = create
     harness.connection = SimpleNamespace(
-        _backend=harness.backend,
+        _adapter=harness.backend,
         DeleteContainer=Mock(side_effect=AssertionError("Unexpected connection delete")),
     )
     harness.database = DatabaseProxy(harness.connection, "sales", _client_context=harness.container._client_context)
@@ -6553,7 +6555,7 @@ def test_internal_metadata_does_not_contribute_to_public_container_read_rust(con
 def test_async_metadata_read_cancellation_completes_without_diagnostics_rust(create, recording, owner):
     create.response_status = 200
     create.container._response_state = SimpleNamespace(
-        _backend=create.backend,
+        _adapter=create.backend,
         ReadContainer=Mock(side_effect=AssertionError("Unexpected connection read")),
         ReadDatabase=Mock(side_effect=AssertionError("Unexpected connection database read")),
     )
@@ -6643,7 +6645,7 @@ def test_database_read_owns_diagnostics_through_hook_and_properties_rust(  # pyl
     def hook(headers, body):
         state = telemetry._OPERATION.get()
         assert state is not None and not state.closed
-        assert state.backend is harness.backend and state.binding_operation == "read_database"
+        assert state.adapter is harness.backend and state.binding_operation == "read_database"
         assert state.collector.received == int(collect)
         assert not seen and not attempt_spans(recording)
         assert harness.database._properties is previous
@@ -6770,7 +6772,7 @@ def test_database_create_owns_diagnostics_through_hook_and_proxy_rust(  # pylint
     def hook(headers, body):
         state = telemetry._OPERATION.get()
         assert state is not None and not state.closed
-        assert state.backend is harness.backend and state.binding_operation == "create_database"
+        assert state.adapter is harness.backend and state.binding_operation == "create_database"
         assert state.collector.received == int(collect)
         assert not seen and not attempt_spans(recording)
         hooks.append(deepcopy(body))
@@ -6964,7 +6966,7 @@ def test_database_get_or_create_collects_each_executed_step_once_rust(  # pylint
     def hook(headers, body):
         state = telemetry._OPERATION.get()
         assert state is not None and not state.closed
-        assert state.backend is harness.backend and state.operation == "create_database_if_not_exists"
+        assert state.adapter is harness.backend and state.operation == "create_database_if_not_exists"
         assert state.collector.received == (len(statuses) if collect else 0)
         assert not seen and not attempt_spans(recording)
         hooks.append(deepcopy(body))
@@ -7359,7 +7361,7 @@ def test_container_get_or_create_owns_read_and_delegated_creation_rust(  # pylin
     def hook(headers, body):
         state = telemetry._OPERATION.get()
         assert state and not state.closed and state.operation == "create_container_if_not_exists"
-        assert state.backend is harness.backend
+        assert state.adapter is harness.backend
         assert state.collector.received == (len(statuses) if collect else 0)
         assert not seen and not attempt_spans(recording)
         assert body == expected
@@ -7798,7 +7800,7 @@ def test_database_delete_owns_diagnostics_through_headers_only_hook_rust(  # pyl
     def hook(headers):
         state = telemetry._OPERATION.get()
         assert state is not None and not state.closed
-        assert state.backend is harness.backend and state.binding_operation == "delete_database"
+        assert state.adapter is harness.backend and state.binding_operation == "delete_database"
         assert state.collector.received == int(collect)
         assert not seen and not attempt_spans(recording)
         assert headers["X-MS-COSMOS-SDK-DIAGNOSTICS"] == "diagnostic-text"

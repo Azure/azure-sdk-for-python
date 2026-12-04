@@ -16,7 +16,6 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 @pytest.fixture(scope="module")
 def database_id():
     """Orders in a throwaway database whose container has the reviewBand UDF deployed."""
-    # Rust exposes no ScriptsProxy, so the shared fixture deploys the UDF over the legacy transport.
     with deployed_review_band() as name:
         yield name
 

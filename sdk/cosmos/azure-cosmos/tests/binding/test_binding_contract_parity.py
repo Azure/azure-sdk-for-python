@@ -140,10 +140,10 @@ def prepared_request(account, operation, resource_id=None):
 
 def invoke(account, operation, prepared, asynchronous, timeout=None, attempts=False, cursor=None):
     """Call the compiled extension's sync or async function for one operation with the
-    real client handle, and return its raw result. ``read_all_items`` goes through
-    ``fetch_page_with_cursor`` with a cursor.
+    real client handle, and return its raw result. Item queries and item feeds
+    use a cursor to track the next page.
     """
-    uses_cursor = operation == "read_all_items"
+    uses_cursor = operation in ("read_all_items", "query_items")
     name = "fetch_page_with_cursor" if uses_cursor else operation
     function = getattr(_rust, name + ("_async" if asynchronous else ""))
     args = (account.handle, prepared)

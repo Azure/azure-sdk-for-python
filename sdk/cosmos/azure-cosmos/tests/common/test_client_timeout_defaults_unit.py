@@ -504,12 +504,17 @@ def test_invalid_item_time_limit_raises_value_error_before_connecting_rust(
     """An item time limit must be None, or a finite number of seconds that is
     at least 1 and less than 2**64.
 
-    Any other value, including True and False, raises ValueError before the
-    client connects or sends anything. This applies to ``timeout=`` and to the
-    timeout inside ``request_options``.
+    True, False and strings are the wrong type and raise TypeError. Any other
+    bad number raises ValueError. Both happen before the client connects or
+    sends anything. This applies to ``timeout=`` and to the timeout inside
+    ``request_options``.
     """
     options = {"request_options": {"timeout": timeout}} if nested else {"timeout": timeout}
-    with pytest.raises(ValueError, match="timeout must be None or a finite number of seconds"):
+    if isinstance(timeout, (bool, str)):
+        error, message = TypeError, r"timeout must be None or a number of seconds, not"
+    else:
+        error, message = ValueError, r"timeout must be a finite number of seconds >= 1 and < 2\*\*64"
+    with pytest.raises(error, match=message):
         item_call.call(options)
     item_call.open_handle.assert_not_called()
     item_call.send_request.assert_not_called()

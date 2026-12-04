@@ -16,16 +16,16 @@ from azure.core.utils import CaseInsensitiveDict
 
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
 
 
 def _async_backend(response):
     """A fake async Rust backend whose ``execute`` returns ``response``.
 
-    Inheriting from ``AsyncCosmosBackend`` keeps the real default ``run_operation``."""
+    Inheriting from ``AsyncCosmosAdapter`` keeps the real default ``run_operation``."""
 
-    class _CapturingAsyncSender(AsyncCosmosBackend):
+    class _CapturingAsyncSender(AsyncCosmosAdapter):
         name = "rust"
 
         async def get_container_metadata(self, link):

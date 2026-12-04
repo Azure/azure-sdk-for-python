@@ -56,7 +56,7 @@ def replacement(request, monkeypatch):
     initialize_call = wrap(side_effect=initialize)
     monkeypatch.setattr(backend, "_ensure_driver_handle", initialize_call)
     connection = MagicMock()
-    connection._backend = backend
+    connection._adapter = backend
     proxy = (AsyncContainerProxy if asynchronous else ContainerProxy)(
         connection, "dbs/sales", "orders", _client_context=CosmosClientContext(backend)
     )
@@ -97,7 +97,6 @@ def test_replace_passes_only_remaining_timeout_rust(replacement, source):
     ({"raw_request_hook": lambda _: None}, "raw_request_hook"),
     ({"raw_response_hook": lambda _: None}, "raw_response_hook"),
     ({"pre_trigger_include": None}, "pre_trigger_include"),
-    ({"initial_headers": {"User-Agent": "custom"}}, "user-agent"),
     ({"availability_strategy": True}, "availability_strategy"),
     ({"request_options": {"availabilityStrategy": {"threshold_ms": 5}}}, "availability_strategy"),
 ])
@@ -106,6 +105,19 @@ def test_unsupported_replace_options_do_not_send_or_fall_back_rust(replacement, 
         replacement.call(**kwargs)
     replacement.initialize_call.assert_not_called()
     replacement.native_call.assert_not_called()
+    replacement.connection.ReplaceItem.assert_not_called()
+
+
+@pytest.mark.parametrize("header", ["Accept", "Cache-Control", "User-Agent", "x-ms-version"])
+def test_standard_initial_headers_are_passed_on_rust(replacement, header):
+    """Standard headers such as ``User-Agent`` or ``x-ms-version`` in
+    ``initial_headers`` are passed on with the replacement instead of being
+    rejected.
+    """
+    replacement.call(initial_headers={header: "custom"})
+    replacement.native_call.assert_called_once()
+    headers = {name.lower(): value for name, value in replacement.prepared.headers.items()}
+    assert headers[header.lower()] == "custom"
     replacement.connection.ReplaceItem.assert_not_called()
 
 

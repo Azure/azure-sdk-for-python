@@ -16,10 +16,10 @@ from common.async_test_helpers import run_async
 from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos import PartitionKey
 from azure.cosmos._backend.contracts import BackendResponse
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._cosmos_responses import CosmosDict
 from azure.cosmos._helpers._client_context import CosmosClientContext
-from azure.cosmos.aio._backend.cosmos_backend import AsyncCosmosBackend
+from azure.cosmos.aio._backend.cosmos_adapter import AsyncCosmosAdapter
 from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.database import DatabaseProxy
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
@@ -34,7 +34,7 @@ def _created_container_response() -> BackendResponse:
     )
 
 
-class _FakeBackend(CosmosBackend):
+class _FakeBackend(CosmosAdapter):
     """Fake that keeps the request it receives and returns a prepared reply."""
 
     name = "rust"
@@ -50,10 +50,10 @@ class _FakeBackend(CosmosBackend):
         return self.response
 
 
-class _AsyncFakeBackend(AsyncCosmosBackend):
+class _AsyncFakeBackend(AsyncCosmosAdapter):
     """Async version of ``_FakeBackend``.
 
-    It extends the real ``AsyncCosmosBackend`` and replaces only ``execute``, so
+    It extends the real ``AsyncCosmosAdapter`` and replaces only ``execute``, so
     tests still run the SDK's real code for everything else.
     """
 
@@ -89,7 +89,7 @@ def make_container_create_case(is_async):
     headers = CaseInsensitiveDict({"x-ms-request-charge": "5.25"})
     properties = CosmosDict({"id": "c1", "_rid": "rid1"}, response_headers=headers)
     connection = SimpleNamespace(
-        _backend=sender,
+        _adapter=sender,
         last_response_headers={},
         CreateContainer=mock_type(return_value=properties),
     )
@@ -110,10 +110,10 @@ def _call_container_create(case, *args, method="create_container", **kwargs):
     The method name is an argument because plain create and get-or-create share
     almost all of their rules, so most tests here run against both.
     """
-    # Some tests replace connection._backend after setup. Point the database at
+    # Some tests replace connection._adapter after setup. Point the database at
     # the replacement so the call uses it.
-    if case.client_context.adapter is not case.connection._backend:
-        case.client_context = CosmosClientContext(case.connection._backend, container_metadata=case.client_context.container_metadata)
+    if case.client_context.adapter is not case.connection._adapter:
+        case.client_context = CosmosClientContext(case.connection._adapter, container_metadata=case.client_context.container_metadata)
         case.database._client_context = case.client_context
     result = getattr(case.database, method)(*args, **kwargs)
     return run_async(result) if inspect.isawaitable(result) else result

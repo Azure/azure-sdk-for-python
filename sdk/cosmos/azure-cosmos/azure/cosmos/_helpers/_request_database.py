@@ -23,7 +23,6 @@ from ._request_settings import (
     account_request_settings,
     build_customer_headers,
     compose_options_from_kwargs,
-    driver_owned_header_names,
     OPTION_FIELDS,
     OPTION_HEADER_NAMES,
     reject_unsupported_feed_options,
@@ -84,6 +83,7 @@ def prepare_create_database_options(
     for name in ("populate_query_metrics", "session_token", "etag", "match_condition"):
         if name in kwargs:
             raise TypeError(f"{operation_name}() does not support the '{name}' keyword argument")
+    reject_shadowed_session_token(kwargs, operation_name)
     feed_options = kwargs.pop("feed_options", {})
     if "request_options" not in kwargs:
         kwargs["request_options"] = feed_options
@@ -114,7 +114,7 @@ def prepare_create_database_options(
     if timeout is not None or "timeout" in kwargs:
         kwargs["timeout"] = timeout
     _apply_creation_throughput(options, offer)
-    initial = build_customer_headers(options.get("initialHeaders"))
+    initial = build_customer_headers(options.get("initialHeaders"), keep_unset_conditions=True)
     _validate_creation_headers(options, initial, operation_name)
     # The existence read in create_database_if_not_exists does not send
     # throughput, so check it here; otherwise a bad value would not be reported
@@ -226,7 +226,7 @@ def database_existence_read_options(
     :return: Read options without throughput provisioning settings or headers.
     :rtype: dict[str, Any]
     """
-    headers = build_customer_headers(request_options.get("initialHeaders"))
+    headers = build_customer_headers(request_options.get("initialHeaders"), keep_unset_conditions=True)
     if (
         "accessCondition" in request_options
         or {"if_match", "if_none_match"}.intersection(operation_kwargs)
@@ -404,11 +404,23 @@ def resource_request_options_error(
     if unsupported_kwargs:
         names = ", ".join(sorted(repr(name) for name in unsupported_kwargs))
         return f"does not support keyword argument(s): {names}; remove these arguments."
-    unsupported_headers = driver_owned_header_names(request_options)
-    if unsupported_headers:
-        names = ", ".join(repr(name) for name in unsupported_headers)
-        return f"does not support initial_headers override(s): {names}; the SDK sets these headers."
     return None
+
+
+def reject_shadowed_session_token(kwargs: Mapping[str, Any], operation: str) -> None:
+    """Reject a session token in ``feed_options``, even when ``request_options`` is also given.
+
+    :param Mapping[str, Any] kwargs: Call keywords, including the options dictionaries.
+    :param str operation: Operation name used in the error message.
+    :return: None.
+    :rtype: None
+    :raises TypeError: If ``feed_options`` has a ``sessionToken`` entry.
+    """
+    feed_options = kwargs.get("feed_options")
+    if "request_options" in kwargs and isinstance(feed_options, Mapping) and "sessionToken" in feed_options:
+        raise TypeError(
+            f"{operation}() does not support 'sessionToken' in feed_options; omit the session_token option."
+        )
 
 
 def validate_obsolete_resource_options(
@@ -435,6 +447,35 @@ def validate_obsolete_resource_options(
             for options in (kwargs.get("request_options"), kwargs.get("feed_options"))
         ):
             raise TypeError(f"{operation}() does not support the '{option}' option")
+
+
+def reject_single_read_options(kwargs: Mapping[str, Any], operation: str) -> None:
+    """Reject ``no_response`` and ``max_item_count`` on a read of one resource's properties.
+
+    Such a read has no page to size, and ``no_response`` applies to write replies.
+    Each option is rejected whatever its value, including ``False`` and ``None``.
+    It is looked for as a keyword and, under either spelling, inside
+    ``request_options`` and ``feed_options``.
+
+    :param Mapping[str, Any] kwargs: Call keywords, including the options dictionaries.
+    :param str operation: Operation name used in the error message.
+    :return: None.
+    :rtype: None
+    :raises TypeError: If either option is given.
+    """
+    nested = [
+        options for options in (kwargs.get("request_options"), kwargs.get("feed_options"))
+        if isinstance(options, Mapping)
+    ]
+    for option, key in (
+        ("no_response", "responsePayloadOnWriteDisabled"),
+        ("max_item_count", "maxItemCount"),
+    ):
+        if option in kwargs or any(option in options or key in options for options in nested):
+            raise TypeError(
+                f"{operation}() does not support the '{option}' option; "
+                "this call reads one resource's properties, not a page or a write response."
+            )
 
 
 def build_delete_database_prepared(

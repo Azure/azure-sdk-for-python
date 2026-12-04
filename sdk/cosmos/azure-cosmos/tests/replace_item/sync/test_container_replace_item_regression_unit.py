@@ -15,14 +15,14 @@ from unittest.mock import MagicMock
 
 from azure.core.utils import CaseInsensitiveDict
 
-from azure.cosmos._backend.cosmos_backend import CosmosBackend
+from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
 from azure.cosmos._backend.contracts import ContainerMetadata
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos._helpers._client_context import CosmosClientContext
 
 
-class _CapturingSender(CosmosBackend):
+class _CapturingSender(CosmosAdapter):
     """A fake backend that records the request it was given."""
 
     name = "rust"
@@ -50,7 +50,7 @@ class TestContainerReplaceItemTarget(unittest.TestCase):
         """A replacement targets the supplied string ID or dictionary's _self link, not the body's ID."""
         cc = MagicMock()
         backend = _CapturingSender()
-        cc._backend = backend
+        cc._adapter = backend
         proxy = ContainerProxy(cc, "dbs/db", "c", _client_context=CosmosClientContext(backend))
 
         proxy.replace_item("A", {"id": "A", "pk": "a"})

@@ -98,7 +98,7 @@ def test_utf8_decoding_reaches_feed_request_rust(operation):
         _client_context=CosmosClientContext(sender), container_link="dbs/db/colls/c"
     )
     config = FeedConfig(
-        proxy, {"utf8_decoding_mode": "Lossy"}, operation=operation, backend=sender
+        proxy, {"utf8_decoding_mode": "Lossy"}, operation=operation, adapter=sender
     )
     prepared = config.prepared(None, object(), None)
     assert prepared.settings.utf8_decoding_mode == "Lossy"

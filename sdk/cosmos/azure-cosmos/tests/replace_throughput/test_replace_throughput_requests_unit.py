@@ -38,8 +38,8 @@ def test_replace_preparation_preserves_offer_and_headers(resource_link):
     - The body is the whole offer, unchanged.
     - The etag condition becomes an ``if-match`` header, so a change made by someone
       else in the meantime is not overwritten.
-    - The caller's activity id and session token are kept; the default
-      authorization header is dropped.
+    - The caller's activity id and session token and the client's default
+      headers are kept.
     - The timeout and excluded locations become request settings, not headers.
 
     Both database and container links are checked. The partition key is empty
@@ -67,6 +67,7 @@ def test_replace_preparation_preserves_offer_and_headers(resource_link):
     assert prepared.item_id == "AAAAAA=="
     assert json.loads(prepared.body_bytes) == _OFFER
     assert wire_headers(prepared) == {
+        "authorization": "SDK default",
         "x-ms-cosmos-intended-collection-rid": "owner-rid",
         "x-ms-activity-id": "caller",
         "x-ms-session-token": "raw-session",
