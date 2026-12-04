@@ -1,0 +1,19 @@
+[package]
+name = "azure_cosmos_rust"
+version = "0.1.0"
+description = "Compiled extension for the Azure Cosmos DB Python SDK."
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { workspace = true, features = ["extension-module", "abi3-py310", "generate-import-lib"] }

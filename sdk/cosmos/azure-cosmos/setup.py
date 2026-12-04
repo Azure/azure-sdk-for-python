@@ -9,7 +9,18 @@
 import re
 import os
 from io import open
-from setuptools import find_packages, setup
+from setuptools import Distribution, find_packages, setup
+from setuptools.errors import SetupError
+
+
+class MetadataOnlyDistribution(Distribution):
+    """Keep legacy metadata commands without producing wheels missing the Rust extension."""
+
+    def run_commands(self):
+        unsupported = set(self.commands) - {"egg_info", "dist_info"}
+        if unsupported:
+            raise SetupError("setup.py is metadata-only; use python -m build to build the package.")
+        super().run_commands()
 
 # Change the PACKAGE_NAME only to change folder and different name
 PACKAGE_NAME = "azure-cosmos"
@@ -41,6 +52,7 @@ exclude_packages = [
 ]
 
 setup(
+    distclass=MetadataOnlyDistribution,
     name=PACKAGE_NAME,
     version=version,
     include_package_data=True,
@@ -58,11 +70,9 @@ setup(
         "Development Status :: 5 - Production/Stable",
         "Intended Audience :: Developers",
         "Natural Language :: English",
-        "Operating System :: OS Independent",
         "Programming Language :: Python",
         "Programming Language :: Python :: 3 :: Only",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.9",
         "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
@@ -75,7 +85,7 @@ setup(
         "azure.cosmos": ["py.typed"],
         "azure.cosmos._query_advisor": ["query_advice_rules.json"],
     },
-    python_requires=">=3.9",
+    python_requires=">=3.10",
     install_requires=[
         "azure-core>=1.30.0",
         "typing-extensions>=4.6.0"

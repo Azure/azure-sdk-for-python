@@ -1,3 +1,87 @@
+[build-system]
+requires = ["maturin==1.15.0"]
+build-backend = "maturin"
+
+[project]
+name = "azure-cosmos"
+version = "4.17.2"
+description = "Microsoft Azure Cosmos Client Library for Python"
+readme = "README.md"
+# Target Python 3.10 now because the V5 Python code being migrated in later PRs
+# uses the dataclass options kw_only and slots, both introduced in Python 3.10.
+requires-python = ">=3.10"
+license = { text = "MIT License" }
+authors = [{ name = "Microsoft Corporation", email = "askdocdb@microsoft.com" }]
+maintainers = [{ name = "Microsoft", email = "askdocdb@microsoft.com" }]
+keywords = ["azure", "azure sdk"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Natural Language :: English",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: MIT License",
+]
+dependencies = ["azure-core>=1.30.0", "typing-extensions>=4.6.0"]
+
+[project.optional-dependencies]
+aio = ["azure-core[aio]>=1.30.0"]
+
+[project.urls]
+Homepage = "https://github.com/Azure/azure-sdk-for-python"
+
+[tool.maturin]
+manifest-path = "azure_cosmos_rust/Cargo.toml"
+module-name = "azure.cosmos._rust"
+python-source = "."
+locked = true
+include = [
+    { path = "LICENSE", format = "sdist" },
+    { path = "rust-toolchain.toml", format = "sdist" },
+    { path = "scripts/*.sh", format = "sdist" },
+    { path = "samples/**/*", format = "sdist" },
+    { path = "tests/**/*", format = "sdist" },
+    { path = "doc/**/*.rst", format = "sdist" },
+    { path = "*.md", format = "sdist" },
+]
+exclude = [
+    { path = "azure/__init__.py", format = "wheel" },
+    "**/__pycache__/**",
+    "**/*.py[co]",
+]
+
+[tool.cibuildwheel]
+build = ["cp310-*"]
+skip = ["*-musllinux*"]
+test-command = "python -I -c \"from azure.cosmos import CosmosClient, _rust; from importlib.machinery import EXTENSION_SUFFIXES; assert _rust.__file__.endswith(tuple(EXTENSION_SUFFIXES))\""
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]
+
+[tool.cibuildwheel.macos]
+archs = ["arm64"]
+environment = { PATH = "$HOME/.msrustup/multiplexers/bin:$PATH" }
+
+[tool.cibuildwheel.linux]
+archs = ["x86_64"]
+manylinux-x86_64-image = "manylinux_2_28"
+environment-pass = [
+    "PIP_INDEX_URL",
+    "MSRUSTUP_ACCESS_TOKEN",
+    "MSRUSTUP_PAT",
+    "MSRUSTUP_FEED_URL",
+    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX",
+    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN",
+    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER",
+]
+environment = { MSRUSTUP_HOME = "/msrustup", CARGO_HOME = "/cargo", PATH = "/msrustup/multiplexers/bin:$PATH" }
+before-all = "dnf install -y jq && mkdir -p $MSRUSTUP_HOME/bootstrap && cd $MSRUSTUP_HOME/bootstrap && sh /project/scripts/install-msrustup.sh && cd /project && $MSRUSTUP_HOME/bootstrap/msrustup toolchain install && sh /project/scripts/configure-cargo-feed.sh"
+
 [tool.azure-sdk-build]
 mypy = true
 pyright = false
