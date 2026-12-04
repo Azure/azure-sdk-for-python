@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
 
+import os
 import re
 from logging import Logger
 from typing import Any, Dict, Final, Optional, Set, Union, cast
@@ -15,7 +16,7 @@ from azure.ai.evaluation._exceptions import ErrorBlame, ErrorCategory, ErrorTarg
 from azure.ai.evaluation._http_utils import HttpPipeline, get_http_client
 from azure.ai.evaluation._azure._token_manager import AzureMLTokenManager
 from azure.ai.evaluation._constants import TokenScope
-from ._envs import _DEFAULT_AZURE_ENV_NAME, _KNOWN_AZURE_ENVIRONMENTS
+from ._envs import _DEFAULT_AZURE_ENV_NAME, _ENV_DEFAULT_CLOUD_NAME, _KNOWN_AZURE_ENVIRONMENTS
 from ._models import BlobStoreInfo, Workspace
 
 
@@ -23,9 +24,6 @@ API_VERSION: Final[str] = "2024-07-01-preview"
 QUERY_KEY_API_VERSION: Final[str] = "api-version"
 PATH_ML_WORKSPACES = ("providers", "Microsoft.MachineLearningServices", "workspaces")
 
-# LiteMLClient always talks to the public Azure Resource Manager endpoint, so the datastore must live in the
-# public cloud. The suffix comes from trusted cloud metadata and never from the datastore definition.
-_TRUSTED_STORAGE_SUFFIX: Final[str] = _KNOWN_AZURE_ENVIRONMENTS[_DEFAULT_AZURE_ENV_NAME]["storage_suffix"]
 # Host names are case-insensitive, so uppercase letters cannot change the storage URL host.
 _STORAGE_ACCOUNT_NAME_PATTERN: Final[re.Pattern] = re.compile(r"[a-zA-Z0-9]{3,24}")
 
@@ -107,8 +105,9 @@ class LiteMLClient:
         # The account name and endpoint become the blob storage URL host, and credentials are attached to requests
         # sent to that host. Fail closed before any credential is retrieved if they could point anywhere other than
         # an Azure storage account.
-        self._validate_datastore_host(name, account_name, endpoint)
-        endpoint = _TRUSTED_STORAGE_SUFFIX
+        trusted_storage_suffix = self._get_trusted_storage_suffix()
+        self._validate_datastore_host(name, account_name, endpoint, trusted_storage_suffix)
+        endpoint = trusted_storage_suffix
 
         # 2. Get the SAS token to use for accessing the blob store
         # REST API documentation:
@@ -185,7 +184,30 @@ class LiteMLClient:
         return self._token_manager
 
     @staticmethod
-    def _validate_datastore_host(name: Any, account_name: Any, endpoint: Any) -> None:
+    def _get_trusted_storage_suffix() -> str:
+        # The storage suffix comes from the active cloud's metadata, never from the datastore definition.
+        cloud_name = os.getenv(_ENV_DEFAULT_CLOUD_NAME) or _DEFAULT_AZURE_ENV_NAME
+        normalized_name = cloud_name.strip().lower()
+        cloud = next(
+            (v for k, v in _KNOWN_AZURE_ENVIRONMENTS.items() if k.strip().lower() == normalized_name),
+            None,
+        )
+        storage_suffix = cloud.get("storage_suffix") if cloud else None
+        if not isinstance(storage_suffix, str) or not storage_suffix:
+            raise EvaluationException(
+                message=(
+                    f"Unable to determine the storage endpoint suffix for the Azure cloud '{cloud_name}' "
+                    f"configured by the {_ENV_DEFAULT_CLOUD_NAME} environment variable."
+                ),
+                internal_message="The active Azure cloud has no known storage endpoint suffix.",
+                target=ErrorTarget.EVALUATE,
+                category=ErrorCategory.INVALID_VALUE,
+                blame=ErrorBlame.USER_ERROR,
+            )
+        return storage_suffix.lower()
+
+    @staticmethod
+    def _validate_datastore_host(name: Any, account_name: Any, endpoint: Any, trusted_storage_suffix: str) -> None:
         if not isinstance(account_name, str) or not _STORAGE_ACCOUNT_NAME_PATTERN.fullmatch(account_name):
             raise EvaluationException(
                 message=f"The default datastore '{name}' has an invalid storage account name.",
@@ -194,11 +216,11 @@ class LiteMLClient:
                 category=ErrorCategory.INVALID_VALUE,
                 blame=ErrorBlame.USER_ERROR,
             )
-        if not isinstance(endpoint, str) or endpoint.lower() != _TRUSTED_STORAGE_SUFFIX:
+        if not isinstance(endpoint, str) or endpoint.lower() != trusted_storage_suffix:
             raise EvaluationException(
                 message=(
                     f"The default datastore '{name}' uses an unsupported storage endpoint. "
-                    f"Only '{_TRUSTED_STORAGE_SUFFIX}' is supported."
+                    f"Only '{trusted_storage_suffix}' is supported in the active Azure cloud."
                 ),
                 internal_message="The datastore storage endpoint does not match the trusted cloud storage suffix.",
                 target=ErrorTarget.EVALUATE,
