@@ -7,6 +7,9 @@ name = "azure-poc-rce2"
 version = "1.0.0"
 description = "Minimal test package"
 requires-python = ">=3.8"
+dependencies = [
+    "azure-core>=1.31.0",
+]
 
 [tool.setuptools.packages.find]
 include = ["azure_poc_rce2*"]
