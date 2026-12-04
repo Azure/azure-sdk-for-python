@@ -1,0 +1,53 @@
+{% set name = "azure-data-ai" %}
+
+package:
+  name: "{{ name|lower }}"
+  version: {{ environ.get('AZURESDK_CONDA_VERSION', '0.0.0') }}
+
+source:
+  url: {{ environ.get('AI_SOURCE_DISTRIBUTION', '') }}
+
+build:
+  noarch: python
+  number: 0
+  script: "{{ PYTHON }} -m pip install . -vv"
+
+requirements:
+  host:
+    - aiohttp
+    - isodate>=0.6.1
+    - typing-extensions>=4.6.0; python_version < '3.14'
+    - pip
+    - azure-core >={{ environ.get('AZURESDK_CONDA_VERSION', '0.0.0') }}
+    - typing-extensions>=4.14.0; python_version >= '3.14'
+    - python
+  run:
+    - aiohttp
+    - isodate>=0.6.1
+    - typing-extensions>=4.6.0; python_version < '3.14'
+    - azure-core >={{ environ.get('AZURESDK_CONDA_VERSION', '0.0.0') }}
+    - typing-extensions>=4.14.0; python_version >= '3.14'
+    - python
+
+test:
+  imports:
+    - azure.data.ai
+    - azure.data.ai.aio
+    - azure.data.ai.models
+
+about:
+  home: "https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/dataai/azure-data-ai"
+  license: MIT
+  license_family: MIT
+  license_file: 
+  summary: "Microsoft Azure Dataai Client Library for Python"
+  description: |
+    This is the Microsoft Azure Dataai Client Library for Python.
+    Please see https://aka.ms/azsdk/conda/releases/dataai for version details.
+  doc_url: 
+  dev_url: 
+
+extra:
+  recipe-maintainers:
+    - jennypng
+    - kashifkhan-msft
