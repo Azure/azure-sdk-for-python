@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -38,6 +39,8 @@ LOCK_POLL_SECONDS = 1
 ENGINE_COMMAND_TIMEOUT_SECONDS = 60
 ALLOWED_ENGINES = frozenset({"docker", "podman"})
 IMAGE_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]*\Z")
+CONTAINER_ID = re.compile(r"[a-fA-F0-9]{12,64}\Z")
+CONTAINER_OWNER_LABEL = "com.azure-sdk.python.cibuildwheel.owner"
 _LOCK_STATE = threading.local()
 
 
@@ -92,7 +95,7 @@ def _host_lock():
         os.close(descriptor)
 
 
-def _container_images(package_dir):
+def _linux_build_steps(package_dir):
     from cibuildwheel.options import CommandLineArguments, Options
 
     # cibuildwheel 3+ moved its platform modules; Python 3.10 hosts still resolve 2.x.
@@ -102,9 +105,11 @@ def _container_images(package_dir):
     arguments.package_dir = Path(package_dir)
     options = Options(platform="linux", command_line_arguments=arguments, env=os.environ)
     configurations = linux.get_python_configurations(options.globals.build_selector, options.globals.architectures)
-    return {
-        (step.container_engine.name, step.container_image) for step in linux.get_build_steps(options, configurations)
-    }
+    return list(linux.get_build_steps(options, configurations))
+
+
+def _container_images(package_dir):
+    return {(step.container_engine.name, step.container_image) for step in _linux_build_steps(package_dir)}
 
 
 def cleanup_enabled():
@@ -166,6 +171,29 @@ def _process_owner():
     pid = os.getpid()
     boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
     return f"{boot_id}:{pid}:{_process_start_time(pid)}"
+
+
+def container_engine_config_with_owner(owner=None, package_dir=None):
+    """Return cibuildwheel's Linux engine config with a label identifying this build's containers."""
+    from cibuildwheel.oci_container import OCIContainerEngineConfig
+
+    if owner is None:
+        owner = _process_owner()
+    if package_dir is None:
+        config = os.environ.get("CIBW_CONTAINER_ENGINE_LINUX", os.environ.get("CIBW_CONTAINER_ENGINE", "docker"))
+        engine = OCIContainerEngineConfig.from_config_string(config)
+    else:
+        build_steps = _linux_build_steps(package_dir)
+        if not build_steps:
+            return None
+        engine = build_steps[0].container_engine
+        if any(step.container_engine != engine for step in build_steps[1:]):
+            raise ValueError(f"Package {package_dir} resolves to multiple Linux container engine configurations")
+    create_args = (*engine.create_args, f"--label={CONTAINER_OWNER_LABEL}={owner}")
+    result = f"{engine.name}; create_args: {shlex.join(create_args)}"
+    if engine.disable_host_mount:
+        result += "; disable_host_mount: true"
+    return result
 
 
 def _owner_is_alive(owner):
@@ -232,11 +260,80 @@ def _recover_abandoned_images(owners):
         if _owner_is_alive(owner):
             remaining[owner] = images
             continue
-        failed = images - _remove_images(images)
+        failed = _remove_owner_images(owner, images)
         if failed:
             logger.warning(f"Could not remove all abandoned cibuildwheel images for process {owner}")
             remaining[owner] = failed
     return remaining
+
+
+def _remove_owner_containers(engine, owner):
+    """Remove only containers labeled as belonging to an abandoned build."""
+    filter_value = f"label={CONTAINER_OWNER_LABEL}={owner}"
+    try:
+        result = subprocess.run(
+            [engine, "container", "ls", "--all", "--quiet", "--filter", filter_value],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=ENGINE_COMMAND_TIMEOUT_SECONDS,
+        )
+        if result.returncode:
+            logger.warning(f"Could not list abandoned cibuildwheel containers for {owner}: {result.stderr.strip()}")
+            return False
+        container_ids = result.stdout.split()
+        if not container_ids:
+            return True
+        if any(not CONTAINER_ID.fullmatch(container_id) for container_id in container_ids):
+            logger.warning(f"Container engine returned an invalid container ID while recovering build {owner}")
+            return False
+        result = subprocess.run(
+            [engine, "container", "rm", "--force", *container_ids],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=ENGINE_COMMAND_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        logger.warning(f"Could not remove abandoned cibuildwheel containers for {owner}: {error}")
+        return False
+    if result.returncode:
+        logger.warning(f"Could not remove abandoned cibuildwheel containers for {owner}: {result.stderr.strip()}")
+        return False
+    logger.info(f"Removed {len(container_ids)} abandoned cibuildwheel container(s) for {owner}")
+    return True
+
+
+def _remove_owner_images(owner, images):
+    failed = set()
+    engines = {engine for engine, _ in images}
+    for engine in sorted(engines):
+        engine_images = {(engine, image) for image_engine, image in images if image_engine == engine}
+        if _remove_owner_containers(engine, owner):
+            failed.update(engine_images - _remove_images(engine_images))
+        else:
+            failed.update(engine_images)
+    return failed
+
+
+def cleanup_failed_build_images(pulled_images):
+    """Remove images retained for later packages when any package in the job fails."""
+    if not pulled_images:
+        return
+    try:
+        with _host_lock():
+            owner = _process_owner()
+            owners = _recover_abandoned_images(_read_manifest())
+            images = set(owners.get(owner, set())) | pulled_images
+            failed = _remove_owner_images(owner, images)
+            if failed:
+                owners[owner] = failed
+            else:
+                owners.pop(owner, None)
+            _write_manifest(owners)
+            pulled_images.difference_update(images - failed)
+    except Exception as error:  # pylint: disable=broad-exception-caught
+        logger.warning(f"Could not clean up container images after a package build failure: {error}")
 
 
 @contextmanager
@@ -262,8 +359,12 @@ def _cleanup_pulled_images(package_dir, keep, pulled_images):
             yield
             build_succeeded = True
         finally:
-            images_to_remove = pulled_images - keep if build_succeeded else pulled_images
-            pulled_images.difference_update(_remove_images(images_to_remove))
+            if build_succeeded:
+                images_to_remove = pulled_images - keep
+                pulled_images.difference_update(_remove_images(images_to_remove))
+            else:
+                failed = _remove_owner_images(owner, pulled_images)
+                pulled_images.intersection_update(failed)
             try:
                 _write_manifest(owners)
             except OSError as error:

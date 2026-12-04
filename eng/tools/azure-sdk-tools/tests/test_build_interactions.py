@@ -49,6 +49,31 @@ def test_build_packages_tracks_images_across_package_builds(tmp_path, monkeypatc
     assert calls[0][1] is calls[1][1]
 
 
+def test_build_packages_cleans_retained_images_when_any_package_step_fails(tmp_path, monkeypatch):
+    package = SimpleNamespace(ext_modules=True, uses_cibuildwheel=True)
+    monkeypatch.setattr(build_module.ParsedSetup, "from_path", lambda _: package)
+    monkeypatch.setattr(build_module, "cleanup_enabled", lambda: True)
+    image = ("docker", "retained-image")
+    monkeypatch.setattr(build_module, "plan_image_retention", lambda _: {"first": frozenset({image})})
+    cleanup_calls = []
+    monkeypatch.setattr(
+        build_module,
+        "cleanup_failed_build_images",
+        lambda images: cleanup_calls.append(set(images)),
+    )
+
+    def fail_package(*args, **kwargs):
+        kwargs["pulled_images"].add(image)
+        raise CalledProcessError(1, ["sdist"])
+
+    monkeypatch.setattr(build_module, "create_package", fail_package)
+
+    with pytest.raises(CalledProcessError):
+        build_packages(["first"], str(tmp_path))
+
+    assert cleanup_calls == [{image}]
+
+
 def test_venv_helpers_importable():
     from ci_tools.venv import (
         get_venv_call,
@@ -163,6 +188,31 @@ def test_compiled_build_uses_scoped_temp_environment(tmp_path, monkeypatch, is_p
     assert len(temp_paths) == 1
     assert not temp_paths[0].exists()
     assert os.environ == before
+
+
+def test_compiled_build_labels_container_for_cleanup_recovery(tmp_path, monkeypatch):
+    from cibuildwheel.oci_container import OCIContainerEngineConfig
+    from ci_tools import linux_wheels
+
+    monkeypatch.setattr(build_module, "cleanup_enabled", lambda: True)
+    monkeypatch.setattr(
+        build_module,
+        "container_engine_config_with_owner",
+        lambda **_: "docker; create_args: --network=host --label=com.azure-sdk.python.cibuildwheel.owner=boot-id:123:456",
+    )
+    monkeypatch.setattr(build_module, "linux_image_cleanup", lambda *args: nullcontext(str(tmp_path)))
+    monkeypatch.setattr(build_module, "windows_wheel_config", lambda _: nullcontext(([], {})))
+    monkeypatch.setenv("CIBW_CONTAINER_ENGINE_LINUX", "docker; create_args: '--network=host'")
+    calls = []
+    monkeypatch.setattr(build_module, "run_logged", lambda *args, **kwargs: calls.append(kwargs))
+
+    build_module._build_compiled_wheel("package", "dist", False, frozenset(), set())
+
+    config = OCIContainerEngineConfig.from_config_string(calls[0]["env"]["CIBW_CONTAINER_ENGINE_LINUX"])
+    assert config.create_args == (
+        "--network=host",
+        f"--label={linux_wheels.CONTAINER_OWNER_LABEL}=boot-id:123:456",
+    )
 
 
 @pytest.mark.parametrize("is_pyproject", [False, True])

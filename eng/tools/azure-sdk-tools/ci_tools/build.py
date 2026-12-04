@@ -10,7 +10,13 @@ from ci_tools.versioning.version_shared import set_version_py, set_dev_classifie
 from ci_tools.versioning.version_set_dev import get_dev_version, format_build_id
 from ci_tools.logging import logger, configure_logging, run_logged
 from ci_tools.windows_wheels import windows_wheel_config
-from ci_tools.linux_wheels import cleanup_enabled, linux_image_cleanup, plan_image_retention
+from ci_tools.linux_wheels import (
+    cleanup_enabled,
+    cleanup_failed_build_images,
+    container_engine_config_with_owner,
+    linux_image_cleanup,
+    plan_image_retention,
+)
 
 
 def build_package() -> None:
@@ -203,34 +209,39 @@ def build_packages(
         retention_plan = plan_image_retention(compiled_packages)
     pulled_images = set() if retention_plan is not None else None
 
-    for package_root in targeted_packages:
-        setup_parsed = ParsedSetup.from_path(package_root)
-        package_name_in_artifacts = os.path.join(os.path.basename(package_root))
+    try:
+        for package_root in targeted_packages:
+            setup_parsed = ParsedSetup.from_path(package_root)
+            package_name_in_artifacts = os.path.join(os.path.basename(package_root))
 
-        if distribution_directory:
-            dist_dir = os.path.join(distribution_directory, package_name_in_artifacts)
-        else:
-            dist_dir = package_name_in_artifacts
+            if distribution_directory:
+                dist_dir = os.path.join(distribution_directory, package_name_in_artifacts)
+            else:
+                dist_dir = package_name_in_artifacts
 
-        if is_dev_build:
-            process_requires(package_root, True)
+            if is_dev_build:
+                process_requires(package_root, True)
 
-            new_version = get_dev_version(setup_parsed.version, build_id)
+                new_version = get_dev_version(setup_parsed.version, build_id)
 
-            logger.debug(f"{setup_parsed.name}: {setup_parsed.version} -> {new_version}")
+                logger.debug(f"{setup_parsed.name}: {setup_parsed.version} -> {new_version}")
 
-            set_version_py(setup_parsed.setup_filename, new_version)
-            set_dev_classifier(setup_parsed.setup_filename, new_version)
+                set_version_py(setup_parsed.setup_filename, new_version)
+                set_dev_classifier(setup_parsed.setup_filename, new_version)
 
-        images_needed_later = retention_plan.get(package_root, frozenset()) if retention_plan is not None else None
-        create_package(
-            package_root,
-            dist_dir,
-            enable_wheel,
-            enable_sdist,
-            retained_images=images_needed_later,
-            pulled_images=pulled_images,
-        )
+            images_needed_later = retention_plan.get(package_root, frozenset()) if retention_plan is not None else None
+            create_package(
+                package_root,
+                dist_dir,
+                enable_wheel,
+                enable_sdist,
+                retained_images=images_needed_later,
+                pulled_images=pulled_images,
+            )
+    except Exception:
+        if pulled_images is not None:
+            cleanup_failed_build_images(pulled_images)
+        raise
 
 
 def _is_compiled(setup_parsed) -> bool:
@@ -246,6 +257,10 @@ def _build_compiled_wheel(package_dir, dist, should_log_build_output, retained_i
     ):
         if temp_directory is not None:
             run_options["env"] = {**run_options.get("env", os.environ), "TMPDIR": temp_directory}
+            if cleanup_enabled() and retained_images is not None:
+                engine_config = container_engine_config_with_owner(package_dir=package_dir)
+                if engine_config is not None:
+                    run_options["env"]["CIBW_CONTAINER_ENGINE_LINUX"] = engine_config
         run_logged(
             [sys.executable, "-m", "cibuildwheel", "--output-dir", dist, *arguments],
             cwd=package_dir,
