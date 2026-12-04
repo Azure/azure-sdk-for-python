@@ -50,7 +50,15 @@ class TestNoneOptions(unittest.TestCase):
 
     def test_container_read_item_none_options(self):
         item = self._create_sample_item()
-        read_back = self.container.read_item(item["id"], partition_key=item["pk"], post_trigger_include=None,
+        with pytest.raises(TypeError, match="post_trigger_include"):
+            self.container.read_item(item["id"], partition_key=item["pk"], post_trigger_include=None)
+        # These options don't apply to reads, so passing them at all is an error, even as None.
+        for name in ("connection_timeout", "retry_write"):
+            with pytest.raises(TypeError, match=name):
+                self.container.read_item(item["id"], partition_key=item["pk"], **{name: None})
+            with pytest.raises(TypeError, match=name):
+                self.container.read_item(item["id"], partition_key=item["pk"], request_options={name: None})
+        read_back = self.container.read_item(item["id"], partition_key=item["pk"],
                                              session_token=None, initial_headers=None,
                                              max_integrated_cache_staleness_in_ms=None, priority=None,
                                              throughput_bucket=None)
@@ -116,7 +124,7 @@ class TestNoneOptions(unittest.TestCase):
                                     etag=None, match_condition=None, priority=None, retry_write=None,
                                     throughput_bucket=None)
         with self.assertRaises(CosmosHttpResponseError):
-            self.container.read_item(item["id"], partition_key=item["pk"], post_trigger_include=None,
+            self.container.read_item(item["id"], partition_key=item["pk"],
                                      session_token=None, initial_headers=None,
                                      max_integrated_cache_staleness_in_ms=None, priority=None,
                                      throughput_bucket=None)

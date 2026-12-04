@@ -37,7 +37,7 @@ class TestPerPartitionCircuitBreakerSmMrrAsync:
         if not container_id:
             container_id = self.TEST_CONTAINER_MULTI_PARTITION_ID
         client_kwargs = {
-            "consistency_level": "Session",
+            "read_consistency_strategy": "Session",
             "preferred_locations": [REGION_1, REGION_2],
             "transport": custom_transport,
             **kwargs,

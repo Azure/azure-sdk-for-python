@@ -100,7 +100,7 @@ class TestUserAgentOverwriteRegression(unittest.TestCase):
             self.masterKey,
             user_agent="MyApp/1.0",
             user_agent_overwrite=True,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             connection_timeout=10,
             read_timeout=10,
             transport=capture,

@@ -133,7 +133,7 @@ class TestExcludedLocationsEmulatorAsync:
 
             # Create client
             async with CosmosClient(HOST, KEY,
-                                    consistency_level="Session",
+                                    read_consistency_strategy="Session",
                                     transport=custom_transport,
                                     # logger=logger, enable_diagnostics_logging=True,
                                     preferred_locations=preferred_locations,

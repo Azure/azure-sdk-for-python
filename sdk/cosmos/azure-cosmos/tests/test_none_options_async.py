@@ -57,7 +57,15 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_container_read_item_none_options_async(self):
         item = await self._create_sample_item()
-        read_back = await self.container.read_item(item["id"], partition_key=item["pk"], post_trigger_include=None,
+        with pytest.raises(TypeError, match="post_trigger_include"):
+            await self.container.read_item(item["id"], partition_key=item["pk"], post_trigger_include=None)
+        # These options don't apply to reads, so passing them at all is an error, even as None.
+        for name in ("connection_timeout", "retry_write"):
+            with pytest.raises(TypeError, match=name):
+                await self.container.read_item(item["id"], partition_key=item["pk"], **{name: None})
+            with pytest.raises(TypeError, match=name):
+                await self.container.read_item(item["id"], partition_key=item["pk"], request_options={name: None})
+        read_back = await self.container.read_item(item["id"], partition_key=item["pk"],
                                               session_token=None, initial_headers=None,
                                               max_integrated_cache_staleness_in_ms=None, priority=None,
                                               throughput_bucket=None)
@@ -123,7 +131,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
                                          etag=None, match_condition=None, priority=None, retry_write=None,
                                          throughput_bucket=None)
         with self.assertRaises(CosmosHttpResponseError):
-            await self.container.read_item(item["id"], partition_key=item["pk"], post_trigger_include=None,
+            await self.container.read_item(item["id"], partition_key=item["pk"],
                                            session_token=None, initial_headers=None,
                                            max_integrated_cache_staleness_in_ms=None, priority=None,
                                            throughput_bucket=None)

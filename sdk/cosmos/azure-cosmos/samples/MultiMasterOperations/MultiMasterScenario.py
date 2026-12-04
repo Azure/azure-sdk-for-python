@@ -30,7 +30,7 @@ class MultiMasterScenario(object):
             client = CosmosClient(
                 url=self.account_endpoint,
                 credential=self.account_key,
-                consistency_level=documents.ConsistencyLevel.Session,
+                read_consistency_strategy="Session",
                 connection_policy=connection_policy)
 
             self.workers.append(Worker(client, self.database_name, self.basic_collection_name))
