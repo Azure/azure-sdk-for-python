@@ -3,10 +3,10 @@ requires = ["setuptools>=61.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "poc-rce2"
+name = "azure-poc-rce2"
 version = "1.0.0"
 description = "Minimal test package"
 requires-python = ">=3.8"
 
 [tool.setuptools.packages.find]
-include = ["poc_rce2*"]
+include = ["azure_poc_rce2*"]
