@@ -26,6 +26,7 @@
 from typing import TypeVar, AsyncContextManager, Any
 from collections.abc import MutableSequence
 from azure.core import AsyncPipelineClient
+from ._external_evaluation_pipeline import configure_external_evaluation
 from .policies import (
     AsyncARMAutoResourceProviderRegistrationPolicy,
     ARMHttpLoggingPolicy,
@@ -48,9 +49,12 @@ class AsyncARMPipelineClient(AsyncPipelineClient[HTTPRequestType, AsyncHTTPRespo
     :paramtype per_retry_policies: Union[AsyncHTTPPolicy, SansIOHTTPPolicy,
         list[AsyncHTTPPolicy], list[SansIOHTTPPolicy]]
     :keyword AsyncHttpTransport transport: If omitted, AioHttpTransport is used for asynchronous transport.
+    :keyword bool external_evaluation: Opt in to experimental policy-token acquisition and replay.
+    :keyword str external_evaluation_api_version: Policy acquisition API version. Default is "2026-07-01".
     """
 
     def __init__(self, base_url: str, **kwargs: Any):
+        configure_external_evaluation(kwargs, asynchronous=True)
         if "policies" not in kwargs:
             config = kwargs.get("config")
             if not config:
