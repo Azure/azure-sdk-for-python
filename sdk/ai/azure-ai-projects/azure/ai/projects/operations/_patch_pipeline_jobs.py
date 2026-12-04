@@ -53,7 +53,9 @@ class PipelineJobsOperations(_GeneratedPipelineJobsOperations):
         self._config = copy(original_config)
         self._config.api_version = "2026-01-15-preview"
         self._jobs = _GeneratedJobsOperations(self._client, self._config, self._serialize, self._deserialize)
-        self._datasets = DatasetsOperations(self._client, original_config, self._serialize, self._deserialize)
+        self._datasets = DatasetsOperations(
+            self._client, original_config, self._serialize, self._deserialize
+        )
         self._component_registration = _GeneratedComponentRegistrationOperations(
             self._client, original_config, self._serialize, self._deserialize
         )
@@ -168,15 +170,21 @@ class PipelineJobsOperations(_GeneratedPipelineJobsOperations):
         """
         if isinstance(name, PipelineJob):
             if job is not None:
-                raise TypeError("A job cannot be supplied when the first argument is a PipelineJob.")
+                raise TypeError(
+                    "A job cannot be supplied when the first argument is a PipelineJob."
+                )
             job = name
             name = f"pipeline-{uuid4().hex}"
             if experiment_name is not None:
                 job.experiment_name = experiment_name
         elif not isinstance(name, str) or job is None:
-            raise TypeError("create_or_update requires a job name and PipelineJob, or one PipelineJob.")
+            raise TypeError(
+                "create_or_update requires a job name and PipelineJob, or one PipelineJob."
+            )
         elif experiment_name is not None:
-            raise TypeError("Set job.experiment_name when submitting a PipelineJob with an explicit name.")
+            raise TypeError(
+                "Set job.experiment_name when submitting a PipelineJob with an explicit name."
+            )
 
         if not isinstance(job, PipelineJob):
             raise TypeError("job must be a PipelineJob")
@@ -191,7 +199,9 @@ class PipelineJobsOperations(_GeneratedPipelineJobsOperations):
         # The generated wire contract retains the polymorphic resource envelope
         # so /jobs keeps both Command and Pipeline discriminator mappings.
         rest_body = _RestJob(properties=job)
-        return _from_rest_pipeline_job(self._jobs.create_or_update(name=name, job=rest_body, **kwargs))
+        return _from_rest_pipeline_job(
+            self._jobs.create_or_update(name=name, job=rest_body, **kwargs)
+        )
 
 
 __all__ = ["PipelineJobsOperations"]
