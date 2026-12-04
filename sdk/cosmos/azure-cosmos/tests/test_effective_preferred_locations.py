@@ -29,7 +29,7 @@ def setup():
             "'masterKey' and 'host' at the top of this class to run the "
             "tests.")
 
-    client = test_config.TestConfig.create_data_client(consistency_level="Session")
+    client = test_config.TestConfig.create_data_client(read_consistency_strategy="Session")
     created_database = client.get_database_client(TestPreferredLocations.TEST_DATABASE_ID)
     created_collection = created_database.get_container_client(TestPreferredLocations.TEST_CONTAINER_SINGLE_PARTITION_ID)
     yield {
@@ -93,7 +93,7 @@ class TestPreferredLocations:
         client_kwargs = {
             "multiple_write_locations": True,
             "transport": custom_transport,
-            "consistency_level": "Session",
+            "read_consistency_strategy": "Session",
             **kwargs,
         }
         client = test_config.TestConfig.create_data_client_for_endpoint(endpoint, **client_kwargs)

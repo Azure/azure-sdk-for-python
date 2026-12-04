@@ -77,7 +77,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         self.logger.addHandler(self.mock_handler_default)
         # Create a client with the default logging policy
         self.client_default = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                                         consistency_level="Session", logger=self.logger)
+                                                         read_consistency_strategy="Session", logger=self.logger)
         await self.client_default.__aenter__()
         # Test if we can log info from creating a database
         database_id = test_config.unique_database_id("logging")
@@ -102,7 +102,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         self.logger.addHandler(self.mock_handler_diagnostic)
         # Create a client with the diagnostic logging policy
         self.client_diagnostic = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                                            consistency_level="Session", logger=self.logger,
+                                                            read_consistency_strategy="Session", logger=self.logger,
                                                             enable_diagnostics_logging=True)
         await self.client_diagnostic.__aenter__()
         # give time to background health check to run
@@ -163,7 +163,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         self.logger.addHandler(self.mock_handler_filtered_diagnostic)
         # Create a client with the filtered diagnostics logging policy
         self.client_filtered_diagnostic = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                                                     consistency_level="Session",
+                                                                     read_consistency_strategy="Session",
                                                                      logger=self.logger,
                                                                      enable_diagnostics_logging=True)
         # Test if we can log errors with the filtered diagnostics logger
@@ -275,7 +275,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         self.client_activity_id = cosmos_client.CosmosClient(
             self.host,
             self.masterKey,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             logger=self.logger,
             enable_diagnostics_logging=True
         )
@@ -380,7 +380,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         self.client_grandchild_logger = cosmos_client.CosmosClient(
             self.host,
             self.masterKey,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             logger=root_logger_grandchild,
             enable_diagnostics_logging=True
         )
