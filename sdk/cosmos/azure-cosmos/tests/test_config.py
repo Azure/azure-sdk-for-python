@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import collections
+from contextlib import contextmanager
 import asyncio
 import logging
 import os
@@ -9,6 +10,7 @@ import random
 import time
 import unittest
 import uuid
+from unittest.mock import patch
 
 from azure.core.exceptions import AzureError, ServiceRequestError, ServiceResponseError, ClientAuthenticationError
 from azure.core.pipeline.policies import AsyncRetryPolicy, RetryPolicy
@@ -604,6 +606,35 @@ def no_token_response_hook(raw_response):
 def token_response_hook(raw_response):
     request_headers = raw_response.http_request.headers
     assert request_headers.get(HttpHeaders.SessionToken) is not None
+
+
+def session_consistency_account():
+    """Keep Session-account tests independent of the local emulator's account policy."""
+    overrides = {"ConsistencyPolicy": {"defaultConsistencyLevel": "Session"}}
+
+    def set_account_field(account, name, value):
+        object.__setattr__(account, name, overrides.get(name, value))
+
+    return patch.object(documents.DatabaseAccount, "__setattr__", set_account_field)
+
+
+def require_multi_write_session_account(account):
+    if not account._EnableMultipleWritableLocations or len(account.WritableLocations) < 2:
+        raise unittest.SkipTest("Requires a live account with at least two writable regions.")
+    if (account.ConsistencyPolicy or {}).get("defaultConsistencyLevel") != "Session":
+        raise unittest.SkipTest("Requires Session account consistency for document writes to send session tokens.")
+
+
+@contextmanager
+def expect_read_item_session_token(token, *, asynchronous=False):
+    """Check the session token that read_item sends."""
+    from azure.cosmos import _rust
+
+    name = "read_item_async" if asynchronous else "read_item"
+    with patch.object(_rust, name, wraps=getattr(_rust, name)) as read:
+        yield
+    assert read.call_args_list
+    assert all(call.args[1].settings.session_token == token for call in read.call_args_list)
 
 
 class MockConnectionRetryPolicy(RetryPolicy):

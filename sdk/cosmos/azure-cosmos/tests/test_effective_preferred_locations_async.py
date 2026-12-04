@@ -28,7 +28,7 @@ async def setup():
             "'masterKey' and 'host' at the top of this class to run the "
             "tests.")
 
-    client = test_config.TestConfig.create_data_client_async(consistency_level="Session")
+    client = test_config.TestConfig.create_data_client_async(read_consistency_strategy="Session")
     created_database = client.get_database_client(TestPreferredLocationsAsync.TEST_DATABASE_ID)
     created_collection = created_database.get_container_client(TestPreferredLocationsAsync.TEST_CONTAINER_SINGLE_PARTITION_ID)
     yield {
