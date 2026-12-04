@@ -482,3 +482,31 @@ The wheel is built from merged source commit
 version overridden. This release becomes `latest` when merged to
 `rle-releases`. Verify backend support in your region before upgrading;
 `2.7.16b1` remains available as an explicit pin.
+
+## Version 2.7.18b1
+
+This preview adds optional top-level `group_number` to synchronous/asynchronous
+HTTP Execute Rollout and shared V4 sessions. Nonnegative signed-64-bit integers,
+including zero, are preserved; omission and `None` do not send the field. This is
+rollout metadata, not a model sampling parameter or a Capture Proxy change.
+
+The candidate is built from source PR #21 commit
+`6891afd742b146262e28e183ed3c613420179225`, which integrates current fork main.
+That source PR remains unmerged; only the staged package version is overridden.
+The wheel retains headerless V4-only sessions, 256-call admission, the 90-minute
+post-admission timeout, 64 MiB result downloads, and OpenCode configuration,
+provider timers and native step allowances from the current source.
+
+The wheel is 609831 bytes with SHA-256
+`7480d8affb4bd73540d04a79a9388e9618f3a69e88f79c0c26ea10232e6bad64`.
+All 63 packaged Python files match the pinned source except the version override.
+The isolated installed-wheel HTTP, V4, queued and socket suites passed 438 tests,
+including group metadata together with OpenCode settings. All 17 previously
+published registry entries and wheel bytes are preserved; this replaces the
+unpublished 2.7.12b1 candidate from the same release PR.
+
+Merge the source PR and qualify the consuming recipe before production use.
+Merging this artifact PR selects `2.7.18b1` as `latest`; it is not a PyPI release,
+backend deployment, image rebuild or live training qualification. The regional
+service must support headerless V4; remove the obsolete `protocol_version` and
+`server_managed_token_renewal` arguments when upgrading.
