@@ -5,6 +5,7 @@
 """Offline contract regressions for registering authored Command components."""
 
 import json
+import re
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Iterator
@@ -26,6 +27,7 @@ from azure.ai.projects import AIProjectClient
 from azure.ai.projects.aio import AIProjectClient as AsyncAIProjectClient
 from azure.ai.projects.dsl import Output as ComponentOutput, component, pipeline
 from azure.ai.projects.models import DatasetVersion, PipelineJob
+from azure.ai.projects.operations._job_helper import _command_component_versions
 
 from test_pipeline_jobs import (
     _AsyncCredential,
@@ -89,14 +91,13 @@ class _RegistrationScenario:
     def __init__(self, job: PipelineJob, surface: str, *, fail_registration: bool = False) -> None:
         self.authored = deepcopy(job.as_dict(exclude_readonly=True))
         self.spec = self.authored["jobs"]["hello_world"]["component"]
-        self.component_path = (
-            f"{urlparse(_ENDPOINT).path}/components/{quote(self.spec['name'], safe='')}"
-            f"/versions/{quote(str(self.spec['version']), safe='')}"
-        )
+        self.component_prefix = f"{urlparse(_ENDPOINT).path}/components/{quote(self.spec['name'], safe='')}/versions/"
         self.job_path = _job_path(surface)
         self.fail_registration = fail_registration
         self.events: list[str] = []
         self.submissions: list[dict[str, Any]] = []
+        self.registrations: list[dict[str, Any]] = []
+        self.versions: list[str] = []
         self.code_uri: str = ""
 
     def uploaded_authoring(self) -> dict[str, Any]:
@@ -115,13 +116,18 @@ class _RegistrationScenario:
         assert request.method == "PUT", "Submission must not GET each component by default."
         url = urlparse(request.url)
         body = json.loads(request.body)
-        if url.path == self.component_path:
+        if url.path.startswith(self.component_prefix):
             self.events.append("register")
             assert self.code_uri, "Source upload must finish before component registration."
             assert parse_qs(url.query)["api-version"] == ["2026-01-15-preview"]
+            version = url.path[len(self.component_prefix) :]
+            assert re.fullmatch(r"[0-9a-f]{16}", version), "Component version must be derived from content."
             spec = deepcopy(self.spec)
             spec["code"] = self.code_uri
+            spec["version"] = version
             assert body == {"properties": {"componentSpec": spec}}
+            self.versions.append(version)
+            self.registrations.append(body)
             if self.fail_registration:
                 return {"error": {"code": "InvalidComponent", "message": "Component registration rejected"}}, 400
             return {"id": _COMPONENT_ID, "properties": {"componentSpec": spec}}, 201
@@ -408,3 +414,56 @@ async def test_component_decorators_and_pipeline_serialization_stay_offline_asyn
         finally:
             for directory in job._component_code_dirs:
                 directory.cleanup()
+
+
+def _submit_fresh_authoring(monkeypatch: pytest.MonkeyPatch) -> _RegistrationScenario:
+    job = _author_job()
+    try:
+        scenario = _RegistrationScenario(job, "pipeline_jobs")
+        transport = _RegistrationTransport(scenario)
+        with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+            _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch)
+            client.pipeline_jobs.create_or_update(_JOB_NAME, job)
+        return scenario
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+def test_identical_content_reuses_component_version_and_code_across_submissions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = _submit_fresh_authoring(monkeypatch)
+    second = _submit_fresh_authoring(monkeypatch)
+    assert first.versions == second.versions
+    assert first.code_uri == second.code_uri
+    assert "/data/pipeline-component-code/versions/" in first.code_uri
+    # Identical PUT bodies keep the immutable component "code" field unchanged on re-registration.
+    assert first.registrations == second.registrations
+
+
+def _versions_for(code_dir: Path, **overrides: Any) -> dict[str, str]:
+    component_spec = {
+        "name": "fan_out",
+        "version": "1",
+        "type": "command",
+        "command": "python component.py",
+        "code": str(code_dir),
+        "environment": {"image": _IMAGE},
+    }
+    component_spec.update(overrides)
+    return _command_component_versions({"fan_out": {"type": "command", "component": component_spec}})
+
+
+def test_component_version_changes_with_code_or_spec_content(tmp_path: Path) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    for directory in (first, second):
+        directory.mkdir()
+        (directory / "component.py").write_text("print('a')\n", encoding="utf-8")
+    baseline = _versions_for(first)["fan_out"]
+    assert re.fullmatch(r"[0-9a-f]{16}", baseline)
+    # The staging location and authored version do not participate; only content does.
+    assert _versions_for(second, version="2")["fan_out"] == baseline
+    (second / "component.py").write_text("print('b')\n", encoding="utf-8")
+    assert _versions_for(second)["fan_out"] != baseline
+    assert _versions_for(first, command="python other.py")["fan_out"] != baseline
