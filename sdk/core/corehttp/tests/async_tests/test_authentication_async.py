@@ -158,7 +158,8 @@ async def test_bearer_policy_optionally_enforces_https():
 async def test_bearer_policy_rejects_backslash_authority():
     """A backslash in the URL authority must be rejected before a bearer token is attached"""
     credential = Mock(
-        spec_set=["get_token_info"], get_token_info=lambda *_, **__: get_completed_future(AccessTokenInfo("***", 42))
+        spec_set=["get_token_info"],
+        get_token_info=Mock(return_value=get_completed_future(AccessTokenInfo("***", 42))),
     )
     policy = AsyncBearerTokenCredentialPolicy(credential, "scope")
 
@@ -171,6 +172,8 @@ async def test_bearer_policy_rejects_backslash_authority():
         with pytest.raises(ValueError):
             await policy.authorize_request(request, "scope")
         assert "Authorization" not in request.http_request.headers
+
+    credential.get_token_info.assert_not_called()
 
 
 async def test_bearer_policy_preserves_enforce_https_opt_out():
