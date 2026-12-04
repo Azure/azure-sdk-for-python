@@ -315,10 +315,9 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
         :rtype: bool
         """
         try:
-            self._capacity_identity = (
-                _ensure_storage_directory(self._capacity_path) if self._capacity_lock is not None else ()
-            )
-            self._identity = _ensure_storage_directory(self._path)
+            if self._capacity_lock is not None:
+                _, self._capacity_identity = _ensure_storage_directory(self._capacity_path)
+            self._verified_path, self._identity = _ensure_storage_directory(self._path)
             return True
         except OSError as error:
             if getattr(error, "errno", None) == errno.EROFS:  # cspell:disable-line
@@ -362,7 +361,7 @@ class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
                         except OSError:
                             logger.warning("Skipping an inaccessible or unsafe retry storage directory.")
                         else:
-                            if os.path.normcase(child.path) == os.path.normcase(self._path):
+                            if os.path.normcase(child.path) == os.path.normcase(self._verified_path):
                                 self._verify_identity(child, self._identity)
                             yield from self._walk_storage_files(child)
                 else:

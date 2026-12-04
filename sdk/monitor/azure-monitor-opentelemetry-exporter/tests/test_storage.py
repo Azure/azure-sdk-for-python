@@ -499,6 +499,16 @@ class TestLocalFileStorage(unittest.TestCase):
             self.assertFalse(stor._enabled)
             self.assertTrue(os.path.isfile(marker))
 
+    @unittest.skipUnless(sys.platform == "darwin", "macOS /tmp alias")
+    def test_routed_cleanup_checks_partition_identity_under_tmp_alias(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as root:
+            with LocalFileStorage(os.path.join(root, "first"), capacity_path=root) as stor:
+                self.assertTrue(stor._enabled)
+                with mock.patch.object(stor, "_identity", ()):
+                    with self.assertRaises(PermissionError):
+                        stor._cleanup_expired_capacity()
+                self.assertFalse(stor._enabled)
+
     def test_check_storage_size_not_full(self):
         test_input = (1, 2, 3)
         with LocalFileStorage(os.path.join(TEST_FOLDER, "asd3"), 1000) as stor:

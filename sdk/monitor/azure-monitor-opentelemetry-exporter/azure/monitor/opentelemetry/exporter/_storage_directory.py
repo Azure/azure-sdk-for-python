@@ -40,9 +40,9 @@ def _directory_chain(path: str) -> list[str]:
     return chain[::-1]
 
 
-def _ensure_storage_directory(path: str) -> tuple[int, ...]:
+def _ensure_storage_directory(path: str) -> tuple[str, tuple[int, ...]]:
     with _open_storage_directory(path, create=True) as directory:
-        return directory.identity
+        return directory.path, directory.identity
 
 
 @contextmanager
