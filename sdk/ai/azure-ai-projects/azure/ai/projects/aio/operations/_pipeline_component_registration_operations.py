@@ -26,7 +26,9 @@ from azure.core.tracing.decorator_async import distributed_trace_async
 from azure.core.utils import case_insensitive_dict
 
 from ..._utils.serialization import Deserializer, Serializer
-from ...operations._pipeline_component_registration_operations import build_register_command_component_request
+from ...operations._pipeline_component_registration_operations import (  # pylint: disable=no-cross-package-private-import
+    build_register_command_component_request,
+)
 from .._configuration import AIProjectClientConfiguration
 
 JSON = MutableMapping[str, Any]
