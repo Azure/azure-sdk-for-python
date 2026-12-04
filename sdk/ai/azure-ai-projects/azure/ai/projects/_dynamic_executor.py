@@ -24,7 +24,6 @@ from .dsl import _ACTIVE_PIPELINE, _DynamicInputRef, _PipelineContext, _Port, _c
 _SUB_PIPELINE_PROPERTY = "azureml.pipelines.dynamicSubPipelineComponentId"
 _COMPONENT_HASH_PROPERTY = "client_component_hash"
 _FOUNDRY_FEATURES = {"Foundry-Features": "Jobs=V1Preview"}
-_TOKEN_SCOPE = "https://ai.azure.com/.default"
 _SETTING_NAMES = ("compute_id", "identity", "image", "instance_type")
 
 
@@ -63,7 +62,9 @@ def _compile(
     """
     if len(ports) != len(values):
         raise ValueError(f"Dynamic function '{function.__name__}' expected {len(ports)} inputs, got {len(values)}.")
-    context = _PipelineContext(settings["compute_id"], settings["image"], settings["identity"], settings["instance_type"])
+    context = _PipelineContext(
+        settings["compute_id"], settings["image"], settings["identity"], settings["instance_type"]
+    )
     references = {
         port.name: _DynamicInputRef(context, port.name, port.type, _CONVERSIONS[port.conversion](value))
         for port, value in zip(ports, values)
@@ -107,17 +108,19 @@ def _register(jobs_operations: Any, spec: Dict[str, Any], run_id: str) -> str:
     """
     spec_hash = hashlib.sha256(json.dumps(spec, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     name = "mldyn-" + hashlib.sha256(f"{run_id}\0{spec_hash}".encode("utf-8")).hexdigest()[:32]
-    registered = jobs_operations._component_registration._register_command_component(  # pylint: disable=protected-access
-        name=name,
-        version="1",
-        component={
-            "properties": {
-                "componentSpec": {**spec, "name": name, "version": "1"},
-                "isAnonymous": True,
-                "properties": {_COMPONENT_HASH_PROPERTY: spec_hash},
-            }
-        },
-        headers=dict(_FOUNDRY_FEATURES),
+    registered = (
+        jobs_operations._component_registration._register_command_component(  # pylint: disable=protected-access
+            name=name,
+            version="1",
+            component={
+                "properties": {
+                    "componentSpec": {**spec, "name": name, "version": "1"},
+                    "isAnonymous": True,
+                    "properties": {_COMPONENT_HASH_PROPERTY: spec_hash},
+                }
+            },
+            headers=dict(_FOUNDRY_FEATURES),
+        )
     )
     component_id = (registered or {}).get("id")
     if not isinstance(component_id, str) or not component_id.lower().endswith(f"/components/{name}/versions/1"):
@@ -132,9 +135,9 @@ def _write_run_history(properties: Dict[str, str]) -> None:
     :type properties: dict[str, str]
     """
     try:
-        import mlflow  # pylint: disable=import-outside-toplevel
-        from mlflow.tracking import MlflowClient  # pylint: disable=import-outside-toplevel
-        from mlflow.utils.rest_utils import http_request  # pylint: disable=import-outside-toplevel
+        import mlflow  # type: ignore  # pylint: disable=import-outside-toplevel
+        from mlflow.tracking import MlflowClient  # type: ignore  # pylint: disable=import-outside-toplevel
+        from mlflow.utils.rest_utils import http_request  # type: ignore  # pylint: disable=import-outside-toplevel
     except ImportError as error:
         raise ImportError(
             "Dynamic pipeline nodes need MLflow to record their compiled subgraph; "
@@ -160,7 +163,9 @@ def _create_client() -> Any:
 
     client_id = os.environ.get("DEFAULT_IDENTITY_CLIENT_ID")
     if not client_id:
-        raise RuntimeError("Dynamic pipeline nodes require a user-assigned managed identity (DEFAULT_IDENTITY_CLIENT_ID).")
+        raise RuntimeError(
+            "Dynamic pipeline nodes require a user-assigned managed identity (DEFAULT_IDENTITY_CLIENT_ID)."
+        )
     return AIProjectClient(endpoint=_project_endpoint(), credential=ManagedIdentityCredential(client_id=client_id))
 
 

@@ -197,6 +197,19 @@ class _PipelineContext:
         self.code_dirs: List[TemporaryDirectory] = []
         self.code_dirs_by_root: Dict[Path, TemporaryDirectory] = {}
 
+    def _source_command(self, source: _ComponentSource, function: str, ports: List[_Port], is_dynamic: bool) -> str:
+        if is_dynamic:
+            settings = {
+                "compute_id": self.compute_id,
+                "image": self.image,
+                "identity": self.identity,
+                "instance_type": self.instance_type,
+            }
+            encoded = base64.urlsafe_b64encode(json.dumps(settings, sort_keys=True).encode("utf-8")).decode("ascii")
+            return f"python -m {_DYNAMIC_EXECUTOR_MODULE} {encoded} {source.module} {function}"
+        port_spec = ",".join(f"{port.name}:{port.conversion}" for port in ports) or "-"
+        return f"python {_RUNNER_NAME} {source.module} {function} {port_spec}"
+
     def add(  # pylint: disable=too-many-statements
         self,
         func: Callable[..., Any],
@@ -205,7 +218,7 @@ class _PipelineContext:
         arguments: Dict[str, Any],
         source: Optional[_ComponentSource],
         pipeline_context: Optional["_PipelineContext"] = None,
-        dynamic: bool = False,
+        is_dynamic: bool = False,
     ) -> SimpleNamespace:
         name = func.__name__
         suffix = 2
@@ -276,22 +289,7 @@ class _PipelineContext:
                     code_dir = shared_code_dir
                 if not (Path(code_dir.name) / source.relative_file).is_file():
                     raise ValueError(f"Component '{func.__name__}' source file is excluded by its code ignore rules.")
-                if dynamic:
-                    settings = base64.urlsafe_b64encode(
-                        json.dumps(
-                            {
-                                "compute_id": self.compute_id,
-                                "image": self.image,
-                                "identity": self.identity,
-                                "instance_type": self.instance_type,
-                            },
-                            sort_keys=True,
-                        ).encode("utf-8")
-                    ).decode("ascii")
-                    command = f"python -m {_DYNAMIC_EXECUTOR_MODULE} {settings} {source.module} {func.__name__}"
-                else:
-                    port_spec = ",".join(f"{port.name}:{port.conversion}" for port in inputs + outputs) or "-"
-                    command = f"python {_RUNNER_NAME} {source.module} {func.__name__} {port_spec}"
+                command = self._source_command(source, func.__name__, inputs + outputs, is_dynamic)
                 if arguments_in_command:
                     command += " " + arguments_in_command
 
@@ -314,7 +312,7 @@ class _PipelineContext:
                 },
             )
             node = PipelineJob._command_node(name, job, self.compute_id)  # pylint: disable=protected-access
-            if dynamic:
+            if is_dynamic:
                 node["component"]["properties"] = {_DYNAMIC_PROPERTY: "true"}
         for port in inputs:
             if port.type not in _DATA_PORT_TYPES:
@@ -435,10 +433,12 @@ def dynamic(
         def invoke(**kwargs: Any) -> SimpleNamespace:
             context = _ACTIVE_PIPELINE.get()
             if context is None:
-                raise RuntimeError(f"Dynamic function '{source_func.__name__}' must be called inside a @pipeline function.")
+                raise RuntimeError(
+                    f"Dynamic function '{source_func.__name__}' must be called inside a @pipeline function."
+                )
             bound = input_signature.bind(**kwargs)
             bound.apply_defaults()
-            return context.add(source_func, inputs, [], dict(bound.arguments), source, dynamic=True)
+            return context.add(source_func, inputs, [], dict(bound.arguments), source, is_dynamic=True)
 
         return invoke
 

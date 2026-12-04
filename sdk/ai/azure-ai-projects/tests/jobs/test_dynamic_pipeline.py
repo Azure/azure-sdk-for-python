@@ -23,7 +23,7 @@ _IDENTITY = "/subscriptions/test/identities/dynamic"
 _IMAGE = "example.azurecr.io/dynamic:latest"
 _SETTINGS = {"compute_id": _COMPUTE, "identity": _IDENTITY, "image": _IMAGE, "instance_type": "Singularity.D4_v3"}
 
-_FLOW = f'''
+_FLOW = f"""
 from azure.ai.projects.dsl import component, dynamic, pipeline
 
 
@@ -62,7 +62,7 @@ def creates_nothing(shards: int) -> None:
 )
 def workflow(shards: int):
     fan_out(shards=shards)
-'''
+"""
 
 
 @pytest.fixture
