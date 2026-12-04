@@ -186,6 +186,8 @@ def _default_sampling_ratio(configurations):
     default_value = 1.0
     default_value_for_rate_limited_sampler = 5.0
     sampler_type = environ.get(OTEL_TRACES_SAMPLER)
+    if sampler_type is not None:
+        sampler_type = sampler_type.lower().strip()
     sampler_arg = environ.get(OTEL_TRACES_SAMPLER_ARG)
 
     # Handle rate-limited sampler

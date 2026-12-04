@@ -8,6 +8,7 @@
 
 ### Bugs Fixed
 
+- Normalize `OTEL_TRACES_SAMPLER` values to lowercase and trim surrounding whitespace
 - Accept the OpenTelemetry specification sampler names `traceidratio` and `parentbased_traceidratio` for
   `OTEL_TRACES_SAMPLER`. Previously they were rejected and tracing fell back to the Rate Limited sampler at
   5.0 traces per second.

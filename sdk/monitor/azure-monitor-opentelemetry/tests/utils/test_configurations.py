@@ -899,6 +899,44 @@ class TestConfigurations(TestCase):
         self.assertEqual(configurations["resource"].attributes, TEST_DEFAULT_RESOURCE.attributes)
         self.assertEqual(configurations["traces_per_second"], 5.0)
 
+    @patch.dict("os.environ", {OTEL_TRACES_SAMPLER_ARG: "0.25"}, clear=True)
+    @patch("opentelemetry.sdk.resources.Resource.create", return_value=TEST_DEFAULT_RESOURCE)
+    def test_get_configurations_env_vars_sampler_names(self, resource_create_mock):
+        test_cases = (
+            ("always_on", {"sampler_type": "always_on", "sampling_arg": 1.0}),
+            ("ALWAYS_ON", {"sampler_type": "always_on", "sampling_arg": 1.0}),
+            (" Always_Off ", {"sampler_type": "always_off", "sampling_arg": 0.0}),
+            (" \ttraceidratio\n", {"sampler_type": "traceidratio", "sampling_arg": 0.25}),
+            ("TraceIdRatio", {"sampler_type": "traceidratio", "sampling_arg": 0.25}),
+            ("TRACE_ID_RATIO", {"sampler_type": "trace_id_ratio", "sampling_arg": 0.25}),
+            ("ParentBased_Always_On", {"sampler_type": "parentbased_always_on", "sampling_arg": 1.0}),
+            (" PARENTBASED_ALWAYS_OFF ", {"sampler_type": "parentbased_always_off", "sampling_arg": 0.0}),
+            (" ParentBased_TraceIdRatio ", {"sampler_type": "parentbased_traceidratio", "sampling_arg": 0.25}),
+            ("PARENTBASED_TRACE_ID_RATIO", {"sampler_type": "parentbased_trace_id_ratio", "sampling_arg": 0.25}),
+            (" Microsoft.Rate_Limited ", {"traces_per_second": 0.25}),
+            ("MICROSOFT.FIXED_PERCENTAGE", {"sampling_ratio": 0.25}),
+            (" Microsoft.Fixed.Percentage ", {"sampling_ratio": 0.25}),
+            ("", {"traces_per_second": 5.0}),
+            (" \t\n", {"traces_per_second": 5.0}),
+            ("Not_A_Sampler", {"traces_per_second": 5.0}),
+            ("always on", {"traces_per_second": 5.0}),
+            ("ALWAYS_ ON", {"traces_per_second": 5.0}),
+            ("TRACE-ID-RATIO", {"traces_per_second": 5.0}),
+            ("traceidratio_extra", {"traces_per_second": 5.0}),
+            ("parentbased_ traceidratio", {"traces_per_second": 5.0}),
+            ("microsoft.fixed-percentage", {"traces_per_second": 5.0}),
+        )
+        for sampler_type, expected in test_cases:
+            with self.subTest(sampler=sampler_type):
+                environ[OTEL_TRACES_SAMPLER] = sampler_type
+                configurations = _get_configurations()
+
+                for key in ("sampler_type", "sampling_arg", "sampling_ratio", "traces_per_second"):
+                    if key in expected:
+                        self.assertEqual(configurations[key], expected[key])
+                    else:
+                        self.assertTrue(key not in configurations)
+
     # Tests for the _get_sampler_from_name function
     def test_get_sampler_from_name_always_on_off(self):
         self.assertIs(_get_sampler_from_name(ALWAYS_ON_SAMPLER, None), ALWAYS_ON)
