@@ -1,3 +1,11 @@
 {
-  "apiVersion": "2025-06-01"
+  "apiVersion": "2027-01-01-preview",
+  "apiVersions": {
+    "AttestationService": "2027-01-01-preview"
+  },
+  "commit": "1a58cc60c60ba8ce125c33286c21b5f148ce23b1",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/attestation/data-plane/Attestation",
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

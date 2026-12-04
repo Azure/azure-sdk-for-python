@@ -1,5 +1,13 @@
 # Release History
 
+## 1.1.0b1 (2026-12-04)
+
+skip changelog generation for data-plane package and please add changelog manually.
+
+### Features Added
+
+  - Package API versions: AttestationService: `2027-01-01-preview`.
+
 ## 1.1.0 (Unreleased)
 
 ### Features Added

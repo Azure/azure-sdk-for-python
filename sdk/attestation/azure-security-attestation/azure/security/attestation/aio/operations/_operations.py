@@ -27,9 +27,10 @@ from azure.core.rest import AsyncHttpResponse, HttpRequest
 from azure.core.tracing.decorator_async import distributed_trace_async
 from azure.core.utils import case_insensitive_dict
 
-from ... import models as _models
+from ... import models as _models, types as _types
 from ..._utils.model_base import SdkJSONEncoder, _deserialize
 from ..._utils.serialization import Deserializer, Serializer
+from ..._validation import api_version_validation
 from ...operations._operations import (
     build_attestation_attest_azure_guest_request,
     build_attestation_attest_open_enclave_request,
@@ -47,7 +48,7 @@ from ...operations._operations import (
     build_signing_certificates_get_request,
     build_tcb_baselines_get_request,
 )
-from .._configuration import AttestationClientConfiguration
+from .._configuration import AttestationServiceClientConfiguration
 
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, dict[str, Any]], Any]]
@@ -55,20 +56,20 @@ JSON = MutableMapping[str, Any]
 _Unset: Any = object()
 
 
-class PolicyOperations:
+class PolicyOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.security.attestation.aio.AttestationClient`'s
+        :class:`~azure.security.attestation.aio.AttestationServiceClient`'s
         :attr:`policy` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AttestationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: AttestationServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -110,6 +111,7 @@ class PolicyOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -127,7 +129,7 @@ class PolicyOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.PolicyResponse, response.json())
 
@@ -184,6 +186,7 @@ class PolicyOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -201,7 +204,7 @@ class PolicyOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.PolicyResponse, response.json())
 
@@ -214,11 +217,9 @@ class PolicyOperations:
     async def reset(
         self, attestation_type: Union[str, _models.AttestationType], policy_jws: str, **kwargs: Any
     ) -> _models.PolicyResponse:
-        """Resets the attestation policy for the specified tenant and reverts to the
-        default policy.
+        """Resets the attestation policy for the specified tenant and reverts to the default policy.
 
-        Resets the attestation policy for the specified tenant and reverts to the
-        default policy.
+        Resets the attestation policy for the specified tenant and reverts to the default policy.
 
         :param attestation_type: Specifies the trusted execution environment to be used to validate the
          evidence. Known values are: "SgxEnclave", "OpenEnclave", "AzureGuest", "SevSnpVm", "Tpm", and
@@ -259,6 +260,7 @@ class PolicyOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -276,7 +278,7 @@ class PolicyOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.PolicyResponse, response.json())
 
@@ -286,20 +288,20 @@ class PolicyOperations:
         return deserialized  # type: ignore
 
 
-class PolicyCertificatesOperations:
+class PolicyCertificatesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.security.attestation.aio.AttestationClient`'s
+        :class:`~azure.security.attestation.aio.AttestationServiceClient`'s
         :attr:`policy_certificates` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AttestationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: AttestationServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -337,6 +339,7 @@ class PolicyCertificatesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -354,7 +357,7 @@ class PolicyCertificatesOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.PolicyCertificatesResponse, response.json())
 
@@ -367,11 +370,9 @@ class PolicyCertificatesOperations:
     async def add(
         self, *, policy_certificate_to_add: str, content_type: str = "application/json", **kwargs: Any
     ) -> _models.PolicyCertificatesModifyResponse:
-        """Adds a new attestation policy certificate to the set of policy management
-        certificates.
+        """Adds a new attestation policy certificate to the set of policy management certificates.
 
-        Adds a new attestation policy certificate to the set of policy management
-        certificates.
+        Adds a new attestation policy certificate to the set of policy management certificates.
 
         :keyword policy_certificate_to_add: The certificate to add, as a string (e.g., PEM or JWK).
          Required.
@@ -387,16 +388,14 @@ class PolicyCertificatesOperations:
 
     @overload
     async def add(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AddRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.PolicyCertificatesModifyResponse:
-        """Adds a new attestation policy certificate to the set of policy management
-        certificates.
+        """Adds a new attestation policy certificate to the set of policy management certificates.
 
-        Adds a new attestation policy certificate to the set of policy management
-        certificates.
+        Adds a new attestation policy certificate to the set of policy management certificates.
 
         :param body: Required.
-        :type body: JSON
+        :type body: ~azure.security.attestation.types.AddRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -410,11 +409,9 @@ class PolicyCertificatesOperations:
     async def add(
         self, body: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.PolicyCertificatesModifyResponse:
-        """Adds a new attestation policy certificate to the set of policy management
-        certificates.
+        """Adds a new attestation policy certificate to the set of policy management certificates.
 
-        Adds a new attestation policy certificate to the set of policy management
-        certificates.
+        Adds a new attestation policy certificate to the set of policy management certificates.
 
         :param body: Required.
         :type body: IO[bytes]
@@ -429,16 +426,18 @@ class PolicyCertificatesOperations:
 
     @distributed_trace_async
     async def add(
-        self, body: Union[JSON, IO[bytes]] = _Unset, *, policy_certificate_to_add: str = _Unset, **kwargs: Any
+        self,
+        body: Union[JSON, _types.AddRequest, IO[bytes]] = _Unset,
+        *,
+        policy_certificate_to_add: str = _Unset,
+        **kwargs: Any
     ) -> _models.PolicyCertificatesModifyResponse:
-        """Adds a new attestation policy certificate to the set of policy management
-        certificates.
+        """Adds a new attestation policy certificate to the set of policy management certificates.
 
-        Adds a new attestation policy certificate to the set of policy management
-        certificates.
+        Adds a new attestation policy certificate to the set of policy management certificates.
 
-        :param body: Is either a JSON type or a IO[bytes] type. Required.
-        :type body: JSON or IO[bytes]
+        :param body: Is one of the following types: JSON, AddRequest, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.AddRequest or IO[bytes]
         :keyword policy_certificate_to_add: The certificate to add, as a string (e.g., PEM or JWK).
          Required.
         :paramtype policy_certificate_to_add: str
@@ -485,6 +484,7 @@ class PolicyCertificatesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -502,7 +502,7 @@ class PolicyCertificatesOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.PolicyCertificatesModifyResponse, response.json())
 
@@ -515,11 +515,11 @@ class PolicyCertificatesOperations:
     async def remove(
         self, *, policy_certificate_to_remove: str, content_type: str = "application/json", **kwargs: Any
     ) -> _models.PolicyCertificatesModifyResponse:
-        """Removes the specified policy management certificate. Note that the final policy
-        management certificate cannot be removed.
+        """Removes the specified policy management certificate. Note that the final policy management
+        certificate cannot be removed.
 
-        Removes the specified policy management certificate. Note that the final policy
-        management certificate cannot be removed.
+        Removes the specified policy management certificate. Note that the final policy management
+        certificate cannot be removed.
 
         :keyword policy_certificate_to_remove: The certificate to remove, as a string (e.g., PEM or
          JWK). Required.
@@ -535,16 +535,16 @@ class PolicyCertificatesOperations:
 
     @overload
     async def remove(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.RemoveRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.PolicyCertificatesModifyResponse:
-        """Removes the specified policy management certificate. Note that the final policy
-        management certificate cannot be removed.
+        """Removes the specified policy management certificate. Note that the final policy management
+        certificate cannot be removed.
 
-        Removes the specified policy management certificate. Note that the final policy
-        management certificate cannot be removed.
+        Removes the specified policy management certificate. Note that the final policy management
+        certificate cannot be removed.
 
         :param body: Required.
-        :type body: JSON
+        :type body: ~azure.security.attestation.types.RemoveRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -558,11 +558,11 @@ class PolicyCertificatesOperations:
     async def remove(
         self, body: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.PolicyCertificatesModifyResponse:
-        """Removes the specified policy management certificate. Note that the final policy
-        management certificate cannot be removed.
+        """Removes the specified policy management certificate. Note that the final policy management
+        certificate cannot be removed.
 
-        Removes the specified policy management certificate. Note that the final policy
-        management certificate cannot be removed.
+        Removes the specified policy management certificate. Note that the final policy management
+        certificate cannot be removed.
 
         :param body: Required.
         :type body: IO[bytes]
@@ -577,16 +577,20 @@ class PolicyCertificatesOperations:
 
     @distributed_trace_async
     async def remove(
-        self, body: Union[JSON, IO[bytes]] = _Unset, *, policy_certificate_to_remove: str = _Unset, **kwargs: Any
+        self,
+        body: Union[JSON, _types.RemoveRequest, IO[bytes]] = _Unset,
+        *,
+        policy_certificate_to_remove: str = _Unset,
+        **kwargs: Any
     ) -> _models.PolicyCertificatesModifyResponse:
-        """Removes the specified policy management certificate. Note that the final policy
-        management certificate cannot be removed.
+        """Removes the specified policy management certificate. Note that the final policy management
+        certificate cannot be removed.
 
-        Removes the specified policy management certificate. Note that the final policy
-        management certificate cannot be removed.
+        Removes the specified policy management certificate. Note that the final policy management
+        certificate cannot be removed.
 
-        :param body: Is either a JSON type or a IO[bytes] type. Required.
-        :type body: JSON or IO[bytes]
+        :param body: Is one of the following types: JSON, RemoveRequest, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.RemoveRequest or IO[bytes]
         :keyword policy_certificate_to_remove: The certificate to remove, as a string (e.g., PEM or
          JWK). Required.
         :paramtype policy_certificate_to_remove: str
@@ -633,6 +637,7 @@ class PolicyCertificatesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -650,7 +655,7 @@ class PolicyCertificatesOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.PolicyCertificatesModifyResponse, response.json())
 
@@ -660,20 +665,20 @@ class PolicyCertificatesOperations:
         return deserialized  # type: ignore
 
 
-class AttestationOperations:
+class AttestationOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.security.attestation.aio.AttestationClient`'s
+        :class:`~azure.security.attestation.aio.AttestationServiceClient`'s
         :attr:`attestation` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AttestationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: AttestationServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -691,8 +696,8 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
-        Processes an OpenEnclave report , producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an OpenEnclave report , producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -724,15 +729,15 @@ class AttestationOperations:
 
     @overload
     async def attest_open_enclave(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AttestOpenEnclaveRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
-        Processes an OpenEnclave report , producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an OpenEnclave report , producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :param body: Required.
-        :type body: JSON
+        :type body: ~azure.security.attestation.types.AttestOpenEnclaveRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -747,8 +752,8 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
-        Processes an OpenEnclave report , producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an OpenEnclave report , producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :param body: Required.
         :type body: IO[bytes]
@@ -763,7 +768,7 @@ class AttestationOperations:
     @distributed_trace_async
     async def attest_open_enclave(
         self,
-        body: Union[JSON, IO[bytes]] = _Unset,
+        body: Union[JSON, _types.AttestOpenEnclaveRequest, IO[bytes]] = _Unset,
         *,
         report: Optional[bytes] = None,
         runtime_data: Optional[_models.RuntimeData] = None,
@@ -774,11 +779,11 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
-        Processes an OpenEnclave report , producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an OpenEnclave report , producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
-        :param body: Is either a JSON type or a IO[bytes] type. Required.
-        :type body: JSON or IO[bytes]
+        :param body: Is one of the following types: JSON, AttestOpenEnclaveRequest, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.AttestOpenEnclaveRequest or IO[bytes]
         :keyword report: OpenEnclave report from the enclave to be attested. Default value is None.
         :paramtype report: bytes
         :keyword runtime_data: Runtime data provided by the enclave at the time of report generation.
@@ -845,6 +850,7 @@ class AttestationOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -862,7 +868,7 @@ class AttestationOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AttestationResponse, response.json())
 
@@ -885,8 +891,8 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
-        Processes an SGX enclave quote, producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an SGX enclave quote, producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -918,15 +924,15 @@ class AttestationOperations:
 
     @overload
     async def attest_sgx_enclave(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AttestSgxEnclaveRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
-        Processes an SGX enclave quote, producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an SGX enclave quote, producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :param body: Required.
-        :type body: JSON
+        :type body: ~azure.security.attestation.types.AttestSgxEnclaveRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -941,8 +947,8 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
-        Processes an SGX enclave quote, producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an SGX enclave quote, producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :param body: Required.
         :type body: IO[bytes]
@@ -957,7 +963,7 @@ class AttestationOperations:
     @distributed_trace_async
     async def attest_sgx_enclave(
         self,
-        body: Union[JSON, IO[bytes]] = _Unset,
+        body: Union[JSON, _types.AttestSgxEnclaveRequest, IO[bytes]] = _Unset,
         *,
         quote: Optional[bytes] = None,
         runtime_data: Optional[_models.RuntimeData] = None,
@@ -968,11 +974,11 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SGX enclave.
 
-        Processes an SGX enclave quote, producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an SGX enclave quote, producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
-        :param body: Is either a JSON type or a IO[bytes] type. Required.
-        :type body: JSON or IO[bytes]
+        :param body: Is one of the following types: JSON, AttestSgxEnclaveRequest, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.AttestSgxEnclaveRequest or IO[bytes]
         :keyword quote: Quote of the enclave to be attested. Default value is None.
         :paramtype quote: bytes
         :keyword runtime_data: Runtime data provided by the enclave at the time of quote generation.
@@ -1039,6 +1045,7 @@ class AttestationOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1056,7 +1063,7 @@ class AttestationOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AttestationResponse, response.json())
 
@@ -1071,8 +1078,8 @@ class AttestationOperations:
     ) -> _models.SealedAttestationResponse:
         """Attest to an Azure Guest VM.
 
-        Processes an Azure Guest TCG Log, producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an Azure Guest TCG Log, producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1089,15 +1096,15 @@ class AttestationOperations:
 
     @overload
     async def attest_azure_guest(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AttestAzureGuestRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.SealedAttestationResponse:
         """Attest to an Azure Guest VM.
 
-        Processes an Azure Guest TCG Log, producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an Azure Guest TCG Log, producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :param body: Required.
-        :type body: JSON
+        :type body: ~azure.security.attestation.types.AttestAzureGuestRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1113,8 +1120,8 @@ class AttestationOperations:
     ) -> _models.SealedAttestationResponse:
         """Attest to an Azure Guest VM.
 
-        Processes an Azure Guest TCG Log, producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an Azure Guest TCG Log, producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
         :param body: Required.
         :type body: IO[bytes]
@@ -1129,15 +1136,19 @@ class AttestationOperations:
 
     @distributed_trace_async
     async def attest_azure_guest(
-        self, body: Union[JSON, IO[bytes]] = _Unset, *, attestation_info: Optional[str] = None, **kwargs: Any
+        self,
+        body: Union[JSON, _types.AttestAzureGuestRequest, IO[bytes]] = _Unset,
+        *,
+        attestation_info: Optional[str] = None,
+        **kwargs: Any
     ) -> _models.SealedAttestationResponse:
         """Attest to an Azure Guest VM.
 
-        Processes an Azure Guest TCG Log, producing an artifact. The type of artifact
-        produced is dependent upon attestation policy.
+        Processes an Azure Guest TCG Log, producing an artifact. The type of artifact produced is
+        dependent upon attestation policy.
 
-        :param body: Is either a JSON type or a IO[bytes] type. Required.
-        :type body: JSON or IO[bytes]
+        :param body: Is one of the following types: JSON, AttestAzureGuestRequest, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.AttestAzureGuestRequest or IO[bytes]
         :keyword attestation_info: Attestation client information containing all artifacts required for
          Guest
          Attestation. Default value is None.
@@ -1183,6 +1194,7 @@ class AttestationOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1200,7 +1212,7 @@ class AttestationOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.SealedAttestationResponse, response.json())
 
@@ -1215,9 +1227,8 @@ class AttestationOperations:
     ) -> _models.TpmAttestationResponse:
         """Attest a Virtualization-based Security (VBS) enclave.
 
-        Processes attestation evidence from a VBS enclave, producing an attestation
-        result. The attestation result produced is dependent upon the attestation
-        policy.
+        Processes attestation evidence from a VBS enclave, producing an attestation result. The
+        attestation result produced is dependent upon the attestation policy.
 
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1231,16 +1242,15 @@ class AttestationOperations:
 
     @overload
     async def attest_tpm(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AttestTpmRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.TpmAttestationResponse:
         """Attest a Virtualization-based Security (VBS) enclave.
 
-        Processes attestation evidence from a VBS enclave, producing an attestation
-        result. The attestation result produced is dependent upon the attestation
-        policy.
+        Processes attestation evidence from a VBS enclave, producing an attestation result. The
+        attestation result produced is dependent upon the attestation policy.
 
         :param body: Required.
-        :type body: JSON
+        :type body: ~azure.security.attestation.types.AttestTpmRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1255,9 +1265,8 @@ class AttestationOperations:
     ) -> _models.TpmAttestationResponse:
         """Attest a Virtualization-based Security (VBS) enclave.
 
-        Processes attestation evidence from a VBS enclave, producing an attestation
-        result. The attestation result produced is dependent upon the attestation
-        policy.
+        Processes attestation evidence from a VBS enclave, producing an attestation result. The
+        attestation result produced is dependent upon the attestation policy.
 
         :param body: Required.
         :type body: IO[bytes]
@@ -1271,16 +1280,19 @@ class AttestationOperations:
 
     @distributed_trace_async
     async def attest_tpm(
-        self, body: Union[JSON, IO[bytes]] = _Unset, *, data: Optional[bytes] = None, **kwargs: Any
+        self,
+        body: Union[JSON, _types.AttestTpmRequest, IO[bytes]] = _Unset,
+        *,
+        data: Optional[bytes] = None,
+        **kwargs: Any
     ) -> _models.TpmAttestationResponse:
         """Attest a Virtualization-based Security (VBS) enclave.
 
-        Processes attestation evidence from a VBS enclave, producing an attestation
-        result. The attestation result produced is dependent upon the attestation
-        policy.
+        Processes attestation evidence from a VBS enclave, producing an attestation result. The
+        attestation result produced is dependent upon the attestation policy.
 
-        :param body: Is either a JSON type or a IO[bytes] type. Required.
-        :type body: JSON or IO[bytes]
+        :param body: Is one of the following types: JSON, AttestTpmRequest, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.AttestTpmRequest or IO[bytes]
         :keyword data: Protocol data containing artifacts for attestation. Default value is None.
         :paramtype data: bytes
         :return: TpmAttestationResponse. The TpmAttestationResponse is compatible with MutableMapping
@@ -1323,6 +1335,7 @@ class AttestationOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1340,7 +1353,7 @@ class AttestationOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.TpmAttestationResponse, response.json())
 
@@ -1363,8 +1376,8 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SEV SNP Virtual Machine.
 
-        Processes a SEV SNP Boot chain. The type of artifact produced is dependent upon
-        attestation policy.
+        Processes a SEV SNP Boot chain. The type of artifact produced is dependent upon attestation
+        policy.
 
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1395,15 +1408,15 @@ class AttestationOperations:
 
     @overload
     async def attest_sev_snp_vm(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AttestSevSnpVmRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.AttestationResponse:
         """Attest to an SEV SNP Virtual Machine.
 
-        Processes a SEV SNP Boot chain. The type of artifact produced is dependent upon
-        attestation policy.
+        Processes a SEV SNP Boot chain. The type of artifact produced is dependent upon attestation
+        policy.
 
         :param body: Required.
-        :type body: JSON
+        :type body: ~azure.security.attestation.types.AttestSevSnpVmRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1418,8 +1431,8 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SEV SNP Virtual Machine.
 
-        Processes a SEV SNP Boot chain. The type of artifact produced is dependent upon
-        attestation policy.
+        Processes a SEV SNP Boot chain. The type of artifact produced is dependent upon attestation
+        policy.
 
         :param body: Required.
         :type body: IO[bytes]
@@ -1434,7 +1447,7 @@ class AttestationOperations:
     @distributed_trace_async
     async def attest_sev_snp_vm(
         self,
-        body: Union[JSON, IO[bytes]] = _Unset,
+        body: Union[JSON, _types.AttestSevSnpVmRequest, IO[bytes]] = _Unset,
         *,
         report: Optional[str] = None,
         runtime_data: Optional[_models.RuntimeData] = None,
@@ -1445,11 +1458,11 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to an SEV SNP Virtual Machine.
 
-        Processes a SEV SNP Boot chain. The type of artifact produced is dependent upon
-        attestation policy.
+        Processes a SEV SNP Boot chain. The type of artifact produced is dependent upon attestation
+        policy.
 
-        :param body: Is either a JSON type or a IO[bytes] type. Required.
-        :type body: JSON or IO[bytes]
+        :param body: Is one of the following types: JSON, AttestSevSnpVmRequest, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.AttestSevSnpVmRequest or IO[bytes]
         :keyword report: Hardware rooted report of the virtual machine being attested along with the
          signing certificate chain and optionally, additional endorsements. Default value is None.
         :paramtype report: str
@@ -1515,6 +1528,7 @@ class AttestationOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1532,7 +1546,7 @@ class AttestationOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AttestationResponse, response.json())
 
@@ -1554,8 +1568,8 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to a TDX Virtual Machine.
 
-        Processes an TDX quote, producing an artifact. The type of artifact produced is
-        dependent upon attestation policy.
+        Processes an TDX quote, producing an artifact. The type of artifact produced is dependent upon
+        attestation policy.
 
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1582,15 +1596,15 @@ class AttestationOperations:
 
     @overload
     async def attest_tdx_vm(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.AttestTdxVmRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.AttestationResponse:
         """Attest to a TDX Virtual Machine.
 
-        Processes an TDX quote, producing an artifact. The type of artifact produced is
-        dependent upon attestation policy.
+        Processes an TDX quote, producing an artifact. The type of artifact produced is dependent upon
+        attestation policy.
 
         :param body: Required.
-        :type body: JSON
+        :type body: ~azure.security.attestation.types.AttestTdxVmRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1605,8 +1619,8 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to a TDX Virtual Machine.
 
-        Processes an TDX quote, producing an artifact. The type of artifact produced is
-        dependent upon attestation policy.
+        Processes an TDX quote, producing an artifact. The type of artifact produced is dependent upon
+        attestation policy.
 
         :param body: Required.
         :type body: IO[bytes]
@@ -1621,7 +1635,7 @@ class AttestationOperations:
     @distributed_trace_async
     async def attest_tdx_vm(
         self,
-        body: Union[JSON, IO[bytes]] = _Unset,
+        body: Union[JSON, _types.AttestTdxVmRequest, IO[bytes]] = _Unset,
         *,
         quote: Optional[bytes] = None,
         runtime_data: Optional[_models.RuntimeData] = None,
@@ -1631,11 +1645,11 @@ class AttestationOperations:
     ) -> _models.AttestationResponse:
         """Attest to a TDX Virtual Machine.
 
-        Processes an TDX quote, producing an artifact. The type of artifact produced is
-        dependent upon attestation policy.
+        Processes an TDX quote, producing an artifact. The type of artifact produced is dependent upon
+        attestation policy.
 
-        :param body: Is either a JSON type or a IO[bytes] type. Required.
-        :type body: JSON or IO[bytes]
+        :param body: Is one of the following types: JSON, AttestTdxVmRequest, IO[bytes] Required.
+        :type body: JSON or ~azure.security.attestation.types.AttestTdxVmRequest or IO[bytes]
         :keyword quote: Quote of the TDX virtual machine to be attested. Default value is None.
         :paramtype quote: bytes
         :keyword runtime_data: Runtime data provided by the enclave at the time of quote generation.
@@ -1691,6 +1705,7 @@ class AttestationOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1708,7 +1723,7 @@ class AttestationOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.AttestationResponse, response.json())
 
@@ -1718,39 +1733,49 @@ class AttestationOperations:
         return deserialized  # type: ignore
 
 
-class TcbBaselinesOperations:
+class TcbBaselinesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.security.attestation.aio.AttestationClient`'s
+        :class:`~azure.security.attestation.aio.AttestationServiceClient`'s
         :attr:`tcb_baselines` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AttestationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: AttestationServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
     @distributed_trace_async
+    @api_version_validation(
+        params_added_on={"2027-01-01-preview": ["baseline_version"]},
+        api_versions_list=["2025-06-01", "2027-01-01-preview"],
+    )
     async def get(
-        self, attestation_type: Union[str, _models.AttestationType], **kwargs: Any
+        self,
+        attestation_type: Union[str, _models.AttestationType],
+        *,
+        baseline_version: Optional[str] = None,
+        **kwargs: Any
     ) -> _models.TcbBaselineResult:
-        """Retrieves a list of all Azure supported baseline details for the a TEE type
-        along with an indication of which one is in enforced for the attestation
-        provider.
+        """Retrieves a list of all Azure supported baseline details for the a TEE type along with an
+        indication of which one is in enforced for the attestation provider.
 
-        Retrieves a list of all Azure supported baseline details for the a TEE type
-        along with an indication of which one is in enforced for the attestation
-        provider.
+        Retrieves a list of all Azure supported baseline details for the a TEE type along with an
+        indication of which one is in enforced for the attestation provider.
 
         :param attestation_type: Specifies the trusted execution environment to be used to validate the
          evidence. Known values are: "SgxEnclave", "OpenEnclave", "AzureGuest", "SevSnpVm", "Tpm", and
          "TdxVm". Required.
         :type attestation_type: str or ~azure.security.attestation.models.AttestationType
+        :keyword baseline_version: When specified, returns only the TCB baseline with this version.
+         When
+         omitted, all baselines are returned. Default value is None.
+        :paramtype baseline_version: str
         :return: TcbBaselineResult. The TcbBaselineResult is compatible with MutableMapping
         :rtype: ~azure.security.attestation.models.TcbBaselineResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -1770,6 +1795,7 @@ class TcbBaselinesOperations:
 
         _request = build_tcb_baselines_get_request(
             attestation_type=attestation_type,
+            baseline_version=baseline_version,
             api_version=self._config.api_version,
             headers=_headers,
             params=_params,
@@ -1779,6 +1805,7 @@ class TcbBaselinesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1796,7 +1823,7 @@ class TcbBaselinesOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.TcbBaselineResult, response.json())
 
@@ -1806,20 +1833,20 @@ class TcbBaselinesOperations:
         return deserialized  # type: ignore
 
 
-class SigningCertificatesOperations:
+class SigningCertificatesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.security.attestation.aio.AttestationClient`'s
+        :class:`~azure.security.attestation.aio.AttestationServiceClient`'s
         :attr:`signing_certificates` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AttestationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: AttestationServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1856,6 +1883,7 @@ class SigningCertificatesOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1876,7 +1904,7 @@ class SigningCertificatesOperations:
         response_headers["content-type"] = self._deserialize("str", response.headers.get("content-type"))
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.JsonWebKeySet, response.json())
 
@@ -1886,20 +1914,20 @@ class SigningCertificatesOperations:
         return deserialized  # type: ignore
 
 
-class MetadataConfigurationOperations:
+class MetadataConfigurationOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.security.attestation.aio.AttestationClient`'s
+        :class:`~azure.security.attestation.aio.AttestationServiceClient`'s
         :attr:`metadata_configuration` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: AttestationClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: AttestationServiceClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1907,8 +1935,7 @@ class MetadataConfigurationOperations:
     async def get(self, **kwargs: Any) -> _models.OpenIDConfigurationResponse:
         """Retrieves the OpenID Configuration data for the Azure Attestation Service.
 
-        Retrieves metadata about the attestation signing keys in use by the attestation
-        service.
+        Retrieves metadata about the attestation signing keys in use by the attestation service.
 
         :return: OpenIDConfigurationResponse. The OpenIDConfigurationResponse is compatible with
          MutableMapping
@@ -1938,6 +1965,7 @@ class MetadataConfigurationOperations:
         }
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
+        _decompress = kwargs.pop("decompress", True)
         _stream = kwargs.pop("stream", False)
         pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
@@ -1955,7 +1983,7 @@ class MetadataConfigurationOperations:
             raise HttpResponseError(response=response)
 
         if _stream:
-            deserialized = response.iter_bytes()
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
             deserialized = _deserialize(_models.OpenIDConfigurationResponse, response.json())
 
