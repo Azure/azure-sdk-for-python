@@ -1139,7 +1139,7 @@ async def test_dsl_nested_pipeline_resolves_code_and_cleans_all_submission_paths
         assert len(requests) == 1
         request = requests[0]
         assert request.method == "PUT"
-        assert urlparse(request.url).path.endswith(f"/{surface}/nested")
+        assert urlparse(request.url).path.endswith("/jobs/nested")
         assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
         assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
         properties = json.loads(request.body)["properties"]
