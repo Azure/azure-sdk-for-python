@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import threading
 import time
 import uuid
@@ -14,6 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from .._private_files import PrivateDirectory
 from ._errors import (
     FoundryStorageConflictError,
     FoundryStorageNotFoundError,
@@ -125,8 +125,8 @@ class LocalStateStoreBackend:
         with self._lock:
             document = self._read()
             store_id = document["store"]["id"] if document is not None else None
-            if self._path.exists():
-                self._path.unlink()
+            with PrivateDirectory(self._path.parent, managed_root=self._path.parent) as directory:
+                directory.unlink(self._path.name)
             return DeletedStateStore(
                 {
                     "id": store_id,
@@ -277,21 +277,15 @@ class LocalStateStoreBackend:
         self._tags = dict(store.get("tags") or {})
 
     def _read(self) -> dict[str, Any] | None:
-        if not self._path.exists():
+        try:
+            with PrivateDirectory(self._path.parent, managed_root=self._path.parent) as directory:
+                return json.loads(directory.read_text(self._path.name))
+        except FileNotFoundError:
             return None
-        return json.loads(self._path.read_text(encoding="utf-8"))
 
     def _write(self, document: dict[str, Any]) -> None:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self._path.with_name(f".{self._path.name}.{uuid.uuid4().hex}.tmp")
-        try:
-            temporary.write_text(
-                json.dumps(document, indent=2, sort_keys=True), encoding="utf-8"
-            )
-            os.replace(temporary, self._path)
-        finally:
-            if temporary.exists():
-                temporary.unlink()
+        with PrivateDirectory(self._path.parent, managed_root=self._path.parent) as directory:
+            directory.write_text(self._path.name, json.dumps(document, indent=2, sort_keys=True))
 
     def _new_item(
         self,

@@ -10,6 +10,10 @@ of work could plausibly outlive the request that started it (long
 LLM calls, multi-step tool chains, multi-message conversations), you
 want this.
 
+For local task persistence, see
+[local filesystem security](state-store-guide.md#local-filesystem-security)
+for storage directory requirements, POSIX permissions, and Windows ACL configuration.
+
 ---
 
 ## 1. Why

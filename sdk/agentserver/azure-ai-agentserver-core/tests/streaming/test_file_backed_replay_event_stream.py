@@ -394,7 +394,7 @@ class TestRehydrationResourceCleanup:
             rehydrate(owner)
 
         def denied_close(descriptor):
-            if active and artifact == "descriptor" and descriptor == owners[0]._lock_fd:
+            if active and artifact == "descriptor" and owners and descriptor == owners[0]._lock_fd:
                 raise cleanup_error
             close_descriptor(descriptor)
 
@@ -411,7 +411,7 @@ class TestRehydrationResourceCleanup:
         with monkeypatch.context() as patch:
             patch.setattr(FileBackedReplayEventStream, "_rehydrate", observe)
             patch.setattr(_concrete.os, "close", denied_close)
-            patch.setattr(Path, "unlink", denied_unlink)
+            patch.setattr(_concrete, "_unlink_private", denied_unlink)
             with pytest.raises(PermissionError) as caught:
                 if operation == "direct":
                     FileBackedReplayEventStream(path=path, cursor_fn=failed)
@@ -499,7 +499,7 @@ class TestRehydrationResourceCleanup:
         registry = _StreamsRegistry()
         registry.use_file_backed_replay(storage_dir=tmp_path, cursor_fn=failed)
         with monkeypatch.context() as patch:
-            patch.setattr(Path, "unlink", denied)
+            patch.setattr(_concrete, "_unlink_private", denied)
             with pytest.raises(PermissionError):
                 await registry.get("constructor-owner")
         owner = registry._slots["constructor-owner"]
@@ -594,7 +594,7 @@ class TestFileLifecycleOrdering:
             replace(source, destination)
 
         monkeypatch.setattr(FileBackedReplayEventStream, "_rehydrate", observe)
-        monkeypatch.setattr(_concrete.os, "replace", commit)
+        monkeypatch.setattr(_concrete, "_replace_private", commit)
         first = FileBackedReplayEventStream(path=path, cursor_fn=cursor, ttl_seconds=10)
         try:
             assert cursors == [record["payload"]["cursor"] for record in expired] + [3]
@@ -692,7 +692,7 @@ class TestFileLifecycleOrdering:
 
         try:
             with monkeypatch.context() as patch:
-                patch.setattr(Path, "unlink", remove)
+                patch.setattr(_concrete, "_unlink_private", remove)
                 await stream._on_delete()
         finally:
             stream._file = original
@@ -711,6 +711,8 @@ class TestFileLifecycleOrdering:
     @pytest.mark.skipif(not hasattr(os, "fork"), reason="inode-lock waiter regression requires POSIX")
     @pytest.mark.parametrize("timing", ["before-unlink", "after-unlink", "after-release", "after-replacement"])
     async def test_cross_process_delayed_open_cannot_acknowledge_a_deleted_inode(self, tmp_path, monkeypatch, timing):
+        from azure.ai.agentserver.core.streaming import _concrete
+
         path = tmp_path / "delayed-writer.jsonl"
         stream = FileBackedReplayEventStream(path=path)
         await stream.emit({"n": "owner"})
@@ -749,7 +751,7 @@ class TestFileLifecycleOrdering:
             assert parent.poll(10), "delayed writer did not open the old inode"
             assert parent.recv() == "opened"
             with monkeypatch.context() as patch:
-                patch.setattr(Path, "unlink", remove)
+                patch.setattr(_concrete, "_unlink_private", remove)
                 patch.setattr(stream, "_cleanup_locks", release)
                 await stream._on_delete()
             process.join(10)
@@ -820,7 +822,7 @@ class TestFileLifecycleOrdering:
 
         try:
             with monkeypatch.context() as patch:
-                patch.setattr(Path, "unlink", remove)
+                patch.setattr(_concrete, "_unlink_private", remove)
                 patch.setattr(_concrete.os, "close", close)
                 for _ in range(2):
                     with pytest.raises(failure) as caught:
@@ -1002,7 +1004,7 @@ class TestCompactionPreservesPostCompactionWrites:
             replace(source, destination)
             Path(destination).unlink()
 
-        monkeypatch.setattr(_concrete.os, "replace", remove_after_replace)
+        monkeypatch.setattr(_concrete, "_replace_private", remove_after_replace)
         try:
             with pytest.raises(FileNotFoundError):
                 stream._compact_on_disk()
@@ -1044,8 +1046,8 @@ class TestCompactionPreservesPostCompactionWrites:
 
         try:
             with monkeypatch.context() as patch:
-                patch.setattr(_concrete.os, "replace", commit)
-                patch.setattr(_concrete, "open", failed_open, raising=False)
+                patch.setattr(_concrete, "_replace_private", commit)
+                patch.setattr(_concrete, "_open_private", failed_open)
                 with pytest.raises(failure) as caught:
                     stream._compact_on_disk()
                 assert caught.value is primary
@@ -1088,7 +1090,7 @@ class TestCompactionPreservesPostCompactionWrites:
             if stage == "serialize":
                 patch.setattr(stream, "_serialize", failed)
             else:
-                patch.setattr(_concrete.os, "replace", failed)
+                patch.setattr(_concrete, "_replace_private", failed)
             stream._compact_on_disk()
             assert stream._file is original_handle
             assert not original_handle.closed
@@ -1120,8 +1122,8 @@ class TestCompactionPreservesPostCompactionWrites:
             return open_file(candidate, mode)
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete.os, "replace", commit)
-            patch.setattr(_concrete, "open", failed_open, raising=False)
+            patch.setattr(_concrete, "_replace_private", commit)
+            patch.setattr(_concrete, "_open_private", failed_open)
             with pytest.raises(PermissionError):
                 stream._compact_on_disk()
         foreign = FileBackedReplayEventStream(path=path)
@@ -1168,8 +1170,8 @@ class TestCompactionPreservesPostCompactionWrites:
             return handle
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete.os, "replace", commit)
-            patch.setattr(_concrete, "open", tracked_open, raising=False)
+            patch.setattr(_concrete, "_replace_private", commit)
+            patch.setattr(_concrete, "_open_private", tracked_open)
             with pytest.raises(BlockingIOError) as caught:
                 stream._compact_on_disk()
             assert caught.value is primary
@@ -1228,8 +1230,8 @@ class TestCompactionPreservesPostCompactionWrites:
             return handle
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete.os, "replace", commit)
-            patch.setattr(_concrete, "open", tracked_open, raising=False)
+            patch.setattr(_concrete, "_replace_private", commit)
+            patch.setattr(_concrete, "_open_private", tracked_open)
             with pytest.raises(PermissionError) as caught:
                 stream._compact_on_disk()
             assert caught.value is cleanup_error
@@ -1318,8 +1320,8 @@ class TestCompactionPreservesPostCompactionWrites:
             return handle
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete.os, "replace", commit)
-            patch.setattr(_concrete, "open", tracked_open, raising=False)
+            patch.setattr(_concrete, "_replace_private", commit)
+            patch.setattr(_concrete, "_open_private", tracked_open)
             with pytest.raises(OSError) as caught:
                 stream._compact_on_disk()
             assert caught.value is primary
@@ -1353,8 +1355,8 @@ class TestCompactionPreservesPostCompactionWrites:
             return unlink(candidate, *args, **kwargs)
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete.os, "replace", failed_replace)
-            patch.setattr(Path, "unlink", denied_unlink)
+            patch.setattr(_concrete, "_replace_private", failed_replace)
+            patch.setattr(_concrete, "_unlink_private", denied_unlink)
             with pytest.raises(PermissionError) as caught:
                 stream._compact_on_disk()
             assert caught.value is cleanup_error
@@ -1389,8 +1391,8 @@ class TestCompactionPreservesPostCompactionWrites:
             return open_file(candidate, mode)
 
         with monkeypatch.context() as patch:
-            patch.setattr(_concrete.os, "replace", commit)
-            patch.setattr(_concrete, "open", failed_open, raising=False)
+            patch.setattr(_concrete, "_replace_private", commit)
+            patch.setattr(_concrete, "_open_private", failed_open)
             with pytest.raises(PermissionError):
                 stream._compact_on_disk()
         unlink = Path.unlink
@@ -1408,7 +1410,7 @@ class TestCompactionPreservesPostCompactionWrites:
 
         with monkeypatch.context() as patch:
             if disruption == "lock":
-                patch.setattr(Path, "unlink", denied)
+                patch.setattr(_concrete, "_unlink_private", denied)
                 with pytest.raises(PermissionError):
                     await stream._on_delete()
                 owner = stream._deletion_owner
@@ -1455,7 +1457,7 @@ class TestCompactionPreservesPostCompactionWrites:
             replace(source, destination)
             Path(destination).unlink()
 
-        monkeypatch.setattr(_concrete.os, "replace", remove)
+        monkeypatch.setattr(_concrete, "_replace_private", remove)
         with pytest.raises(FileNotFoundError):
             stream._compact_on_disk()
         assert old_handle.closed

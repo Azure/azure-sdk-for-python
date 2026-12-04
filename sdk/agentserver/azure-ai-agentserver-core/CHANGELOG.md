@@ -1,5 +1,13 @@
 # Release History
 
+## Unreleased
+
+### Bugs Fixed
+
+- Restricted local state, task, and replay files (including temporary and lock
+  files) to owner-only POSIX access. Reject unsafe links and ownership instead
+  of following them when opening local persistence.
+
 ## 2.4.0b1 (2026-12-02)
 
 ### Features Added
