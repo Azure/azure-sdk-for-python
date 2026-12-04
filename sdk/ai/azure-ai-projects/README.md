@@ -192,7 +192,14 @@ then connect its exported outputs through `stage.outputs.<name>` just like comma
 outputs. The nested graph is preserved, not flattened; its commands bind to their own
 pipeline inputs and exported outputs. See the [nested pipeline sample](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/jobs/sample_pipeline_nested.py).
 If the nested decorator selects a different compute resource ID, its Pipeline invocation retains that selection instead of inheriting the parent default.
-Submission requires a service version supporting inline Pipeline component registration.
+
+Submission uploads local Code first, then registers each top-level inline Command component
+using its existing name and version. The submitted graph contains the service's opaque
+`componentId`; the authored component remains reusable. Registration errors prevent job
+submission, with no inline fallback or default GET. Existing registered references are
+preserved. This requires the project's Component PUT route for `2026-01-15-preview`
+to be deployed and authorized; Commands inside nested Pipeline
+components are submitted inline, and nested Pipeline component registration is not supported.
 
 See the [two-component Python sample](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/jobs/sample_pipeline_dsl.py) for a producer and
 consumer connected through a mounted file. Each function body is packaged into a separate Code

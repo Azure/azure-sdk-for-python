@@ -17,6 +17,9 @@ from azure.core.tracing.decorator import distributed_trace
 from .._configuration import AIProjectClientConfiguration
 from ._operations import BetaJobsOperations as _GeneratedJobsOperations
 from ._operations import PipelineJobsOperations as _GeneratedPipelineJobsOperations
+from ._pipeline_component_registration_operations import (
+    PipelineComponentRegistrationOperations as _GeneratedComponentRegistrationOperations,
+)
 from ._patch_datasets import DatasetsOperations
 from ._patch_jobs import JobsOperations as _BetaJobsOperations
 from ..models._enums import JobType, ListViewType, _FoundryFeaturesOptInKeys
@@ -53,6 +56,9 @@ class PipelineJobsOperations(_GeneratedPipelineJobsOperations):
         self._datasets = DatasetsOperations(
             self._client, original_config, self._serialize, self._deserialize
         )
+        self._component_registration = _GeneratedComponentRegistrationOperations(
+            self._client, original_config, self._serialize, self._deserialize
+        )
 
     # Reuse /jobs transport without exposing its Command-only methods on this facade.
     def _resolve_asset_uri(
@@ -63,8 +69,8 @@ class PipelineJobsOperations(_GeneratedPipelineJobsOperations):
     ) -> str:
         return _BetaJobsOperations._resolve_asset_uri(self, uri, dataset_name, base_path)  # type: ignore[arg-type]
 
-    def _resolve_pipeline_code(self, name: str, job: PipelineJob) -> None:
-        _BetaJobsOperations._resolve_pipeline_code(self, name, job)  # type: ignore[arg-type]
+    def _resolve_pipeline_code(self, name: str, job: PipelineJob) -> PipelineJob:
+        return _BetaJobsOperations._resolve_pipeline_code(self, name, job)  # type: ignore[arg-type]
 
     def _inject_preview_header(self, kwargs: dict) -> None:
         _BetaJobsOperations._inject_preview_header(self, kwargs)  # type: ignore[arg-type]
@@ -180,7 +186,7 @@ class PipelineJobsOperations(_GeneratedPipelineJobsOperations):
         if not isinstance(job, PipelineJob):
             raise TypeError("job must be a PipelineJob")
 
-        self._resolve_pipeline_code(name, job)
+        job = self._resolve_pipeline_code(name, job)
         self._inject_preview_header(kwargs)
         _logger.debug(
             "[PipelineJobsOperations] Submitting PipelineJob '%s' with %d graph node(s) through /jobs.",
