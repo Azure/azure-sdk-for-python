@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
 
+import re
 from logging import Logger
 from typing import Any, Dict, Final, Optional, Set, Union, cast
 from threading import Lock
@@ -14,12 +15,19 @@ from azure.ai.evaluation._exceptions import ErrorBlame, ErrorCategory, ErrorTarg
 from azure.ai.evaluation._http_utils import HttpPipeline, get_http_client
 from azure.ai.evaluation._azure._token_manager import AzureMLTokenManager
 from azure.ai.evaluation._constants import TokenScope
+from ._envs import _DEFAULT_AZURE_ENV_NAME, _KNOWN_AZURE_ENVIRONMENTS
 from ._models import BlobStoreInfo, Workspace
 
 
 API_VERSION: Final[str] = "2024-07-01-preview"
 QUERY_KEY_API_VERSION: Final[str] = "api-version"
 PATH_ML_WORKSPACES = ("providers", "Microsoft.MachineLearningServices", "workspaces")
+
+# LiteMLClient always talks to the public Azure Resource Manager endpoint, so the datastore must live in the
+# public cloud. The suffix comes from trusted cloud metadata and never from the datastore definition.
+_TRUSTED_STORAGE_SUFFIX: Final[str] = _KNOWN_AZURE_ENVIRONMENTS[_DEFAULT_AZURE_ENV_NAME]["storage_suffix"]
+# Host names are case-insensitive, so uppercase letters cannot change the storage URL host.
+_STORAGE_ACCOUNT_NAME_PATTERN: Final[re.Pattern] = re.compile(r"[a-zA-Z0-9]{3,24}")
 
 
 class LiteMLClient:
@@ -96,6 +104,12 @@ class LiteMLClient:
         container_name = props_json["containerName"]
         credential_type = props_json.get("credentials", {}).get("credentialsType")
 
+        # The account name and endpoint become the blob storage URL host, and credentials are attached to requests
+        # sent to that host. Fail closed before any credential is retrieved if they could point anywhere other than
+        # an Azure storage account.
+        self._validate_datastore_host(name, account_name, endpoint)
+        endpoint = _TRUSTED_STORAGE_SUFFIX
+
         # 2. Get the SAS token to use for accessing the blob store
         # REST API documentation:
         # https://learn.microsoft.com/rest/api/azureml/datastores/list-secrets?view=rest-azureml-2024-10-01
@@ -107,9 +121,7 @@ class LiteMLClient:
             # the credentialsType will be "None" and we should not attempt to get the secrets.
             blob_store_credential = self.get_credential()
         else:
-            url = self._generate_path(
-                *PATH_ML_WORKSPACES, workspace_name, "datastores", "workspaceblobstore", "listSecrets"
-            )
+            url = self._generate_path(*PATH_ML_WORKSPACES, workspace_name, "datastores", name, "listSecrets")
             secrets_response = self._http_client.request(
                 method="POST",
                 url=url,
@@ -171,6 +183,28 @@ class LiteMLClient:
                     self._credential = self._token_manager.credential
 
         return self._token_manager
+
+    @staticmethod
+    def _validate_datastore_host(name: Any, account_name: Any, endpoint: Any) -> None:
+        if not isinstance(account_name, str) or not _STORAGE_ACCOUNT_NAME_PATTERN.fullmatch(account_name):
+            raise EvaluationException(
+                message=f"The default datastore '{name}' has an invalid storage account name.",
+                internal_message="The datastore storage account name is not a valid Azure storage account name.",
+                target=ErrorTarget.EVALUATE,
+                category=ErrorCategory.INVALID_VALUE,
+                blame=ErrorBlame.USER_ERROR,
+            )
+        if not isinstance(endpoint, str) or endpoint.lower() != _TRUSTED_STORAGE_SUFFIX:
+            raise EvaluationException(
+                message=(
+                    f"The default datastore '{name}' uses an unsupported storage endpoint. "
+                    f"Only '{_TRUSTED_STORAGE_SUFFIX}' is supported."
+                ),
+                internal_message="The datastore storage endpoint does not match the trusted cloud storage suffix.",
+                target=ErrorTarget.EVALUATE,
+                category=ErrorCategory.INVALID_VALUE,
+                blame=ErrorBlame.USER_ERROR,
+            )
 
     @staticmethod
     def _throw_on_http_error(response: HttpResponse, description: str, valid_status: Optional[Set[int]] = None) -> None:
