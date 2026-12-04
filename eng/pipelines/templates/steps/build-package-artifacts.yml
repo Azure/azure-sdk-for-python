@@ -199,9 +199,9 @@ steps:
       displayName: 'Cache Cargo target directories'
       condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
       inputs:
-        key: 'cargo-target | v1 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | sdk/${{ parameters.ServiceDirectory }}/**/Cargo.lock, sdk/${{ parameters.ServiceDirectory }}/**/rust-toolchain.toml'
+        key: 'cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | sdk/${{ parameters.ServiceDirectory }}/**/Cargo.lock, sdk/${{ parameters.ServiceDirectory }}/**/rust-toolchain.toml'
         restoreKeys: |
-          cargo-target | v1 | "$(Agent.OS)" | "$(Agent.OSArchitecture)"
+          cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)"
         path: $(CARGO_TARGET_CACHE)
 
   - pwsh: |
