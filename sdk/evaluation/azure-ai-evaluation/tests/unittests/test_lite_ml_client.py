@@ -38,6 +38,11 @@ def _datastore(
     }
 
 
+@pytest.fixture(autouse=True)
+def public_cloud(monkeypatch):
+    monkeypatch.delenv("AZUREML_CURRENT_CLOUD", raising=False)
+
+
 @pytest.fixture
 def user_credential() -> MagicMock:
     credential = MagicMock()
@@ -95,6 +100,43 @@ class TestLiteMLClientDefaultDatastore:
         assert store.account_name == "VictimSA01"
         assert store.endpoint == "core.windows.net"
         assert store.credential is user_credential
+
+    @pytest.mark.parametrize(
+        "cloud_name, endpoint",
+        [
+            ("AzureUSGovernment", "core.usgovcloudapi.net"),
+            ("azurechinacloud", "core.chinacloudapi.cn"),
+            ("AzureCloud", "CORE.windows.net"),
+        ],
+    )
+    def test_active_cloud_storage_suffix_is_trusted(self, monkeypatch, user_credential, cloud_name, endpoint):
+        monkeypatch.setenv("AZUREML_CURRENT_CLOUD", cloud_name)
+        client = _client(user_credential, _response(200, _datastore(endpoint=endpoint)))
+
+        store = client.workspace_get_default_datastore("ws", include_credentials=True)
+
+        assert store.endpoint == endpoint.lower()
+        assert store.credential is user_credential
+
+    @pytest.mark.parametrize(
+        "cloud_name, endpoint",
+        [
+            ("AzureUSGovernment", "core.windows.net"),
+            ("AzureCloud", "core.usgovcloudapi.net"),
+            ("UnknownCloud", "core.windows.net"),
+        ],
+    )
+    def test_suffix_outside_active_cloud_fails_before_credentials(
+        self, monkeypatch, user_credential, cloud_name, endpoint
+    ):
+        monkeypatch.setenv("AZUREML_CURRENT_CLOUD", cloud_name)
+        client = _client(user_credential, _response(200, _datastore(endpoint=endpoint, credentials_type="AccountKey")))
+
+        with pytest.raises(EvaluationException):
+            client.workspace_get_default_datastore("ws", include_credentials=True)
+
+        assert client._http_client.request.call_count == 1
+        user_credential.get_token.assert_not_called()
 
     def test_list_secrets_uses_default_datastore_name(self, user_credential):
         client = _client(
