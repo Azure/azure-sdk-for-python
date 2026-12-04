@@ -42,6 +42,7 @@ from ...operations._job_helper import (
     _MAX_CONCURRENCY,
     _MAX_WORKER,
     _NAMED_OUTPUTS_DIR,
+    _PIPELINE_COMPONENT_CODE_ASSET,
     _ARTIFACTS_DIR,
     _DEFAULT_ARTIFACT_STORE_OUTPUT_NAME,
     _blob_uri_to_prefix,
@@ -273,7 +274,7 @@ class JobsOperations(_GeneratedJobsOps):
                         name,
                         node_name,
                     )
-                    resolved_code[code] = await self._resolve_asset_uri(code, f"{name}-{node_name}-code")
+                    resolved_code[code] = await self._resolve_asset_uri(code, _PIPELINE_COMPONENT_CODE_ASSET)
                 component["code"] = resolved_code[code]
         finally:
             _logger.debug(

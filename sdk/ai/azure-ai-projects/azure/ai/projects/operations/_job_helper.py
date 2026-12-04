@@ -74,6 +74,8 @@ _MAX_CONCURRENCY = 16
 _MAX_WORKER = min(os.cpu_count() or 1, 16)
 
 _NAMED_OUTPUTS_DIR = "named-outputs"
+# Pipeline component code is versioned by content under one name, so identical code keeps one URI.
+_PIPELINE_COMPONENT_CODE_ASSET = "pipeline-component-code"
 
 _ARTIFACTS_DIR = "artifacts"
 
