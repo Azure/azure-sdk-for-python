@@ -778,11 +778,15 @@ def _iter_global_exporters() -> Iterator[Any]:
         yield getattr(reader, "_exporter", None)
 
 
-def _exporter_http_sessions(exporter: Any) -> Iterator[Any]:
+def _exporter_http_sessions(exporter: Any, *, open_transport: bool = False) -> Iterator[Any]:
     """Yield the HTTP sessions an exporter may hold.
 
     :param exporter: Telemetry exporter.
     :type exporter: Any
+    :keyword open_transport: Create the Azure Monitor transport session if the
+        exporter has not exported yet, so settings applied now also cover its
+        first export.
+    :paramtype open_transport: bool
     :return: An iterator of candidate sessions, which may include ``None``.
     :rtype: Iterator[Any]
     """
@@ -790,7 +794,10 @@ def _exporter_http_sessions(exporter: Any) -> Iterator[Any]:
     yield getattr(exporter, "_session", None)
     # Azure Monitor: AzureMonitorClient -> PipelineClient -> Pipeline -> RequestsTransport.
     pipeline_client = getattr(getattr(exporter, "client", None), "_client", None)
-    transport = getattr(getattr(pipeline_client, "_pipeline", None), "_transport", None)
+    transport: Any = getattr(getattr(pipeline_client, "_pipeline", None), "_transport", None)
+    # An unopened RequestsTransport that owns its session creates it on open().
+    if open_transport and getattr(transport, "session", True) is None and getattr(transport, "_session_owner", False):
+        transport.open()
     yield getattr(transport, "session", None)
 
 
@@ -806,7 +813,8 @@ def reset_telemetry_connections(*, keep_alive: bool = True) -> int:
 
     :keyword keep_alive: When ``False``, exports send ``Connection: close`` until
         a later call restores keep-alive, so exports that run before the snapshot
-        is captured do not leave a pooled socket behind. Defaults to ``True``.
+        is captured do not leave a pooled socket behind. This also applies to
+        exporters that have not exported yet. Defaults to ``True``.
     :paramtype keep_alive: bool
     :return: The number of HTTP sessions whose connection pools were cleared.
     :rtype: int
@@ -818,7 +826,7 @@ def reset_telemetry_connections(*, keep_alive: bool = True) -> int:
     sessions: dict[int, Any] = {}
     try:
         for exporter in _iter_global_exporters():
-            for session in _exporter_http_sessions(exporter):
+            for session in _exporter_http_sessions(exporter, open_transport=not keep_alive):
                 if isinstance(session, requests.Session):
                     sessions.setdefault(id(session), session)
     except Exception:  # pylint: disable=broad-exception-caught

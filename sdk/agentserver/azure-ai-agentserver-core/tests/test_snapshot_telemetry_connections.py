@@ -275,6 +275,28 @@ async def test_exports_during_capture_window_leave_no_pooled_socket(
     assert ingestion.connection_headers[-1] == "keep-alive"
 
 
+@pytest.mark.asyncio
+async def test_capture_window_covers_exporter_that_has_not_exported_yet(
+    ingestion: _FakeIngestion,
+    telemetry: _Telemetry,
+    lifecycle_client: httpx.AsyncClient,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert (await lifecycle_client.post("/_agent/before-snapshot", json={})).status_code == 200
+
+    telemetry.log("first-export-in-capture-window")
+    assert ingestion.connection_headers == ["close"]
+    assert _pooled_connections(telemetry.log_session) == 0
+
+    ingestion.restore()
+    telemetry.log("thawed")
+
+    assert ingestion.messages == ["first-export-in-capture-window", "thawed"]
+    assert ingestion.resets == 0
+    assert not _retry_warnings(caplog)
+    assert not telemetry.stored_files()
+
+
 def test_reset_clears_every_azure_monitor_exporter_session(telemetry: _Telemetry) -> None:
     telemetry.export_all_signals()
 
