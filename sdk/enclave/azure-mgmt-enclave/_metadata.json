@@ -3,7 +3,7 @@
   "apiVersions": {
     "Microsoft.Mission": "2026-10-01-preview"
   },
-  "commit": "be93aca8c35ada896dd7fd6c7f65b1a9f766e84c",
+  "commit": "e3fff2b88bcbe2bfaebff4afd066b69bc82098b8",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/mission/resource-manager/Microsoft.Mission/Mission",
   "emitterVersion": "0.63.12",
