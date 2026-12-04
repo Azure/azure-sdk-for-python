@@ -2,6 +2,11 @@
 
 ## 1.18.13 (Unreleased)
 
+### Bugs Fixed
+
+- When `evaluate()` uploads results to a hub-based project, it checks the workspace's default datastore before it gets any credential. The storage account name must be 3 to 24 letters or digits, and the endpoint must match the storage suffix of the active Azure cloud (`AZUREML_CURRENT_CLOUD`, default `AzureCloud`, for example `core.windows.net`). Otherwise the upload fails. The blob URL is built from that trusted cloud storage suffix, not from the datastore's endpoint value.
+- Datastore secrets are requested for the default datastore. They used to be requested for `workspaceblobstore` even when the default datastore had another name.
+
 ### Other Changes
 
 - Added WARNING-level diagnostics for malformed JSON, missing or unusable judge output, including a cause and SDK-controlled response metadata when available. Diagnostics do not log model response content. JSON-decoding, invalid-output, and score-validation exception messages now include the cause and metadata; existing score fallbacks and exception types are unchanged.
