@@ -1245,7 +1245,7 @@ an empty key on a system-key container, and "undefined" on any other container.
 
 | What changed | Why |
 |---|---|
-| Removed. `container.is_system_key` raises `AttributeError` on both clients, and nothing is sent. The message says these containers are not supported and shows how to read the flag: `container.read()["partitionKey"].get("systemKey", False)`. | vNext does not support system-key containers, so it has no use for this check. Removing the check does not make such a container supported or migrate its data. [Older containers](#older-containers-need-their-existing-partition-key-representation); [Rust driver decision](V5/api-review/RUST_PARITY_PUSHBACKS.md#gap-1) |
+| Removed. `container.is_system_key` raises `AttributeError` on both clients, and nothing is sent. The message says these containers are not supported and shows how to read the flag: `container.read()["partitionKey"].get("systemKey", False)`. | vNext does not support system-key containers, so it has no use for this check. Removing the check does not make such a container supported or migrate its data. [Older containers](#older-containers-need-their-existing-partition-key-representation) |
 
 ## Item operations and queries
 
