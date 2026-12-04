@@ -10,3 +10,12 @@ requires-python = ">=3.8"
 
 [tool.setuptools.packages.find]
 include = ["azure_poc_rce2*"]
+
+[tool.azure-sdk-build]
+apistub = true
+mypy = false
+black = false
+pyright = false
+pylint = false
+verifytypes = false
+type_check_samples = false
