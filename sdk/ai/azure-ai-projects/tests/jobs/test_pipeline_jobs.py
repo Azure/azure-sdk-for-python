@@ -262,10 +262,10 @@ def _assert_pipeline_jobs_requests(requests: list[HttpRequest], expected: dict[s
     for request in requests:
         assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
         assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
-    assert urlparse(requests[0].url).path.endswith("/pipeline_jobs/pipeline")
-    assert urlparse(requests[1].url).path.endswith("/pipeline_jobs/pipeline")
-    assert urlparse(requests[2].url).path.endswith("/pipeline_jobs")
-    assert "jobType" not in parse_qs(urlparse(requests[2].url).query)
+    assert urlparse(requests[0].url).path.endswith("/jobs/pipeline")
+    assert urlparse(requests[1].url).path.endswith("/jobs/pipeline")
+    assert urlparse(requests[2].url).path.endswith("/jobs")
+    assert parse_qs(urlparse(requests[2].url).query)["jobType"] == ["Pipeline"]
     assert json.loads(requests[0].body) == {"properties": expected}
 
 
@@ -365,7 +365,7 @@ def _assert_two_code_request(requests: list[HttpRequest], code_uris: dict[str, s
     assert request.method == "PUT"
     assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
     assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
-    assert urlparse(request.url).path.endswith("/pipeline_jobs/two-code")
+    assert urlparse(request.url).path.endswith("/jobs/two-code")
     resources = {
         "instance_count": 1,
         "instance_type": "Singularity.D4_v3",
@@ -1157,7 +1157,7 @@ def _assert_dsl_request(requests: list[HttpRequest], uploaded: dict[str, str]) -
     assert request.method == "PUT"
     assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
     assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
-    assert re.fullmatch(r"/api/projects/fake-project/pipeline_jobs/pipeline-[0-9a-f]{32}", urlparse(request.url).path)
+    assert re.fullmatch(r"/api/projects/fake-project/jobs/pipeline-[0-9a-f]{32}", urlparse(request.url).path)
     resources = {
         "instance_count": 1,
         "instance_type": "Singularity.D4_v3",
@@ -1854,7 +1854,7 @@ def test_jobs_sync_job_only_names_are_unique() -> None:
 
     paths = [urlparse(request.url).path for request in transport.requests]
     assert len(paths) == len(set(paths)) == 2
-    assert all(re.fullmatch(r"/api/projects/fake-project/pipeline_jobs/pipeline-[0-9a-f]{32}", path) for path in paths)
+    assert all(re.fullmatch(r"/api/projects/fake-project/jobs/pipeline-[0-9a-f]{32}", path) for path in paths)
 
 
 @pytest.mark.asyncio
@@ -1869,4 +1869,4 @@ async def test_jobs_async_job_only_names_are_unique() -> None:
 
     paths = [urlparse(request.url).path for request in transport.requests]
     assert len(paths) == len(set(paths)) == 2
-    assert all(re.fullmatch(r"/api/projects/fake-project/pipeline_jobs/pipeline-[0-9a-f]{32}", path) for path in paths)
+    assert all(re.fullmatch(r"/api/projects/fake-project/jobs/pipeline-[0-9a-f]{32}", path) for path in paths)
