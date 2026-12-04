@@ -124,7 +124,12 @@ def _copy_source_tree(
 
 
 def _stage_component_source(root: Path, destination: Path) -> None:
-    if (root / _RUNNER_NAME).exists() or (root / _RUNNER_NAME).is_symlink():
+    runner = Path(__file__).with_name("_component_runner.py")
+    existing = root / _RUNNER_NAME
+    # A dynamic node re-stages its own staged snapshot at job runtime, which already contains this runner.
+    if existing.is_symlink() or (
+        existing.exists() and not (existing.is_file() and existing.read_bytes() == runner.read_bytes())
+    ):
         raise ValueError(f"Code root '{root}' contains the reserved runner name '{_RUNNER_NAME}'.")
     _copy_source_tree(root, destination, root, [])
-    shutil.copyfile(Path(__file__).with_name("_component_runner.py"), destination / _RUNNER_NAME)
+    shutil.copyfile(runner, destination / _RUNNER_NAME)

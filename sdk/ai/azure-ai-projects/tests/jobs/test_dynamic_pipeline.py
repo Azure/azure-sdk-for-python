@@ -128,6 +128,16 @@ def test_executor_fans_out_from_resolved_input(flow: types.ModuleType) -> None:
         assert "properties" not in leaf["component"]
 
 
+def test_executor_restages_staged_snapshot_containing_runner(flow: types.ModuleType, tmp_path: Path) -> None:
+    runner = Path(_dynamic_executor.__file__).with_name("_component_runner.py")
+    (tmp_path / "__foundry_component_runner__.py").write_bytes(runner.read_bytes())
+    assert sorted(_compile(flow, "fan_out", "1")["jobs"]) == ["train"]
+
+    (tmp_path / "__foundry_component_runner__.py").write_text("print('user file')\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="reserved runner name"):
+        _compile(flow, "fan_out", "1")
+
+
 def test_executor_binds_dynamic_inputs_to_generated_pipeline_inputs(flow: types.ModuleType) -> None:
     spec = _compile(flow, "forward", "7")
     assert spec["jobs"]["train"]["inputs"]["shard"]["value"] == "${{parent.inputs.shards}}"
