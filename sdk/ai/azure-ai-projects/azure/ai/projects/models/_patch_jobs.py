@@ -141,6 +141,8 @@ class PipelineJob(_RestPipelineJob):
         self._id: Optional[str] = None
         self._system_data: Optional[SystemData] = None
         self._component_code_dirs: List[TemporaryDirectory] = []
+        # Uploaded component code URI -> content digest of the local code it was uploaded from.
+        self._component_code_digests: Dict[str, str] = {}
 
     @classmethod
     def _convert_jobs(cls, jobs: Dict[str, Any], default_compute: Optional[str]) -> Dict[str, Any]:

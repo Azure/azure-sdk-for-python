@@ -442,6 +442,39 @@ def test_identical_content_reuses_component_version_and_code_across_submissions(
     assert first.registrations == second.registrations
 
 
+def test_resubmitting_same_job_object_reuses_component_version(
+    authored_job: PipelineJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _RegistrationScenario(authored_job, "pipeline_jobs")
+    transport = _RegistrationTransport(scenario)
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch)
+        client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+        # The first submission replaced the staged local code with its uploaded URI.
+        client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+    assert scenario.events == ["upload", "register", "job", "register", "job"]
+    assert len(scenario.versions) == 2 and scenario.versions[0] == scenario.versions[1]
+    assert scenario.registrations[0] == scenario.registrations[1]
+    assert scenario.versions[0] == _submit_fresh_authoring(monkeypatch).versions[0]
+
+
+@pytest.mark.asyncio
+async def test_resubmitting_same_job_object_reuses_component_version_async(
+    authored_job: PipelineJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _RegistrationScenario(authored_job, "pipeline_jobs")
+    transport = _AsyncRegistrationTransport(scenario)
+    async with AsyncAIProjectClient(
+        endpoint=_ENDPOINT, credential=_AsyncCredential(), transport=transport  # type: ignore[arg-type]
+    ) as client:
+        _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch, is_async=True)
+        await client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+        await client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+    assert scenario.events == ["upload", "register", "job", "register", "job"]
+    assert len(scenario.versions) == 2 and scenario.versions[0] == scenario.versions[1]
+    assert scenario.registrations[0] == scenario.registrations[1]
+
+
 def _versions_for(code_dir: Path, **overrides: Any) -> dict[str, str]:
     component_spec = {
         "name": "fan_out",
@@ -452,7 +485,7 @@ def _versions_for(code_dir: Path, **overrides: Any) -> dict[str, str]:
         "environment": {"image": _IMAGE},
     }
     component_spec.update(overrides)
-    return _command_component_versions({"fan_out": {"type": "command", "component": component_spec}})
+    return _command_component_versions({"fan_out": {"type": "command", "component": component_spec}}, {})
 
 
 def test_component_version_changes_with_code_or_spec_content(tmp_path: Path) -> None:

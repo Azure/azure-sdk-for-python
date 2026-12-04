@@ -262,7 +262,8 @@ class JobsOperations(_GeneratedJobsOps):
         :rtype: ~azure.ai.projects.models.PipelineJob
         """
         try:
-            component_versions = _command_component_versions(job.jobs or {})
+            code_digests = dict(job._component_code_digests)
+            component_versions = _command_component_versions(job.jobs or {}, code_digests)
             resolved_code: Dict[str, str] = {}
             for node_name, component in _iter_pipeline_command_components(job.jobs or {}):
                 if not isinstance(component.get("code"), str):
@@ -275,6 +276,8 @@ class JobsOperations(_GeneratedJobsOps):
                         node_name,
                     )
                     resolved_code[code] = await self._resolve_asset_uri(code, _PIPELINE_COMPONENT_CODE_ASSET)
+                    if resolved_code[code] != code and code in code_digests:
+                        job._component_code_digests[resolved_code[code]] = code_digests[code]
                 component["code"] = resolved_code[code]
         finally:
             _logger.debug(

@@ -207,20 +207,23 @@ def _iter_pipeline_command_components(jobs: Dict[str, Any], prefix: str = "") ->
             yield from _iter_pipeline_command_components(component["jobs"], node_name)
 
 
-def _command_component_versions(jobs: Dict[str, Any]) -> Dict[str, str]:
+def _command_component_versions(jobs: Dict[str, Any], code_digests: Dict[str, str]) -> Dict[str, str]:
     """Derive versions for top-level inline Command components from their content before code upload.
 
     The version is a SHA-256 prefix over the component spec, excluding ``version`` and ``code``,
-    plus the content hash of a local ``code`` path (or the ``code`` string when it is not a local
-    path). Re-submitting identical content reuses a registered version; changed content gets a new one.
+    plus the content digest of ``code``: the content hash of a local path, the digest already known
+    for a code URI uploaded from local content, or otherwise the ``code`` string itself.
+    Re-submitting identical content reuses a registered version; changed content gets a new one.
 
     :param jobs: Top-level graph nodes of a Pipeline job.
     :type jobs: dict[str, Any]
+    :param code_digests: Known content digests keyed by ``code`` value. Updated in place with the
+        digests computed for local paths.
+    :type code_digests: dict[str, str]
     :returns: Component versions keyed by node name.
     :rtype: dict[str, str]
     """
     versions: Dict[str, str] = {}
-    code_digests: Dict[str, str] = {}
     for node_name, node in jobs.items():
         if not isinstance(node, dict) or node.get("type") != "command" or "componentId" in node:
             continue
