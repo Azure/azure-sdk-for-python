@@ -931,13 +931,30 @@ class TestLocalFileStorage(unittest.TestCase):
         self.assertEqual(os.stat(cache).st_mode & 0o777, 0o700)
 
     @unittest.skipUnless(sys.platform == "darwin", "Darwin extended access lists")
+    def test_macos_accepts_owner_grant_but_rejects_group_grant_on_cache(self):
+        import pwd
+        import subprocess
+
+        parent = os.path.join(TEST_FOLDER, "acl-parent")
+        path = os.path.join(parent, "retry")
+        os.mkdir(parent, 0o700)
+        os.mkdir(path, 0o700)
+        owner = pwd.getpwuid(os.stat(path).st_uid).pw_name
+        for directory in (parent, path):
+            subprocess.run(["/bin/chmod", "+a", f"user:{owner} allow add_file", directory], check=True)
+        _ensure_storage_directory(path)
+
+        subprocess.run(["/bin/chmod", "+a", "group:everyone allow list", path], check=True)
+        with self.assertRaises(PermissionError):
+            _ensure_storage_directory(path)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Darwin extended access lists")
     def test_macos_rejects_extended_write_grant_on_parent(self):
-        import getpass
         import subprocess
 
         parent = os.path.join(TEST_FOLDER, "acl-parent")
         os.mkdir(parent, 0o700)
-        subprocess.run(["/bin/chmod", "+a", f"user:{getpass.getuser()} allow add_file", parent], check=True)
+        subprocess.run(["/bin/chmod", "+a", "group:everyone allow add_file", parent], check=True)
         path = os.path.join(parent, "retry")
         with self.assertRaises(PermissionError):
             _ensure_storage_directory(path)

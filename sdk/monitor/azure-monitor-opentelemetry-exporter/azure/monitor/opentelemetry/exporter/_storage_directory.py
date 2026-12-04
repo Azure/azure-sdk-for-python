@@ -87,7 +87,7 @@ def _open_posix_directory(
         if info.st_mode & 0o022 and (leaf or not info.st_mode & stat.S_ISVTX):
             raise PermissionError("Retry storage path is writable by another user")
         if sys.platform == "darwin":
-            check_directory_acl(fd, leaf=leaf)
+            check_directory_acl(fd, owner_uid=info.st_uid, leaf=leaf)
         if leaf:
             if create:
                 os.fchmod(fd, 0o700)  # type: ignore[attr-defined]  # pylint: disable=no-member
