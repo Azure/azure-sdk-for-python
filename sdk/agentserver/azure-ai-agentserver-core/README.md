@@ -291,6 +291,11 @@ async def after_restore(context: AgentSessionContext):
     await database.connect()
 ```
 
+The host manages its own telemetry exporters: it drops their pooled HTTP
+connections before capture and again before restore handlers run, so
+applications don't need to reconnect SDK-owned Application Insights or
+OTLP/HTTP exporters.
+
 Lifecycle calls are serialized and idempotent. A repeated `after-restore`
 request with the same `restore_id` does not invoke the handler again, while a
 new `restore_id` for the same session starts a new restore cycle. The server

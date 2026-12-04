@@ -919,6 +919,8 @@ class AgentServerHost(Starlette):  # pylint: disable=too-many-instance-attribute
                     "The before-snapshot hook failed.",
                     status_code=500,
                 )
+            # Do not capture pooled exporter sockets; restored copies would reuse them.
+            _tracing.reset_telemetry_connections(keep_alive=False)
             self._lifecycle.captured_environment_values = {
                 key: os.environ.get(key) for key in self._lifecycle.applied_environment_variables
             }
@@ -952,6 +954,10 @@ class AgentServerHost(Starlette):  # pylint: disable=too-many-instance-attribute
                 "The after-restore request is invalid.",
                 status_code=400,
             )
+
+        # Pooled exporter sockets restored from the snapshot are dead; drop them
+        # before restore hooks emit telemetry.
+        _tracing.reset_telemetry_connections()
 
         async with self._lifecycle.lock:
             assigned_session_id = self._lifecycle.assigned_session_id

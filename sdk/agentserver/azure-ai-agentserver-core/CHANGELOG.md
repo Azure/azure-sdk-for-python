@@ -1,5 +1,17 @@
 # Release History
 
+## 2.4.0b2 (Unreleased)
+
+### Bugs Fixed
+
+- Prevent telemetry loss after a memory snapshot restore. Pooled Application
+  Insights and OTLP/HTTP exporter connections captured in the snapshot are dead
+  after restore, so the first export failed with a connection reset and the
+  Azure Monitor exporter deferred the batch to local storage for at least 60
+  seconds. The host now drops those pooled connections after the before-snapshot
+  hook, sends `Connection: close` until restore so later exports leave no pooled
+  socket in the snapshot, and drops them again before after-restore hooks run.
+
 ## 2.4.0b1 (2026-12-02)
 
 ### Features Added

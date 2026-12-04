@@ -734,6 +734,107 @@ def schedule_flush_spans(timeout_millis: int = 5000) -> None:
     _bg_flush_task = loop.create_task(_coalesced_flush(timeout_millis))
 
 
+def _processor_exporter(processor: Any) -> Any:
+    """Return the exporter wrapped by an OpenTelemetry batch processor, if any.
+
+    :param processor: Span or log record processor.
+    :type processor: Any
+    :return: The wrapped exporter, or ``None``.
+    :rtype: Any
+    """
+    batch_processor = getattr(processor, "_batch_processor", None)
+    return getattr(batch_processor, "_exporter", None) or getattr(processor, "_exporter", None)
+
+
+def _iter_global_exporters() -> Iterator[Any]:
+    """Yield exporters attached to the global tracer, logger and meter providers.
+
+    OpenTelemetry does not expose exporters publicly, so SDK internals are read
+    defensively and anything missing is skipped.
+
+    :return: An iterator of exporters, which may include ``None``.
+    :rtype: Iterator[Any]
+    """
+    active_span_processor = getattr(trace.get_tracer_provider(), "_active_span_processor", None)
+    for processor in getattr(active_span_processor, "_span_processors", None) or ():
+        yield _processor_exporter(processor)
+    try:
+        from opentelemetry._logs import get_logger_provider  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        pass
+    else:
+        log_processor = getattr(get_logger_provider(), "_multi_log_record_processor", None)
+        for processor in getattr(log_processor, "_log_record_processors", None) or ():
+            yield _processor_exporter(processor)
+    try:
+        from opentelemetry import metrics as _otel_metrics  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return
+    meter_provider = _otel_metrics.get_meter_provider()
+    readers = getattr(meter_provider, "_metric_readers", None) or getattr(
+        getattr(meter_provider, "_sdk_config", None), "metric_readers", None
+    )
+    for reader in readers or ():
+        yield getattr(reader, "_exporter", None)
+
+
+def _exporter_http_sessions(exporter: Any) -> Iterator[Any]:
+    """Yield the HTTP sessions an exporter may hold.
+
+    :param exporter: Telemetry exporter.
+    :type exporter: Any
+    :return: An iterator of candidate sessions, which may include ``None``.
+    :rtype: Iterator[Any]
+    """
+    # OTLP/HTTP exporters own a requests.Session directly.
+    yield getattr(exporter, "_session", None)
+    # Azure Monitor: AzureMonitorClient -> PipelineClient -> Pipeline -> RequestsTransport.
+    pipeline_client = getattr(getattr(exporter, "client", None), "_client", None)
+    transport = getattr(getattr(pipeline_client, "_pipeline", None), "_transport", None)
+    yield getattr(transport, "session", None)
+
+
+def reset_telemetry_connections(*, keep_alive: bool = True) -> int:
+    """Drop pooled HTTP connections held by the global telemetry exporters.
+
+    A memory snapshot captures pooled keep-alive sockets. After restore the peer
+    no longer knows them, so the first export on a reused socket fails with a
+    connection reset. The Azure Monitor exporter does not retry that request in
+    process; it stores the batch locally and retries it only after a later
+    successful export. Clearing the pools makes the next export open a new
+    connection. The sessions remain usable. Never raises.
+
+    :keyword keep_alive: When ``False``, exports send ``Connection: close`` until
+        a later call restores keep-alive, so exports that run before the snapshot
+        is captured do not leave a pooled socket behind. Defaults to ``True``.
+    :paramtype keep_alive: bool
+    :return: The number of HTTP sessions whose connection pools were cleared.
+    :rtype: int
+    """
+    try:
+        import requests  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return 0
+    sessions: dict[int, Any] = {}
+    try:
+        for exporter in _iter_global_exporters():
+            for session in _exporter_http_sessions(exporter):
+                if isinstance(session, requests.Session):
+                    sessions.setdefault(id(session), session)
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.debug("Failed to enumerate telemetry exporters", exc_info=True)
+    reset = 0
+    for session in sessions.values():
+        try:
+            session.headers["Connection"] = "keep-alive" if keep_alive else "close"
+            session.close()
+            reset += 1
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.debug("Failed to reset a telemetry HTTP session", exc_info=True)
+    logger.debug("Reset %d telemetry HTTP connection pool(s) (keep_alive=%s)", reset, keep_alive)
+    return reset
+
+
 def record_error(span: Any, exc: BaseException) -> None:
     """Record an exception and ERROR status on a span.
 
