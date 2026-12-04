@@ -1111,15 +1111,6 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):  # pyli
     ) -> BlobClient:
         """Creates a new blob from a data source with automatic chunking.
 
-        .. admonition:: Experimental native transfers
-
-            Installing ``pip install "azure-storage-blob[ext-transfer]"`` enables an optional
-            Rust-based extension that could increase performance for synchronous block blob uploads.
-            The extension is experimental, is not intended for production use, and may have breaking
-            changes in minor releases. See the `native transfers section of the README
-            <https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/storage/azure-storage-blob#experimental-native-transfers>`__
-            for limitations, behavior differences, and how to disable native transfers.
-
         :param str name: The blob with which to interact.
         :param data: The blob data to upload.
         :type data: Union[bytes, str, Iterable[AnyStr], IO[AnyStr]]
@@ -1348,15 +1339,6 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):  # pyli
         be used to read all the content or readinto() must be used to download the blob into
         a stream. Using chunks() returns an iterator which allows the user to iterate over the content in chunks.
 
-        .. admonition:: Experimental native transfers
-
-            Installing ``pip install "azure-storage-blob[ext-transfer]"`` enables an optional
-            Rust-based extension that could increase performance for synchronous block blob downloads.
-            The extension is experimental, is not intended for production use, and may have breaking
-            changes in minor releases. See the `native transfers section of the README
-            <https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/storage/azure-storage-blob#experimental-native-transfers>`__
-            for limitations, behavior differences, and how to disable native transfers.
-
         :param str blob: The blob with which to interact.
         :param int offset:
             Start of byte range to use for downloading a section of the blob.
@@ -1429,6 +1411,13 @@ class ContainerClient(StorageAccountHostsMixin, StorageEncryptionMixin):  # pyli
                 When set to True, the downloaded data may be inconsistent if the blob is
                 overwritten or recreated during the download. If the blob becomes smaller
                 during the download, a ResourceModifiedError is raised.
+        :keyword int streaming_retry_total:
+            The number of times to retry reading the body of a download response after a failure,
+            such as an incomplete or interrupted read. This only applies to reading the downloaded
+            data and is separate from the client's retry policy. Set to 0 to disable these retries.
+            Default value is 2.
+        :keyword float streaming_retry_backoff:
+            The number of seconds to wait before each retry of a failed body read. Default value is 1.
         :keyword int timeout:
             Sets the server-side timeout for the operation in seconds. For more details see
             https://learn.microsoft.com/rest/api/storageservices/setting-timeouts-for-blob-service-operations.
