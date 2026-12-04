@@ -8,6 +8,8 @@
 
 ### Bugs Fixed
 
+* The exporter now checks the full retry storage path and uses the verified directory for disk operations. If the directory is unsafe or replaced, live export continues without disk-backed retries.
+
 ### Other Changes
 
 ## 1.0.0b60 (2026-12-01)

@@ -6,13 +6,19 @@ import json
 import logging
 import os
 import random
-import subprocess
+import stat
 import threading
 import errno
-from typing import Union, Optional, Any, Generator, Tuple, List, Type
+from contextlib import ExitStack, contextmanager, nullcontext
+from typing import Union, Optional, Any, ContextManager, Generator, Iterator, Tuple, List, Type
 from enum import Enum
 
 from azure.monitor.opentelemetry.exporter._utils import PeriodicTask
+from azure.monitor.opentelemetry.exporter._storage_directory import (
+    _Directory,
+    _ensure_storage_directory,
+    _open_storage_directory,
+)
 
 from azure.monitor.opentelemetry.exporter.statsbeat.customer._state import (
     get_local_storage_setup_state_exception,
@@ -23,7 +29,6 @@ from azure.monitor.opentelemetry.exporter.statsbeat.customer._state import (
 
 logger = logging.getLogger(__name__)
 
-ICACLS_PATH = os.path.join(os.environ.get("SYSTEMDRIVE", "C:"), r"\Windows\System32\icacls.exe")
 _CAPACITY_LOCKS: dict[str, threading.Lock] = {}
 _CAPACITY_LOCKS_GUARD = threading.Lock()
 
@@ -45,6 +50,16 @@ def _seconds(seconds: int) -> datetime.timedelta:
     return datetime.timedelta(seconds=seconds)
 
 
+def _storage_file(directory: _Directory, name: str) -> Optional[os.stat_result]:
+    try:
+        info = os.stat(directory.entry(name), dir_fd=directory.fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISREG(info.st_mode) and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return info
+    return None
+
+
 class StorageExportResult(Enum):
     LOCAL_FILE_BLOB_SUCCESS = 0
     CLIENT_STORAGE_DISABLED = 1
@@ -54,45 +69,57 @@ class StorageExportResult(Enum):
 
 # pylint: disable=broad-except
 class LocalFileBlob:
-    def __init__(self, fullpath: str) -> None:
+    def __init__(self, fullpath: str, storage: Optional["LocalFileStorage"] = None) -> None:
         self.fullpath: str = fullpath
+        self._storage = storage
+
+    def _access(self) -> ContextManager[_Directory]:
+        if self._storage is not None:
+            return self._storage._access()  # pylint: disable=protected-access
+        return nullcontext(_Directory(os.path.dirname(self.fullpath), None, ()))
 
     def delete(self) -> None:
         try:
-            os.remove(self.fullpath)
+            with self._access() as directory:
+                os.remove(directory.entry(os.path.basename(self.fullpath)), dir_fd=directory.fd)
         except Exception:
             pass  # keep silent
 
     def get(self) -> Optional[Tuple[Any, ...]]:
         try:
-            with open(self.fullpath, "r", encoding="utf-8") as file:
-                return tuple(json.loads(line.strip()) for line in file.readlines())
+            with self._access() as directory:
+                flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                fd = os.open(directory.entry(os.path.basename(self.fullpath)), flags, dir_fd=directory.fd)
+                try:
+                    with os.fdopen(fd, "r", encoding="utf-8", closefd=False) as file:
+                        return tuple(json.loads(line.strip()) for line in file.readlines())
+                finally:
+                    os.close(fd)
         except Exception:
             pass  # keep silent
         return None
 
     def put(self, data: List[Any], lease_period: int = 0) -> Union[StorageExportResult, str]:
         try:
-            fullpath = self.fullpath + ".tmp"
-            # Use O_CREAT | O_EXCL | O_WRONLY to atomically create the file  # cspell:disable-line
-            # and fail if it already exists, preventing race conditions.
-            fd = os.open(fullpath, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)  # cspell:disable-line
-            try:
-                file = os.fdopen(fd, "w", encoding="utf-8")
-            except Exception:
-                os.close(fd)
-                raise
-            with file:
-                for item in data:
-                    file.write(json.dumps(item))
-                    # The official Python doc: Do not use os.linesep as a line
-                    # terminator when writing files opened in text mode (the
-                    # default); use a single '\n' instead, on all platforms.
-                    file.write("\n")
-            if lease_period:
-                timestamp = _now() + _seconds(lease_period)
-                self.fullpath += "@{}.lock".format(_fmt(timestamp))
-            os.rename(fullpath, self.fullpath)
+            with self._access() as directory:
+                name = directory.entry(os.path.basename(self.fullpath))
+                tmp = name + ".tmp"
+                flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY  # cspell:disable-line
+                fd = os.open(tmp, flags, 0o600, dir_fd=directory.fd)
+                try:
+                    file = os.fdopen(fd, "w", encoding="utf-8")
+                except Exception:
+                    os.close(fd)
+                    raise
+                with file:
+                    for item in data:
+                        file.write(json.dumps(item))
+                        file.write("\n")
+                if lease_period:
+                    suffix = "@{}.lock".format(_fmt(_now() + _seconds(lease_period)))
+                    name += suffix
+                    self.fullpath += suffix
+                os.rename(tmp, name, src_dir_fd=directory.fd, dst_dir_fd=directory.fd)
             return StorageExportResult.LOCAL_FILE_BLOB_SUCCESS
         except Exception as ex:
             return str(ex)
@@ -104,7 +131,13 @@ class LocalFileBlob:
             fullpath = fullpath[: fullpath.rindex("@")]
         fullpath += "@{}.lock".format(_fmt(timestamp))
         try:
-            os.rename(self.fullpath, fullpath)
+            with self._access() as directory:
+                os.rename(
+                    directory.entry(os.path.basename(self.fullpath)),
+                    directory.entry(os.path.basename(fullpath)),
+                    src_dir_fd=directory.fd,
+                    dst_dir_fd=directory.fd,
+                )
         except Exception:
             return None
         self.fullpath = fullpath
@@ -112,7 +145,7 @@ class LocalFileBlob:
 
 
 # pylint: disable=broad-except
-class LocalFileStorage:
+class LocalFileStorage:  # pylint: disable=too-many-instance-attributes
     def __init__(
         self,
         path: str,
@@ -149,7 +182,7 @@ class LocalFileStorage:
             logger.error("Could not set secure permissions on storage folder, local storage is disabled.")
 
     def close(self) -> None:
-        if self._enabled:
+        if hasattr(self, "_maintenance_task"):
             self._maintenance_task.cancel()
             self._maintenance_task.join()
 
@@ -188,41 +221,45 @@ class LocalFileStorage:
             retention_deadline = _fmt(now - _seconds(self._retention_period))
             timeout_deadline = _fmt(now - _seconds(self._write_timeout))
             try:
-                for name in sorted(os.listdir(self._path)):
-                    path = os.path.join(self._path, name)
-                    if not os.path.isfile(path):
-                        continue  # skip if not a file
-                    if path.endswith(".tmp"):
-                        if name < timeout_deadline:
-                            try:
-                                os.remove(path)
-                                if self._capacity_lock is not None:
-                                    logger.warning("Retry write timed out. Check storage write access.")
-                            except Exception:
-                                pass  # keep silent
-                    if path.endswith(".lock"):
-                        if path[path.rindex("@") + 1 : -5] > lease_deadline:
-                            continue  # under lease
-                        new_path = path[: path.rindex("@")]
-                        try:
-                            os.rename(path, new_path)
-                        except Exception:
-                            pass  # keep silent
-                        path = new_path
-                    if path.endswith(".blob"):
-                        if name < retention_deadline:
-                            try:
-                                os.remove(path)
-                                if self._capacity_lock is not None:
-                                    logger.warning("Data expired. Check storage_retention_period.")
-                            except Exception:
-                                pass  # keep silent
-                        else:
-                            yield LocalFileBlob(path)
+                with self._access() as directory:
+                    yield from self._get_blobs(directory, lease_deadline, retention_deadline, timeout_deadline)
             except Exception:
-                pass  # keep silent
-        else:
-            pass
+                pass
+
+    def _get_blobs(
+        self, directory: _Directory, lease_deadline: str, retention_deadline: str, timeout_deadline: str
+    ) -> Generator[LocalFileBlob, None, None]:
+        for name in sorted(os.listdir(directory.listing)):
+            path = directory.entry(name)
+            if not _storage_file(directory, name):
+                continue
+            if name.endswith(".tmp") and name < timeout_deadline:
+                try:
+                    os.remove(path, dir_fd=directory.fd)
+                    if self._capacity_lock is not None:
+                        logger.warning("Retry write timed out. Check storage write access.")
+                except OSError:
+                    pass
+            if name.endswith(".lock"):
+                base, sep, deadline = name.rpartition("@")
+                if not sep or deadline[:-5] > lease_deadline:
+                    continue
+                try:
+                    os.rename(path, directory.entry(base), src_dir_fd=directory.fd, dst_dir_fd=directory.fd)
+                except OSError:
+                    continue
+                name = base
+                path = directory.entry(name)
+            if name.endswith(".blob"):
+                if name < retention_deadline:
+                    try:
+                        os.remove(path, dir_fd=directory.fd)
+                        if self._capacity_lock is not None:
+                            logger.warning("Data expired. Check storage_retention_period.")
+                    except OSError:
+                        pass
+                else:
+                    yield LocalFileBlob(os.path.join(directory.path, name), self)
 
     def get(self) -> Optional[LocalFileBlob]:
         # gets() already gates on _enabled and _active, so no need to re-check _active here.
@@ -264,7 +301,8 @@ class LocalFileStorage:
                     _fmt(_now()),
                     "{:08x}".format(random.getrandbits(32)),  # thread-safe random
                 ),
-            )
+            ),
+            self,
         )
         if lease_period is None:
             lease_period = self._lease_period
@@ -277,60 +315,10 @@ class LocalFileStorage:
         :rtype: bool
         """
         try:
-            # Create path if it doesn't exist
-            os.makedirs(self._path, exist_ok=True)
-            # Windows
-            if os.name == "nt":
-                user = self._get_current_user()
-                if not user:
-                    logger.warning("Failed to retrieve current user. Skipping folder permission setup.")
-                    return False
-                result = subprocess.run(
-                    [
-                        ICACLS_PATH,
-                        self._path,
-                        "/grant",
-                        "*S-1-5-32-544:(OI)(CI)F",  # Full permission for Administrators
-                        f"{user}:(OI)(CI)F",
-                        "/inheritance:r",
-                    ],
-                    check=False,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-                if result.returncode == 0:
-                    return True
-            # Unix
-            else:
-                open_flags = (
-                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW  # pylint: disable=no-member  # cspell:disable-line
-                )
-                dir_fd = os.open(self._path, open_flags)
-                try:
-                    dir_stat = os.fstat(dir_fd)
-                    owner_uid = dir_stat.st_uid
-                    current_uid = os.getuid()  # pylint: disable=no-member
-                    if owner_uid not in (current_uid, 0):
-                        if self._capacity_lock is not None:
-                            logger.error(
-                                "Storage setup failed. Configure a directory owned by the current user or admin."
-                            )
-                        else:
-                            logger.error(
-                                "Storage directory %s is owned by uid %d, not the current user (%d) or admin (uid 0). "
-                                "Refusing to use this directory.",
-                                self._path,
-                                owner_uid,
-                                current_uid,
-                            )
-                        set_local_storage_setup_state_exception(
-                            f"Directory owned by uid {owner_uid}, expected {current_uid} or 0"
-                        )
-                        return False
-                    os.fchmod(dir_fd, 0o700)  # pylint: disable=no-member  # cspell:disable-line
-                finally:
-                    os.close(dir_fd)
-                return True
+            if self._capacity_lock is not None:
+                _, self._capacity_identity = _ensure_storage_directory(self._capacity_path)
+            self._verified_path, self._identity = _ensure_storage_directory(self._path)
+            return True
         except OSError as error:
             if getattr(error, "errno", None) == errno.EROFS:  # cspell:disable-line
                 set_local_storage_setup_state_readonly()
@@ -340,33 +328,66 @@ class LocalFileStorage:
             set_local_storage_setup_state_exception(str(ex))
         return False
 
+    @contextmanager
+    def _access(self, *, capacity: bool = False) -> Iterator[_Directory]:
+        if not self._enabled:
+            raise PermissionError("Retry storage is disabled")
+        shared = capacity and self._capacity_lock is not None
+        path = self._capacity_path if shared else self._path
+        with ExitStack() as handles:
+            try:
+                directory = handles.enter_context(_open_storage_directory(path))
+                self._verify_identity(directory, self._capacity_identity if shared else self._identity)
+            except OSError:
+                self._enabled = False
+                logger.error("Retry storage directory changed or became inaccessible. Disabling disk retries.")
+                raise
+            yield directory
+
+    def _verify_identity(self, directory: _Directory, expected: tuple[int, ...]) -> None:
+        if directory.identity != expected:
+            self._enabled = False
+            raise PermissionError("Retry storage directory was replaced")
+
+    def _walk_storage_files(self, directory: _Directory) -> Iterator[Tuple[_Directory, str, os.stat_result]]:
+        with os.scandir(directory.listing) as entries:
+            for entry in entries:
+                if entry.is_dir(follow_symlinks=False):
+                    with ExitStack() as handles:
+                        try:
+                            child = handles.enter_context(
+                                _open_storage_directory(os.path.join(directory.path, entry.name), parent=directory)
+                            )
+                        except OSError:
+                            logger.warning("Skipping an inaccessible or unsafe retry storage directory.")
+                        else:
+                            if os.path.normcase(child.path) == os.path.normcase(self._verified_path):
+                                self._verify_identity(child, self._identity)
+                            yield from self._walk_storage_files(child)
+                else:
+                    try:
+                        info = _storage_file(directory, entry.name)
+                    except OSError:
+                        logger.error("Retry file is inaccessible. Check storage permissions.")
+                        continue
+                    if info is not None:
+                        yield directory, entry.name, info
+
     def _check_storage_size(self) -> bool:
         if self._capacity_lock is not None:
-            self._cleanup_expired_capacity()
+            with self._access():
+                self._cleanup_expired_capacity()
         size = 0
-        # pylint: disable=unused-variable
-        for dirpath, dirnames, filenames in os.walk(self._capacity_path):
-            for filename in filenames:
-                path = os.path.join(dirpath, filename)
-                # skip if it is symbolic link
-                if not os.path.islink(path):
-                    try:
-                        size += os.path.getsize(path)
-                    except OSError:
-                        if self._capacity_lock is not None:
-                            logger.error("Retry file is inaccessible. Check storage permissions.")
-                        else:
-                            logger.error("Path %s does not exist or is inaccessible.", path)
-                        continue
-                    if size >= self._max_size:
-                        # pylint: disable=logging-format-interpolation
-                        logger.warning(
-                            "Persistent storage max capacity has been "
-                            "reached. Currently at {}KB. Telemetry will be "
-                            "lost. Please consider increasing the value of "
-                            "'storage_max_size' in exporter config.".format(str(size / 1024))
-                        )
-                        return False
+        with self._access(capacity=True) as directory:
+            for _, _, info in self._walk_storage_files(directory):
+                size += info.st_size
+                if size >= self._max_size:
+                    logger.warning(
+                        "Persistent storage max capacity has been reached. Currently at %sKB. Telemetry will be "
+                        "lost. Please consider increasing the value of 'storage_max_size' in exporter config.",
+                        size / 1024,
+                    )
+                    return False
         return True
 
     def _cleanup_expired_capacity(self) -> None:
@@ -374,15 +395,13 @@ class LocalFileStorage:
         lease_deadline = _fmt(now)
         retention_deadline = _fmt(now - _seconds(self._retention_period))
         timeout_deadline = _fmt(now - _seconds(self._write_timeout))
-        for dirpath, _, filenames in os.walk(self._capacity_path):
-            for filename in filenames:
-                path = os.path.join(dirpath, filename)
-                if os.path.islink(path):
-                    continue
+        with self._access(capacity=True) as root:
+            for directory, filename, _ in self._walk_storage_files(root):
+                path = directory.entry(filename)
                 if filename.endswith(".tmp"):
                     if filename < timeout_deadline:
                         try:
-                            os.remove(path)
+                            os.remove(path, dir_fd=directory.fd)
                             if self._capacity_lock is not None:
                                 logger.warning("Retry write timed out. Check storage write access.")
                         except OSError:
@@ -398,18 +417,8 @@ class LocalFileStorage:
                     continue
                 if filename < retention_deadline:
                     try:
-                        os.remove(path)
+                        os.remove(path, dir_fd=directory.fd)
                         if self._capacity_lock is not None:
                             logger.warning("Data expired. Check storage_retention_period.")
                     except OSError:
                         pass
-
-    def _get_current_user(self) -> str:
-        user = ""
-        domain = os.environ.get("USERDOMAIN")
-        username = os.environ.get("USERNAME")
-        if domain and username:
-            user = f"{domain}\\{username}"
-        else:
-            user = os.getlogin()
-        return user
