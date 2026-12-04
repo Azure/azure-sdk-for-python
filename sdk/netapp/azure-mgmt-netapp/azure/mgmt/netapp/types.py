@@ -50,7 +50,6 @@ if TYPE_CHECKING:
         ElasticUnixAccessRule,
         ElasticVolumePolicyEnforcement,
         ElasticVolumeRestorationState,
-        EnableSubvolumes,
         EnableWriteBackState,
         EncryptionKeySource,
         EncryptionState,
@@ -94,6 +93,7 @@ if TYPE_CHECKING:
         VolumeReplicationRelationshipStatus,
         VolumeSize,
         VolumeStorageToNetworkProximity,
+        WorkloadApplicationType,
     )
 
 
@@ -1540,7 +1540,7 @@ class CacheProperties(TypedDict, total=False):
      "Disabled" and "Enabled".
     :vartype ldap: Union[str, "LdapState"]
     :ivar ldapServerType: Specifies the type of LDAP server for flexcache volume. Known values are:
-     "ActiveDirectory" and "OpenLDAP".
+     "ActiveDirectory" and "OpenLdap".
     :vartype ldapServerType: Union[str, "LdapServerType"]
     :ivar originClusterInformation: Origin cluster information. Required.
     :vartype originClusterInformation: "OriginClusterInformation"
@@ -1619,7 +1619,7 @@ class CacheProperties(TypedDict, total=False):
      and \"Enabled\"."""
     ldapServerType: Union[str, "LdapServerType"]
     """Specifies the type of LDAP server for flexcache volume. Known values are: \"ActiveDirectory\"
-     and \"OpenLDAP\"."""
+     and \"OpenLdap\"."""
     originClusterInformation: Required["OriginClusterInformation"]
     """Origin cluster information. Required."""
     cifsChangeNotifications: Union[str, "CifsChangeNotifyState"]
@@ -4816,78 +4816,6 @@ class SnapshotRestoreFiles(TypedDict, total=False):
     """Destination folder where the files will be restored."""
 
 
-class SubvolumeInfo(ProxyResource):
-    """Subvolume Information properties Deprecated. This resource type will be removed in a future API
-    version.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    :ivar properties: Subvolume Properties.
-    :vartype properties: "SubvolumeProperties"
-    """
-
-    properties: "SubvolumeProperties"
-    """Subvolume Properties."""
-
-
-class SubvolumePatchParams(TypedDict, total=False):
-    """Parameters with which a subvolume can be updated.
-
-    :ivar size: Truncate subvolume to the provided size in bytes.
-    :vartype size: int
-    :ivar path: path to the subvolume.
-    :vartype path: str
-    """
-
-    size: Optional[int]
-    """Truncate subvolume to the provided size in bytes."""
-    path: str
-    """path to the subvolume."""
-
-
-class SubvolumePatchRequest(TypedDict, total=False):
-    """Subvolume Patch Request properties.
-
-    :ivar properties: Subvolume Properties.
-    :vartype properties: "SubvolumePatchParams"
-    """
-
-    properties: "SubvolumePatchParams"
-    """Subvolume Properties."""
-
-
-class SubvolumeProperties(TypedDict, total=False):
-    """This represents path associated with the subvolume.
-
-    :ivar path: Path to the subvolume.
-    :vartype path: str
-    :ivar size: Truncate subvolume to the provided size in bytes.
-    :vartype size: int
-    :ivar parentPath: parent path to the subvolume.
-    :vartype parentPath: str
-    :ivar provisioningState: Azure lifecycle management.
-    :vartype provisioningState: str
-    """
-
-    path: str
-    """Path to the subvolume."""
-    size: Optional[int]
-    """Truncate subvolume to the provided size in bytes."""
-    parentPath: Optional[str]
-    """parent path to the subvolume."""
-    provisioningState: str
-    """Azure lifecycle management."""
-
-
 class SystemData(TypedDict, total=False):
     """Metadata pertaining to creation and last modification of the resource.
 
@@ -5085,7 +5013,7 @@ class VolumeGroupMetaData(TypedDict, total=False):
 
     :ivar groupDescription: Group Description.
     :vartype groupDescription: str
-    :ivar applicationType: Application Type. Known values are: "SAP-HANA" and "ORACLE".
+    :ivar applicationType: Application Type. Known values are: "SAP-HANA", "ORACLE", and "CUSTOM".
     :vartype applicationType: Union[str, "ApplicationType"]
     :ivar applicationIdentifier: Application specific identifier.
     :vartype applicationIdentifier: str
@@ -5098,7 +5026,7 @@ class VolumeGroupMetaData(TypedDict, total=False):
     groupDescription: str
     """Group Description."""
     applicationType: Union[str, "ApplicationType"]
-    """Application Type. Known values are: \"SAP-HANA\" and \"ORACLE\"."""
+    """Application Type. Known values are: \"SAP-HANA\", \"ORACLE\", and \"CUSTOM\"."""
     applicationIdentifier: str
     """Application specific identifier."""
     globalPlacementRules: list["PlacementKeyValuePairs"]
@@ -5502,7 +5430,7 @@ class VolumeProperties(TypedDict, total=False):
     :ivar ldapEnabled: Specifies whether LDAP is enabled or not for a given NFS volume.
     :vartype ldapEnabled: bool
     :ivar ldapServerType: Specifies the type of LDAP server for a given NFS volume. Known values
-     are: "ActiveDirectory" and "OpenLDAP".
+     are: "ActiveDirectory" and "OpenLdap".
     :vartype ldapServerType: Union[str, "LdapServerType"]
     :ivar coolAccess: Specifies whether Cool Access(tiering) is enabled for the volume.
     :vartype coolAccess: bool
@@ -5575,10 +5503,6 @@ class VolumeProperties(TypedDict, total=False):
     :vartype encrypted: bool
     :ivar placementRules: Application specific placement rules for the particular volume.
     :vartype placementRules: list["PlacementKeyValuePairs"]
-    :ivar enableSubvolumes: Flag indicating whether subvolume operations are enabled on the volume
-     Deprecated. Subvolume operations and this flag will be removed in a future API version. Known
-     values are: "Enabled" and "Disabled".
-    :vartype enableSubvolumes: Union[str, "EnableSubvolumes"]
     :ivar provisionedAvailabilityZone: The availability zone where the volume is provisioned. This
      refers to the logical availability zone where the volume resides.
     :vartype provisionedAvailabilityZone: str
@@ -5610,6 +5534,11 @@ class VolumeProperties(TypedDict, total=False):
     :vartype breakthroughMode: Union[str, "BreakthroughMode"]
     :ivar geoNamespaceProperties: Geographic namespace properties for this volume.
     :vartype geoNamespaceProperties: "VolumeNamespaceProperties"
+    :ivar workloadApplicationType: Specifies the workload application type. Known values are:
+     "DatabaseSAPHANA", "DatabaseDB2", "DatabaseOracle", "DatabaseOther", "AVDFSLogix", "AVDOther",
+     "CitrixFSLogix", "CitrixOther", "AzureVMwareSolutionDatastore",
+     "AzureVMwareSolutionGuestMount", "AzureRedHatOpenShift", "AzureKubernetesService", and "Other".
+    :vartype workloadApplicationType: Union[str, "WorkloadApplicationType"]
     """
 
     fileSystemId: str
@@ -5710,7 +5639,7 @@ class VolumeProperties(TypedDict, total=False):
     """Specifies whether LDAP is enabled or not for a given NFS volume."""
     ldapServerType: Union[str, "LdapServerType"]
     """Specifies the type of LDAP server for a given NFS volume. Known values are: \"ActiveDirectory\"
-     and \"OpenLDAP\"."""
+     and \"OpenLdap\"."""
     coolAccess: bool
     """Specifies whether Cool Access(tiering) is enabled for the volume."""
     coolnessPeriod: int
@@ -5775,10 +5704,6 @@ class VolumeProperties(TypedDict, total=False):
      2022-01-01."""
     placementRules: list["PlacementKeyValuePairs"]
     """Application specific placement rules for the particular volume."""
-    enableSubvolumes: Union[str, "EnableSubvolumes"]
-    """Flag indicating whether subvolume operations are enabled on the volume Deprecated. Subvolume
-     operations and this flag will be removed in a future API version. Known values are: \"Enabled\"
-     and \"Disabled\"."""
     provisionedAvailabilityZone: Optional[str]
     """The availability zone where the volume is provisioned. This refers to the logical availability
      zone where the volume resides."""
@@ -5811,6 +5736,12 @@ class VolumeProperties(TypedDict, total=False):
      \"Disabled\"."""
     geoNamespaceProperties: "VolumeNamespaceProperties"
     """Geographic namespace properties for this volume."""
+    workloadApplicationType: Union[str, "WorkloadApplicationType"]
+    """Specifies the workload application type. Known values are: \"DatabaseSAPHANA\",
+     \"DatabaseDB2\", \"DatabaseOracle\", \"DatabaseOther\", \"AVDFSLogix\", \"AVDOther\",
+     \"CitrixFSLogix\", \"CitrixOther\", \"AzureVMwareSolutionDatastore\",
+     \"AzureVMwareSolutionGuestMount\", \"AzureRedHatOpenShift\", \"AzureKubernetesService\", and
+     \"Other\"."""
 
 
 class VolumePropertiesDataProtection(TypedDict, total=False):

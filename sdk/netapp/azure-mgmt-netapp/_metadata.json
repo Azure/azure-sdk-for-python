@@ -1,11 +1,11 @@
 {
-  "apiVersion": "2026-08-15-preview",
+  "apiVersion": "2026-09-15-preview",
   "apiVersions": {
-    "Microsoft.NetApp": "2026-08-15-preview"
+    "Microsoft.NetApp": "2026-09-15-preview"
   },
-  "commit": "2018b22fbcb54e17e2fba877d0e2a5841fd1eb45",
+  "commit": "a4cb6169f575877aabf70fd232d610d118b938e9",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/netapp/resource-manager/Microsoft.NetApp/NetApp",
-  "emitterVersion": "0.63.10",
-  "httpClientPythonVersion": "0.39.0"
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }
