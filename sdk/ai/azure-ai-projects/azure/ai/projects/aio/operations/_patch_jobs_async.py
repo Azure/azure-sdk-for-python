@@ -50,6 +50,7 @@ from ...operations._job_helper import (
     _validate_output_for_download,
     _validate_command_job,
     _emit_validation_warnings,
+    _assign_command_component_versions,
     _content_hash,
     _iter_pipeline_command_components,
     _get_sorted_streamable_logs,
@@ -260,6 +261,7 @@ class JobsOperations(_GeneratedJobsOps):
         :rtype: ~azure.ai.projects.models.PipelineJob
         """
         try:
+            _assign_command_component_versions(job.jobs or {})
             resolved_code: Dict[str, str] = {}
             for node_name, component in _iter_pipeline_command_components(job.jobs or {}):
                 if not isinstance(component.get("code"), str):

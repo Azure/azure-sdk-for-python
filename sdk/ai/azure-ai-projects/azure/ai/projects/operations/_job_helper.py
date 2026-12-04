@@ -4,6 +4,7 @@
 # Licensed under the MIT License.
 # ------------------------------------
 import hashlib
+import json
 import math
 import os
 import re
@@ -202,6 +203,35 @@ def _iter_pipeline_command_components(jobs: Dict[str, Any], prefix: str = "") ->
             yield node_name, component
         elif node.get("type") == "pipeline" and isinstance(component.get("jobs"), dict):
             yield from _iter_pipeline_command_components(component["jobs"], node_name)
+
+
+def _assign_command_component_versions(jobs: Dict[str, Any]) -> None:
+    """Version top-level inline Command components from their content before code upload.
+
+    The version is a SHA-256 prefix over the component spec, excluding ``version`` and ``code``,
+    plus the content hash of a local ``code`` path (or the ``code`` string when it is not a local
+    path). Re-submitting identical content reuses a registered version; changed content gets a new one.
+
+    :param jobs: Top-level graph nodes of a Pipeline job.
+    :type jobs: dict[str, Any]
+    """
+    code_digests: Dict[str, str] = {}
+    for node in jobs.values():
+        if not isinstance(node, dict) or node.get("type") != "command" or "componentId" in node:
+            continue
+        component = node.get("component")
+        if not isinstance(component, dict):
+            continue
+        code = component.get("code")
+        code_digest = ""
+        if isinstance(code, str):
+            if code not in code_digests:
+                code_digests[code] = _content_hash(Path(code)) if Path(code).exists() else code
+            code_digest = code_digests[code]
+        spec = {key: value for key, value in component.items() if key not in ("version", "code")}
+        sha = hashlib.sha256(json.dumps(spec, sort_keys=True, default=str).encode("utf-8"))
+        sha.update(("#code#" + code_digest).encode("utf-8"))
+        component["version"] = sha.hexdigest()[:16]
 
 
 def _content_hash(path: Path) -> str:
