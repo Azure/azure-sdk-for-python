@@ -1,6 +1,6 @@
 # Release History
 
-## 1.11.0b1 (Unreleased)
+## 1.11.0b1 (2026-12-04)
 
 ### Bugs Fixed
 
