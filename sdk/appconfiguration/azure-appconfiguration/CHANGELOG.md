@@ -6,8 +6,6 @@
 
 - Incorporated the Microsoft Entra ID authentication audience inference fixes from versions `1.10.0` and `1.10.1` while retaining preview feature flag support.
 
-### Other Changes
-
 ## 1.10.1 (2026-11-19)
 
 ### Other Changes
