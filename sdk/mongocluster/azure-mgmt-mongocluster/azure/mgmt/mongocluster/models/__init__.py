@@ -57,6 +57,7 @@ from ._models import (  # type: ignore
     Replica,
     ReplicationProperties,
     Resource,
+    ServiceManagedFailoverProperties,
     ShardingProperties,
     StorageProperties,
     SystemData,
@@ -90,6 +91,7 @@ from ._enums import (  # type: ignore
     PublicNetworkAccess,
     ReplicationRole,
     ReplicationState,
+    ServiceManagedFailoverMode,
     StorageType,
     UserRole,
 )
@@ -141,6 +143,7 @@ __all__ = [
     "Replica",
     "ReplicationProperties",
     "Resource",
+    "ServiceManagedFailoverProperties",
     "ShardingProperties",
     "StorageProperties",
     "SystemData",
@@ -171,6 +174,7 @@ __all__ = [
     "PublicNetworkAccess",
     "ReplicationRole",
     "ReplicationState",
+    "ServiceManagedFailoverMode",
     "StorageType",
     "UserRole",
 ]
