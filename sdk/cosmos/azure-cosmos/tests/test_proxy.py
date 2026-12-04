@@ -77,7 +77,7 @@ class TestProxy(unittest.TestCase):
         if platform.system() == 'Darwin':
             self.skipTest("TODO: Connection error raised on OSX")
         connection_policy.ProxyConfiguration.Port = self.serverPort
-        client = cosmos_client.CosmosClient(self.host, self.masterKey, consistency_level="Session",
+        client = cosmos_client.CosmosClient(self.host, self.masterKey, read_consistency_strategy="Session",
                                             connection_policy=connection_policy)
         created_db = client.create_database_if_not_exists(self.testDbName)
         self.assertEqual(created_db.id, self.testDbName, msg="Database id is incorrect")

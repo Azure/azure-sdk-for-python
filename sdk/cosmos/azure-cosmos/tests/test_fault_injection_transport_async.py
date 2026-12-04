@@ -54,7 +54,7 @@ class TestFaultInjectionTransportAsync(IsolatedAsyncioTestCase):
         self.database_id = TEST_DATABASE_ID
         self.single_partition_container_name = SINGLE_PARTITION_CONTAINER_NAME
 
-        self.mgmt_client = CosmosClient(self.host, self.master_key, consistency_level="Session", logger=logger)
+        self.mgmt_client = CosmosClient(self.host, self.master_key, read_consistency_strategy="Session", logger=logger)
         self.addAsyncCleanup(self.mgmt_client.close)
         self.addAsyncCleanup(self._delete_test_container)
         created_database = self.mgmt_client.get_database_client(self.database_id)
@@ -82,7 +82,7 @@ class TestFaultInjectionTransportAsync(IsolatedAsyncioTestCase):
             container_id: str = SINGLE_PARTITION_CONTAINER_NAME,
             custom_logger: logging.Logger = logger,
             **kwargs):
-        client = CosmosClient(default_endpoint, key, consistency_level="Session",
+        client = CosmosClient(default_endpoint, key, read_consistency_strategy="Session",
                               transport=custom_transport, logger=custom_logger, enable_diagnostics_logging=True, **kwargs)
         await client.__aenter__()
         db: DatabaseProxy = client.get_database_client(database_id)

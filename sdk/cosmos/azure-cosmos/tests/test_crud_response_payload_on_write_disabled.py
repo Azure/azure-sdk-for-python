@@ -583,7 +583,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             read_permission.properties['_token'])
 
         restricted_client = cosmos_client.CosmosClient(
-            self.host, resource_tokens, "Session", connection_policy=self.connectionPolicy)
+            self.host, resource_tokens, read_consistency_strategy="Session", connection_policy=self.connectionPolicy)
 
         document_definition = {'id': 'document1',
                                'key': 1
@@ -1576,7 +1576,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
 
         # Client without any authorization will fail.
         try:
-            cosmos_client.CosmosClient(self.host, {}, "Session",
+            cosmos_client.CosmosClient(self.host, {}, read_consistency_strategy="Session",
                                        connection_policy=self.connectionPolicy)
             raise Exception("Test did not fail as expected.")
         except exceptions.CosmosHttpResponseError as error:
@@ -1588,7 +1588,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id:
                                entities['permissionOnColl'].properties['_token']}
         col_client = cosmos_client.CosmosClient(
-            self.host, resource_tokens, "Session", connection_policy=self.connectionPolicy)
+            self.host, resource_tokens, read_consistency_strategy="Session", connection_policy=self.connectionPolicy)
         db = entities['db']
 
         old_client_connection = db.client_connection
@@ -1628,7 +1628,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                entities['permissionOnDoc'].properties['_token']}
 
         doc_client = cosmos_client.CosmosClient(
-            self.host, resource_tokens, "Session", connection_policy=self.connectionPolicy)
+            self.host, resource_tokens, read_consistency_strategy="Session", connection_policy=self.connectionPolicy)
 
         # 6. Success-- Use Doc permission to read doc
         read_doc = doc_client.get_database_client(db.id).get_container_client(success_coll.id).read_item(docId, docId)
@@ -2102,7 +2102,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             connection_policy.ReadTimeout = 0.000000000001
             # client does a getDatabaseAccount on initialization, which will not time out because
             # there is a forced timeout for those calls
-            client = cosmos_client.CosmosClient(self.host, self.masterKey, "Session",
+            client = cosmos_client.CosmosClient(self.host, self.masterKey, read_consistency_strategy="Session",
                                                     connection_policy=connection_policy)
             with self.assertRaises(ServiceResponseError):
                 databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)

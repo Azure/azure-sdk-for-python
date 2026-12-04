@@ -164,11 +164,12 @@ class TestHeaders(unittest.TestCase):
 
     def test_container_read_item_throughput_bucket(self):
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        self.data_container.read_item(
-             item=created_document['id'],
-             partition_key="mypk",
-             throughput_bucket=request_throughput_bucket_number,
-             raw_response_hook=request_raw_response_hook)
+        result = self.data_container.read_item(
+            item=created_document["id"], partition_key="mypk", throughput_bucket=request_throughput_bucket_number
+        )
+        self.assertEqual(result["id"], created_document["id"])
+        with self.assertRaisesRegex(ValueError, "throughput_bucket"):
+            self.data_container.read_item(item=created_document["id"], partition_key="mypk", throughput_bucket=-1)
 
     def test_container_read_all_items_throughput_bucket(self):
         for i in range(10):

@@ -47,7 +47,7 @@ class TestFaultInjectionTransport:
         cls.database_id = TEST_DATABASE_ID
         cls.single_partition_container_name = SINGLE_PARTITION_CONTAINER_NAME
 
-        cls.mgmt_client = CosmosClient(cls.host, cls.master_key, consistency_level="Session", logger=logger)
+        cls.mgmt_client = CosmosClient(cls.host, cls.master_key, read_consistency_strategy="Session", logger=logger)
         created_database = cls.mgmt_client.get_database_client(cls.database_id)
         created_database.create_container(cls.single_partition_container_name, partition_key=PartitionKey("/pk"))
 
@@ -70,7 +70,7 @@ class TestFaultInjectionTransport:
             container_id: str = SINGLE_PARTITION_CONTAINER_NAME,
             custom_logger = logger,
             **kwargs):
-        client = CosmosClient(default_endpoint, key, consistency_level="Session",
+        client = CosmosClient(default_endpoint, key, read_consistency_strategy="Session",
                               transport=custom_transport, logger=custom_logger, enable_diagnostics_logging=True, **kwargs)
         db: DatabaseProxy = client.get_database_client(database_id)
         container: ContainerProxy = db.get_container_client(container_id)

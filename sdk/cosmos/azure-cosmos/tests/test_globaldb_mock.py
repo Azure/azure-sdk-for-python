@@ -162,7 +162,7 @@ class TestGlobalDBMock(unittest.TestCase):
 
         write_location_client = cosmos_client.CosmosClient(TestGlobalDBMock.write_location_host,
                                                            TestGlobalDBMock.masterKey,
-                                                           consistency_level="Session",
+                                                           read_consistency_strategy="Session",
                                                            connection_policy=connection_policy)
         write_location_client.client_connection._global_endpoint_manager = MockGlobalEndpointManager(write_location_client.client_connection)
         write_location_client.client_connection._global_endpoint_manager.refresh_endpoint_list(None)
@@ -177,7 +177,7 @@ class TestGlobalDBMock(unittest.TestCase):
         connection_policy.EnableEndpointDiscovery = True
 
         client = cosmos_client.CosmosClient(TestGlobalDBMock.host, TestGlobalDBMock.masterKey,
-                                            consistency_level="Session", connection_policy=connection_policy)
+                                            read_consistency_strategy="Session", connection_policy=connection_policy)
         client.client_connection._global_endpoint_manager = MockGlobalEndpointManager(client.client_connection)
         client.client_connection._global_endpoint_manager.refresh_endpoint_list(None)
 

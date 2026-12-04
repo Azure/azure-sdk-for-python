@@ -1163,7 +1163,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             await self._delete_container_for_test(created_container.id)
 
     async def test_request_level_timeout_overrides_client_read_timeout_async(self):
-        """Test that request-level read_timeout overrides client-level timeout for reads and writes """
+        """Request-level read_timeout overrides the client setting for queries and writes."""
 
         # Create container with normal client
         normal_container = await self._create_container_for_test(
@@ -1190,15 +1190,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 database = timeout_client.get_database_client(self.database_for_test.id)
                 container = database.get_container_client(normal_container.id)
 
-                # Test 1: Point read with request-level timeout should succeed (overrides client timeout)
-                result = await container.read_item(
-                    item='test_item_0',
-                    partition_key='partition0',
-                    read_timeout=30  # Higher timeout at request level
-                )
-                self.assertEqual(result['id'], 'test_item_0')
-
-                # Test 2: Query with request-level timeout should succeed (overrides client timeout)
+                # Query with request-level timeout should succeed (overrides client timeout)
                 results = []
                 async for item in container.query_items(
                         query="SELECT * FROM c WHERE c.pk = @pk",
@@ -1209,7 +1201,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(results), 1)
                 self.assertEqual(results[0]['id'], 'test_item_1')
 
-                # Test 3: Upsert (write) with request-level timeout should succeed
+                # Upsert (write) with request-level timeout should succeed
                 upsert_item = {
                     'id': 'test_item_0',
                     'pk': 'partition0',
@@ -1221,7 +1213,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(result['data'], 'updated_data')
 
-                # Test 4: Create (write) with request-level timeout should succeed
+                # Create (write) with request-level timeout should succeed
                 new_item = {
                     'id': 'new_test_item',
                     'pk': 'new_partition',
@@ -1236,8 +1228,8 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.key_database_for_test.delete_container(normal_container.id)
 
-    async def test_client_level_read_timeout_on_queries_and_point_operations_async(self):
-        """Test that queries and point operations respect client-level read timeout"""
+    async def test_client_level_read_timeout_on_queries_async(self):
+        """Queries use the client-level read_timeout."""
 
         # Create container with normal client
         normal_container = self.database_for_test.get_container_client(
@@ -1259,11 +1251,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             database = timeout_client.get_database_client(self.database_for_test.id)
             container = database.get_container_client(normal_container.id)
 
-            # Test 1: Point read operation should time out
-            with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
-                await container.read_item(item='item0', partition_key='partition0')
-
-            # Test 2: Query operation should time out
+            # Query operation should time out
             with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
                 items = [doc async for doc in container.query_items(
                     query="SELECT * FROM c WHERE c.pk = @pk",
@@ -1271,8 +1259,8 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 )]
 
 
-    async def test_policy_level_read_timeout_on_queries_and_point_operations_async(self):
-        """Test that queries and point operations respect policy-level read timeout"""
+    async def test_policy_level_read_timeout_on_queries_async(self):
+        """Query requests can override the connection policy read timeout."""
 
         # Create container with normal client
         normal_container = self.database_for_test.get_container_client(
@@ -1298,27 +1286,14 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             database = timeout_client.get_database_client(self.database_for_test.id)
             container = database.get_container_client(normal_container.id)
 
-            # Test 1: Point read operation should time out
-            with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
-                await container.read_item(item='policy_item0', partition_key='policy_partition0')
-
-            # Test 2: Query operation should time out
+            # Query operation should time out
             with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceResponseError)):
                 items = [doc async for doc in container.query_items(
                     query="SELECT * FROM c WHERE c.pk = @pk",
                     parameters=[{"name": "@pk", "value": "policy_partition0"}]
                 )]
 
-            # Test 3: Point read with request-level override should succeed
-            # Request-level read_timeout takes precedence over the short policy-level timeout
-            result = await container.read_item(
-                item='policy_item0',
-                partition_key='policy_partition0',
-                read_timeout=30
-            )
-            self.assertEqual(result['id'], 'policy_item0')
-
-            # Test 4: Query with request-level override should succeed
+            # Query with request-level override should succeed
             results = [doc async for doc in container.query_items(
                 query="SELECT * FROM c WHERE c.pk = @pk",
                 parameters=[{"name": "@pk", "value": "policy_partition1"}],

@@ -88,16 +88,16 @@ class TestCosmosHttpLogger(unittest.TestCase):
         cls.logger_filtered_diagnostic = create_logger("testloggerfiltereddiagnostic",
                                                        cls.mock_handler_filtered_diagnostic)
         cls.client_default = cosmos_client.CosmosClient(cls.host, cls.masterKey,
-                                                        consistency_level="Session",
+                                                        read_consistency_strategy="Session",
                                                         connection_policy=cls.connectionPolicy,
                                                         logger=cls.logger_default)
         cls.client_diagnostic = cosmos_client.CosmosClient(cls.host, cls.masterKey,
-                                                           consistency_level="Session",
+                                                           read_consistency_strategy="Session",
                                                            connection_policy=cls.connectionPolicy,
                                                            logger=cls.logger_diagnostic,
                                                            enable_diagnostics_logging=True)
         cls.client_filtered_diagnostic = cosmos_client.CosmosClient(cls.host, cls.masterKey,
-                                                                    consistency_level="Session",
+                                                                    read_consistency_strategy="Session",
                                                                     connection_policy=cls.connectionPolicy,
                                                                     logger=cls.logger_filtered_diagnostic,
                                                                     enable_diagnostics_logging=True)
@@ -115,7 +115,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
         cls.client_grandchild_logger = cosmos_client.CosmosClient(
             cls.host,
             cls.masterKey,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             connection_policy=cls.connectionPolicy,
             logger=cls.root_logger_grandchild,
             enable_diagnostics_logging=True
@@ -303,7 +303,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
         self.client_activity_id = cosmos_client.CosmosClient(
             self.host,
             self.masterKey,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             connection_policy=self.connectionPolicy,
             logger=self.logger_activity_id,
             enable_diagnostics_logging=True

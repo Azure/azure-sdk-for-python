@@ -38,6 +38,7 @@ from ._database import DatabaseProxy, _get_database_link
 from ._retry_utility_async import _ConnectionRetryPolicy
 from .._base import build_options as _build_options, _set_throughput_options
 from .._constants import _Constants as Constants
+from .._backend.point_read import PointReadClient
 from .._cosmos_responses import CosmosDict
 from ..cosmos_client import _parse_connection_str
 from ..documents import ConnectionPolicy, DatabaseAccount
@@ -146,8 +147,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :param str url: The URL of the Cosmos DB account.
     :param credential: Can be the account key, or a dictionary of resource tokens.
     :type credential: Union[str, dict[str, str], ~azure.core.credentials_async.AsyncTokenCredential]
-    :keyword str consistency_level: Consistency level to use for the session. Default value is None (account-level).
-        More on consistency levels and possible values: https://aka.ms/cosmos-consistency-levels
+    :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
+        LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
     :keyword int timeout: An absolute timeout in seconds, for the combined HTTP request and response processing.
     :keyword int connection_timeout: The HTTP request timeout in seconds.
     :keyword float read_timeout: The socket read timeout in seconds. This is the time the client will wait for a
@@ -212,19 +213,20 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             url: str,
             credential: Union[str, dict[str, str], AsyncTokenCredential],
             *,
-            consistency_level: Optional[str] = None,
+            read_consistency_strategy: Optional[str] = None,
             availability_strategy: Union[bool, dict[str, Any]] = False,
             availability_strategy_max_concurrency: Optional[int] = None,
             **kwargs: Any
     ) -> None:
         """Instantiate a new CosmosClient."""
         auth = _build_auth(credential)
+        point_read_client = PointReadClient(kwargs, read_consistency_strategy)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
             url_connection=url,
             auth=auth,
-            consistency_level=consistency_level,
+            point_read_client=point_read_client,
             connection_policy=connection_policy,
             availability_strategy=availability_strategy,
             availability_strategy_max_concurrency=availability_strategy_max_concurrency,
@@ -249,6 +251,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
                 self.client_connection._routing_map_provider.release()  # pylint: disable=protected-access
             except Exception:  # pylint: disable=broad-except
                 pass
+            finally:
+                self.client_connection.point_read_client.close()
 
     async def close(self) -> None:
         """Close this instance of CosmosClient."""
@@ -260,7 +264,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         conn_str: str,
         *,
         credential: Optional[Union[str, dict[str, str]]] = None,
-        consistency_level: Optional[str] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> "CosmosClient":
         """Create a CosmosClient instance from a connection string.
@@ -271,8 +275,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :param str conn_str: The connection string.
         :keyword credential: Alternative credentials to use instead of the key provided in the connection string.
         :paramtype credential: Union[str, dict[str, str]]
-        :keyword str consistency_level: Consistency level to use for the session. Default value is None (account-level).
-            More on consistency levels and possible values: https://aka.ms/cosmos-consistency-levels
+        :keyword str read_consistency_strategy: Default strategy for point reads.
         :returns: a CosmosClient instance
         :rtype: ~azure.cosmos.aio.CosmosClient
         """
@@ -280,7 +283,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return cls(
             url=settings['AccountEndpoint'],
             credential=settings['AccountKey'],
-            consistency_level=consistency_level,
+            read_consistency_strategy=read_consistency_strategy,
             **kwargs
         )
 

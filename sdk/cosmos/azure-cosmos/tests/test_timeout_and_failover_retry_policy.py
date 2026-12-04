@@ -25,7 +25,7 @@ def setup():
             "'masterKey' and 'host' at the top of this class to run the "
             "tests.")
 
-    client = cosmos_client.CosmosClient(TestTimeoutRetryPolicy.host, TestTimeoutRetryPolicy.masterKey, consistency_level="Session",
+    client = cosmos_client.CosmosClient(TestTimeoutRetryPolicy.host, TestTimeoutRetryPolicy.masterKey, read_consistency_strategy="Session",
                                             connection_policy=TestTimeoutRetryPolicy.connectionPolicy)
     created_database = client.get_database_client(TestTimeoutRetryPolicy.TEST_DATABASE_ID)
     created_collection = created_database.create_container(TestTimeoutRetryPolicy.TEST_CONTAINER_SINGLE_PARTITION_ID,

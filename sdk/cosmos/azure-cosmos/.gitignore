@@ -1,2 +1,3 @@
 /target/
 /azure/cosmos/_rust*.so
+/azure/cosmos/azure_cosmos_rust.pdb
