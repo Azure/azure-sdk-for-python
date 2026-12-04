@@ -5,7 +5,9 @@
 """Python function authoring for Foundry command components and pipeline jobs."""
 
 import ast
+import base64
 import inspect
+import json
 import textwrap
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -21,7 +23,10 @@ from .models import AssetTypes, CommandJob, Input, InputOutputModes, JobResource
 from .models import Output as _JobOutput
 
 # Keep Input available for explicit imports without documenting the same model twice in Sphinx.
-__all__ = ["Output", "component", "pipeline"]
+__all__ = ["Output", "component", "dynamic", "pipeline"]
+
+_DYNAMIC_PROPERTY = "azureml.pipelines.dynamic"
+_DYNAMIC_EXECUTOR_MODULE = "azure.ai.projects._dynamic_executor"
 
 
 @dataclass(frozen=True)
@@ -49,6 +54,21 @@ class _InputRef:
     owner: object
     name: str
     type: str
+
+
+@dataclass(frozen=True)
+class _DynamicInputRef(_InputRef):
+    """A pipeline input inside a running @dynamic function, carrying its resolved value."""
+
+    value: Any
+
+    def result(self) -> Any:
+        """Return the value this input resolved to when the dynamic node started.
+
+        :return: The converted primitive value, or the local path of a uri_file or uri_folder input.
+        :rtype: Any
+        """
+        return self.value
 
 
 @dataclass(frozen=True)
@@ -185,6 +205,7 @@ class _PipelineContext:
         arguments: Dict[str, Any],
         source: Optional[_ComponentSource],
         pipeline_context: Optional["_PipelineContext"] = None,
+        dynamic: bool = False,
     ) -> SimpleNamespace:
         name = func.__name__
         suffix = 2
@@ -255,8 +276,22 @@ class _PipelineContext:
                     code_dir = shared_code_dir
                 if not (Path(code_dir.name) / source.relative_file).is_file():
                     raise ValueError(f"Component '{func.__name__}' source file is excluded by its code ignore rules.")
-                port_spec = ",".join(f"{port.name}:{port.conversion}" for port in inputs + outputs) or "-"
-                command = f"python {_RUNNER_NAME} {source.module} {func.__name__} {port_spec}"
+                if dynamic:
+                    settings = base64.urlsafe_b64encode(
+                        json.dumps(
+                            {
+                                "compute_id": self.compute_id,
+                                "image": self.image,
+                                "identity": self.identity,
+                                "instance_type": self.instance_type,
+                            },
+                            sort_keys=True,
+                        ).encode("utf-8")
+                    ).decode("ascii")
+                    command = f"python -m {_DYNAMIC_EXECUTOR_MODULE} {settings} {source.module} {func.__name__}"
+                else:
+                    port_spec = ",".join(f"{port.name}:{port.conversion}" for port in inputs + outputs) or "-"
+                    command = f"python {_RUNNER_NAME} {source.module} {func.__name__} {port_spec}"
                 if arguments_in_command:
                     command += " " + arguments_in_command
 
@@ -279,6 +314,8 @@ class _PipelineContext:
                 },
             )
             node = PipelineJob._command_node(name, job, self.compute_id)  # pylint: disable=protected-access
+            if dynamic:
+                node["component"]["properties"] = {_DYNAMIC_PROPERTY: "true"}
         for port in inputs:
             if port.type not in _DATA_PORT_TYPES:
                 node["component"]["inputs"][port.name]["type"] = port.type
@@ -351,6 +388,61 @@ def component(
 
 
 command_component = component
+
+
+@overload
+def dynamic(func: Callable[..., Any], *, code: Union[str, PathLike[str]] = ".") -> Callable[..., SimpleNamespace]: ...
+
+
+@overload
+def dynamic(
+    func: None = None, *, code: Union[str, PathLike[str]] = "."
+) -> Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]: ...
+
+
+def dynamic(
+    func: Optional[Callable[..., Any]] = None, *, code: Union[str, PathLike[str]] = "."
+) -> Union[Callable[..., SimpleNamespace], Callable[[Callable[..., Any]], Callable[..., SimpleNamespace]]]:
+    """Decorate a Python function whose pipeline steps are decided when the pipeline runs.
+
+    Calling it inside a ``@pipeline`` adds a dynamic command node. When that node runs, the
+    function is called with the node's resolved inputs; each input's ``result()`` returns its
+    value. Components the function calls become a Pipeline component that the service runs in
+    place of the dynamic node. Those components inherit the enclosing pipeline's compute, image,
+    identity, and instance type.
+
+    The ``code`` directory is snapshotted and must contain the function and the components it
+    calls. The container image must provide ``azure-ai-projects`` with its ``dynamic`` extra.
+    Dynamic functions cannot declare outputs.
+
+    :param func: The Python function to decorate, or None to create a decorator.
+    :type func: callable or None
+    :keyword code: Source directory containing the function, relative to its source file.
+        Defaults to the source file's directory.
+    :paramtype code: str or os.PathLike
+    :return: A callable that adds the function as a dynamic pipeline node.
+    :rtype: callable
+    """
+
+    def decorate(source_func: Callable[..., Any]) -> Callable[..., SimpleNamespace]:
+        inputs, outputs = _component_ports(source_func)
+        if outputs:
+            raise TypeError(f"Dynamic function '{source_func.__name__}' cannot declare outputs.")
+        source = _source_for_component(source_func, code)
+        input_signature = inspect.signature(source_func)
+
+        @wraps(source_func)
+        def invoke(**kwargs: Any) -> SimpleNamespace:
+            context = _ACTIVE_PIPELINE.get()
+            if context is None:
+                raise RuntimeError(f"Dynamic function '{source_func.__name__}' must be called inside a @pipeline function.")
+            bound = input_signature.bind(**kwargs)
+            bound.apply_defaults()
+            return context.add(source_func, inputs, [], dict(bound.arguments), source, dynamic=True)
+
+        return invoke
+
+    return decorate(func) if func is not None else decorate
 
 
 def pipeline(  # pylint: disable=too-many-statements

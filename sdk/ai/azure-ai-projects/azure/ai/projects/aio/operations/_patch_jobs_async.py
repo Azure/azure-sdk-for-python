@@ -290,10 +290,14 @@ class JobsOperations(_GeneratedJobsOps):
             component = node.get("component")
             if not isinstance(component, dict):
                 continue
+            resource: Dict[str, Any] = {"componentSpec": component}
+            if isinstance(component.get("properties"), dict):
+                # The backend reads markers such as azureml.pipelines.dynamic from resource properties.
+                resource["properties"] = dict(component["properties"])
             registered = await self._component_registration._register_command_component(
                 name=component["name"],
                 version=str(component["version"]),
-                component={"properties": {"componentSpec": component}},
+                component={"properties": resource},
             )
             component_id = registered.get("id")
             if not isinstance(component_id, str) or not component_id:

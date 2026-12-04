@@ -252,19 +252,19 @@ class JobsOperations(_GeneratedJobsOps):
         self._resolve_code(name, job)
         self._resolve_input_paths(name, job)
 
-    def _resolve_pipeline_code(self, name: str, job: PipelineJob) -> PipelineJob:
-        """Resolve code and register inline Commands on a submission copy.
+    def _resolve_graph_code(self, name: str, jobs: Dict[str, Any], code_dirs: List[Any]) -> None:
+        """Upload local inline Command code in a graph and clean its staged directories.
 
-        :param name: Name of the pipeline job.
+        :param name: Name used to label uploaded Code assets.
         :type name: str
-        :param job: Pipeline job containing inline command nodes.
-        :type job: ~azure.ai.projects.models.PipelineJob
-        :return: A submission copy referencing registered Command component IDs.
-        :rtype: ~azure.ai.projects.models.PipelineJob
+        :param jobs: Graph nodes whose inline Command code is replaced in place.
+        :type jobs: dict[str, Any]
+        :param code_dirs: Staged temporary directories to clean after resolution.
+        :type code_dirs: list
         """
         try:
             resolved_code: Dict[str, str] = {}
-            for node_name, component in _iter_pipeline_command_components(job.jobs or {}):
+            for node_name, component in _iter_pipeline_command_components(jobs):
                 if not isinstance(component.get("code"), str):
                     continue
                 code = component["code"]
@@ -279,12 +279,24 @@ class JobsOperations(_GeneratedJobsOps):
         finally:
             _logger.debug(
                 "[PipelineJobCode] Cleaning %d staged code directory item(s) for PipelineJob '%s'.",
-                len(job._component_code_dirs),
+                len(code_dirs),
                 name,
             )
-            for directory in job._component_code_dirs:
+            for directory in code_dirs:
                 directory.cleanup()
-            job._component_code_dirs.clear()
+            code_dirs.clear()
+
+    def _resolve_pipeline_code(self, name: str, job: PipelineJob) -> PipelineJob:
+        """Resolve code and register inline Commands on a submission copy.
+
+        :param name: Name of the pipeline job.
+        :type name: str
+        :param job: Pipeline job containing inline command nodes.
+        :type job: ~azure.ai.projects.models.PipelineJob
+        :return: A submission copy referencing registered Command component IDs.
+        :rtype: ~azure.ai.projects.models.PipelineJob
+        """
+        self._resolve_graph_code(name, job.jobs or {}, job._component_code_dirs)
 
         submission = PipelineJob(deepcopy(job.as_dict(exclude_readonly=True)))
         for node in (submission.jobs or {}).values():
@@ -293,10 +305,14 @@ class JobsOperations(_GeneratedJobsOps):
             component = node.get("component")
             if not isinstance(component, dict):
                 continue
+            resource: Dict[str, Any] = {"componentSpec": component}
+            if isinstance(component.get("properties"), dict):
+                # The backend reads markers such as azureml.pipelines.dynamic from resource properties.
+                resource["properties"] = dict(component["properties"])
             registered = self._component_registration._register_command_component(
                 name=component["name"],
                 version=str(component["version"]),
-                component={"properties": {"componentSpec": component}},
+                component={"properties": resource},
             )
             component_id = registered.get("id")
             if not isinstance(component_id, str) or not component_id:
