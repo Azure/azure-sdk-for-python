@@ -227,10 +227,7 @@ class _PipelineContext:
                     port_name: {"job_input_type": "literal", "value": value.value}
                     for port_name, value in bound_inputs.items()
                 },
-                "outputs": {
-                    port.name: {"job_output_type": port.type, "mode": port.mode}
-                    for port in outputs
-                },
+                "outputs": {port.name: {"job_output_type": port.type, "mode": port.mode} for port in outputs},
             }
             if pipeline_context.compute_id != self.compute_id:
                 node["compute"] = pipeline_context.compute_id
@@ -242,7 +239,9 @@ class _PipelineContext:
             if source is None:
                 code_dir = TemporaryDirectory(prefix="foundry-component-")
                 self.code_dirs.append(code_dir)
-                (Path(code_dir.name) / "component.py").write_text(_function_script(func, inputs, outputs), encoding="utf-8")
+                (Path(code_dir.name) / "component.py").write_text(
+                    _function_script(func, inputs, outputs), encoding="utf-8"
+                )
                 command = "python component.py " + arguments_in_command
             else:
                 shared_code_dir = self.code_dirs_by_root.get(source.root)
@@ -275,7 +274,9 @@ class _PipelineContext:
                     }
                 ),
                 inputs=bound_inputs,
-                outputs={port.name: _JobOutput(type=port.type, asset_name=port.name, mode=port.mode) for port in outputs},
+                outputs={
+                    port.name: _JobOutput(type=port.type, asset_name=port.name, mode=port.mode) for port in outputs
+                },
             )
             node = PipelineJob._command_node(name, job, self.compute_id)  # pylint: disable=protected-access
         for port in inputs:
@@ -398,12 +399,8 @@ def pipeline(
             for name, value in bound.arguments.items():
                 annotation = annotations.get(name, signature.parameters[name].annotation)
                 if isinstance(annotation, Input):
-                    if (
-                        annotation.type != AssetTypes.URI_FILE
-                        or (
-                            parent is None
-                            and (not isinstance(value, Input) or value.type != AssetTypes.URI_FILE)
-                        )
+                    if annotation.type != AssetTypes.URI_FILE or (
+                        parent is None and (not isinstance(value, Input) or value.type != AssetTypes.URI_FILE)
                     ):
                         raise TypeError(f"Pipeline input '{name}' requires Input(type='uri_file', path=...).")
                     if parent is None:
