@@ -105,8 +105,8 @@ def set_statsbeat_shutdown(shutdown: bool):
     # SHUTDOWN only stops exporters from gathering data for SDKStats; it does not stop SDKStats from
     # exporting. Export stops when StatsbeatManager.shutdown() shuts down the SDKStats meter provider.
     # While SHUTDOWN is True:
-    # - customer exporters stop counting requests (BaseExporter._should_collect_stats), do not set up
-    #   SDKStats when created, and do not reroute SDKStats after an ingestion redirect;
+    # - customer exporters stop counting requests (BaseExporter._should_collect_stats) and do not set up
+    #   SDKStats when created; their accepted redirects are still remembered for the next SDKStats start;
     # - the SDKStats exporter stops tracking its initial attempts to reach ingestion;
     # - feature usage such as custom events and the browser SDK loader is no longer recorded.
     # StatsbeatManager sets it on shutdown, including before SDKStats has started, and clears it when

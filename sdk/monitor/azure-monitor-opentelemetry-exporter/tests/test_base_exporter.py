@@ -1339,7 +1339,7 @@ class TestBaseExporter(unittest.TestCase):
                     self.assertEqual(exporter._region, "westeurope")
                     return TrackResponse(items_received=1, items_accepted=1, errors=[])
 
-                with mock.patch.object(exporter, "_should_collect_stats", return_value=True), mock.patch.object(
+                with mock.patch.object(exporter, "_should_route_stats", return_value=True), mock.patch.object(
                     exporter.client, "track", side_effect=track
                 ):
                     self.assertEqual(exporter._transmit(self._envelopes_to_export), ExportResult.SUCCESS)
@@ -1366,7 +1366,7 @@ class TestBaseExporter(unittest.TestCase):
                 response = HttpResponse(None, None)
                 response.status_code = 307
                 response.headers = {"location": target}
-                with mock.patch.object(exporter, "_should_collect_stats", return_value=True), mock.patch.object(
+                with mock.patch.object(exporter, "_should_route_stats", return_value=True), mock.patch.object(
                     exporter.client, "track", side_effect=HttpResponseError(response=response)
                 ) as track:
                     self.assertEqual(exporter._transmit(self._envelopes_to_export), ExportResult.FAILED_NOT_RETRYABLE)
@@ -1428,7 +1428,7 @@ class TestBaseExporter(unittest.TestCase):
         def transmit():
             results.append(exporter._transmit(self._envelopes_to_export))
 
-        with mock.patch.object(exporter, "_should_collect_stats", return_value=True), mock.patch.object(
+        with mock.patch.object(exporter, "_should_route_stats", return_value=True), mock.patch.object(
             exporter.client, "track", side_effect=track
         ):
             threads = [threading.Thread(target=transmit, name=name, daemon=True) for name in ("first", "second")]
@@ -2310,6 +2310,10 @@ class TestBaseExporterExperimentalFeatures(unittest.TestCase):
             ),
             mock.patch(
                 "azure.monitor.opentelemetry.exporter.export._base.BaseExporter._should_collect_stats",
+                return_value=False,
+            ),
+            mock.patch(
+                "azure.monitor.opentelemetry.exporter.export._base.BaseExporter._should_route_stats",
                 return_value=False,
             ),
             mock.patch(

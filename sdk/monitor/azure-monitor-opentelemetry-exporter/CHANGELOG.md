@@ -8,6 +8,11 @@
 
 ### Bugs Fixed
 
+- Keep SDK Statistics on the customer's latest accepted ingestion redirect when it starts or is re-enabled,
+  including redirects accepted while it was waiting for its initial OneSettings configuration or disabled, so
+  EU customers' statistics use the EU destination.
+  ([#50243](https://github.com/Azure/azure-sdk-for-python/pull/50243))
+
 ### Other Changes
 
 ## 1.0.0b60 (2026-12-01)

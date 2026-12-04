@@ -10,8 +10,9 @@ from azure.core.exceptions import HttpResponseError
 from azure.core.pipeline.transport import HttpResponse
 from azure.monitor.opentelemetry.exporter._configuration import _ConfigurationManager
 from azure.monitor.opentelemetry.exporter._configuration._utils import OneSettingsResponse
+from azure.monitor.opentelemetry.exporter._connection_string_parser import ConnectionStringParser
 from azure.monitor.opentelemetry.exporter._generated.exporter.models import TelemetryItem, TrackResponse
-from azure.monitor.opentelemetry.exporter.export._base import BaseExporter
+from azure.monitor.opentelemetry.exporter.export._base import BaseExporter, ExportResult
 from azure.monitor.opentelemetry.exporter._constants import (
     _DEFAULT_NON_EU_STATS_CONNECTION_STRING,
     _DEFAULT_EU_STATS_CONNECTION_STRING,
@@ -35,6 +36,18 @@ from azure.monitor.opentelemetry.exporter._constants import (
 # cSpell:disable
 
 _StatsbeatMetrics_FEATURE_ATTRIBUTES = dict(_StatsbeatMetrics._FEATURE_ATTRIBUTES)
+
+_EU_ENDPOINT = "https://westeurope-5.in.applicationinsights.azure.com"
+# OneSettings routing like the production config, with distinct test destinations for each data boundary.
+_EU_ROUTING_SETTINGS = {
+    "FEATURE_SDK_STATS": json.dumps({"default": "enabled"}),
+    "SUPPORTED_DATA_BOUNDARIES": json.dumps(["EU", "DEFAULT"]),
+    "EU_REGIONS": json.dumps(["westeurope"]),
+    "EU_STATS_CONNECTION_STRING": "InstrumentationKey=8765dcba-4321-4fed-8cba-0987654321ba;"
+    "IngestionEndpoint=https://eu.example",
+    "DEFAULT_STATS_CONNECTION_STRING": "InstrumentationKey=4321abcd-5678-4efa-8abc-1234567890ab;"
+    "IngestionEndpoint=https://default.example",
+}
 
 
 # pylint: disable=protected-access, unused-argument
@@ -115,6 +128,17 @@ class TestStatsbeat(unittest.TestCase):
                 return_value=TrackResponse(items_received=1, items_accepted=1, errors=[]),
             ),
             mock.patch.dict(os.environ, {_APPLICATIONINSIGHTS_STATS_CONNECTION_STRING_ENV_NAME: ""}),
+            # Customer SDKStats is not under test. Its process-wide manager may already be running from earlier
+            # tests and would flush recorded exports to the real ingestion endpoint after these mocks are removed.
+            mock.patch(
+                "azure.monitor.opentelemetry.exporter.export._base.BaseExporter._should_collect_customer_sdkstats",
+                return_value=False,
+            ),
+            # The redirect path reaches the manager through export._base; use the same singleton as the test.
+            mock.patch(
+                "azure.monitor.opentelemetry.exporter.export._base.get_statsbeat_manager",
+                side_effect=StatsbeatManager,
+            ),
         )
         mocks = []
         for patcher in patches:
@@ -295,6 +319,104 @@ class TestStatsbeat(unittest.TestCase):
         timer.assert_called_once()
         track.assert_not_called()
         config_manager.get_configuration_and_refresh_interval.assert_not_called()
+
+    def _accept_redirect(self, exporter, track):
+        """Make one customer export that ingestion redirects to West Europe, where it then succeeds.
+
+        :param exporter: Customer exporter that accepts the redirect.
+        :type exporter: BaseExporter
+        :param track: Active mock of the ingestion client's track method.
+        :type track: mock.Mock
+        """
+        response = HttpResponse(None, None)
+        response.status_code = 308
+        response.headers = {"location": _EU_ENDPOINT + "/v2.1/track"}
+        track.side_effect = [
+            HttpResponseError(response=response),
+            TrackResponse(items_received=1, items_accepted=1, errors=[]),
+        ]
+        self.assertEqual(exporter._transmit([TelemetryItem(name="Test", time=datetime.now())]), ExportResult.SUCCESS)
+        track.side_effect = None
+        track.reset_mock()
+        self.assertEqual(exporter._endpoint, _EU_ENDPOINT)
+
+    def _assert_redirect_while_waiting_sets_start_route(self, onesettings_response, expected_connection_string):
+        """Check SDKStats starts on a redirect that a second exporter accepted while SDKStats was waiting.
+
+        :param onesettings_response: Response returned by the first OneSettings request.
+        :type onesettings_response: OneSettingsResponse
+        :param expected_connection_string: SDKStats destination expected for the redirected endpoint.
+        :type expected_connection_string: str
+        """
+        requests = mock.patch.dict(_REQUESTS_MAP, clear=True)
+        requests.start()
+        self.addCleanup(requests.stop)
+        # first_exporter registers first, so its callback runs first and it is never redirected.
+        first_exporter, manager, config_manager, _, _ = self._create_pending_exporter()
+        second_exporter, _, _, timer, track = self._create_pending_exporter()
+        self._accept_redirect(second_exporter, track)
+        self.assertFalse(manager.is_initialized())
+
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
+            return_value=onesettings_response,
+        ):
+            config_manager.get_configuration_and_refresh_interval()
+        self.assertNotEqual(first_exporter._endpoint, _EU_ENDPOINT)
+        config = manager.get_current_config()
+        self.assertEqual(config.endpoint, _EU_ENDPOINT)
+        self.assertEqual(config.region, "westeurope")
+        self.assertEqual(config.connection_string, expected_connection_string)
+        timer.call_args.args[1]()
+        envelopes = track.call_args.args[0]
+        expected_key = ConnectionStringParser(expected_connection_string).instrumentation_key
+        self.assertTrue(all(envelope.instrumentation_key == expected_key for envelope in envelopes))
+
+    def test_redirect_while_waiting_sets_configured_start_route(self):
+        """A redirect seen by only one exporter during the OneSettings wait selects the EU destination.
+
+        The other exporter's callback runs first and still points at the pre-redirect endpoint.
+        """
+        self._assert_redirect_while_waiting_sets_start_route(
+            OneSettingsResponse(settings=_EU_ROUTING_SETTINGS), _EU_ROUTING_SETTINGS["EU_STATS_CONNECTION_STRING"]
+        )
+
+    def test_redirect_while_waiting_sets_fallback_start_route(self):
+        """A redirect seen during the OneSettings wait selects the built-in EU destination if the fetch fails."""
+        self._assert_redirect_while_waiting_sets_start_route(
+            OneSettingsResponse(has_exception=True), _DEFAULT_EU_STATS_CONNECTION_STRING
+        )
+
+    def test_redirect_while_disabled_sets_route_after_reenable(self):
+        """A redirect accepted while OneSettings has SDKStats disabled is used when it is re-enabled.
+
+        Without it, SDKStats would restart on its pre-redirect destination, and the redirected exporter
+        would never redirect again to correct it.
+        """
+        requests = mock.patch.dict(_REQUESTS_MAP, clear=True)
+        requests.start()
+        self.addCleanup(requests.stop)
+        exporter, manager, config_manager, _, track = self._create_pending_exporter()
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request",
+            return_value=OneSettingsResponse(settings=_EU_ROUTING_SETTINGS),
+        ):
+            config_manager.get_configuration_and_refresh_interval()
+        self.assertEqual(
+            manager.get_current_config().connection_string, _EU_ROUTING_SETTINGS["DEFAULT_STATS_CONNECTION_STRING"]
+        )
+        config_manager._notify_callbacks(
+            dict(_EU_ROUTING_SETTINGS, FEATURE_SDK_STATS=json.dumps({"default": "disabled"}))
+        )
+        self.assertFalse(manager.is_initialized())
+
+        self._accept_redirect(exporter, track)
+        config_manager._notify_callbacks(_EU_ROUTING_SETTINGS)
+        self.assertTrue(manager.is_initialized())
+        config = manager.get_current_config()
+        self.assertEqual(config.endpoint, _EU_ENDPOINT)
+        self.assertEqual(config.connection_string, _EU_ROUTING_SETTINGS["EU_STATS_CONNECTION_STRING"])
+        self.assertEqual(manager._exporter._exporter._endpoint, "https://eu.example")
 
     def _assert_invalid_key_while_waiting_keeps_sdkstats_off(self, onesettings_response):
         """Reject a customer export with 400 before OneSettings answers, then check SDKStats never starts.
