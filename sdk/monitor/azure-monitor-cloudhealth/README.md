@@ -16,7 +16,7 @@ The Azure Monitor health models data-plane client library lets Python applicatio
 | Function | Description |
 | --- | --- |
 | [List data annotations](#list-data-annotations) | Retrieve annotations recorded for an entity. |
-| [Get an entity's diagnostic snapshot](#get-an-entitys-diagnostic-snapshot) | Inspect an entity's health state, impact, and contributing inputs. |
+| [Get an entity diagnostic snapshot](#get-an-entity-diagnostic-snapshot) | Inspect an entity's health state, impact, and contributing inputs. |
 | [Diagnose an entity and its dependencies](#diagnose-an-entity-and-its-dependencies) | Inspect the evidence explaining an entity's health. |
 | [Analyze health over lookback windows](#analyze-health-over-lookback-windows) | Calculate health-state durations and evaluate health objectives. |
 | [List health state periods](#list-health-state-periods) | Retrieve health-state periods active during a time window. |
@@ -124,7 +124,7 @@ for annotation in annotations:
     print(annotation.annotation_id, annotation.created_at, annotation.description)
 ```
 
-### Get an entity's diagnostic snapshot
+### Get an entity diagnostic snapshot
 
 Return the current diagnostic snapshot for an entity. Use `entity.get()` for the
 [Entity - Get][entity_get] operation to retrieve the entity's health state, impact,
