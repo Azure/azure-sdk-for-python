@@ -180,9 +180,7 @@ def _collect_files(directory: Path, ignore_patterns: List[str]) -> List[Tuple[Pa
     return sorted(files, key=lambda x: x[1].lower())
 
 
-def _iter_pipeline_command_components(
-    jobs: Dict[str, Any], prefix: str = ""
-) -> Iterator[Tuple[str, Dict[str, Any]]]:
+def _iter_pipeline_command_components(jobs: Dict[str, Any], prefix: str = "") -> Iterator[Tuple[str, Dict[str, Any]]]:
     """Yield inline command components, including those inside Pipeline components.
 
     :param jobs: Graph nodes to traverse.
