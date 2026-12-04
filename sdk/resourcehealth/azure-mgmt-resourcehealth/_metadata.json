@@ -3,7 +3,7 @@
   "apiVersions": {
     "Microsoft.ResourceHealth": "2026-07-01"
   },
-  "commit": "cd1e3be9d1e6861bce41a7ecfbbaccb68c9bc25a",
+  "commit": "42a1ab367284dd2733670531cf9b58f8c5416287",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/resourcehealth/resource-manager/Microsoft.ResourceHealth/ResourceHealth",
   "emitterVersion": "0.63.10",

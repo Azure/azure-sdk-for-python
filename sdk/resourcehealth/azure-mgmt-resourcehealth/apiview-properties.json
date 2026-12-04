@@ -108,5 +108,5 @@
         "azure.mgmt.resourcehealth.operations.ChildResourcesOperations.list": "Microsoft.ResourceHealth.ChildResourcesOperationGroup.list",
         "azure.mgmt.resourcehealth.aio.operations.ChildResourcesOperations.list": "Microsoft.ResourceHealth.ChildResourcesOperationGroup.list"
     },
-    "CrossLanguageVersion": "98dfce16f843"
+    "CrossLanguageVersion": "6e277074409a"
 }
