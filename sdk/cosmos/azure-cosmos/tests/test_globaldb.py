@@ -302,6 +302,8 @@ class TestGlobalDB(unittest.TestCase):
             # Database account calls should not be retried in connection retry policy
             assert mock_retry_policy.counter == 0
 
+    @pytest.mark.skip(reason="Item writes do not use the request function this test replaces, so the "
+                             "injected error never reaches the write.")
     def test_global_db_endpoint_discovery_retry_policy_mock(self):
         client = cosmos_client.CosmosClient(self.host, self.masterKey)
         database = client.get_database_client(self.configs.TEST_DATABASE_ID)

@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Runs one point read.
+//! Runs one item operation: read, create, replace, upsert, delete, or patch.
 //! The item is found by its id, or by its `_self` link when the customer passed
 //! the item as a dict.
 
@@ -28,9 +28,6 @@ use super::request::{
     build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
 };
 use super::response::tuple_from_result;
-
-#[cfg(test)]
-mod tests;
 
 /// Which item to use: by id, or by its `_self` link.
 pub(crate) enum ItemTarget {
@@ -82,12 +79,16 @@ type ItemResult = PyResult<Result<CosmosResponse, CosmosError>>;
 
 /// Reads the container link and partition key, and returns the item operation
 /// with the call's time limit applied. Shared by the sync and async versions.
+#[allow(clippy::too_many_arguments)]
 fn timed_item_future(
     driver: Arc<CosmosDriver>,
     container_link: &str,
     partition_key_input: BindingPartitionKey,
     item_target: ItemTarget,
+    body_bytes: Vec<u8>,
     modifiers: RequestHeadersAndOptions,
+    honor_content_response: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<impl Future<Output = ItemResult> + Send> {
     let deadline = modifiers
         .remaining_binding_timeout
@@ -102,7 +103,10 @@ fn timed_item_future(
             container_name,
             partition_key,
             item_target,
+            body_bytes,
             modifiers,
+            honor_content_response,
+            build_op,
             deadline,
         ),
     );
@@ -118,6 +122,7 @@ fn timed_item_future(
 /// Runs one item operation and waits for the result. The container lookup and
 /// the request share one time limit. Python's global interpreter lock (GIL) is
 /// released while waiting.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_item_operation_sync<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -125,7 +130,10 @@ pub(crate) fn execute_item_operation_sync<'py>(
     partition_key_input: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
+    body_bytes: Vec<u8>,
     operation_name: &str,
+    honor_content_response: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<Bound<'py, PyTuple>> {
     run_prepared_driver_operation_sync(
         py,
@@ -137,7 +145,10 @@ pub(crate) fn execute_item_operation_sync<'py>(
                 container_link,
                 partition_key_input,
                 item_target,
+                body_bytes,
                 modifiers,
+                honor_content_response,
+                build_op,
             )
         },
         |py, result| tuple_from_result(py, result?),
@@ -148,6 +159,7 @@ pub(crate) fn execute_item_operation_sync<'py>(
 /// errors are raised right away. If the awaitable is cancelled, the operation
 /// is cancelled too. A request already sent to the service backend may still
 /// complete there.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_item_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -155,7 +167,10 @@ pub(crate) fn execute_item_operation_async<'py>(
     partition_key_input: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
+    body_bytes: Vec<u8>,
     operation_name: &str,
+    honor_content_response: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
 ) -> PyResult<Bound<'py, PyAny>> {
     run_prepared_driver_operation_async(
         py,
@@ -167,27 +182,36 @@ pub(crate) fn execute_item_operation_async<'py>(
                 container_link,
                 partition_key_input,
                 item_target,
+                body_bytes,
                 modifiers,
+                honor_content_response,
+                build_op,
             )
         },
         |py, result| tuple_from_result(py, result?),
     )
 }
 
-/// Looks up the container and sends a point read. A failed lookup is raised as a
+/// Looks up the container, gets the partition key (from the body if none was
+/// given), builds the request, and sends it. A failed lookup is raised as a
 /// Python error, so it can't be mistaken for the item's response.
+#[allow(clippy::too_many_arguments)]
 fn execute_item_on_driver(
     driver: Arc<CosmosDriver>,
     database_name: String,
     container_name: String,
-    partition_key: PartitionKey,
+    partition_key: Option<PartitionKey>,
     item_target: ItemTarget,
+    body_bytes: Vec<u8>,
     modifiers: RequestHeadersAndOptions,
+    honor_content_response: bool,
+    build_op: impl FnOnce(ItemReference, Vec<u8>) -> CosmosOperation + Send,
     deadline: Option<tokio::time::Instant>,
 ) -> impl Future<Output = ItemResult> + Send {
     // Box the future so it stays small. The large_futures lint rejects large futures.
     Box::pin(async move {
         let resolution_options = build_operation_options(
+            None,
             modifiers.excluded_regions_value.clone(),
             driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone()),
             None,
@@ -234,6 +258,15 @@ fn execute_item_on_driver(
                 ));
             }
         }
+        let partition_key = match partition_key {
+            Some(key) => key,
+            None => super::request::extract_partition_key_from_body(
+                container.partition_key_definition(),
+                &body_bytes,
+            )?,
+        };
+        // Stop if the time ran out during the lookup or while reading the key
+        // from the body, so a request is not started late.
         if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
             return Err(PyTimeoutError::new_err(
                 "The operation timed out before the request was sent.",
@@ -249,22 +282,40 @@ fn execute_item_on_driver(
             }
         };
         let op = with_request_ids(
-            CosmosOperation::read_item(item_ref),
+            build_op(item_ref, body_bytes),
             modifiers.activity_header,
             modifiers.session_header,
         );
+
+        // no_response=True only applies to create, upsert, replace and patch.
+        // Read and delete leave the default response setting unchanged.
+        let content_response = if honor_content_response {
+            Some(modifiers.content_response_on_write)
+        } else {
+            None
+        };
+        let read_consistency = if op.is_read_only() {
+            modifiers.read_consistency_strategy
+        } else {
+            None
+        };
         // Give the driver only the time that is left, so it stops first and can
         // report its retries.
-        let options = build_operation_options(
+        let mut options = build_operation_options(
+            content_response,
             modifiers.excluded_regions_value,
             driver_time_limit(deadline, modifiers.configured_driver_timeout_policy),
             modifiers.availability_strategy,
             modifiers.throughput_control,
             modifiers.utf8_decoding_mode,
-            modifiers.read_consistency_strategy,
+            read_consistency,
             modifiers.custom_headers,
         );
+        options.patch_strategy = modifiers.patch_strategy;
 
         Ok(driver.execute_singleton_operation(op, options).await)
     })
 }
+
+#[cfg(test)]
+mod tests;

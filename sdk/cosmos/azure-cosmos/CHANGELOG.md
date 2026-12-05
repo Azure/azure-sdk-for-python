@@ -6,6 +6,7 @@
 
 #### Features Added
 * `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
+* `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core.
 
 ### 4.17.2 (Unreleased)
 
