@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Report point-read diagnostics without changing the outcome of the read."""
+"""Report item request diagnostics without changing the operation outcome."""
 
 from contextvars import ContextVar
 from functools import wraps
@@ -10,7 +10,7 @@ import logging
 from azure.core.settings import settings
 
 
-_CALLER = ContextVar("cosmos_point_read_caller", default=None)
+_CALLER = ContextVar("cosmos_item_caller", default=None)
 _LOGGER = logging.getLogger("azure.cosmos.diagnostics")
 _PREFIX = "azure.cosmosdb.operation."
 
@@ -35,11 +35,11 @@ def _caller_context(kwargs):
         return None
 
 
-def capture_read_caller(traced):
+def capture_item_caller(traced):
     """Capture the caller *outside* Azure Core's distributed tracing decorator.
 
     Core can suppress the operation span for a nested call. In that case,
-    do not attach the read attempts to the application's span.
+    do not attach the request attempts to the application's span.
     """
     if iscoroutinefunction(traced):
         @wraps(traced)
@@ -63,8 +63,9 @@ def capture_read_caller(traced):
     return wrapper
 
 
-class ReadTelemetry:
-    def __init__(self, defaults, kwargs, container_link):
+class ItemTelemetry:
+    def __init__(self, defaults, kwargs, container_link, operation="read_item"):
+        self.operation = operation
         self.logger = kwargs.get("logger", defaults.get("logger"))
         self.level = (logging.INFO if defaults.get("enable_diagnostics_logging") else
                       logging.DEBUG if kwargs.get("logging_enable", defaults.get("logging_enable")) else None)
@@ -81,14 +82,14 @@ class ReadTelemetry:
                         **kwargs.get("tracing_options", {}).get("attributes", {}),
                     }
                     parent.set_attribute("db.system.name", "azure.cosmosdb")
-                    parent.set_attribute("db.operation.name", "read_item")
+                    parent.set_attribute("db.operation.name", operation)
                     parts = container_link.strip("/").split("/")
                     if len(parts) == 4 and parts[::2] == ["dbs", "colls"]:
                         parent.set_attribute("db.namespace", parts[1])
                         parent.set_attribute("db.collection.name", parts[3])
                     self.parent = parent
             except Exception:
-                _report("Cosmos could not capture the operation span; read attempts will not be traced.")
+                _report("Cosmos could not capture the operation span; request attempts will not be traced.")
 
     def request_options(self, timeout):
         options = {"timeout_seconds": timeout} if timeout is not None else {}
@@ -114,12 +115,12 @@ class ReadTelemetry:
         try:
             logger = self.logger if self.logger is not None else _LOGGER
             if logger.isEnabledFor(self.level):
-                logger.log(self.level, "Cosmos read_item response status=%s diagnostics=%s",
-                           response.status_code, response.diagnostics,
-                           extra={"operation_type": "read_item", "status_code": response.status_code,
+                logger.log(self.level, "Cosmos %s response status=%s diagnostics=%s",
+                           self.operation, response.status_code, response.diagnostics,
+                           extra={"operation_type": self.operation, "status_code": response.status_code,
                                   "sub_status_code": response.sub_status, "diagnostics": response.diagnostics})
         except Exception:
-            _report("Cosmos diagnostic logging failed; the point-read result is unchanged.")
+            _report("Cosmos diagnostic logging failed; the operation result is unchanged.")
 
     def _attempts(self, payload):
         if payload is None:
@@ -164,7 +165,7 @@ class ReadTelemetry:
                     continue
                 status = str(row["driver_status_code"])
                 attributes = {**self.attributes, "db.system.name": "azure.cosmosdb",
-                              "db.operation.name": row.get("operation_name") or "read_item",
+                              "db.operation.name": row.get("operation_name") or self.operation,
                               "db.response.status_code": status, _PREFIX + "request_charge": row["request_charge"],
                               "azure.cosmosdb.request.execution_context": row["execution_context"]}
                 for key, attribute in (("server_address", "server.address"),
@@ -186,4 +187,4 @@ class ReadTelemetry:
                 finally:
                     span.end(end_time=row["end_ns"])
         except Exception:
-            _report("Cosmos could not trace all read attempts; the point-read result is unchanged.")
+            _report("Cosmos could not trace all request attempts; the operation result is unchanged.")

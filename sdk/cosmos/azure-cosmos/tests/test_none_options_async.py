@@ -37,9 +37,9 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def _create_sample_item(self):
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}
-        await self.container.create_item(item, pre_trigger_include=None, post_trigger_include=None, indexing_directive=None,
+        await self.container.create_item(item, indexing_directive=None,
                                      enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                     priority=None, no_response=None, retry_write=None, throughput_bucket=None)
+                                     priority=None, no_response=None, throughput_bucket=None)
         return item
 
     async def test_container_read_none_options_async(self):
@@ -49,10 +49,9 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_container_create_item_none_options_async(self):
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 1}
-        created = await self.container.create_item(item, pre_trigger_include=None, post_trigger_include=None,
-                                               indexing_directive=None, enable_automatic_id_generation=False,
+        created = await self.container.create_item(item, indexing_directive=None, enable_automatic_id_generation=False,
                                                session_token=None, initial_headers=None, priority=None, no_response=None,
-                                               retry_write=None, throughput_bucket=None)
+                                               throughput_bucket=None)
         assert created["id"] == item["id"]
 
     async def test_container_read_item_none_options_async(self):
@@ -99,37 +98,31 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_upsert_item_none_options_async(self):
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 5}
-        upserted = await self.container.upsert_item(item, pre_trigger_include=None, post_trigger_include=None,
-                                                    session_token=None, initial_headers=None, etag=None,
+        upserted = await self.container.upsert_item(item, session_token=None, initial_headers=None, etag=None,
                                                     match_condition=None, priority=None, no_response=None,
-                                                    retry_write=None, throughput_bucket=None)
+                                                    throughput_bucket=None)
         assert upserted["id"] == item["id"]
 
     async def test_replace_item_none_options_async(self):
         item = await self._create_sample_item()
         new_body = {"id": item["id"], "pk": item["pk"], "value": 999}
-        replaced = await self.container.replace_item(item["id"], new_body, pre_trigger_include=None,
-                                                     post_trigger_include=None, session_token=None,
+        replaced = await self.container.replace_item(item["id"], new_body, session_token=None,
                                                      initial_headers=None, etag=None, match_condition=None,
-                                                     priority=None, no_response=None, retry_write=None,
-                                                     throughput_bucket=None)
+                                                     priority=None, no_response=None, throughput_bucket=None)
         assert replaced["value"] == 999
 
     async def test_patch_item_none_options_async(self):
         item = await self._create_sample_item()
         operations = [{"op": "add", "path": "/patched", "value": True}]
         patched = await self.container.patch_item(item["id"], partition_key=item["pk"], patch_operations=operations,
-                                                  filter_predicate=None, pre_trigger_include=None, post_trigger_include=None,
-                                                  session_token=None, etag=None, match_condition=None, priority=None,
-                                                  no_response=None, retry_write=None, throughput_bucket=None)
+                                                  filter_predicate=None, session_token=None, etag=None, match_condition=None, priority=None,
+                                                  no_response=None, throughput_bucket=None)
         assert patched["patched"] is True
 
     async def test_delete_item_none_options_async(self):
         item = await self._create_sample_item()
-        await self.container.delete_item(item["id"], partition_key=item["pk"], pre_trigger_include=None,
-                                         post_trigger_include=None, session_token=None, initial_headers=None,
-                                         etag=None, match_condition=None, priority=None, retry_write=None,
-                                         throughput_bucket=None)
+        await self.container.delete_item(item["id"], partition_key=item["pk"], session_token=None, initial_headers=None,
+                                         etag=None, match_condition=None, priority=None, throughput_bucket=None)
         with self.assertRaises(CosmosHttpResponseError):
             await self.container.read_item(item["id"], partition_key=item["pk"],
                                            session_token=None, initial_headers=None,
@@ -158,10 +151,9 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         pk_value = "delete-pk"
         for _ in range(2):
             item = {"id": str(uuid.uuid4()), "pk": pk_value, "value": 1}
-            await self.container.create_item(item, pre_trigger_include=None, post_trigger_include=None,
-                                             indexing_directive=None, enable_automatic_id_generation=False,
+            await self.container.create_item(item, indexing_directive=None, enable_automatic_id_generation=False,
                                              session_token=None, initial_headers=None, priority=None, no_response=None,
-                                             retry_write=None, throughput_bucket=None)
+                                             throughput_bucket=None)
         await self.container.delete_all_items_by_partition_key(pk_value, pre_trigger_include=None,
                                                                post_trigger_include=None, session_token=None,
                                                                throughput_bucket=None)
@@ -192,9 +184,9 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
     async def test_query_items_change_feed_none_options_async(self):
         for _ in range(15):
             await self.container.create_item({"id": str(uuid.uuid4()), "pk": "cf-pk", "value": 100},
-                                             pre_trigger_include=None, post_trigger_include=None, indexing_directive=None,
+                                             indexing_directive=None,
                                              enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                             priority=None, no_response=None, retry_write=None, throughput_bucket=None)
+                                             priority=None, no_response=None, throughput_bucket=None)
         # Obtain the change feed pager with all optional parameters set to None (including partition_key)
         pager = self.container.query_items_change_feed(max_item_count=None, start_time="Beginning", partition_key=None,
                                                        priority=None, mode=None, response_hook=None)

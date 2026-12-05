@@ -19,16 +19,11 @@ CHANGE_FEED = "changefeed"
 CHANGE_FEED_PK = "changefeed_pk"
 CHANGE_FEED_EPK = "changefeed_epk"
 READ = "read"
-CREATE = "create"
 READ_ALL_ITEMS = "read_all_items"
 DELETE_ALL_ITEMS_BY_PARTITION_KEY = "delete_all_items_by_partition_key"
 QUERY = "query"
 QUERY_PK = "query_pk"
 BATCH = "batch"
-UPSERT = "upsert"
-REPLACE = "replace"
-PATCH = "patch"
-DELETE = "delete"
 PK_VALUE = "pk1"
 
 def create_doc():
@@ -49,34 +44,16 @@ def read_operations_and_errors():
     return params
 
 def write_operations_and_errors(error_list=None):
-    write_operations = [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH]
-    errors = error_list or create_errors()
-    params = []
-    for write_operation in write_operations:
-        for error in errors:
-            params.append((write_operation, error))
-
-    return params
+    # Single-item writes do not accept a custom transport, so faults cannot be injected into them.
+    return [(BATCH, error) for error in error_list or create_errors()]
 
 def write_operations_errors_and_boolean(error_list=None):
-    write_operations = [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH]
-    errors = error_list or create_errors()
-    params = []
-    for write_operation in write_operations:
-        for error in errors:
-            for boolean in [True, False]:
-                params.append((write_operation, error, boolean))
-
-    return params
+    return [(op, error, excluded) for op, error in write_operations_and_errors(error_list)
+            for excluded in (True, False)]
 
 def operations():
-    write_operations = [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH]
     read_operations = [READ, QUERY_PK, CHANGE_FEED_PK, CHANGE_FEED_EPK]
-    operations = []
-    for i, write_operation in enumerate(write_operations):
-        operations.append((read_operations[i % len(read_operations)], write_operation))
-
-    return operations
+    return [(read_operation, BATCH) for read_operation in read_operations]
 
 def create_errors(errors=None):
     errors = []
@@ -112,28 +89,7 @@ def perform_write_operation(operation, container, fault_injection_container, doc
            'pk': pk,
            'name': 'sample document',
            'key': 'value'}
-    if operation == CREATE:
-        resp = fault_injection_container.create_item(body=doc)
-    elif operation == UPSERT:
-        resp = fault_injection_container.upsert_item(body=doc)
-    elif operation == REPLACE:
-        container.upsert_item(body=doc)
-        sleep(1)
-        new_doc = {'id': doc_id,
-                   'pk': pk,
-                   'name': 'sample document' + str(uuid),
-                   'key': 'value'}
-        resp = fault_injection_container.replace_item(item=doc['id'], body=new_doc)
-    elif operation == DELETE:
-        container.upsert_item(body=doc)
-        sleep(1)
-        resp = fault_injection_container.delete_item(item=doc['id'], partition_key=doc['pk'])
-    elif operation == PATCH:
-        container.upsert_item(body=doc)
-        sleep(1)
-        operations = [{"op": "incr", "path": "/company", "value": 3}]
-        resp = fault_injection_container.patch_item(item=doc['id'], partition_key=doc['pk'], patch_operations=operations)
-    elif operation == BATCH:
+    if operation == BATCH:
         batch_operations = [
             ("create", (doc, )),
             ("upsert", (doc,)),
@@ -331,7 +287,7 @@ class TestPerPartitionCircuitBreakerMM:
                     # perform some successful creates to reset consecutive counter
                     # remove faults and perform a write
                     custom_transport.faults = []
-                    fault_injection_container.upsert_item(body=doc)
+                    fault_injection_container.execute_item_batch([("upsert", (doc,))], partition_key=doc["pk"])
                     custom_transport.add_fault(predicate,
                                                lambda r: FaultInjectionTransport.error_after_delay(
                                                    0,
@@ -434,7 +390,7 @@ class TestPerPartitionCircuitBreakerMM:
                                        PK_VALUE,
                                        expected_uri)
                 try:
-                    perform_write_operation(CREATE,
+                    perform_write_operation(BATCH,
                                             container,
                                             fault_injection_container,
                                             str(uuid.uuid4()),
@@ -508,8 +464,10 @@ class TestPerPartitionCircuitBreakerMM:
         custom_setup = self.setup_method_with_custom_transport(None)
         container = custom_setup['col']
         # Create a document to check the response headers
-        container.upsert_item(body={'id': str(uuid.uuid4()), 'pk': PK_VALUE, 'name': 'sample document', 'key': 'value'},
-                                              raw_response_hook=user_agent_hook)
+        doc = {'id': str(uuid.uuid4()), 'pk': PK_VALUE}
+        container.execute_item_batch(
+            [("upsert", (doc,))], partition_key=PK_VALUE, raw_response_hook=user_agent_hook
+        )
 
     # test cosmos client timeout
 

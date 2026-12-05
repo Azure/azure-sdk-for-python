@@ -1,0 +1,80 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Type declarations for the item read and write functions in the compiled extension module."""
+
+from typing import Any, Awaitable
+
+from ._backend._item_request import PreparedRead
+from ._backend._write_request import PreparedWrite
+
+_Response = tuple[int, int, dict[str, str], bytes, str | None]
+_Result = _Response | tuple[_Response, dict[str, Any] | None]
+
+class _CosmosRuntime:
+    @property
+    def id(self) -> int: ...
+    @property
+    def timeouts(self) -> tuple[float, float, float]: ...
+
+class _DriverHandle: ...
+class _DriverTransportError(RuntimeError): ...
+class _DriverResponseError(RuntimeError): ...
+
+def _request_settings_schema() -> dict[str, list[str]]: ...
+def _create_runtime(options: Any = None) -> _CosmosRuntime: ...
+def _create_runtime_async(options: Any = None) -> Awaitable[_CosmosRuntime]: ...
+def _runtime_configuration() -> tuple[float, float, float] | None: ...
+def _validate_runtime_configuration(config: Any = None) -> None: ...
+def acquire_driver_handle(
+    endpoint: str, master_key: str | None = None, config: Any = None, credential: Any = None,
+    runtime: _CosmosRuntime | None = None,
+) -> _DriverHandle: ...
+def release_driver_handle(driver_handle: _DriverHandle) -> None: ...
+def read_item(
+    driver_handle: _DriverHandle, prepared: PreparedRead, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> _Result: ...
+def read_item_async(
+    driver_handle: _DriverHandle, prepared: PreparedRead, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+def create_item(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> _Result: ...
+def create_item_async(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+def replace_item(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> _Result: ...
+def replace_item_async(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+def upsert_item(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> _Result: ...
+def upsert_item_async(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+def patch_item(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> _Result: ...
+def patch_item_async(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
+def delete_item(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> _Result: ...
+def delete_item_async(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> Awaitable[_Result]: ...

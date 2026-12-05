@@ -111,6 +111,7 @@ def test_eventual_client_read_does_not_send_cached_session_token():
             container.delete_item(item["id"], partition_key="pk-1")
 
 
+@pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("client_type", [cosmos_client.CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("value", [None, "Session"])
 def test_client_rejects_consistency_level(client_type, value):
@@ -124,6 +125,7 @@ def test_client_rejects_consistency_level(client_type, value):
         client_type.from_connection_string(TestConfig.connection_str, None, value)
 
 
+@pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("client_type", [cosmos_client.CosmosClient, AsyncCosmosClient])
 def test_invalid_client_read_consistency_strategy(client_type):
     with pytest.raises(ValueError, match="read_consistency_strategy"):

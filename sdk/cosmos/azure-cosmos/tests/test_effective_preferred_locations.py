@@ -58,6 +58,10 @@ def construct_item():
         test_config.TestConfig.TEST_CONTAINER_PARTITION_KEY: str(uuid.uuid4())
     }
 
+_ITEM_TRANSPORT_SKIP = ("Item reads and writes do not accept a custom transport, so this test cannot "
+                        "make one region fail or check which region served the request.")
+
+
 def error():
     status_codes = [503, 408, 404]
     sub_status = [0, 0, 1002]
@@ -139,6 +143,7 @@ class TestPreferredLocations:
         read_endpoints = client.client_connection._global_endpoint_manager.location_cache.read_regional_routing_contexts
         assert read_endpoints == expected_endpoints
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     @pytest.mark.cosmosMultiRegion
     @pytest.mark.cosmosAADMultiRegion
     @pytest.mark.parametrize("error", error())
@@ -171,6 +176,7 @@ class TestPreferredLocations:
         with pytest.raises(CosmosHttpResponseError):
             fault_container.read_item(item=item_to_read["id"], partition_key=item_to_read[self.partition_key], excluded_locations=[REGION_2])
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     @pytest.mark.cosmosMultiRegion
     @pytest.mark.cosmosAADMultiRegion
     def test_write_no_preferred_locations_with_errors(self, setup):

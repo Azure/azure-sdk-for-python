@@ -18,6 +18,11 @@ from azure.cosmos.documents import _OperationType
 from azure.cosmos.http_constants import HttpHeaders
 
 
+def _write_batch(container, **kwargs):
+    item = {"id": str(uuid.uuid4()), "pk": "retry-policy"}
+    container.execute_item_batch([("create", (item,))], partition_key=item["pk"], **kwargs)
+
+
 @pytest.mark.cosmosEmulator
 class TestServiceRetryPolicies(unittest.TestCase):
     host = test_config.TestConfig.host
@@ -61,7 +66,8 @@ class TestServiceRetryPolicies(unittest.TestCase):
         db = mock_client.get_database_client(self.TEST_DATABASE_ID)
         container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-        created_item = container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+        created_item = {"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}
+        container.execute_item_batch([("create", (created_item,))], partition_key=created_item["pk"])
 
         # Change the location cache to have 3 preferred read regions
         original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
@@ -101,7 +107,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
         mf = self.MockExecuteServiceRequestException()
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceRequestError):
-                container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                _write_batch(container)
             assert mf.counter == expected_counter
 
     def test_service_response_retry_policy(self):
@@ -109,7 +115,8 @@ class TestServiceRetryPolicies(unittest.TestCase):
         db = mock_client.get_database_client(self.TEST_DATABASE_ID)
         container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-        created_item = container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+        created_item = {"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}
+        container.execute_item_batch([("create", (created_item,))], partition_key=created_item["pk"])
 
         # Change the location cache to have 3 preferred read regions
         original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
@@ -137,14 +144,14 @@ class TestServiceRetryPolicies(unittest.TestCase):
             with pytest.raises(ServiceResponseError):
                 # Even though we have 2 preferred write endpoints,
                 # we will only run the exception once due to no retries on write requests
-                container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                _write_batch(container)
             assert mf.counter == 1
 
         # Now we try it out with a write request with retry write enabled - which should retry once
         mf = self.MockExecuteServiceResponseException(Exception)
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceResponseError):
-                container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())}, retry_write=2)
+                _write_batch(container, retry_write=2)
             assert mf.counter == 2
 
     def test_service_request_connection_retry_policy(self):
@@ -159,7 +166,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
         # We retry ServiceRequestExceptions 3 times in the to the same endpoint before raising the exception
         # regardless of operation type
         try:
-            container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+            _write_batch(container)
             pytest.fail("Exception was not raised.")
         except ServiceRequestError:
             assert connection_retry_policy.counter == 3
@@ -182,7 +189,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
         # We retry ServiceResponseExceptions 3 times in the to the same endpoint before raising the exception
         # for read operations, but 0 times for write requests
         try:
-            container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+            _write_batch(container)
             pytest.fail("Exception was not raised.")
         except ServiceResponseError:
             assert connection_retry_policy.counter == 0
@@ -211,7 +218,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
         with patch.object(_global_endpoint_manager._GlobalEndpointManager, '_GetDatabaseAccountStub',
                           self.MockGetDatabaseAccountStub):
             with pytest.raises(ServiceRequestError):
-                container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
+                _write_batch(container)
             assert connection_retry_policy.counter == 3
             # 4 total in region retries
             assert len(connection_retry_policy.request_endpoints) == 4

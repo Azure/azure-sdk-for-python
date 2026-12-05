@@ -108,8 +108,10 @@ class TestPerPartitionAutomaticFailover:
         global_endpoint_manager = fault_injection_container.client_connection._global_endpoint_manager
 
         # Create a document to populate the per-partition GEM partition range info cache
-        fault_injection_container.create_item(body={'id': doc_success_id, 'pk': PK_VALUE,
-                                                    'name': 'sample document', 'key': 'value'})
+        doc = {'id': doc_success_id, 'pk': PK_VALUE}
+        fault_injection_container.execute_item_batch(
+            [("create", (doc,))], partition_key=PK_VALUE
+        )
         pk_range_wrapper = list(global_endpoint_manager.partition_range_to_failover_info.keys())[0]
         initial_region = global_endpoint_manager.partition_range_to_failover_info[pk_range_wrapper].current_region
 
@@ -155,8 +157,10 @@ class TestPerPartitionAutomaticFailover:
         global_endpoint_manager = fault_injection_container.client_connection._global_endpoint_manager
 
         # Create a document to populate the per-partition GEM partition range info cache
-        fault_injection_container.create_item(body={'id': doc_success_id, 'pk': PK_VALUE,
-                                                    'name': 'sample document', 'key': 'value'})
+        doc = {'id': doc_success_id, 'pk': PK_VALUE}
+        fault_injection_container.execute_item_batch(
+            [("create", (doc,))], partition_key=PK_VALUE
+        )
         pk_range_wrapper = list(global_endpoint_manager.partition_range_to_failover_info.keys())[0]
         initial_region = global_endpoint_manager.partition_range_to_failover_info[pk_range_wrapper].current_region
 
@@ -211,8 +215,10 @@ class TestPerPartitionAutomaticFailover:
         setup, doc_fail_id, doc_success_id, custom_setup, custom_transport, predicate = self.setup_info()
         fault_injection_container = custom_setup['col']
         # Create a document to check the response headers
-        fault_injection_container.upsert_item(body={'id': doc_success_id, 'pk': PK_VALUE, 'name': 'sample document', 'key': 'value'},
-                                              raw_response_hook=ppaf_user_agent_hook)
+        doc = {'id': doc_success_id, 'pk': PK_VALUE}
+        fault_injection_container.execute_item_batch(
+            [("upsert", (doc,))], partition_key=PK_VALUE, raw_response_hook=ppaf_user_agent_hook
+        )
 
 def ppaf_user_agent_hook(raw_response):
     # Used to verify the user agent feature flags

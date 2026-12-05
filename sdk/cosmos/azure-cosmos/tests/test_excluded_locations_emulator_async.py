@@ -77,10 +77,13 @@ class TestExcludedLocationsEmulatorAsync:
             )
             container: ContainerProxy = initialized_objects["col"]
 
-            # create an item
             id_value: str = str(uuid.uuid4())
             document_definition = {'id': id_value, 'pk': id_value}
-            await container.create_item(body=document_definition)
+            # Item writes do not accept a custom transport, so create the item
+            # with a separate client. The delete below still uses the test transport.
+            async with CosmosClient(HOST, KEY) as setup_client:
+                await setup_client.get_database_client(DATABASE_ID).get_container_client(
+                    SINGLE_PARTITION_CONTAINER_ID).create_item(body=document_definition)
 
             # API call: delete_all_items_by_partition_key
             if request_excluded_locations is None:

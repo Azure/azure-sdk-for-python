@@ -16,7 +16,7 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 from test_per_partition_circuit_breaker_mm_async import perform_write_operation, cleanup_method, perform_read_operation
 from test_per_partition_circuit_breaker_mm import create_doc, write_operations_and_errors, operations, REGION_1, \
-    REGION_2, PK_VALUE, READ, validate_stats, CREATE, user_agent_hook
+    REGION_2, PK_VALUE, READ, validate_stats, BATCH, user_agent_hook
 from test_per_partition_circuit_breaker_sm_mrr import validate_unhealthy_partitions
 
 COLLECTION = "created_collection"
@@ -116,7 +116,7 @@ class TestPerPartitionCircuitBreakerSmMrrAsync:
                     # perform some successful creates to reset consecutive counter
                     # remove faults and perform a write
                     custom_transport.faults = []
-                    await fault_injection_container.upsert_item(body=doc)
+                    await fault_injection_container.execute_item_batch([("upsert", (doc,))], partition_key=doc["pk"])
                     custom_transport.add_fault(predicate,
                                                lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(
                                                    0,
@@ -167,7 +167,7 @@ class TestPerPartitionCircuitBreakerSmMrrAsync:
                                              PK_VALUE,
                                              expected_uri)
                 try:
-                    await perform_write_operation(CREATE,
+                    await perform_write_operation(BATCH,
                                                   container,
                                                   fault_injection_container,
                                                   str(uuid.uuid4()),
@@ -246,8 +246,10 @@ class TestPerPartitionCircuitBreakerSmMrrAsync:
         try:
             container = custom_setup['col']
             # Create a document to check the response headers
-            await container.upsert_item(body={'id': str(uuid.uuid4()), 'pk': PK_VALUE, 'name': 'sample document', 'key': 'value'},
-                                                  raw_response_hook=user_agent_hook)
+            doc = {'id': str(uuid.uuid4()), 'pk': PK_VALUE}
+            await container.execute_item_batch(
+                [("upsert", (doc,))], partition_key=PK_VALUE, raw_response_hook=user_agent_hook
+            )
         finally:
             await self.cleanup_method(custom_setup)
 

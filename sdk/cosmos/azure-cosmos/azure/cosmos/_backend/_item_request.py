@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Prepare the request to read a single item."""
+"""Build item read requests, and convert the partition key and options shared by all item operations."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -39,7 +39,9 @@ def _scalar(value):
         return UNDEFINED_PARTITION_KEY
     if isinstance(value, str):
         text = str.__str__(value)
-        return text if text.isascii() else text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+        if text.isascii():
+            return text
+        return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
@@ -101,7 +103,7 @@ _NON_READ_HEADERS = frozenset({
 })
 
 
-def _add_headers(headers, conditions, raw):
+def _add_headers(headers, conditions, raw, operation, unsupported_headers):
     if not isinstance(raw, Mapping):
         raise TypeError("initial_headers must be a mapping.")
     for name, value in raw.items():
@@ -109,8 +111,8 @@ def _add_headers(headers, conditions, raw):
             raise TypeError("Request header names must be strings.")
         name = name.lower()
         reject_unsupported_header(name)
-        if name in _NON_READ_HEADERS:
-            raise TypeError(f"read_item() does not support header {name!r}.")
+        if name in unsupported_headers:
+            raise TypeError(f"{operation}() does not support header {name!r}.")
         if name in ("if-match", "if-none-match"):
             if value is not None:
                 conditions.append((name, value))
@@ -126,9 +128,41 @@ def _add_condition(conditions, value):
     conditions.append(("if-match" if value["type"] == "IfMatch" else "if-none-match", value.get("condition")))
 
 
-def read_settings(kwargs: dict[str, Any], hook, default_headers):
-    """Check the read options before doing any network work."""
-    started = time.monotonic()
+def check_conditions(operation, conditions):
+    """Check the If-Match and If-None-Match values collected for one call and
+    return the value to send, or None.
+
+    Reads accept only If-None-Match. Writes other than create accept only
+    If-Match, and the value must not be blank. Every value must be the same.
+    """
+    is_read = operation == "read_item"
+    allowed = "if-none-match" if is_read else "if-match"
+    for name, value in conditions:
+        if operation == "create_item" or name != allowed:
+            raise TypeError(f"{operation}() does not support {name.title()} conditions.")
+        if not isinstance(value, str):
+            raise TypeError(f"An {name.title()} value must be a string.")
+        if not (value if is_read else value.strip()):
+            raise ValueError(f"An {name.title()} value must not be empty.")
+        if value != conditions[0][1]:
+            raise TypeError(f"{operation}() received conflicting {name.title()} values.")
+    return conditions[0][1] if conditions else None
+
+
+def item_settings(kwargs: dict[str, Any], hook, default_headers, *, operation="read_item", started=None):
+    """Translate the request controls shared by point reads and writes."""
+    if started is None:
+        started = time.monotonic()
+    is_read = operation == "read_item"
+    supported = _OPTIONS if is_read else {
+        key: value for key, value in _OPTIONS.items()
+        if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
+    }
+    unsupported_headers = _NON_READ_HEADERS
+    if not is_read:
+        unsupported_headers = unsupported_headers | {"x-ms-dedicatedgateway-max-age"}
+        if operation == "create_item":
+            unsupported_headers = unsupported_headers - {"x-ms-indexing-directive"} | {"if-match", "if-none-match"}
     if hook is not None:
         candidate = hook
         while isinstance(candidate, partial):
@@ -137,23 +171,23 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):
             inspect.iscoroutinefunction(f) or inspect.isasyncgenfunction(f)
             for f in (candidate, getattr(candidate, "__call__", None))
         ):
-            raise TypeError("read_item response_hook must be a synchronous callable.")
+            raise TypeError(f"{operation} response_hook must be a synchronous callable.")
 
     options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
     for key in ("connection_timeout", "retry_write"):
         if key in kwargs or key in options:
-            raise TypeError(f"read_item() does not support per-call {key}.")
+            raise TypeError(f"{operation}() does not support per-call {key}.")
     for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
         kwargs.pop(key, None)
     headers: dict[str, str] = {}
     conditions = []
     nested_headers = options.pop("initialHeaders", None)
     if nested_headers is not None:
-        _add_headers(headers, conditions, nested_headers)
+        _add_headers(headers, conditions, nested_headers, operation, unsupported_headers)
         if kwargs.get("initial_headers") is not None:
             headers.clear()
     _add_condition(conditions, options.pop("accessCondition", None))
-    if kwargs.get("etag") is not None and kwargs.get("match_condition") in (
+    if is_read and kwargs.get("etag") is not None and kwargs.get("match_condition") in (
         MatchConditions.IfPresent, MatchConditions.IfMissing,
     ):
         raise TypeError("read_item() etag cannot be combined with IfPresent or IfMissing.")
@@ -165,36 +199,33 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):
     for name, val in (("if-match", if_match), ("if-none-match", if_none_match)):
         if val is not None:
             conditions.append((name, val))
-    for key, name in _OPTIONS.items():
+    for key, name in supported.items():
         if key in kwargs and (kwargs[key] is not None or key == "timeout"):
             value = kwargs.pop(key)
             options[name] = value
         else:
             kwargs.pop(key, None)
     if kwargs:
-        raise TypeError(f"read_item() does not support option {next(iter(kwargs))!r}.")
+        raise TypeError(f"{operation}() does not support option {next(iter(kwargs))!r}.")
     options.pop("partitionKey", None)  # The public argument always wins.
     explicit_headers = options.pop("initialHeaders", None)
     if explicit_headers is not None:
-        _add_headers(headers, conditions, explicit_headers)
+        _add_headers(headers, conditions, explicit_headers, operation, unsupported_headers)
     _add_condition(conditions, options.pop("accessCondition", None))
     for name in tuple(options):
         if isinstance(name, str) and (name.lower().startswith("x-ms-") or name.lower() in (
             "prefer", "if-match", "if-none-match",
         )):
-            _add_headers(headers, conditions, {name: options.pop(name)})
-    unknown = options.keys() - set(_OPTIONS.values()) - {"correlatedActivityId"}
+            _add_headers(headers, conditions, {name: options.pop(name)}, operation, unsupported_headers)
+    unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
     if unknown:
-        raise TypeError(f"read_item() does not support request option {next(iter(unknown))!r}.")
-    for name, val in conditions:
-        if name != "if-none-match":
-            raise TypeError("read_item() does not support If-Match.")
-        if not isinstance(val, str):
-            raise TypeError("An If-None-Match value must be a string.")
-        if not val:
-            raise ValueError("An If-None-Match value must not be empty.")
-        if val != conditions[0][1]:
-            raise TypeError("read_item() received conflicting If-None-Match values.")
+        raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
+    if is_read:
+        condition = check_conditions(operation, conditions)
+    else:
+        # prepare_write has already checked the conditions from every source,
+        # including a feed_options that request_options hides.
+        condition = conditions[0][1] if conditions else None
 
     def named(option, header):
         value = options.get(option)
@@ -204,6 +235,10 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):
         return None
 
     priority = named("priorityLevel", "x-ms-cosmos-priority-level")
+    if not priority and "x-ms-cosmos-priority-level" not in headers:
+        priority = default_headers.get("x-ms-cosmos-priority-level")
+    if not is_read and type(priority) is str:
+        priority = {"high": "High", "low": "Low"}.get(priority.lower(), priority)
     bucket = named("throughputBucket", "x-ms-cosmos-throughput-bucket")
     max_age = named("maxIntegratedCacheStaleness", "x-ms-dedicatedgateway-max-age")
     if max_age is not None:
@@ -214,12 +249,11 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):
     timeout = options.get("timeout")
     if timeout is not None:
         if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
-            raise TypeError("timeout must be a number of seconds.")
+            raise TypeError(f"{operation} timeout must be a number of seconds.")
         if not 1 <= timeout < 2**64:
-            raise ValueError("timeout must be finite, at least one second and less than 2**64.")
+            raise ValueError(f"{operation} timeout must be finite, at least one second and less than 2**64.")
     settings = RequestSettings(
-        priority=priority or (default_headers.get("x-ms-cosmos-priority-level")
-                              if "x-ms-cosmos-priority-level" not in headers else None),
+        priority=priority,
         throughput_bucket=bucket or (default_headers.get("x-ms-cosmos-throughput-bucket")
                                      if "x-ms-cosmos-throughput-bucket" not in headers else None),
         activity_id=headers.pop("x-ms-activity-id", None),
@@ -230,7 +264,10 @@ def read_settings(kwargs: dict[str, Any], hook, default_headers):
         timeout_seconds=timeout,
         read_consistency_strategy=options.get("read_consistency_strategy"),
         utf8_decoding_mode=options.get("utf8DecodingMode"),
-        item=ItemSettings(if_none_match=conditions[0][1] if conditions else None, max_staleness_ms=max_age),
+        item=ItemSettings(
+            if_match=condition if not is_read else None,
+            if_none_match=condition if is_read else None, max_staleness_ms=max_age,
+        ),
         resource=ResourceSettings(content_type=named("contentType", "content-type")),
     )
     return headers, settings, started + timeout if timeout is not None else None

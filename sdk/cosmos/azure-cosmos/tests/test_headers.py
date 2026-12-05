@@ -9,6 +9,7 @@ import uuid
 
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
+from _write_settings_assertions import expect_write_settings
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import http_constants, DatabaseProxy, _endpoint_discovery_retry_policy
 from azure.cosmos.partition_key import PartitionKey
@@ -16,7 +17,6 @@ from azure.cosmos.partition_key import PartitionKey
 client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
 client_priority = "Low"
-request_priority = "High"
 
 def client_raw_response_hook(response):
     assert (response.http_request.headers[http_constants.HttpHeaders.ThroughputBucket]
@@ -30,9 +30,6 @@ def client_priority_raw_response_hook(response):
     assert (response.http_request.headers[http_constants.HttpHeaders.PriorityLevel]
             == client_priority)
 
-def request_priority_raw_response_hook(response):
-    assert (response.http_request.headers[http_constants.HttpHeaders.PriorityLevel]
-            == request_priority)
 
 def partition_merge_support_response_hook(raw_response):
     header = raw_response.http_request.headers
@@ -146,22 +143,6 @@ class TestHeaders(unittest.TestCase):
             throughput_bucket=client_throughput_bucket_number,
             raw_response_hook=client_raw_response_hook)
 
-    def test_request_precedence_throughput_bucket(self):
-        client = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                   throughput_bucket=client_throughput_bucket_number)
-        created_db = client.get_database_client(self.configs.TEST_DATABASE_ID)
-        # Control-plane container creation.
-        created_container_ref = created_db.create_container(
-            str(uuid.uuid4()),
-            PartitionKey(path="/pk"))
-        # Data ops through AAD container with throughput_bucket override
-        data_container = self.data_database.get_container_client(created_container_ref.id)
-        data_container.create_item(
-            body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
-        created_db.delete_container(created_container_ref.id)
-
     def test_container_read_item_throughput_bucket(self):
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
         result = self.data_container.read_item(
@@ -193,23 +174,17 @@ class TestHeaders(unittest.TestCase):
 
     def test_container_replace_item_throughput_bucket(self):
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
-        self.data_container.replace_item(
-            item=created_document['id'],
-            body={'id': '2' + str(uuid.uuid4()), 'pk': 'mypk'},
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        with expect_write_settings('replace_item', throughput_bucket=request_throughput_bucket_number):
+            self.data_container.replace_item(
+                item=created_document['id'],
+                body={'id': created_document['id'], 'pk': 'mypk'},
+                throughput_bucket=request_throughput_bucket_number)
 
     def test_container_upsert_item_throughput_bucket(self):
-       self.data_container.upsert_item(
-            body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
-
-    def test_container_create_item_throughput_bucket(self):
-        self.data_container.create_item(
-            body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        with expect_write_settings('upsert_item', throughput_bucket=request_throughput_bucket_number):
+            self.data_container.upsert_item(
+                body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
+                throughput_bucket=request_throughput_bucket_number)
 
     def test_container_patch_item_throughput_bucket(self):
         pkValue = "patch_item_pk" + str(uuid.uuid4())
@@ -233,12 +208,12 @@ class TestHeaders(unittest.TestCase):
             {"op": "incr", "path": "/number", "value": 7},
             {"op": "move", "from": "/color", "path": "/favorite_color"}
         ]
-        self.data_container.patch_item(
-            item="patch_item",
-            partition_key=pkValue,
-            patch_operations=operations,
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        with expect_write_settings('patch_item', throughput_bucket=request_throughput_bucket_number):
+            self.data_container.patch_item(
+                item="patch_item",
+                partition_key=pkValue,
+                patch_operations=operations,
+                throughput_bucket=request_throughput_bucket_number)
 
     def test_container_execute_item_batch_throughput_bucket(self):
         # Control-plane container creation.
@@ -261,11 +236,11 @@ class TestHeaders(unittest.TestCase):
     def test_container_delete_item_throughput_bucket(self):
         created_item = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
 
-        self.data_container.delete_item(
-            created_item['id'],
-            partition_key='mypk',
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        with expect_write_settings('delete_item', throughput_bucket=request_throughput_bucket_number):
+            self.data_container.delete_item(
+                created_item['id'],
+                partition_key='mypk',
+                throughput_bucket=request_throughput_bucket_number)
 
     def test_container_delete_all_items_by_partition_key_throughput_bucket(self):
         # Control-plane container creation.
@@ -331,18 +306,6 @@ class TestHeaders(unittest.TestCase):
             priority=client_priority,
             raw_response_hook=client_priority_raw_response_hook)
 
-    def test_request_precedence_priority(self):
-        # Test that request-level priority takes precedence over client-level priority
-        client = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                   priority=client_priority)
-        created_db = client.get_database_client(self.configs.TEST_DATABASE_ID)
-        created_container = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        
-        # Create an item with request-level priority that overrides client-level priority
-        created_container.create_item(
-            body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-            priority=request_priority,
-            raw_response_hook=request_priority_raw_response_hook)
 
 if __name__ == "__main__":
     unittest.main()

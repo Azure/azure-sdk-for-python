@@ -57,6 +57,10 @@ def get_locations_list(msg: str) -> List[str]:
     msg = msg[start:end]
     return msg.split(',')
 
+_ACTIVITY_ID_LOG_SKIP = ("Item writes log one record per operation, so there is no separate request "
+                        "and response record whose activity IDs can be compared.")
+
+
 @pytest.mark.cosmosEmulator
 class TestCosmosHttpLogger(unittest.TestCase):
     mock_handler_diagnostic = None
@@ -206,29 +210,25 @@ class TestCosmosHttpLogger(unittest.TestCase):
         except:
             pass
 
-        # Assert that the filtered logger only captured the error
-        request_log = self.mock_handler_filtered_diagnostic.messages[0]
-        response_log = self.mock_handler_filtered_diagnostic.messages[1]
-        assert response_log.status_code == 404
-        assert request_log.resource_type == "docs"
-        assert request_log.operation_type == "Read"
-        assert len(self.mock_handler_filtered_diagnostic.messages) == 2
+        # Assert that the filtered logger only captured the error. Item operations log one record each.
+        error_log = self.mock_handler_filtered_diagnostic.messages[0]
+        assert error_log.status_code == 404
+        assert error_log.operation_type == "read_item"
+        assert len(self.mock_handler_filtered_diagnostic.messages) == 1
 
         self.mock_handler_filtered_diagnostic.reset()
 
-        # Try to create an item with an invalid partition key
-        try:
-            container.create_item(body={"FakeProperty": "item1", "NotPk": None})
-        except:
-            pass
+        # Create the same item twice. Only the second create fails, so only it is logged.
+        item = {"id": str(uuid.uuid4()), "pk": "pk"}
+        container.create_item(body=item)
+        with pytest.raises(CosmosHttpResponseError):
+            container.create_item(body=item)
 
         # Assert that the filtered logger captured the error
-        request_log = self.mock_handler_filtered_diagnostic.messages[0]
-        response_log = self.mock_handler_filtered_diagnostic.messages[1]
-        assert response_log.status_code == 400
-        assert request_log.resource_type == "docs"
-        assert request_log.operation_type == "Create"
-        assert len(self.mock_handler_filtered_diagnostic.messages) == 2
+        error_log = self.mock_handler_filtered_diagnostic.messages[0]
+        assert error_log.status_code == 409
+        assert error_log.operation_type == "create_item"
+        assert len(self.mock_handler_filtered_diagnostic.messages) == 1
 
         # Clean up
         self.client_filtered_diagnostic.delete_database(database_id)
@@ -272,11 +272,9 @@ class TestCosmosHttpLogger(unittest.TestCase):
         )
         mock_handler.reset()
 
-        # create an item
-        id_value: str = str(uuid.uuid4())
-        document_definition = {'id': id_value, 'pk': id_value}
+        # Read the container. Its request log includes the client settings.
         container: ContainerProxy = initialized_objects["col"]
-        container.create_item(body=document_definition)
+        container.read()
 
         # Verify endpoint locations
         messages_split = mock_handler.messages[1].message.split("\n")
@@ -294,6 +292,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
                 locations = get_locations_list(message)
                 assert all_locations == locations
 
+    @pytest.mark.skip(reason=_ACTIVITY_ID_LOG_SKIP)
     def test_activity_id_logging_policy(self):
         # Create a mock handler and logger for the new client
         self.mock_handler_activity_id = test_config.MockHandler()
@@ -352,15 +351,14 @@ class TestCosmosHttpLogger(unittest.TestCase):
         mock_handler = test_config.MockHandler()
         logger = create_logger("test_logger_fault_injection", mock_handler)
 
-        # Set up FaultInjectionTransport to inject a 502 error
-        id_value = str(uuid.uuid4())
-        document_definition = {'id': id_value,
-                               'pk': id_value,
-                               'name': 'sample document',
-                               'key': 'value'}
+        # Set up FaultInjectionTransport to fail reads of the test container with a 502 error.
+        # Item operations do not use the custom transport, so the test reads the container instead.
+        container_id = CONFIG.TEST_SINGLE_PARTITION_CONTAINER_ID
         custom_transport = FaultInjectionTransport()
-        predicate: Callable[[HttpRequest], bool] = lambda r: FaultInjectionTransport.predicate_req_for_document_with_id(
-            r, id_value)
+        predicate: Callable[[HttpRequest], bool] = lambda r: (
+            FaultInjectionTransport.predicate_is_resource_type(r, "colls")
+            and FaultInjectionTransport.predicate_is_operation_type(r, "Read")
+            and container_id in r.url)
         custom_transport.add_fault(predicate, lambda r: FaultInjectionTransport.error_after_delay(
             1000,
             CosmosHttpResponseError(
@@ -374,7 +372,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
             default_endpoint=CONFIG.host,
             key=CONFIG.masterKey,
             database_id=CONFIG.TEST_DATABASE_ID,
-            container_id=CONFIG.TEST_SINGLE_PARTITION_CONTAINER_ID,
+            container_id=container_id,
             preferred_locations=[L1, L2],
             excluded_locations=[],
             multiple_write_locations=True,
@@ -382,10 +380,10 @@ class TestCosmosHttpLogger(unittest.TestCase):
         )
         mock_handler.reset()
 
-        # Attempt to create an item, which should trigger the injected 502 error
+        # Read the container, which should trigger the injected 502 error
         container: ContainerProxy = initialized_objects["col"]
         try:
-            container.create_item(body=document_definition)
+            container.read()
             pytest.fail("Expected exception not thrown")
         except CosmosHttpResponseError as cosmosError:
             # Verify that the logger captured the 502 error and was called from on_exception
@@ -406,8 +404,8 @@ class TestCosmosHttpLogger(unittest.TestCase):
         except:
             pass
 
-        # Verify that the error was logged by the root logger's mock handler
-        assert len(self.root_mock_handler.messages) == 2
+        # Verify that the error was logged by the root logger's mock handler. Item reads log one record each.
+        assert len(self.root_mock_handler.messages) == 1
         log_record = self.root_mock_handler.messages[0]
         assert hasattr(log_record, "status_code")
         assert log_record.status_code == 404

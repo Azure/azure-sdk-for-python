@@ -263,9 +263,14 @@ class SessionContainer(object):
                     collection_rid, collection_name = _base.GetItemContainerInfo(self_link, alt_content_path,
                                                                                 response_result_id)
                 else:
-                    # if for whatever reason we don't have a _self link at this point, we use the container name
+                    # Delete and suppressed write responses have no document _self.
                     collection_name = alt_content_path
-                    collection_rid = self.collection_name_to_rid.get(collection_name)
+                    collection_rid = response_headers.get("x-ms-owner-id")
+                    if not collection_rid and client_connection:
+                        cached = getattr(client_connection, "_container_properties_cache", {}).get(collection_name, {})
+                        collection_rid = cached.get("_rid")
+                    if not collection_rid:
+                        collection_rid = self.collection_name_to_rid.get(collection_name)
                 # if the response came in with a new partition key range id after a split, refresh the pk range cache
                 partition_key_range_id = response_headers.get(http_constants.HttpHeaders.PartitionKeyRangeID)
                 collection_ranges = None
@@ -295,6 +300,9 @@ class SessionContainer(object):
                 traceback.print_exception(exc_type, exc_value, exc_traceback, limit=2, file=sys.stdout)
                 return
 
+            if not collection_rid:
+                # Never merge tokens from different cold containers under a shared None RID.
+                return
             if collection_name in self.collection_name_to_rid:
                 # check if the rid for the collection name has changed
                 # this means that potentially, the collection was deleted
