@@ -39,6 +39,7 @@ dependencies = [
     "openai>=2.8.0,<3",
     "httpx>=0.27.2,<1",
     "azure-storage-blob>=12.15.0",
+    "pathspec>=0.12.1",
 ]
 dynamic = [
 "version", "readme"
@@ -46,6 +47,7 @@ dynamic = [
 
 [project.optional-dependencies]
 yaml = ["pyyaml>=6.0"]
+dynamic = ["mlflow-skinny>=2.0", "azureml-mlflow>=1.50"]
 
 [project.urls]
 repository = "https://aka.ms/azsdk/azure-ai-projects-v2/python/code"
@@ -73,4 +75,3 @@ verifytypes = false
 
 [tool.azure-sdk-conda]
 in_bundle = false
-

@@ -1,0 +1,571 @@
+# ------------------------------------
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+# ------------------------------------
+"""Offline contract regressions for registering authored Command components."""
+
+import json
+import re
+from copy import deepcopy
+from pathlib import Path
+from typing import Any, Iterator
+from urllib.parse import parse_qs, quote, unquote, urlparse
+
+import pytest
+import requests
+from urllib3.response import HTTPResponse as Urllib3Response
+from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
+from azure.core.pipeline.transport import (
+    AsyncHttpResponse,
+    AsyncioRequestsTransport,
+    HttpRequest,
+    HttpResponse,
+    RequestsTransport,
+)
+
+from azure.ai.projects import AIProjectClient
+from azure.ai.projects.aio import AIProjectClient as AsyncAIProjectClient
+from azure.ai.projects.dsl import Output as ComponentOutput, component, pipeline
+from azure.ai.projects.models import DatasetVersion, PipelineJob
+from azure.ai.projects.operations._job_helper import _command_component_versions
+
+from test_pipeline_jobs import (
+    _AsyncCredential,
+    _AsyncJsonResponse,
+    _AsyncTransport,
+    _COMPUTE,
+    _Credential,
+    _ENDPOINT,
+    _JsonResponse,
+    _Transport,
+    _response,
+    _uploaded_code,
+)
+
+_SURFACES = ("pipeline_jobs", "beta.jobs")
+_JOB_NAME = "hello-world"
+_IMAGE = "example.azurecr.io/train:latest"
+# Fixture only: the returned physical-workspace ID must remain opaque.
+_COMPONENT_ID = (
+    "/subscriptions/test/resourceGroups/test/providers/Microsoft.MachineLearningServices/"
+    "workspaces/fake-account@fake-project@AML/components/hello_world/versions/1"
+)
+
+
+def _author_job() -> PipelineJob:
+    @component
+    def hello_world(text: str, message: ComponentOutput(type="uri_file")) -> None:
+        from pathlib import Path
+
+        Path(message).write_text(text, encoding="utf-8")
+
+    @pipeline(
+        compute_id=_COMPUTE,
+        environment_image_reference=_IMAGE,
+        user_assigned_identity_id="/subscriptions/test/identities/hello",
+        instance_type="Singularity.D4_v3",
+    )
+    def workflow(text: str):
+        hello = hello_world(text=text)
+        return {"message": hello.outputs.message}
+
+    return workflow(text="hello")
+
+
+@pytest.fixture
+def authored_job() -> Iterator[PipelineJob]:
+    job = _author_job()
+    try:
+        yield job
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+def _job_path(surface: str) -> str:  # pylint: disable=unused-argument
+    # Both surfaces submit through the /jobs collection.
+    return f"{urlparse(_ENDPOINT).path}/jobs/{_JOB_NAME}"
+
+
+class _RegistrationScenario:
+    def __init__(self, job: PipelineJob, surface: str, *, fail_registration: bool = False) -> None:
+        self.authored = deepcopy(job.as_dict(exclude_readonly=True))
+        self.spec = self.authored["jobs"]["hello_world"]["component"]
+        self.component_prefix = f"{urlparse(_ENDPOINT).path}/components/{quote(self.spec['name'], safe='')}/versions/"
+        self.job_path = _job_path(surface)
+        self.fail_registration = fail_registration
+        self.events: list[str] = []
+        self.submissions: list[dict[str, Any]] = []
+        self.registrations: list[dict[str, Any]] = []
+        self.versions: list[str] = []
+        self.code_uri: str = ""
+
+    def uploaded_authoring(self) -> dict[str, Any]:
+        authored = deepcopy(self.authored)
+        authored["jobs"]["hello_world"]["component"]["code"] = self.code_uri
+        return authored
+
+    def registered_payload(self) -> dict[str, Any]:
+        payload = self.uploaded_authoring()
+        node = payload["jobs"]["hello_world"]
+        del node["component"]
+        node["componentId"] = _COMPONENT_ID
+        return payload
+
+    def respond(self, request: HttpRequest) -> tuple[dict[str, Any], int]:
+        assert request.method == "PUT", "Submission must not GET each component by default."
+        url = urlparse(request.url)
+        body = json.loads(request.body)
+        if url.path.startswith(self.component_prefix):
+            self.events.append("register")
+            assert self.code_uri, "Source upload must finish before component registration."
+            assert parse_qs(url.query)["api-version"] == ["2026-01-15-preview"]
+            version_segment = url.path[len(self.component_prefix) :]
+            version = unquote(version_segment)
+            explicit_version = self.spec.get("version")
+            if explicit_version is None:
+                assert re.fullmatch(r"[0-9a-f]{16}", version), "Component version must be derived from content."
+            else:
+                assert version_segment == quote(explicit_version, safe=""), "Explicit versions must be kept."
+            spec = deepcopy(self.spec)
+            spec["code"] = self.code_uri
+            spec["version"] = version
+            assert body == {"properties": {"componentSpec": spec}}
+            self.versions.append(version)
+            self.registrations.append(body)
+            if self.fail_registration:
+                return {"error": {"code": "InvalidComponent", "message": "Component registration rejected"}}, 400
+            return {"id": _COMPONENT_ID, "properties": {"componentSpec": spec}}, 201
+        assert url.path == self.job_path, f"Unexpected request: {request.method} {request.url}"
+        self.events.append("job")
+        assert request.headers["Foundry-Features"] == "Jobs=V1Preview"
+        assert parse_qs(url.query)["api-version"] == ["2026-01-15-preview"]
+        self.submissions.append(body["properties"])
+        return {"name": _JOB_NAME, "id": f"/jobs/{_JOB_NAME}", "properties": body["properties"]}, 200
+
+
+class _RegistrationTransport(_Transport):
+    def __init__(self, scenario: _RegistrationScenario) -> None:
+        super().__init__([])
+        self.scenario = scenario
+
+    def send(self, request: HttpRequest, **kwargs: Any) -> HttpResponse:
+        self.requests.append(request)
+        payload, status = self.scenario.respond(request)
+        response = _JsonResponse(request, payload)
+        response.status_code = status
+        return response
+
+
+class _AsyncRegistrationTransport(_AsyncTransport):
+    def __init__(self, scenario: _RegistrationScenario) -> None:
+        super().__init__([])
+        self.scenario = scenario
+
+    async def send(self, request: HttpRequest, **kwargs: Any) -> AsyncHttpResponse:
+        self.requests.append(request)
+        payload, status = self.scenario.respond(request)
+        response = _AsyncJsonResponse(request, payload)
+        response.status_code = status
+        return response
+
+
+def _mock_source_upload(
+    operations: Any, scenario: _RegistrationScenario, monkeypatch: pytest.MonkeyPatch, *, is_async: bool = False
+) -> None:
+    def missing_asset(*, name: str, version: str) -> DatasetVersion:
+        raise ResourceNotFoundError(f"Dataset {name}:{version} not found")
+
+    def upload_folder(*, name: str, version: str, folder: str, **kwargs: Any) -> DatasetVersion:
+        assert (Path(folder) / "component.py").is_file()
+        scenario.events.append("upload")
+        uploaded = _uploaded_code(name, version)
+        assert uploaded.id is not None
+        scenario.code_uri = uploaded.id
+        return uploaded
+
+    async def missing_asset_async(*, name: str, version: str) -> DatasetVersion:
+        return missing_asset(name=name, version=version)
+
+    async def upload_folder_async(*, name: str, version: str, folder: str, **kwargs: Any) -> DatasetVersion:
+        return upload_folder(name=name, version=version, folder=folder, **kwargs)
+
+    monkeypatch.setattr(operations._datasets, "get", missing_asset_async if is_async else missing_asset)
+    monkeypatch.setattr(operations._datasets, "upload_folder", upload_folder_async if is_async else upload_folder)
+
+
+def _assert_registered_submission(scenario: _RegistrationScenario, job: PipelineJob) -> None:
+    assert scenario.events[:3] == ["upload", "register", "job"]
+    assert scenario.submissions[-1] == scenario.registered_payload()
+    # Existing code-URI resolution may update code; registration must retain the authored component.
+    assert job.as_dict(exclude_readonly=True) == scenario.uploaded_authoring()
+
+
+def _mock_requests_session(scenario: _RegistrationScenario, monkeypatch: pytest.MonkeyPatch) -> requests.Session:
+    session = requests.Session()
+
+    def respond(method: str, url: str, **kwargs: Any) -> requests.Response:
+        request = HttpRequest(method, url, headers=kwargs.get("headers"), data=kwargs.get("data"))
+        payload, status = scenario.respond(request)
+        response = requests.Response()
+        response.status_code = status
+        response.headers["Content-Type"] = "application/json"
+        response.url = url
+        response._content = json.dumps(payload).encode()
+        response._content_consumed = True
+        response.raw = Urllib3Response(body=response._content, status=status, headers=response.headers)
+        return response
+
+    monkeypatch.setattr(session, "request", respond)
+    return session
+
+
+def test_registration_with_standard_core_rest_responses(
+    authored_job: PipelineJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _RegistrationScenario(authored_job, "pipeline_jobs")
+    with _mock_requests_session(scenario, monkeypatch) as session:
+        transport = RequestsTransport(session=session, session_owner=False)
+        with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+            _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch)
+            client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+    _assert_registered_submission(scenario, authored_job)
+
+
+@pytest.mark.asyncio
+async def test_registration_with_standard_core_rest_responses_async(
+    authored_job: PipelineJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _RegistrationScenario(authored_job, "pipeline_jobs")
+    with _mock_requests_session(scenario, monkeypatch) as session:
+        transport = AsyncioRequestsTransport(session=session, session_owner=False)
+        async with AsyncAIProjectClient(
+            endpoint=_ENDPOINT, credential=_AsyncCredential(), transport=transport  # type: ignore[arg-type]
+        ) as client:
+            _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch, is_async=True)
+            await client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+    _assert_registered_submission(scenario, authored_job)
+
+
+@pytest.mark.parametrize("surface", _SURFACES)
+@pytest.mark.parametrize(
+    "component_name, component_version",
+    [("hello_world", "1"), ("hello/world name", "release/1+candidate")],
+)
+def test_pipeline_registers_command_after_upload_and_preserves_reusable_authoring(
+    authored_job: PipelineJob,
+    surface: str,
+    component_name: str,
+    component_version: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    authored_job.jobs["hello_world"]["component"]["name"] = component_name
+    authored_job.jobs["hello_world"]["component"]["version"] = component_version
+    scenario = _RegistrationScenario(authored_job, surface)
+    transport = _RegistrationTransport(scenario)
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        operations = client.pipeline_jobs if surface == "pipeline_jobs" else client.beta.jobs
+        _mock_source_upload(operations, scenario, monkeypatch)
+        for _ in range(2):
+            assert isinstance(operations.create_or_update(_JOB_NAME, authored_job), PipelineJob)
+            _assert_registered_submission(scenario, authored_job)
+    assert len(scenario.submissions) == 2
+    assert all(request.method == "PUT" for request in transport.requests)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", _SURFACES)
+@pytest.mark.parametrize(
+    "component_name, component_version",
+    [("hello_world", "1"), ("hello/world name", "release/1+candidate")],
+)
+async def test_pipeline_registers_command_after_upload_and_preserves_reusable_authoring_async(
+    authored_job: PipelineJob,
+    surface: str,
+    component_name: str,
+    component_version: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    authored_job.jobs["hello_world"]["component"]["name"] = component_name
+    authored_job.jobs["hello_world"]["component"]["version"] = component_version
+    scenario = _RegistrationScenario(authored_job, surface)
+    transport = _AsyncRegistrationTransport(scenario)
+    async with AsyncAIProjectClient(
+        endpoint=_ENDPOINT, credential=_AsyncCredential(), transport=transport  # type: ignore[arg-type]
+    ) as client:
+        operations = client.pipeline_jobs if surface == "pipeline_jobs" else client.beta.jobs
+        _mock_source_upload(operations, scenario, monkeypatch, is_async=True)
+        for _ in range(2):
+            assert isinstance(await operations.create_or_update(_JOB_NAME, authored_job), PipelineJob)
+            _assert_registered_submission(scenario, authored_job)
+    assert len(scenario.submissions) == 2
+    assert all(request.method == "PUT" for request in transport.requests)
+
+
+@pytest.mark.parametrize("surface", _SURFACES)
+def test_component_registration_failure_prevents_job_without_inline_fallback(
+    authored_job: PipelineJob, surface: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _RegistrationScenario(authored_job, surface, fail_registration=True)
+    transport = _RegistrationTransport(scenario)
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        operations = client.pipeline_jobs if surface == "pipeline_jobs" else client.beta.jobs
+        _mock_source_upload(operations, scenario, monkeypatch)
+        with pytest.raises(HttpResponseError, match="Component registration rejected"):
+            operations.create_or_update(_JOB_NAME, authored_job)
+    assert scenario.events == ["upload", "register"]
+    assert scenario.submissions == []
+    assert authored_job.as_dict(exclude_readonly=True) == scenario.uploaded_authoring()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", _SURFACES)
+async def test_component_registration_failure_prevents_job_without_inline_fallback_async(
+    authored_job: PipelineJob, surface: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _RegistrationScenario(authored_job, surface, fail_registration=True)
+    transport = _AsyncRegistrationTransport(scenario)
+    async with AsyncAIProjectClient(
+        endpoint=_ENDPOINT, credential=_AsyncCredential(), transport=transport  # type: ignore[arg-type]
+    ) as client:
+        operations = client.pipeline_jobs if surface == "pipeline_jobs" else client.beta.jobs
+        _mock_source_upload(operations, scenario, monkeypatch, is_async=True)
+        with pytest.raises(HttpResponseError, match="Component registration rejected"):
+            await operations.create_or_update(_JOB_NAME, authored_job)
+    assert scenario.events == ["upload", "register"]
+    assert scenario.submissions == []
+    assert authored_job.as_dict(exclude_readonly=True) == scenario.uploaded_authoring()
+
+
+@pytest.mark.parametrize("surface", _SURFACES)
+@pytest.mark.parametrize("reference_field", ("componentId", "component"))
+def test_existing_component_references_are_not_registered_or_rewritten(
+    authored_job: PipelineJob, surface: str, reference_field: str
+) -> None:
+    assert authored_job.jobs is not None
+    node = authored_job.jobs["hello_world"]
+    del node["component"]
+    node[reference_field] = _COMPONENT_ID
+    expected = deepcopy(authored_job.as_dict(exclude_readonly=True))
+    transport = _Transport([_response("Pipeline")])
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        operations = client.pipeline_jobs if surface == "pipeline_jobs" else client.beta.jobs
+        assert isinstance(operations.create_or_update(_JOB_NAME, authored_job), PipelineJob)
+    assert len(transport.requests) == 1
+    assert transport.requests[0].method == "PUT"
+    assert urlparse(transport.requests[0].url).path == _job_path(surface)
+    assert json.loads(transport.requests[0].body) == {"properties": expected}
+    assert authored_job.as_dict(exclude_readonly=True) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", _SURFACES)
+@pytest.mark.parametrize("reference_field", ("componentId", "component"))
+async def test_existing_component_references_are_not_registered_or_rewritten_async(
+    authored_job: PipelineJob, surface: str, reference_field: str
+) -> None:
+    assert authored_job.jobs is not None
+    node = authored_job.jobs["hello_world"]
+    del node["component"]
+    node[reference_field] = _COMPONENT_ID
+    expected = deepcopy(authored_job.as_dict(exclude_readonly=True))
+    transport = _AsyncTransport([_response("Pipeline")])
+    async with AsyncAIProjectClient(
+        endpoint=_ENDPOINT, credential=_AsyncCredential(), transport=transport  # type: ignore[arg-type]
+    ) as client:
+        operations = client.pipeline_jobs if surface == "pipeline_jobs" else client.beta.jobs
+        assert isinstance(await operations.create_or_update(_JOB_NAME, authored_job), PipelineJob)
+    assert len(transport.requests) == 1
+    assert transport.requests[0].method == "PUT"
+    assert urlparse(transport.requests[0].url).path == _job_path(surface)
+    assert json.loads(transport.requests[0].body) == {"properties": expected}
+    assert authored_job.as_dict(exclude_readonly=True) == expected
+
+
+def test_component_decorators_and_pipeline_serialization_stay_offline() -> None:
+    transport = _Transport([])
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport):  # type: ignore[arg-type]
+        job = _author_job()
+        try:
+            payload = job.as_dict(exclude_readonly=True)
+            spec = payload["jobs"]["hello_world"]["component"]
+            assert spec["name"] == "hello_world"
+            assert "version" not in spec
+            assert spec["inputs"] == {"text": {"type": "string"}}
+            assert spec["outputs"] == {"message": {"type": "uri_file"}}
+            assert spec["environment"] == {"image": _IMAGE}
+            assert transport.requests == []
+        finally:
+            for directory in job._component_code_dirs:
+                directory.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_component_decorators_and_pipeline_serialization_stay_offline_async() -> None:
+    transport = _AsyncTransport([])
+    async with AsyncAIProjectClient(
+        endpoint=_ENDPOINT, credential=_AsyncCredential(), transport=transport  # type: ignore[arg-type]
+    ):
+        job = _author_job()
+        try:
+            payload = job.as_dict(exclude_readonly=True)
+            spec = payload["jobs"]["hello_world"]["component"]
+            assert spec["name"] == "hello_world"
+            assert "version" not in spec
+            assert spec["inputs"] == {"text": {"type": "string"}}
+            assert spec["outputs"] == {"message": {"type": "uri_file"}}
+            assert spec["environment"] == {"image": _IMAGE}
+            assert transport.requests == []
+        finally:
+            for directory in job._component_code_dirs:
+                directory.cleanup()
+
+
+def _submit_fresh_authoring(monkeypatch: pytest.MonkeyPatch) -> _RegistrationScenario:
+    job = _author_job()
+    try:
+        scenario = _RegistrationScenario(job, "pipeline_jobs")
+        transport = _RegistrationTransport(scenario)
+        with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+            _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch)
+            client.pipeline_jobs.create_or_update(_JOB_NAME, job)
+        return scenario
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+def test_identical_content_reuses_component_version_and_code_across_submissions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = _submit_fresh_authoring(monkeypatch)
+    second = _submit_fresh_authoring(monkeypatch)
+    assert first.versions == second.versions
+    assert first.code_uri == second.code_uri
+    assert "/data/pipeline-component-code/versions/" in first.code_uri
+    # Identical PUT bodies keep the immutable component "code" field unchanged on re-registration.
+    assert first.registrations == second.registrations
+
+
+def test_resubmitting_same_job_object_reuses_component_version(
+    authored_job: PipelineJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _RegistrationScenario(authored_job, "pipeline_jobs")
+    transport = _RegistrationTransport(scenario)
+    with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+        _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch)
+        client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+        # The first submission replaced the staged local code with its uploaded URI.
+        client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+    assert scenario.events == ["upload", "register", "job", "register", "job"]
+    assert len(scenario.versions) == 2 and scenario.versions[0] == scenario.versions[1]
+    assert scenario.registrations[0] == scenario.registrations[1]
+    assert scenario.versions[0] == _submit_fresh_authoring(monkeypatch).versions[0]
+
+
+@pytest.mark.asyncio
+async def test_resubmitting_same_job_object_reuses_component_version_async(
+    authored_job: PipelineJob, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenario = _RegistrationScenario(authored_job, "pipeline_jobs")
+    transport = _AsyncRegistrationTransport(scenario)
+    async with AsyncAIProjectClient(
+        endpoint=_ENDPOINT, credential=_AsyncCredential(), transport=transport  # type: ignore[arg-type]
+    ) as client:
+        _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch, is_async=True)
+        await client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+        await client.pipeline_jobs.create_or_update(_JOB_NAME, authored_job)
+    assert scenario.events == ["upload", "register", "job", "register", "job"]
+    assert len(scenario.versions) == 2 and scenario.versions[0] == scenario.versions[1]
+    assert scenario.registrations[0] == scenario.registrations[1]
+
+
+def _versions_for(code_dir: Path, **overrides: Any) -> dict[str, str]:
+    component_spec = {
+        "name": "fan_out",
+        "type": "command",
+        "command": "python component.py",
+        "code": str(code_dir),
+        "environment": {"image": _IMAGE},
+    }
+    component_spec.update(overrides)
+    return _command_component_versions({"fan_out": {"type": "command", "component": component_spec}}, {})
+
+
+def test_component_version_changes_with_code_or_spec_content(tmp_path: Path) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    for directory in (first, second):
+        directory.mkdir()
+        (directory / "component.py").write_text("print('a')\n", encoding="utf-8")
+    baseline = _versions_for(first)["fan_out"]
+    assert re.fullmatch(r"[0-9a-f]{16}", baseline)
+    # The staging location does not participate; only content does.
+    assert _versions_for(second)["fan_out"] == baseline
+    (second / "component.py").write_text("print('b')\n", encoding="utf-8")
+    assert _versions_for(second)["fan_out"] != baseline
+    assert _versions_for(first, command="python other.py")["fan_out"] != baseline
+    # Explicit versions are not derived.
+    assert _versions_for(first, version="2") == {}
+
+
+def _author_greeting_job(greeting: str) -> PipelineJob:
+    if greeting == "hello":
+
+        @component
+        def hello_world(message: ComponentOutput(type="uri_file")) -> None:
+            from pathlib import Path
+
+            Path(message).write_text("hello", encoding="utf-8")
+
+    else:
+
+        @component
+        def hello_world(message: ComponentOutput(type="uri_file")) -> None:  # type: ignore[no-redef]
+            from pathlib import Path
+
+            Path(message).write_text("hello again", encoding="utf-8")
+
+    @pipeline(
+        compute_id=_COMPUTE,
+        environment_image_reference=_IMAGE,
+        user_assigned_identity_id="/subscriptions/test/identities/hello",
+        instance_type="Singularity.D4_v3",
+    )
+    def workflow():
+        return {"message": hello_world().outputs.message}
+
+    return workflow()
+
+
+def _submit_job(job: PipelineJob, monkeypatch: pytest.MonkeyPatch) -> _RegistrationScenario:
+    try:
+        scenario = _RegistrationScenario(job, "pipeline_jobs")
+        transport = _RegistrationTransport(scenario)
+        with AIProjectClient(endpoint=_ENDPOINT, credential=_Credential(), transport=transport) as client:  # type: ignore[arg-type]
+            _mock_source_upload(client.pipeline_jobs, scenario, monkeypatch)
+            client.pipeline_jobs.create_or_update(_JOB_NAME, job)
+        return scenario
+    finally:
+        for directory in job._component_code_dirs:
+            directory.cleanup()
+
+
+def test_changed_component_code_without_explicit_version_registers_new_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = _submit_job(_author_greeting_job("hello"), monkeypatch)
+    unchanged = _submit_job(_author_greeting_job("hello"), monkeypatch)
+    changed = _submit_job(_author_greeting_job("hello again"), monkeypatch)
+    assert unchanged.versions == first.versions
+    assert changed.versions != first.versions
+    assert all(re.fullmatch(r"[0-9a-f]{16}", version) for version in first.versions + changed.versions)
+
+
+def test_explicit_component_version_is_kept_when_code_changes(monkeypatch: pytest.MonkeyPatch) -> None:
+    versions = []
+    for greeting in ("hello", "hello again"):
+        job = _author_greeting_job(greeting)
+        assert job.jobs is not None
+        job.jobs["hello_world"]["component"]["version"] = "2.0.0"
+        versions += _submit_job(job, monkeypatch).versions
+    assert versions == ["2.0.0", "2.0.0"]
