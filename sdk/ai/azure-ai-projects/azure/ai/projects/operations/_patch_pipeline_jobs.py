@@ -8,7 +8,7 @@
 from copy import copy
 import logging
 from os import PathLike
-from typing import Any, List, Optional, Union, overload
+from typing import Any, Dict, List, Optional, Union, overload
 from uuid import uuid4
 
 from azure.core.paging import ItemPaged
@@ -68,6 +68,9 @@ class PipelineJobsOperations(_GeneratedPipelineJobsOperations):
         base_path: Optional[Union[str, PathLike[str]]] = None,
     ) -> str:
         return _BetaJobsOperations._resolve_asset_uri(self, uri, dataset_name, base_path)  # type: ignore[arg-type]
+
+    def _resolve_graph_code(self, name: str, jobs: dict,     code_dirs: list) -> Dict[str, str]:
+            return _BetaJobsOperations._resolve_graph_code(self, name, jobs, code_dirs)  # type: ignore[arg-type]
 
     def _resolve_pipeline_code(self, name: str, job: PipelineJob) -> PipelineJob:
         return _BetaJobsOperations._resolve_pipeline_code(self, name, job)  # type: ignore[arg-type]
