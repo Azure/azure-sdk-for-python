@@ -91,7 +91,6 @@ _INLINE_PIPELINE_PROPERTIES = {
             "identity": {"type": "managed", "msi_resource_id": "/subscriptions/test/identities/hello"},
             "component": {
                 "name": "hello",
-                "version": "1",
                 "type": "command",
                 "command": "echo hello ${{inputs.name}}",
                 "environment": {"image": "example.azurecr.io/train:latest"},
@@ -567,17 +566,19 @@ def _registered_component_id(name: str, version: str) -> str:
 def _assert_registered_pipeline_requests(requests: list[HttpRequest], properties: dict[str, Any]) -> None:
     expected = deepcopy(properties)
     nodes = [
-        node for node in expected["jobs"].values()
+        node
+        for node in expected["jobs"].values()
         if node.get("type") == "command" and isinstance(node.get("component"), dict)
     ]
     assert len(requests) == len(nodes) + 1
     for request, node in zip(requests[:-1], nodes):
         spec = node.pop("component")
         assert request.method == "PUT"
-        assert urlparse(request.url).path == (
-            f"{urlparse(_ENDPOINT).path}/components/{quote(spec['name'], safe='')}"
-            f"/versions/{quote(str(spec['version']), safe='')}"
-        )
+        prefix = f"{urlparse(_ENDPOINT).path}/components/{quote(spec['name'], safe='')}/versions/"
+        path = urlparse(request.url).path
+        assert path.startswith(prefix)
+        spec["version"] = path[len(prefix) :]
+        assert re.fullmatch(r"[0-9a-f]{16}", spec["version"])
         assert parse_qs(urlparse(request.url).query)["api-version"] == ["2026-01-15-preview"]
         assert json.loads(request.body) == {"properties": {"componentSpec": spec}}
         node["componentId"] = _registered_component_id(spec["name"], spec["version"])
@@ -791,16 +792,12 @@ def test_pipeline_converts_value_bound_uri_folder_input() -> None:
     )
     graph = pipeline.as_dict(exclude_readonly=True)["jobs"]
 
-    assert graph["producer"]["component"]["outputs"]["bundle"] == {
-        "type": "uri_folder"
-    }
+    assert graph["producer"]["component"]["outputs"]["bundle"] == {"type": "uri_folder"}
     assert graph["producer"]["outputs"]["bundle"] == {
         "job_output_type": "uri_folder",
         "mode": "ReadWriteMount",
     }
-    assert graph["consumer"]["component"]["inputs"]["bundle"] == {
-        "type": "uri_folder"
-    }
+    assert graph["consumer"]["component"]["inputs"]["bundle"] == {"type": "uri_folder"}
     assert graph["consumer"]["inputs"]["bundle"] == {
         "job_input_type": "literal",
         "value": "${{parent.jobs.producer.outputs.bundle}}",
@@ -818,10 +815,8 @@ def test_pipeline_converts_value_bound_uri_folder_input() -> None:
         )
 
     _assert_registered_pipeline_requests(transport.requests, pipeline.as_dict(exclude_readonly=True))
-    submitted_jobs = json.loads(transport.requests[-1].body)[
-        "properties"
-    ]["jobs"]
-    assert submitted_jobs["consumer"]["componentId"] == _registered_component_id("consumer", "1")
+    submitted_jobs = json.loads(transport.requests[-1].body)["properties"]["jobs"]
+    assert re.fullmatch(r".*/components/consumer/versions/[0-9a-f]{16}", submitted_jobs["consumer"]["componentId"])
     assert submitted_jobs["consumer"]["inputs"]["bundle"] == {
         "job_input_type": "literal",
         "value": "${{parent.jobs.producer.outputs.bundle}}",
@@ -852,16 +847,13 @@ def test_pipeline_uploads_both_local_code_folders(tmp_path: Path, monkeypatch: p
         )
 
     assert [(name, folder) for name, _, folder in uploads] == [
-        ("two-code-produce-code", str(code_dirs["produce"])),
-        ("two-code-consume-code", str(code_dirs["consume"])),
+        ("pipeline-component-code", str(code_dirs["produce"])),
+        ("pipeline-component-code", str(code_dirs["consume"])),
     ]
     assert uploads[0][1] != uploads[1][1]
     _assert_two_code_request(
         transport.requests,
-        {
-            name.removeprefix("two-code-").removesuffix("-code"): _code_uri(name, version)
-            for name, version, _ in uploads
-        },
+        {node: _code_uri(name, version) for node, (name, version, _) in zip(("produce", "consume"), uploads)},
     )
 
 
@@ -892,15 +884,12 @@ async def test_pipeline_uploads_both_local_code_folders_async(tmp_path: Path, mo
         )
 
     assert [(name, folder) for name, _, folder in uploads] == [
-        ("two-code-produce-code", str(code_dirs["produce"])),
-        ("two-code-consume-code", str(code_dirs["consume"])),
+        ("pipeline-component-code", str(code_dirs["produce"])),
+        ("pipeline-component-code", str(code_dirs["consume"])),
     ]
     _assert_two_code_request(
         transport.requests,
-        {
-            name.removeprefix("two-code-").removesuffix("-code"): _code_uri(name, version)
-            for name, version, _ in uploads
-        },
+        {node: _code_uri(name, version) for node, (name, version, _) in zip(("produce", "consume"), uploads)},
     )
 
 
@@ -1111,9 +1100,7 @@ def test_dsl_nested_pipeline_preserves_graph_and_boundary_bindings(
             "job_output_type": "literal",
             "value": "${{parent.outputs.message}}",
         }
-        assert job.jobs["consume"]["inputs"]["message"]["value"] == (
-            "${{parent.jobs.text_subgraph.outputs.message}}"
-        )
+        assert job.jobs["consume"]["inputs"]["message"]["value"] == ("${{parent.jobs.text_subgraph.outputs.message}}")
         assert job.jobs["consume"]["outputs"]["receipt"] == {
             "job_output_type": "uri_file",
             "mode": "ReadWriteMount",
@@ -1140,9 +1127,7 @@ def test_dsl_nested_pipeline_preserves_graph_and_boundary_bindings(
         for directory in job._component_code_dirs:
             directory.cleanup()
 
-    sample = runpy.run_path(
-        str(Path(__file__).resolve().parents[2] / "samples" / "jobs" / "sample_pipeline_nested.py")
-    )
+    sample = runpy.run_path(str(Path(__file__).resolve().parents[2] / "samples" / "jobs" / "sample_pipeline_nested.py"))
     standalone = sample["text_subgraph"](text="hello")
     try:
         assert isinstance(standalone, PipelineJob)
@@ -1562,10 +1547,10 @@ def test_dsl_sync_uploads_code_and_cleans_after_submission(monkeypatch: pytest.M
     assert isinstance(created, PipelineJob)
     assert job.experiment_name == "pipeline_samples"
     assert len(uploads) == 2
-    assert [name.rsplit("-", 2)[-2] for name, _ in uploads] == ["produce", "consume"]
+    assert [name for name, _ in uploads] == ["pipeline-component-code", "pipeline-component-code"]
     assert [folder for _, folder in uploads] == [str(paths["produce"]), str(paths["consume"])]
     assert all(not path.exists() for path in paths.values())
-    code_uris = {name.rsplit("-", 2)[-2]: job.jobs[name.rsplit("-", 2)[-2]]["component"]["code"] for name, _ in uploads}
+    code_uris = {node: job.jobs[node]["component"]["code"] for node in ("produce", "consume")}
     _assert_dsl_request(transport.requests, code_uris)
 
 

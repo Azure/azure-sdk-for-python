@@ -43,6 +43,7 @@ from ._job_helper import (
     _MAX_CONCURRENCY,
     _MAX_WORKER,
     _NAMED_OUTPUTS_DIR,
+    _PIPELINE_COMPONENT_CODE_ASSET,
     _ARTIFACTS_DIR,
     _DEFAULT_ARTIFACT_STORE_OUTPUT_NAME,
     _blob_uri_to_prefix,
@@ -51,6 +52,8 @@ from ._job_helper import (
     _validate_output_for_download,
     _validate_command_job,
     _emit_validation_warnings,
+    _command_component_versions,
+    _version_submission_components,
     _content_hash,
     _iter_pipeline_command_components,
     _get_sorted_streamable_logs,
@@ -263,6 +266,8 @@ class JobsOperations(_GeneratedJobsOps):
         :rtype: ~azure.ai.projects.models.PipelineJob
         """
         try:
+            code_digests = dict(job._component_code_digests)
+            component_versions = _command_component_versions(job.jobs or {}, code_digests)
             resolved_code: Dict[str, str] = {}
             for node_name, component in _iter_pipeline_command_components(job.jobs or {}):
                 if not isinstance(component.get("code"), str):
@@ -274,7 +279,9 @@ class JobsOperations(_GeneratedJobsOps):
                         name,
                         node_name,
                     )
-                    resolved_code[code] = self._resolve_asset_uri(code, f"{name}-{node_name}-code")
+                    resolved_code[code] = self._resolve_asset_uri(code, _PIPELINE_COMPONENT_CODE_ASSET)
+                    if resolved_code[code] != code and code in code_digests:
+                        job._component_code_digests[resolved_code[code]] = code_digests[code]
                 component["code"] = resolved_code[code]
         finally:
             _logger.debug(
@@ -287,6 +294,7 @@ class JobsOperations(_GeneratedJobsOps):
             job._component_code_dirs.clear()
 
         submission = PipelineJob(deepcopy(job.as_dict(exclude_readonly=True)))
+        _version_submission_components(submission.jobs or {}, component_versions)
         for node in (submission.jobs or {}).values():
             if not isinstance(node, dict) or node.get("type") != "command" or "componentId" in node:
                 continue
@@ -295,7 +303,7 @@ class JobsOperations(_GeneratedJobsOps):
                 continue
             registered = self._component_registration._register_command_component(
                 name=component["name"],
-                version=str(component["version"]),
+                version=component["version"],
                 component={"properties": {"componentSpec": component}},
             )
             component_id = registered.get("id")
