@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import deepcopy
+import dataclasses
 import json
 from types import SimpleNamespace
 from typing import Any, Dict, List
@@ -23,8 +24,8 @@ import pytest
 
 from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos._cosmos_responses import CosmosDict, CosmosList
-from azure.cosmos._helpers._client_context import CosmosClientContext
-from azure.cosmos import exceptions
+from azure.cosmos._helpers._client_context import ClientOperationDefaults, CosmosClientContext
+from azure.cosmos import ThroughputProperties, exceptions
 from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.cosmos_adapter import CosmosAdapter
@@ -33,6 +34,8 @@ from azure.cosmos.aio._database import DatabaseProxy as AsyncDatabaseProxy
 from azure.cosmos.database import DatabaseProxy as SyncDatabaseProxy
 from azure.cosmos.container import ContainerProxy as SyncContainerProxy
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
+
+_AVAILABILITY_ERROR = r"^availability_strategy is supported only on read_item, read_items, and query_items\.$"
 
 
 class _ReadBackend(CosmosAdapter):
@@ -234,7 +237,7 @@ def test_database_read_rejects_unsupported_inputs_before_sending_rust(database_r
     hooks = []
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
-        else (TypeError, "availability_strategy applies only to item reads") if "availability_strategy" in kwargs
+        else (TypeError, _AVAILABILITY_ERROR) if "availability_strategy" in kwargs
         else (TypeError, "throughput read does not support")
     )
     with pytest.raises(error, match=message):
@@ -329,7 +332,7 @@ def test_replacement_rejects_unsupported_inputs_before_metadata_rust(throughput_
     invoke, _, recording, metadata = throughput_replace
     error, message = (
         (ValueError, "timeout must be") if "timeout" in kwargs
-        else (TypeError, "availability_strategy applies only to item reads") if "availability_strategy" in kwargs
+        else (TypeError, _AVAILABILITY_ERROR) if "availability_strategy" in kwargs
         else (TypeError, "throughput replacement does not support")
     )
     with pytest.raises(error, match=message):
@@ -387,6 +390,32 @@ def test_replacement_rejects_mixed_settings_before_metadata_rust(throughput_repl
     assert not recording.requests
 
 
+@pytest.mark.parametrize("autoscale", [True, False])
+@pytest.mark.parametrize("requested, message", [
+    (ThroughputProperties(auto_scale_increment_percent=25), "needs auto_scale_max_throughput"),
+    (ThroughputProperties(auto_scale_increment_percent=0), "needs auto_scale_max_throughput"),
+    (ThroughputProperties(), "must set offer_throughput or auto_scale_max_throughput"),
+])
+def test_replacement_that_would_change_nothing_is_rejected_before_metadata_rust(
+    throughput_replace, autoscale, requested, message
+):
+    """A replacement must set a manual value or a maximum autoscale throughput.
+
+    An increment percent on its own, or no setting at all, would write the current
+    offer back unchanged and report success. Both are rejected before the offer is
+    read, whatever mode the resource uses.
+    """
+    invoke, _, recording, metadata = throughput_replace
+    if autoscale:
+        recording.offers[0]["content"]["offerAutopilotSettings"] = {
+            "maxThroughput": 4000, "autoUpgradePolicy": {"throughputPolicy": {"incrementPercent": 10}},
+        }
+    with pytest.raises(ValueError, match=message):
+        invoke(requested)
+    assert not metadata
+    assert not recording.requests
+
+
 @pytest.mark.parametrize("value", [None, "500", {}, 500.5, True, False])
 def test_replacement_rejects_invalid_type_before_metadata_rust(throughput_replace, value):
     invoke, _, recording, metadata = throughput_replace
@@ -394,6 +423,53 @@ def test_replacement_rejects_invalid_type_before_metadata_rust(throughput_replac
         invoke(value)
     assert not metadata
     assert not recording.requests
+
+
+@pytest.mark.parametrize("autoscale,requested,expected", [
+    (True, 500, "uses autoscale throughput"),
+    (True, ThroughputProperties(offer_throughput=500), "uses autoscale throughput"),
+    (False, ThroughputProperties(auto_scale_max_throughput=5000), "uses manual throughput"),
+])
+def test_replacement_mode_mismatch_does_not_write_or_call_hook_rust(throughput_replace, autoscale, requested, expected):
+    invoke, _, recording, _ = throughput_replace
+    if autoscale:
+        recording.offers[0]["content"]["offerAutopilotSettings"] = {"maxThroughput": 4000}
+    with pytest.raises(ValueError, match=expected):
+        invoke(requested, response_hook=lambda *_: pytest.fail("No write occurred"))
+    assert [request.op for request in recording.requests] == ["get_throughput"]
+
+
+@pytest.mark.parametrize("kwargs, name", [
+    ({"priority": "Low"}, "priority"),
+    ({"priority": None}, "priority"),
+    ({"throughput_bucket": 1}, "throughput_bucket"),
+    ({"throughput_bucket": None}, "throughput_bucket"),
+    ({"request_options": {"priorityLevel": "Low"}}, "priority"),
+    ({"request_options": {"priority": "High"}}, "priority"),
+    ({"feed_options": {"throughputBucket": 2}}, "throughput_bucket"),
+])
+def test_replacement_rejects_priority_and_throughput_bucket_before_metadata_rust(throughput_replace, kwargs, name):
+    """Priority and throughput bucket are rejected on a throughput change.
+
+    These settings do not apply to a throughput change, so they raise TypeError
+    before anything is read or sent. This keeps the customer app from believing
+    the change used them, and matches get_throughput.
+    """
+    invoke, _, recording, metadata = throughput_replace
+    with pytest.raises(TypeError, match=rf"^replace_throughput\(\) does not support the '{name}' option\.$"):
+        invoke(**kwargs)
+    assert not metadata
+    assert not recording.requests
+
+
+def test_replacement_ignores_client_priority_and_throughput_bucket_defaults_rust(throughput_replace):
+    """A client created with priority and a throughput bucket can still change throughput."""
+    invoke, proxy, recording, _ = throughput_replace
+    proxy._client_context = dataclasses.replace(
+        proxy._client_context, defaults=ClientOperationDefaults(priority="Low", throughput_bucket=3)
+    )
+    assert invoke(500).offer_throughput == 500
+    assert [request.op for request in recording.requests] == ["get_throughput", "replace_throughput"]
 
 
 def test_replacement_missing_offer_does_not_write_or_call_hook_rust(throughput_replace):

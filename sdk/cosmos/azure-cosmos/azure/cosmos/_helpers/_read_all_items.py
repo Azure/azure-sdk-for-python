@@ -12,6 +12,7 @@ from typing import Any, Iterator, Mapping, Optional
 
 from azure.core.utils import CaseInsensitiveDict
 
+from .._backend.capabilities import reject_availability_strategy
 from .._backend.contracts import BackendPage
 from .._cosmos_responses import CosmosItemPaged
 from .._telemetry import trace_operation
@@ -35,6 +36,7 @@ class ReadAllConfig(ClientFeedConfig):
     """The checked options of one read_all_items call; continuation tokens are rejected."""
 
     def __init__(self, proxy: Any, kwargs: dict[str, Any]) -> None:
+        reject_availability_strategy(kwargs)
         supplied = [kwargs[name] for name in ("request_options", "feed_options") if kwargs.get(name) is not None]
         if any(not isinstance(options, Mapping) for options in supplied):
             raise TypeError("read_all_items options must be a mapping or None.")
@@ -45,11 +47,6 @@ class ReadAllConfig(ClientFeedConfig):
         validate_read_all_continuation_token(self.options.get("continuation"))
         # Check exclusions even when a keyword or another dictionary overrides the supplied value.
         for options in supplied:
-            # None, or False for availability_strategy, means the option is not set.
-            options = {
-                key: value for key, value in options.items()
-                if not (key == "availabilityStrategy" and (value is None or value is False))
-            }
             self._validate_option_mapping({}, options, supports_cache_staleness=True)
             validate_read_all_continuation_token(options.get("continuation"))
         if self.hook:

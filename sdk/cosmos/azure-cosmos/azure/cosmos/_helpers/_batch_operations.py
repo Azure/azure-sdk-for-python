@@ -5,13 +5,12 @@
 from __future__ import annotations
 
 import time
-from copy import deepcopy
 from dataclasses import replace
 from typing import Any, Optional
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend.capabilities import OperationRouting
+from .._backend.capabilities import OperationRouting, reject_max_item_count
 from .._backend.contracts import BackendResponse, PreparedRequest
 from .._backend.errors import BindingProtocolError
 from .._backend.operations import OP_EXECUTE_ITEM_BATCH
@@ -19,9 +18,10 @@ from .._base import _format_batch_operations
 from .._constants import _Constants as Constants
 from .._cosmos_responses import CosmosList
 from .._operation_deadline import remaining_timeout
-from ..exceptions import CosmosBatchOperationError
+from ..exceptions import CosmosBatchOperationError, CosmosHttpResponseError
 from ._item_operations import normalize_item_partition_key, validate_item_options
-from ._item_prep import prepare_item_deadline
+from .._backend.capabilities import reject_query_metrics
+from ._item_prep import prepare_item_deadline, reject_item_connection_timeout
 from ._partition_key import normalize_partition_key
 from ._request_settings import (
     build_request_headers_and_settings,
@@ -51,6 +51,9 @@ def prepare_batch(
     :rtype: tuple[PreparedRequest, float or None, callable or None]
     """
     started = time.monotonic()
+    reject_max_item_count(kwargs, OP_EXECUTE_ITEM_BATCH)
+    reject_query_metrics(kwargs, OP_EXECUTE_ITEM_BATCH)
+    reject_item_connection_timeout(OP_EXECUTE_ITEM_BATCH, kwargs)
     kwargs = dict(kwargs)
     hook = kwargs.pop("response_hook", None)
     if hook is not None and not callable(hook):
@@ -67,14 +70,14 @@ def prepare_batch(
     validate_item_options({"kwargs": kwargs}, options, operation=OP_EXECUTE_ITEM_BATCH)
     reject_unsupported_feed_options(
         OP_EXECUTE_ITEM_BATCH,
-        kwargs.keys() - {"timeout", "connection_timeout", "tracing_options", "tracing_attributes", "logger", "logging_enable"},
+        kwargs.keys() - {"timeout", "tracing_options", "tracing_attributes", "logger", "logging_enable"},
         options,
     )
     # Batch preparation is part of the proxy implementation and shares its internal defaults.
     context = proxy._client_context  # pylint: disable=protected-access
     context.defaults.apply_to_options(options)
     headers, settings = build_request_headers_and_settings(options)
-    body = _format_batch_operations(deepcopy(operations))
+    body = _format_batch_operations(list(operations))
     # Compact UTF-8 applies only to item bodies. A batch with only reads and
     # deletes has none, so it stays ASCII-escaped, as earlier versions always were.
     compact_utf8 = context.defaults.enable_compact_utf8_item_writes and any(
@@ -120,6 +123,20 @@ def complete_batch(
         not isinstance(result, dict) or "statusCode" not in result for result in results
     ):
         raise BindingProtocolError("Transactional batch response must contain per-operation status codes.")
+    # The service can reply 200 with statusCode -1 on every entry when it refuses the
+    # whole batch, for example for a malformed session_token. Report this as a 400
+    # error, because the request was rejected, not as a response the SDK cannot read.
+    if results and all(result["statusCode"] == -1 for result in results):
+        error = CosmosHttpResponseError(
+            status_code=400,
+            message=(
+                "The service rejected the whole transactional batch without running any "
+                "operation and gave no reason (every operation result has statusCode -1). "
+                "Check the call's options; a malformed session_token can cause this."
+            ),
+        )
+        error.headers = headers
+        raise error
     statuses = []
     for index, result in enumerate(results):
         status = result["statusCode"]

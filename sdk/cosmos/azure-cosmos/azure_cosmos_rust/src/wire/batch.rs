@@ -87,14 +87,16 @@ fn batch_converter(include_attempts: bool) -> ResponseTupleConverter<PyResult<Ba
     }
 }
 
-/// For a hierarchical partition key, checks that the key has one value for
-/// each path. If not, returns a 400 error (sub-status 1001), so the batch is
-/// never sent.
+/// For a hierarchical partition key, checks that a batch key has a value for
+/// every path. If not, returns a 400 error (sub-status 1001), so the batch is
+/// never sent. The driver rejects a key with too many values itself, but a
+/// key with too few reaches the service backend, which rejects the batch with
+/// no reason.
 fn validate_batch_partition_key(
     definition: &PartitionKeyDefinition,
     key: &PartitionKey,
 ) -> Result<(), CosmosError> {
-    if definition.kind() == PartitionKeyKind::MultiHash && key.len() != definition.paths().len() {
+    if definition.kind() == PartitionKeyKind::MultiHash && key.len() < definition.paths().len() {
         return Err(CosmosError::builder()
             .with_status(
                 CosmosStatus::new(StatusCode::BadRequest)
@@ -150,9 +152,13 @@ impl PartitionRequest {
         })
     }
 
-    /// Looks up the container, checks the partition key, and sends the batch.
-    /// If the key does not match, looks the container up once more, in case it
-    /// was deleted and created again with a different key definition.
+    /// Looks up the container, checks the partition key, and sends the request.
+    /// If the number of key values differs from the number of key paths, looks
+    /// the container up once more, in case it was deleted and created again
+    /// with a different key definition. After that, a batch key that is still
+    /// too short gets a 400 error (sub-status 1001) and is not sent. Any other
+    /// mismatch is left to the driver, which rejects the request before
+    /// sending it.
     fn execute(
         self,
         driver: Arc<CosmosDriver>,
@@ -176,18 +182,18 @@ impl PartitionRequest {
                 Ok(container) => container,
                 Err(error) => return BatchResult::ContainerLookupFailed(error),
             };
-            if let Err(error) =
-                validate_batch_partition_key(container.partition_key_definition(), &self.key)
-            {
+            if self.key.len() != container.partition_key_definition().paths().len() {
                 // A recreated container can have a different key definition.
                 match driver
                     .refresh_container_if_recreated(&container, resolution)
                     .await
                 {
                     Ok(Some(replacement)) => container = replacement,
-                    Ok(None) => return BatchResult::PartitionKeyMismatch(error),
+                    Ok(None) => {}
                     Err(error) => return BatchResult::ContainerLookupFailed(error),
                 }
+            }
+            if matches!(self.write, PartitionWrite::Batch(_)) {
                 if let Err(error) =
                     validate_batch_partition_key(container.partition_key_definition(), &self.key)
                 {
@@ -332,7 +338,7 @@ mod tests {
                 let key =
                     PartitionKey::try_from(vec![PartitionKeyValue::from("value"); count]).unwrap();
                 let result = validate_batch_partition_key(&definition, &key);
-                if count == arity {
+                if count >= arity {
                     assert!(result.is_ok());
                 } else {
                     let error = result.unwrap_err();
@@ -529,5 +535,250 @@ mod tests {
                 );
             }
         });
+    }
+
+    const PATHS: [&str; 3] = ["/state", "/city", "/zipcode"];
+    const VALUES: [&str; 3] = ["WA", "Seattle", "98101"];
+
+    fn key_definition(paths: usize) -> PartitionKeyDefinition {
+        PartitionKeyDefinition::new(PATHS[..paths].iter().map(|path| (*path).into()).collect())
+            .with_kind(PartitionKeyKind::MultiHash)
+            .with_version(PartitionKeyVersion::V2)
+    }
+
+    fn key(values: usize) -> PartitionKey {
+        PartitionKey::try_from(
+            VALUES[..values]
+                .iter()
+                .map(|value| PartitionKeyValue::from(*value))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap()
+    }
+
+    const ORDER: &str = r#"{"id":"order-1","state":"WA","city":"Seattle","zipcode":"98101"}"#;
+
+    /// One long-lived client and the container data it reaches.
+    struct Account {
+        emulator: Arc<InMemoryEmulatorHttpClient>,
+        url: Url,
+        driver: Arc<CosmosDriver>,
+        container_reads: Arc<azure_data_cosmos_driver::fault_injection::FaultInjectionRule>,
+    }
+
+    async fn new_driver(
+        emulator: &Arc<InMemoryEmulatorHttpClient>,
+        url: &Url,
+    ) -> Arc<CosmosDriver> {
+        emulator
+            .runtime_builder()
+            .build()
+            .await
+            .unwrap()
+            .create_driver(
+                DriverOptions::builder(AccountReference::with_account_key(
+                    url.clone(),
+                    "ZW11bGF0b3Ita2V5",
+                ))
+                .build(),
+            )
+            .await
+            .unwrap()
+    }
+
+    impl Account {
+        /// Creates the container and a client that has already looked it up.
+        async fn new(paths: usize) -> Self {
+            use azure_data_cosmos_driver::fault_injection::{
+                FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
+                FaultInjectionRuleBuilder, FaultOperationType,
+            };
+            crate::test_support::prepare_python();
+            let url = Url::parse("https://recreate.emulator.local").unwrap();
+            let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                    .unwrap(),
+            ));
+            emulator.store().create_database("sales");
+            emulator
+                .store()
+                .create_container("sales", "orders", key_definition(paths));
+            // A short delay changes nothing; the rule only counts container lookups.
+            let container_reads = Arc::new(
+                FaultInjectionRuleBuilder::new(
+                    "count-container-reads",
+                    FaultInjectionResultBuilder::new()
+                        .with_delay(std::time::Duration::from_millis(1))
+                        .with_probability(1.0)
+                        .build(),
+                )
+                .with_condition(
+                    FaultInjectionConditionBuilder::new()
+                        .with_operation_type(FaultOperationType::MetadataReadContainer)
+                        .build(),
+                )
+                .build(),
+            );
+            let driver = emulator
+                .runtime_builder_with_fault_rules(vec![container_reads.clone()])
+                .build()
+                .await
+                .unwrap()
+                .create_driver(
+                    DriverOptions::builder(AccountReference::with_account_key(
+                        url.clone(),
+                        "ZW11bGF0b3Ita2V5",
+                    ))
+                    .build(),
+                )
+                .await
+                .unwrap();
+            driver
+                .resolve_container("sales", "orders", Default::default())
+                .await
+                .unwrap();
+            Self {
+                emulator,
+                url,
+                driver,
+                container_reads,
+            }
+        }
+
+        /// Deletes the container and creates it again with `paths` key paths,
+        /// as another client would. The long-lived client is not told.
+        fn recreate(&self, paths: usize) {
+            self.emulator
+                .store()
+                .create_container("sales", "orders", key_definition(paths));
+        }
+
+        /// Writes or reads the order through a separate client, which always
+        /// sees the current container.
+        async fn order(
+            &self,
+            values: usize,
+            create: bool,
+        ) -> Result<CosmosResponse, CosmosError> {
+            let driver = new_driver(&self.emulator, &self.url).await;
+            let container = driver
+                .resolve_container("sales", "orders", Default::default())
+                .await
+                .unwrap();
+            let item = ItemReference::from_name(&container, key(values), "order-1");
+            let operation = if create {
+                CosmosOperation::create_item(item).with_body(ORDER.as_bytes().to_vec())
+            } else {
+                CosmosOperation::read_item(item)
+            };
+            driver
+                .execute_singleton_operation(operation, Default::default())
+                .await
+        }
+
+        /// Sends a batch or a delete by partition key through the long-lived
+        /// client. Checks that it looked the container up again only when the
+        /// key length differs from the definition it had cached.
+        async fn run(&self, values: usize, batch: bool) -> BatchResult {
+            let request = PartitionRequest {
+                database: "sales".into(),
+                container: "orders".into(),
+                key: key(values),
+                write: if batch {
+                    PartitionWrite::Batch(
+                        format!(r#"[{{"operationType":"Create","resourceBody":{ORDER}}}]"#)
+                            .into_bytes(),
+                    )
+                } else {
+                    PartitionWrite::Delete
+                },
+                modifiers: RequestHeadersAndOptions::for_tests(),
+            };
+            let expected = if values == self.cached_paths().await { 0 } else { 1 };
+            let before = self.container_reads.hit_count();
+            let result = Box::pin(request.execute(self.driver.clone()))
+                .await
+                .unwrap_or_else(|_| panic!("the request returned a Python error"));
+            let refreshes = self.container_reads.hit_count() - before;
+            assert_eq!(refreshes, expected, "container lookups for {values} key values");
+            result
+        }
+
+        async fn cached_paths(&self) -> usize {
+            self.driver
+                .resolve_container("sales", "orders", Default::default())
+                .await
+                .unwrap()
+                .partition_key_definition()
+                .paths()
+                .len()
+        }
+    }
+
+    fn succeeded(result: BatchResult) {
+        match result {
+            BatchResult::Executed(Ok(response)) => {
+                assert!(response.status().status_code().is_success())
+            }
+            BatchResult::Executed(Err(error)) => panic!("request failed: {error}"),
+            BatchResult::PartitionKeyMismatch(error) => panic!("key rejected: {error}"),
+            BatchResult::ContainerLookupFailed(error) => panic!("lookup failed: {error}"),
+        }
+    }
+
+    fn rejected(result: BatchResult) -> (bool, Option<u16>) {
+        let (by_binding, error) = match result {
+            BatchResult::PartitionKeyMismatch(error) => (true, error),
+            BatchResult::Executed(Err(error)) => (false, error),
+            BatchResult::Executed(Ok(_)) => panic!("the request should have been rejected"),
+            BatchResult::ContainerLookupFailed(error) => panic!("lookup failed: {error}"),
+        };
+        assert_eq!(error.status().status_code(), StatusCode::BadRequest);
+        (by_binding, error.status().sub_status().map(|code| code.value()))
+    }
+
+    #[tokio::test]
+    async fn partition_writes_recover_after_the_container_gets_a_new_key_definition() {
+        for (old_paths, new_paths) in [(2, 3), (3, 2)] {
+            let account = Account::new(old_paths).await;
+            account.recreate(new_paths);
+            succeeded(account.run(new_paths, true).await);
+            assert!(account.order(new_paths, false).await.is_ok());
+
+            let account = Account::new(old_paths).await;
+            account.recreate(new_paths);
+            account.order(new_paths, true).await.unwrap();
+            succeeded(account.run(new_paths, false).await);
+            assert_eq!(
+                account
+                    .order(new_paths, false)
+                    .await
+                    .unwrap_err()
+                    .status()
+                    .status_code(),
+                StatusCode::NotFound,
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn partition_writes_keep_their_errors_when_the_container_is_unchanged() {
+        let account = Account::new(2).await;
+        succeeded(account.run(2, true).await);
+        account.order(2, false).await.unwrap();
+
+        let account = Account::new(2).await;
+        assert_eq!(rejected(account.run(1, true).await), (true, Some(1001)));
+        assert_eq!(rejected(account.run(3, true).await), (false, Some(20101)));
+        assert_eq!(
+            account.order(2, false).await.unwrap_err().status().status_code(),
+            StatusCode::NotFound,
+        );
+
+        account.order(2, true).await.unwrap();
+        for values in [1, 3] {
+            assert_eq!(rejected(account.run(values, false).await), (false, None));
+        }
+        account.order(2, false).await.unwrap();
     }
 }

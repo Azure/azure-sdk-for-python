@@ -521,7 +521,7 @@ def test_first_execution_service_error_still_invalidates_rust(query):
     with pytest.raises(CosmosHttpResponseError):
         query.next_page(pages)
     assert pages.state.cursor is None
-    with pytest.raises(RuntimeError, match="failed"):
+    with pytest.raises(RuntimeError, match="If you saved a continuation token.*restart from the beginning"):
         query.next_page(pages)
     assert len(query.calls) == 1
 
@@ -951,6 +951,11 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch_rust(
     ({"max_itm_count": 10}, TypeError, ["max_itm_count"]),
     ({"unknown_option": None, "max_itm_count": 10}, TypeError, ["unknown_option", "max_itm_count"]),
     ({"connection_timeout": None}, TypeError, ["connection_timeout"]),
+    ({"feed_options": {"connection_timeout": 2}}, TypeError, ["'connection_timeout'"]),
+    ({"request_options": {"populateQueryMetrics": "yes"}}, TypeError, ["request_options['populateQueryMetrics']"]),
+    ({"feed_options": {"populateQueryMetrics": "yes"}}, TypeError, ["feed_options['populateQueryMetrics']"]),
+    ({"populate_query_metrics": "yes", "request_options": {"populateQueryMetrics": True}},
+     TypeError, ["populate_query_metrics"]),
     ({"retry_total": 0}, TypeError, ["retry_total"]),
     ({"feed_options": {"retry_total": 0}}, TypeError, ["retry_total"]),
     (
@@ -959,7 +964,7 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch_rust(
             "request_options": {"partitionKeyRangeId": "private-value"},
         },
         TypeError,
-        ["connection_timeout", "partitionKeyRangeId"],
+        ["connection_timeout", "partition_key_range_id"],
     ),
     (
         {"max_itm_count": 10, "connection_timeout": 2},

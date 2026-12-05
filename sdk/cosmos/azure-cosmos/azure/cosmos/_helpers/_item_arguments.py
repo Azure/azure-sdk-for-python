@@ -9,15 +9,13 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from .._availability_strategy_config import _validate_request_hedging_strategy
-from .._constants import _Constants as Constants
 
 
 def _merge_explicit_item_kwargs(kwargs: Dict[str, Any], **values: Any) -> None:
     """Copy each value that is not None into ``kwargs``, in the order given.
 
     ``availability_strategy`` is checked and converted before it is stored, so
-    a bad value stops the copy at that point. ``retry_write`` is stored under
-    its internal option name.
+    a bad value stops the copy at that point.
 
     :param kwargs: Working options updated in place.
     :type kwargs: Dict[str, Any]
@@ -29,8 +27,7 @@ def _merge_explicit_item_kwargs(kwargs: Dict[str, Any], **values: Any) -> None:
             continue
         if name == "availability_strategy":
             value = _validate_request_hedging_strategy(value)
-        key = Constants.Kwargs.RETRY_WRITE if name == "retry_write" else name
-        kwargs[key] = value
+        kwargs[name] = value
 
 
 def merge_create_item_explicit_kwargs(
@@ -40,7 +37,6 @@ def merge_create_item_explicit_kwargs(
     initial_headers: Any = None,
     priority: Any = None,
     no_response: Any = None,
-    retry_write: Any = None,
     throughput_bucket: Any = None,
     availability_strategy: Any = None,
     response_hook: Any = None,
@@ -56,7 +52,6 @@ def merge_create_item_explicit_kwargs(
     :keyword Any initial_headers: Caller header overrides copied when not None.
     :keyword Any priority: Request priority copied when not None.
     :keyword Any no_response: Write-response suppression option copied when not None.
-    :keyword Any retry_write: Write retry override copied under its internal option name.
     :keyword Any throughput_bucket: Throughput bucket copied when not None.
     :keyword Any availability_strategy: Hedging strategy validated before copying.
     :keyword Any response_hook: Response callback copied when not None.
@@ -69,7 +64,6 @@ def merge_create_item_explicit_kwargs(
         initial_headers=initial_headers,
         priority=priority,
         no_response=no_response,
-        retry_write=retry_write,
         throughput_bucket=throughput_bucket,
         availability_strategy=availability_strategy,
         response_hook=response_hook,
@@ -84,7 +78,6 @@ def merge_delete_item_explicit_kwargs(
     etag: Any = None,
     match_condition: Any = None,
     priority: Any = None,
-    retry_write: Any = None,
     throughput_bucket: Any = None,
     availability_strategy: Any = None,
     response_hook: Any = None,
@@ -100,7 +93,6 @@ def merge_delete_item_explicit_kwargs(
     :keyword Any etag: ETag copied for conditional request preparation.
     :keyword Any match_condition: Match condition copied for conditional request preparation.
     :keyword Any priority: Request priority copied when not None.
-    :keyword Any retry_write: Write retry override copied under its internal option name.
     :keyword Any throughput_bucket: Throughput bucket copied when not None.
     :keyword Any availability_strategy: Hedging strategy validated before copying.
     :keyword Any response_hook: Response callback copied when not None.
@@ -114,7 +106,6 @@ def merge_delete_item_explicit_kwargs(
         etag=etag,
         match_condition=match_condition,
         priority=priority,
-        retry_write=retry_write,
         throughput_bucket=throughput_bucket,
         availability_strategy=availability_strategy,
         response_hook=response_hook,
@@ -174,7 +165,6 @@ def merge_upsert_replace_item_kwargs(
     match_condition: Any = None,
     priority: Any = None,
     no_response: Any = None,
-    retry_write: Any = None,
     throughput_bucket: Any = None,
     availability_strategy: Any = None,
     response_hook: Any = None,
@@ -191,7 +181,6 @@ def merge_upsert_replace_item_kwargs(
     :keyword Any match_condition: Match condition copied for conditional request preparation.
     :keyword Any priority: Request priority copied when not None.
     :keyword Any no_response: Write-response suppression option copied when not None.
-    :keyword Any retry_write: Write retry override copied under its internal option name.
     :keyword Any throughput_bucket: Throughput bucket copied when not None.
     :keyword Any availability_strategy: Hedging strategy validated before copying.
     :keyword Any response_hook: Response callback copied when not None.
@@ -206,7 +195,6 @@ def merge_upsert_replace_item_kwargs(
         match_condition=match_condition,
         priority=priority,
         no_response=no_response,
-        retry_write=retry_write,
         throughput_bucket=throughput_bucket,
         availability_strategy=availability_strategy,
         response_hook=response_hook,
@@ -221,7 +209,6 @@ def merge_patch_item_explicit_kwargs(
     match_condition: Any = None,
     priority: Any = None,
     no_response: Any = None,
-    retry_write: Any = None,
     throughput_bucket: Any = None,
     availability_strategy: Any = None,
     response_hook: Any = None,
@@ -237,7 +224,6 @@ def merge_patch_item_explicit_kwargs(
     :keyword Any match_condition: Match condition copied for conditional request preparation.
     :keyword Any priority: Request priority copied when not None.
     :keyword Any no_response: Write-response suppression option copied when not None.
-    :keyword Any retry_write: Write retry override copied under its internal option name.
     :keyword Any throughput_bucket: Throughput bucket copied when not None.
     :keyword Any availability_strategy: Hedging strategy validated before copying.
     :keyword Any response_hook: Response callback copied when not None.
@@ -251,7 +237,6 @@ def merge_patch_item_explicit_kwargs(
         match_condition=match_condition,
         priority=priority,
         no_response=no_response,
-        retry_write=retry_write,
         throughput_bucket=throughput_bucket,
         availability_strategy=availability_strategy,
         response_hook=response_hook,

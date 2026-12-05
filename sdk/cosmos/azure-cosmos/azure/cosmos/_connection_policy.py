@@ -13,6 +13,22 @@ from .documents import ConnectionPolicy
 from ._backend.capabilities import reject_removed_options
 
 
+_CLIENT_KEYWORDS = frozenset({
+    "_fault_injection_rules", "connection_mode", "connection_policy", "enable_compact_utf8_item_writes",
+    "enable_diagnostics_logging", "excluded_locations", "headers", "logger", "logging_enable",
+    "no_response_on_write", "preferred_locations", "priority", "retry_throttle_total",
+    "throttle_retry_wait_threshold_seconds", "throughput_bucket", "timeout", "tracing_attributes",
+    "user_agent_suffix", "utf8_decoding_mode",
+})
+
+
+def reject_unknown_client_keywords(kwargs: Mapping[str, Any]) -> None:
+    """Reject unknown names after checking for removed or unsupported settings."""
+    for name in kwargs:
+        if name not in _CLIENT_KEYWORDS:
+            raise TypeError(f"CosmosClient() got an unexpected keyword argument {name!r}")
+
+
 def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async: bool = False) -> None:
     """Reject client connection settings that the SDK does not support.
 
@@ -51,17 +67,19 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
                 f"{keyword} is not supported by this SDK; omit this keyword. "
                 f"Use {replacement} to configure throttle (429) retries."
             )
+    # Earlier sync clients accepted this with a warning but never used its values.
+    if "retry_options" in kwargs:
+        raise TypeError(
+            "retry_options is not supported by this SDK; omit this keyword. "
+            "Use retry_throttle_total and throttle_retry_wait_threshold_seconds "
+            "to configure throttle (429) retries."
+        )
     for keyword in ("retry_status", "retry_on_status_codes"):
         if keyword in kwargs:
             raise TypeError(
                 f"{keyword} is not supported by this SDK; omit this keyword. "
                 "The SDK chooses which status codes to retry."
             )
-    if "retry_write" in kwargs:
-        raise TypeError(
-            "retry_write is not supported by this SDK; omit this keyword. "
-            "The SDK chooses which write failures to retry."
-        )
     hedging_keyword = "availability_strategy_max_concurrency" if is_async else "availability_strategy_executor"
     if hedging_keyword in kwargs:
         raise TypeError(

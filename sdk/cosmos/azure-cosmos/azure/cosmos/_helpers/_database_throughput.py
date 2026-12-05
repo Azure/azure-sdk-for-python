@@ -189,6 +189,7 @@ def get_database_throughput(
     :rtype: ~azure.cosmos.ThroughputProperties
     """
     started = time.monotonic()
+    validate_response_hook_is_synchronous(response_hook, "DatabaseProxy.get_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
     adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     routing = _read_routing(options, leftover_kwargs)
@@ -228,6 +229,7 @@ async def get_database_throughput_async(
     :rtype: ~azure.cosmos.ThroughputProperties
     """
     started = time.monotonic()
+    validate_response_hook_is_synchronous(response_hook, "DatabaseProxy.get_throughput")
     kwargs = prepare_throughput_kwargs(kwargs, response_hook)
     adapter, options, leftover_kwargs = gather_throughput_call_inputs(client_context, kwargs)
     routing = _read_routing(options, leftover_kwargs)

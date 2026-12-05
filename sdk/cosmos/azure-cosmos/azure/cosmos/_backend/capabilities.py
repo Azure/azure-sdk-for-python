@@ -20,17 +20,39 @@ GET_DATABASE_THROUGHPUT = "get_database_throughput"
 GET_CONTAINER_THROUGHPUT = "get_container_throughput"
 
 
-def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
+def option_mappings(kwargs: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """Return the call's keywords and each nested option mapping it was given.
+
+    An option can be set as a keyword or inside ``request_options``, ``feed_options`` or
+    the legacy ``options`` mapping. Checks look in all of them, so a value in one
+    mapping can't be hidden by another.
+
+    :param kwargs: Operation keyword arguments, including nested option mappings.
+    :type kwargs: typing.Mapping[str, typing.Any]
+    :return: The keyword arguments followed by each nested mapping that was given.
+    :rtype: list[typing.Mapping[str, typing.Any]]
+    """
+    nested = (kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options"))
+    return [kwargs, *(options for options in nested if isinstance(options, Mapping))]
+
+
+def reject_removed_options(kwargs: Mapping[str, Any], *, supports_read_consistency: bool = True) -> None:
     """Reject removed options, including those in nested options and connection policies.
 
     :param kwargs: Operation keyword arguments, including nested option mappings.
     :type kwargs: typing.Mapping[str, typing.Any]
+    :keyword bool supports_read_consistency: Whether read_consistency_strategy is a valid replacement here.
     """
-    for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options")):
-        if not isinstance(options, Mapping):
-            continue
+    for options in option_mappings(kwargs):
+        if "retry_write" in options:
+            raise TypeError(
+                "retry_write is not supported by this SDK; omit this keyword. "
+                "The SDK chooses which write failures to retry."
+            )
         for name in ("consistency_level", "consistencyLevel"):
             if name in options:
+                if not supports_read_consistency:
+                    raise TypeError(f"{name} has been removed. Omit it; this operation has no per-call replacement.")
                 raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
         if "retry_throttle_backoff_max" in options:
             raise TypeError(
@@ -62,7 +84,7 @@ def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
 def prepare_operation_kwargs(
     proxy: Any, kwargs: dict[str, Any], *, strategy: Any = None, headers: Any = None,
     inherit_timeout: bool = True, read_consistency_strategy: Any = _NOT_A_READ,
-    item_options_supported: bool = True,
+    supports_hedging: bool = False,
 ) -> None:
     """Validate operation options and apply the client timeout when inheritance is enabled.
 
@@ -78,65 +100,97 @@ def prepare_operation_kwargs(
     :paramtype read_consistency_strategy: str or None
     :keyword inherit_timeout: Whether to add the client's default timeout when the call did not set one.
     :paramtype inherit_timeout: bool
-    :keyword item_options_supported: False for database, container and client calls, which reject
-        retry_write and availability_strategy unless they are left unset.
-    :paramtype item_options_supported: bool
+    :keyword supports_hedging: Whether this operation accepts a per-call availability strategy.
+    :paramtype supports_hedging: bool
     """
-    reject_removed_options(kwargs)
-    if not item_options_supported:
-        remove_unset_item_options(kwargs)
+    supports_read_consistency = read_consistency_strategy is not _NOT_A_READ
+    reject_removed_options(kwargs, supports_read_consistency=supports_read_consistency)
+    if not supports_hedging:
+        reject_availability_strategy(kwargs)
     if read_consistency_strategy is _NOT_A_READ:
-        for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options")):
-            if isinstance(options, Mapping) and "read_consistency_strategy" in options:
+        for options in option_mappings(kwargs):
+            if "read_consistency_strategy" in options:
                 raise TypeError("read_consistency_strategy is supported only on read operations.")
     elif read_consistency_strategy is not None:
         kwargs["read_consistency_strategy"] = read_consistency_strategy
     context = getattr(proxy, "_client_context", None)
-    reject_unsupported_arguments(kwargs, strategy=strategy, headers=headers)
+    reject_unsupported_arguments(
+        kwargs, strategy=strategy, headers=headers, supports_read_consistency=supports_read_consistency
+    )
     if inherit_timeout and context is not None:
         context.defaults.apply_timeout(kwargs)
 
 
-def remove_unset_item_options(kwargs: dict[str, Any]) -> None:
-    """Check retry_write and availability_strategy on a call that is not an item operation.
+def reject_max_item_count(kwargs: Mapping[str, Any], operation: str) -> None:
+    """Reject an explicit page size on a call that does not return pages."""
+    for options in option_mappings(kwargs):
+        if "max_item_count" in options or "maxItemCount" in options:
+            raise TypeError(f"{operation}() does not support the 'max_item_count' option; this call returns no pages.")
 
-    availability_strategy applies only to item reads and queries, and retry_write
-    is not supported. On these calls, None (and False for availability_strategy)
-    means "not set" and is removed; any other value raises TypeError. The caller's
-    request_options and feed_options are copied, not changed.
 
-    :param kwargs: Operation keyword arguments, updated in place.
-    :type kwargs: dict[str, typing.Any]
+def reject_no_response(kwargs: Mapping[str, Any], operation: str) -> None:
+    """Reject explicit response suppression on calls that cannot use it."""
+    for options in option_mappings(kwargs):
+        if "no_response" in options or "responsePayloadOnWriteDisabled" in options:
+            raise TypeError(
+                f"{operation}() does not support the 'no_response' option; "
+                "use it only on create_item, upsert_item, replace_item, or patch_item."
+            )
+
+
+def reject_query_metrics(kwargs: Mapping[str, Any], operation: str) -> None:
+    """Reject query metrics on any operation other than query_items."""
+    for options in option_mappings(kwargs):
+        if "populate_query_metrics" in options or "populateQueryMetrics" in options:
+            raise TypeError(
+                f"{operation}() does not support the 'populate_query_metrics' option; "
+                "use it only on query_items."
+            )
+
+
+def reject_throughput_control(kwargs: Mapping[str, Any], operation: str) -> None:
+    """Reject explicit priority and throughput bucket on throughput calls.
+
+    These settings do not apply when reading or changing a database's or
+    container's throughput, so setting them on one of these calls raises
+    TypeError. A priority or throughput bucket set on the client does not
+    block these calls.
     """
-    def unset(name: str, value: Any) -> bool:
-        if name == "retry_write":
-            if value is not None:
-                raise TypeError(
-                    "retry_write is not supported; omit this option or pass None. "
-                    "The SDK chooses which write failures to retry."
-                )
-            return True
-        if name in ("availability_strategy", "availabilityStrategy"):
-            if value is not None and value is not False:
-                raise TypeError(
-                    "availability_strategy applies only to item reads and queries; "
-                    "omit this option or pass None or False."
-                )
-            return True
-        return False
+    for options in option_mappings(kwargs):
+        for name, alias in (("priority", "priorityLevel"), ("throughput_bucket", "throughputBucket")):
+            if name in options or alias in options:
+                raise TypeError(f"{operation}() does not support the '{name}' option.")
 
-    for name in [name for name, value in kwargs.items() if unset(name, value)]:
-        del kwargs[name]
-    for container in ("request_options", "feed_options"):
-        options = kwargs.get(container)
-        if isinstance(options, Mapping):
-            removed = [name for name, value in options.items() if unset(name, value)]
-            if removed:
-                kwargs[container] = {name: value for name, value in options.items() if name not in removed}
+
+def validate_replace_throughput_options(kwargs: Mapping[str, Any]) -> None:
+    """Reject unsupported per-call options before any throughput lookup."""
+    reject_no_response(kwargs, "replace_throughput")
+    reject_max_item_count(kwargs, "replace_throughput")
+    reject_query_metrics(kwargs, "replace_throughput")
+    reject_throughput_control(kwargs, "replace_throughput")
+
+
+def validate_get_throughput_options(kwargs: Mapping[str, Any]) -> None:
+    """Reject unsupported per-call options before reading resource metadata."""
+    reject_no_response(kwargs, "get_throughput")
+    reject_max_item_count(kwargs, "get_throughput")
+    reject_query_metrics(kwargs, "get_throughput")
+    for options in option_mappings(kwargs):
+        if "read_consistency_strategy" in options:
+            raise TypeError("get_throughput() does not support the 'read_consistency_strategy' option.")
+    reject_throughput_control(kwargs, "get_throughput")
+
+
+def reject_availability_strategy(kwargs: Mapping[str, Any]) -> None:
+    """Reject explicit hedging settings on an operation that cannot use them."""
+    for options in option_mappings(kwargs):
+        if "availability_strategy" in options or "availabilityStrategy" in options:
+            raise TypeError("availability_strategy is supported only on read_item, read_items, and query_items.")
 
 
 def reject_unsupported_arguments(
     kwargs: Mapping[str, Any], *, strategy: Any = None, headers: Any = None,
+    supports_read_consistency: bool = True,
 ) -> None:
     """Reject unsupported request options and headers before client setup or execution.
 
@@ -146,16 +200,13 @@ def reject_unsupported_arguments(
     :paramtype strategy: typing.Any
     :keyword headers: Initial overrides to check for unsupported trigger and consistency headers.
     :paramtype headers: typing.Any
+    :keyword bool supports_read_consistency: Whether to suggest a read strategy for rejected consistency headers.
     """
     from .._availability_strategy_config import THRESHOLD_STEPS_ERROR, reject_threshold_steps
     from .request_settings import reject_unsupported_header, reject_trigger_option
 
     reject_threshold_steps(strategy)
-    for options in (
-        kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), {"initial_headers": headers},
-    ):
-        if not isinstance(options, Mapping):
-            continue
+    for options in (*option_mappings(kwargs), {"initial_headers": headers}):
         if "network_span_namer" in options:
             raise TypeError(
                 "network_span_namer is not supported by this SDK; omit this keyword. "
@@ -172,7 +223,7 @@ def reject_unsupported_arguments(
                 raise TypeError(THRESHOLD_STEPS_ERROR)
             reject_trigger_option(name)
             if isinstance(name, str):
-                reject_unsupported_header(name)
+                reject_unsupported_header(name, supports_read_consistency=supports_read_consistency)
             if name in ("availability_strategy", "availabilityStrategy"):
                 reject_threshold_steps(value)
             if name == "read_consistency_strategy":
@@ -181,7 +232,7 @@ def reject_unsupported_arguments(
                 for header in value:
                     if not isinstance(header, str):
                         raise TypeError("Request header names must be strings.")
-                    reject_unsupported_header(header)
+                    reject_unsupported_header(header, supports_read_consistency=supports_read_consistency)
 
 
 @dataclass(frozen=True)

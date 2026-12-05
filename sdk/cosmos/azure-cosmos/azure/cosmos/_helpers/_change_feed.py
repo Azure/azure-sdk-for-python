@@ -40,7 +40,7 @@ from ._partition_key import (
     serialize_partition_key_for_continuation,
 )
 from .._backend.partition_key_input import BindingPartitionKey
-from ._feed_paging import FeedConfig, FeedPageState, drop_unset_feed_options, normalize_feed_range
+from ._feed_paging import FeedConfig, FeedPageState, normalize_feed_range
 from ._response_parse import page_to_backend_response, process_backend_response, validate_response_hook_is_synchronous
 
 _TOKEN_PREFIX = "cf1."
@@ -195,11 +195,6 @@ def _validate_change_feed_options(options: Mapping[str, Any], kwargs: Mapping[st
             "(offerEnableRUPerMinuteThroughput); omit this option. "
             "Change-feed reads do not configure container throughput."
         )
-    if "retry_write" in options:
-        raise TypeError(
-            "query_items_change_feed() does not accept retry_write; omit this option. "
-            "It applies to writes, not change-feed reads. The SDK retries reads itself."
-        )
     if "responsePayloadOnWriteDisabled" in options:
         raise TypeError(
             "query_items_change_feed() does not accept no_response (responsePayloadOnWriteDisabled); "
@@ -307,7 +302,6 @@ class ChangeFeedConfig(FeedConfig):
             adapter=context.adapter,
         )
         if shadowed:
-            shadowed = drop_unset_feed_options(shadowed, OP_QUERY_ITEMS_CHANGE_FEED)
             _validate_change_feed_options(shadowed, {})
             self._validate_option_mapping({}, shadowed, supports_cache_staleness=False)
         # Check the settings and any token now, so a wrong argument fails before
@@ -405,7 +399,11 @@ class ChangeFeedPageState(FeedPageState):
 
     config: ChangeFeedConfig
     PAGER_NAME = "change-feed"
-    FAILED_MESSAGE = "change-feed pager failed; start a new change feed with the last delivered continuation token."
+    FAILED_MESSAGE = (
+        "Change feed pager failed. Start a new change feed. If you saved a continuation token after processing "
+        "a page, resume from that token. Otherwise, choose a starting point. "
+        "Starting from 'Now' reads only future changes."
+    )
 
     def __init__(
         self,

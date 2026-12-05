@@ -153,8 +153,7 @@ fn _rust(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     }
 
     // Errors.
-    // No response came back from the service backend. The Python part of the
-    // SDK turns it into azure-core's `ServiceResponseError`.
+    // Transport failures carry no service response.
     m.add(
         "_DriverTransportError",
         m.py().get_type_bound::<wire::_DriverTransportError>(),

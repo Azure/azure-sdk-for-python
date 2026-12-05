@@ -157,7 +157,8 @@ class MetadataFeedPageState:
             self.lock.release()
             operation = self.config.operation
             raise RuntimeError(
-                f"{operation} pager failed; start a new {operation} pager from the last delivered continuation token."
+                f"{operation} pager failed. Call {operation} again. If you saved a continuation token after "
+                "processing a page, resume from that token. Otherwise, restart from the beginning."
             )
 
 

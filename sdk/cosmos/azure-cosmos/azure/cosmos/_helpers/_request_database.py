@@ -93,10 +93,6 @@ def prepare_create_database_options(
             f"{operation_name}() does not accept per-call connection_timeout; "
             "configure ConnectionPoolOptions.connection_timeout on the client's CosmosRuntime instead."
         )
-    if Constants.Kwargs.RETRY_WRITE in options:
-        raise TypeError(
-            f"{operation_name}() does not accept retry_write; the SDK chooses which write failures to retry."
-        )
     if "responsePayloadOnWriteDisabled" in options or "no_response" in options:
         raise TypeError(
             f"{operation_name}() does not accept no_response; full database properties are required."

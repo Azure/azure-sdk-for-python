@@ -166,7 +166,7 @@ class _RecordingBackend(CosmosAdapter):
         self.error = None
         self.response = BackendResponse(
             200, 0,
-            {"content-type": "application/json", "x-ms-item-count": "0"},
+            {},
             b'{"PartitionKeyRanges":[{"minInclusive":"","maxExclusive":"FF"}]}',
         )
 
@@ -297,7 +297,7 @@ def test_read_feed_ranges_is_lazy_and_returns_an_owned_result(async_client, forc
     assert len(recording.requests) == 1
     assert recording.deadlines == [None if timeout is None else 105]
     assert json.loads(recording.requests[0].body_bytes) == {"forceRefresh": force_refresh}
-    assert results.get_response_headers() == {"content-type": "application/json", "x-ms-item-count": "0"}
+    assert results.get_response_headers() == {}
     assert container.last_response_headers == {"previous": "response"}
     values[0]["Range"]["max"] = "changed by the customer"
     clock[0] += 100
@@ -315,7 +315,7 @@ def test_read_feed_ranges_is_lazy_and_returns_an_owned_result(async_client, forc
     headers = results.get_response_headers()
     headers["x-ms-item-count"] = "changed"
     container.last_response_headers["x-ms-item-count"] = "another call"
-    assert results.get_response_headers()["x-ms-item-count"] == "0"
+    assert results.get_response_headers() == {}
     container._get_properties_with_options.assert_not_called()
 
 
@@ -501,7 +501,7 @@ def test_read_feed_ranges_new_iterators_have_independent_results_and_headers(asy
     first = container.read_feed_ranges()
     first_values = _collect(first, async_client)
     recording.response = replace(
-        recording.response, headers={"x-ms-item-count": "0", "new-result": "second"},
+        recording.response, headers={"new-result": "second"},
         body=b'{"PartitionKeyRanges":[{"minInclusive":"","maxExclusive":"3f"},{"minInclusive":"3f","maxExclusive":"FF"}]}',
     )
     second = container.read_feed_ranges(force_refresh=True)

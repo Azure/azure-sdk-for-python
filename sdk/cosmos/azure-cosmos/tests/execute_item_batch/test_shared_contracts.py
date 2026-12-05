@@ -43,7 +43,7 @@ async def test_batch_rejected_write_controls_leave_item_uncreated_rust(fault_cli
         with pytest.raises(TypeError, match=next(iter(options))):
             await invoke(run.container.execute_item_batch, operations, item["pk"], **options)
     run.native.assert_not_called()
-    results = await invoke(run.container.execute_item_batch, operations, item["pk"], availability_strategy=False)
+    results = await invoke(run.container.execute_item_batch, operations, item["pk"])
     assert results[0]["statusCode"] == 201
     run.native.assert_called_once()
 
@@ -314,11 +314,15 @@ async def test_batch_hierarchical_key_arity_rejection_and_recovery_rust(
                 partition_key=values[:supplied],
                 response_hook=hook,
             )
-        assert (caught.value.status_code, caught.value.sub_status) == (400, 1001)
-        assert (
-            "Partition key provided either doesn't correspond to definition in the collection "
-            "or doesn't match partition key field values specified in the document."
-        ) in caught.value.message
+        if supplied < arity:
+            assert (caught.value.status_code, caught.value.sub_status) == (400, 1001)
+            assert (
+                "Partition key provided either doesn't correspond to definition in the collection "
+                "or doesn't match partition key field values specified in the document."
+            ) in caught.value.message
+        else:
+            assert (caught.value.status_code, caught.value.sub_status) == (400, 20101)
+            assert "Partition key supplies more components" in caught.value.message
         run.native.assert_called_once()
         hook.assert_not_called()
         assert _rust._debug_fault_injection_rule_hit_count(run.handle, fault["id"]) == 0

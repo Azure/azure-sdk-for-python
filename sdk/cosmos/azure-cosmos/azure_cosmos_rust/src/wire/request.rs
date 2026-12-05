@@ -924,6 +924,23 @@ mod tests {
     }
 
     #[test]
+    fn body_key_extraction_rejects_valid_json_that_is_not_an_object() {
+        // replace_item accepts JSON text, so valid JSON of the wrong shape reaches
+        // this check and must fail before a request is sent.
+        crate::test_support::prepare_python();
+        let definition = azure_data_cosmos_driver::models::PartitionKeyDefinition::from("/pk");
+        for body in [b"[1, 2]".as_slice(), br#""order""#, b"5", b"null"] {
+            let error = super::extract_partition_key_from_body(&definition, body).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("An item body must be a JSON object"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
     fn body_key_extraction_rejects_surrogates_in_selected_driver_strings() {
         crate::test_support::prepare_python();
         let definition = azure_data_cosmos_driver::models::PartitionKeyDefinition::from("/pk");

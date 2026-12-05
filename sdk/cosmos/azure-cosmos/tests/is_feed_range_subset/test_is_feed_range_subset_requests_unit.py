@@ -158,6 +158,9 @@ def test_parser_rejects_non_boolean_is_subset():
     (_feed_range("00", "FF", False, True), _feed_range("80", "90"), True),
     (_feed_range("80", "FF", False, True), _feed_range("80", "90"), False),
     (_feed_range("80", "FF"), _feed_range("FF", "FF", True, True), False),
+    (_feed_range("90", "A0"), _feed_range("80", "80"), False),
+    (_feed_range("90", "A0"), _feed_range("90", "90"), True),
+    (_feed_range("90", "A0"), _feed_range("A0", "A0"), False),
     (_feed_range("8000", "80", True, True), _feed_range("80", "8000", True, True), True),
     (_feed_range("40", "80", True, True), _feed_range("80", "8001"), False),
 ])

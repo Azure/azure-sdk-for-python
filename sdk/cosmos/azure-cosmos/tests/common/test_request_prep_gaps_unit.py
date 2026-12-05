@@ -60,9 +60,7 @@ def test_internal_option_keys_are_not_emitted_as_headers_rust():
     """Option keys that the SDK uses internally are not sent as headers, while the
     customer's real options are.
 
-    The internal keys are ``operationStartTime``, ``timeoutScope``, ``timeout``, and
-    ``retry_write``. For example, ``retry_write`` is a retry setting that the SDK
-    reads itself; it is not meant to be sent to the service.
+    Internal timing keys must not become headers.
 
     ``enableCrossPartitionQuery`` is a real option, not an internal key, so it is
     still sent as ``x-ms-documentdb-query-enablecrosspartition``. The session token
@@ -72,7 +70,6 @@ def test_internal_option_keys_are_not_emitted_as_headers_rust():
         "operationStartTime": 1784323061.0,
         "timeoutScope": "operation",
         "timeout": 5,
-        "retry_write": 3,
         # Real customer options that must still reach the wire.
         "enableCrossPartitionQuery": True,
         "sessionToken": "0:-1#5",
@@ -83,7 +80,6 @@ def test_internal_option_keys_are_not_emitted_as_headers_rust():
         "operationStartTime",
         "timeoutScope",
         "timeout",
-        "retry_write",
     ):
         assert internal_key not in headers
     assert headers["x-ms-documentdb-query-enablecrosspartition"] == "True"

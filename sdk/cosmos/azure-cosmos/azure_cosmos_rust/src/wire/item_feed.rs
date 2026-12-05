@@ -379,16 +379,30 @@ fn is_sdk_continuation_token(token: &str) -> bool {
 }
 
 impl QueryRequest {
+    /// Rejects a partition key with more values than the container has paths.
+    /// The driver checks this for point operations (400/20101) but not for
+    /// queries, where it fails later with 500/20302, so the same 400/20101 is
+    /// returned here.
+    fn partition_key_error(&self, container: &ContainerReference) -> Option<CosmosError> {
+        let key = self.partition_key.as_ref()?;
+        (self.feed_range.is_none()
+            && key.len() > container.partition_key_definition().paths().len())
+        .then(|| {
+            CosmosError::builder()
+                .with_status(status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS)
+                .with_message(
+                    "Partition key supplies more components than the container's \
+                     partition-key definition declares",
+                )
+                .build()
+        })
+    }
+
     /// Builds the query operation for `container`.
     fn operation(&self, container: ContainerReference) -> PyResult<CosmosOperation> {
         if let (Some(key), None) = (&self.partition_key, &self.feed_range) {
             if key.is_empty() {
                 return Err(PyValueError::new_err("Query partition key cannot be empty"));
-            }
-            if key.len() > container.partition_key_definition().paths().len() {
-                return Err(PyValueError::new_err(
-                    "Query partition key has too many components for this container",
-                ));
             }
         }
         let range = scope_feed_range(&self.partition_key, &self.feed_range, &container)?;
@@ -732,7 +746,12 @@ async fn fetch_next_page(
         }
         let mut operation = match &request {
             FeedRequest::ChangeFeed(request) => request.operation(container.clone())?,
-            FeedRequest::Query(request) => request.operation(container.clone())?,
+            FeedRequest::Query(request) => {
+                if let Some(error) = request.partition_key_error(&container) {
+                    return Ok((Err(error), None, false));
+                }
+                request.operation(container.clone())?
+            }
             FeedRequest::ReadAll => CosmosOperation::read_many(
                 container.clone(),
                 azure_data_cosmos_driver::read_many::ItemScope::FeedRanges(vec![FeedRange::full()]),
@@ -3135,7 +3154,13 @@ mod tests {
             .resolve_container("db", "c", Default::default())
             .await
             .unwrap();
-        assert!(request.operation(container).is_err());
+        let error = request.partition_key_error(&container).unwrap();
+        assert_eq!(
+            error.status(),
+            status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS
+        );
+        request.partition_key = Some(partition_key_from_json(r#"["tenant-1"]"#).unwrap());
+        assert!(request.partition_key_error(&container).is_none());
     }
 
     #[test]
@@ -3755,6 +3780,169 @@ mod tests {
                     "case {index}; requests: {calls:?}"
                 );
                 assert_eq!(bucket.as_deref(), Some("3"), "case {index}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn read_items_sends_cache_staleness_on_every_data_request() {
+        use pyo3::types::PyDict;
+
+        #[derive(Debug, Default)]
+        struct Requests(std::sync::Mutex<Vec<(Method, Option<String>)>>);
+        impl RequestObserver for Requests {
+            fn on_request(&self, request: &Request) {
+                let header = |name| {
+                    request
+                        .headers()
+                        .get_optional_str(&HeaderName::from_static(name))
+                        .map(str::to_owned)
+                };
+                let path = request.url().path().trim_end_matches('/');
+                if path.contains("/docs") && header("x-ms-cosmos-is-query-plan-request").is_none() {
+                    self.0
+                        .lock()
+                        .unwrap()
+                        .push((request.method(), header("x-ms-dedicatedgateway-max-age")));
+                } else {
+                    assert!(header("x-ms-dedicatedgateway-max-age").is_none());
+                }
+            }
+        }
+
+        crate::test_support::prepare_python();
+        // A lone requested item is read as a point read (GET). Several items in
+        // one partition are read together with a query (POST), one row per page.
+        for (ids, expected_method) in [
+            (vec!["0"], Method::Get),
+            (vec!["0", "1", "2"], Method::Post),
+        ] {
+            for staleness in [Some(500_i64), None] {
+                let url = Url::parse("https://cache-age.emulator.local").unwrap();
+                let observed = Arc::new(Requests::default());
+                let emulator = Arc::new(
+                    InMemoryEmulatorHttpClient::new(
+                        VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                            .unwrap(),
+                    )
+                    .with_request_observer(observed.clone()),
+                );
+                emulator.store().create_database("db");
+                emulator.store().create_container_with_config(
+                    "db",
+                    "c",
+                    PartitionKeyDefinition::from("/pk"),
+                    ContainerConfig::new()
+                        .with_partition_count(1)
+                        .build()
+                        .unwrap(),
+                );
+                let runtime = emulator.runtime_builder().build().await.unwrap();
+                let driver = runtime
+                    .create_driver(
+                        DriverOptions::builder(AccountReference::with_account_key(
+                            url,
+                            "ZW11bGF0b3Ita2V5",
+                        ))
+                        .build(),
+                    )
+                    .await
+                    .unwrap();
+                let container = driver
+                    .resolve_container("db", "c", Default::default())
+                    .await
+                    .unwrap();
+                for id in ["0", "1", "2"] {
+                    driver
+                        .execute_operation(
+                            CosmosOperation::create_item(ItemReference::from_name(
+                                &container,
+                                PartitionKey::from("A"),
+                                id,
+                            ))
+                            .with_body(
+                                serde_json::to_vec(&serde_json::json!({"id": id, "pk": "A"}))
+                                    .unwrap(),
+                            ),
+                            Default::default(),
+                        )
+                        .await
+                        .unwrap();
+                }
+                observed.0.lock().unwrap().clear();
+                let request = FeedRequest::ReadMany(
+                    ids.iter()
+                        .map(|id| (PartitionKey::from("A"), (*id).to_owned()))
+                        .collect(),
+                );
+                let state = Arc::new(Mutex::new(CursorState::default()));
+                let mut continuation = None;
+                let mut rows = 0;
+                let mut finished = false;
+                for _ in 0..10 {
+                    let settings = Python::with_gil(|py| {
+                        let fields = PyDict::new_bound(py);
+                        fields.set_item("protocol_version", 4).unwrap();
+                        fields.set_item("op", "read_items").unwrap();
+                        fields.set_item("headers", PyDict::new_bound(py)).unwrap();
+                        let settings = super::super::settings::test_settings(py);
+                        settings
+                            .getattr("item")
+                            .unwrap()
+                            .setattr("max_staleness_ms", staleness)
+                            .unwrap();
+                        settings
+                            .getattr("query")
+                            .unwrap()
+                            .setattr("max_item_count", 1)
+                            .unwrap();
+                        fields.set_item("settings", settings).unwrap();
+                        let prepared = py
+                            .import_bound("types")
+                            .unwrap()
+                            .getattr("SimpleNamespace")
+                            .unwrap()
+                            .call((), Some(&fields))
+                            .unwrap();
+                        super::super::settings::extract_settings(&prepared).unwrap()
+                    });
+                    let result = fetch_next_page(
+                        driver.clone(),
+                        state.clone(),
+                        ("test".into(), "dbs/db/colls/c".into()),
+                        continuation,
+                        settings,
+                        request.clone(),
+                        PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
+                    )
+                    .await
+                    .unwrap();
+                    continuation = result.1;
+                    match result.0.unwrap() {
+                        None => {
+                            finished = true;
+                            break;
+                        }
+                        Some(response) => {
+                            rows += response
+                                .body()
+                                .clone()
+                                .into_items::<serde_json::Value>()
+                                .map(|items| items.len())
+                                .unwrap_or(1);
+                        }
+                    }
+                }
+                let case = format!("{ids:?}, {staleness:?}");
+                assert!(finished, "{case}");
+                assert_eq!(rows, ids.len(), "{case}");
+                let requests = observed.0.lock().unwrap();
+                assert!(requests.len() >= ids.len(), "{case}: {requests:?}");
+                let expected = staleness.map(|value| value.to_string());
+                for (method, age) in requests.iter() {
+                    assert_eq!(method, &expected_method, "{case}: {requests:?}");
+                    assert_eq!(age, &expected, "{case}: {requests:?}");
+                }
             }
         }
     }

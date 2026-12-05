@@ -59,6 +59,8 @@ from azure.cosmos.database import DatabaseProxy
 from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceExistsError, CosmosResourceNotFoundError
 from azure.cosmos.offer import ThroughputProperties
 
+_AVAILABILITY_ERROR = r"^availability_strategy is supported only on read_item, read_items, and query_items\.$"
+
 
 def test_create_database_is_registered_as_single_response_operation_rust():
     """Create database is mapped to its own lower-level ``create_database`` call."""
@@ -570,22 +572,12 @@ def _call_create_database(client, *args, method_name="create_database", **kwargs
 
 
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
-def test_create_database_rejects_hedging_rust(create_database_client, method_name):
-    """Hedging applies only to item reads and queries, so ``availability_strategy=True``
-    raises ``TypeError`` and no request is sent. None and False mean "not set" and
-    are accepted, as is ``retry_write=None``.
-    """
+@pytest.mark.parametrize("value", [None, False, True])
+def test_create_database_rejects_hedging_rust(create_database_client, method_name, value):
     client = create_database_client
-    with pytest.raises(TypeError, match="availability_strategy applies only to item reads and queries"):
-        _call_create_database(client, "db1", method_name=method_name, availability_strategy=True)
-    assert not client._adapter.prepared_requests
-    for value in (None, False):
+    with pytest.raises(TypeError, match=_AVAILABILITY_ERROR):
         _call_create_database(client, "db1", method_name=method_name, availability_strategy=value)
-        assert client._adapter.prepared_requests[-1].settings.hedging is None
-    _call_create_database(client, "db1", method_name=method_name, retry_write=None)
-    request_options = {"retry_write": None, "availabilityStrategy": False}
-    _call_create_database(client, "db1", method_name=method_name, request_options=request_options)
-    assert request_options == {"retry_write": None, "availabilityStrategy": False}
+    assert not client._adapter.prepared_requests
 
 
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
@@ -668,34 +660,35 @@ def test_create_rejects_transport_options_with_guidance_rust(
     hook.assert_not_called()
 
 
+_CONNECTION_TIMEOUT_ERROR = r"{method}.*connection_timeout.*CosmosRuntime"
+_RETRY_WRITE_ERROR = r"retry_write is not supported.*chooses which write failures to retry"
+
+
 @pytest.mark.parametrize("method_name", ["create_database", "create_database_if_not_exists"])
 @pytest.mark.parametrize("mapping_name", [None, "request_options", "feed_options"])
-@pytest.mark.parametrize("setting_name,value,guidance", [
-    ("connection_timeout", None, "CosmosRuntime"),
-    ("connection_timeout", 1, "CosmosRuntime"),
-    ("retry_write", False, "write failures"),
-    ("retry_write", 0, "write failures"),
-    ("retry_write", True, "write failures"),
-    ("retry_write", 2, "write failures"),
+@pytest.mark.parametrize("setting_name,value,message", [
+    ("connection_timeout", None, _CONNECTION_TIMEOUT_ERROR),
+    ("connection_timeout", 1, _CONNECTION_TIMEOUT_ERROR),
+    ("retry_write", None, _RETRY_WRITE_ERROR),
+    ("retry_write", False, _RETRY_WRITE_ERROR),
+    ("retry_write", 0, _RETRY_WRITE_ERROR),
+    ("retry_write", True, _RETRY_WRITE_ERROR),
+    ("retry_write", 2, _RETRY_WRITE_ERROR),
 ])
 def test_create_rejects_connection_timeout_and_retry_write_before_sending_rust(
     create_database_client,  # pylint: disable=redefined-outer-name
-    method_name, mapping_name, setting_name, value, guidance,
+    method_name, mapping_name, setting_name, value, message,
 ):
     """``connection_timeout`` cannot be set per call, for any value, and its error
-    points to ``CosmosRuntime``. ``retry_write`` is rejected for any value other
-    than None, because the SDK chooses which write failures to retry. Nothing is
+    points to ``CosmosRuntime``. ``retry_write`` is rejected even when set to
+    None, because the SDK chooses which write failures to retry. Nothing is
     sent and the hook is not called.
     """
     client = create_database_client
     setting = {setting_name: value}
     options = {mapping_name: setting} if mapping_name is not None else setting
     hook = MagicMock()
-    message = (
-        rf"{method_name}.*{setting_name}.*{guidance}" if setting_name == "connection_timeout"
-        else rf"{setting_name} is not supported.*{guidance}"
-    )
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=message.format(method=method_name)):
         _call_create_database(client, "db1", method_name=method_name, response_hook=hook, **options)
     assert setting == {setting_name: value}
     assert client._adapter.prepared_requests == []

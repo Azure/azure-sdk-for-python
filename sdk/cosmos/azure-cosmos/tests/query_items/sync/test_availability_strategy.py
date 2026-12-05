@@ -37,8 +37,6 @@ from common.fault_rule_adapters import FaultInjectionTransport, _PPAF_SKIP_REASO
 
 _PROGRESSIVE_HEDGING_SKIP = ("driver-gap: threshold_steps_ms is rejected by Rust-backed clients and requests "
                       "(progressive read hedging and write hedging are excluded).")
-_RETRY_WRITE_SKIP = ("driver-gap: per-call retry_write raises NotImplementedError on the Rust item backend "
-                            "(Rust owns automatic write retries).")
 _REQUEST_URL_LOG_SKIP = ("driver-gap: Rust requests emit no azure-core 'Request URL:' log records, so contacted regions "
                     "cannot be checked from those logs.")
 
@@ -172,7 +170,6 @@ def _perform_write_operation(
         created_doc,
         expected_uris,
         excluded_uris,
-        retry_write=False,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         excluded_locations: Optional[list[str]] = None,
         **kwargs):
@@ -183,13 +180,11 @@ def _perform_write_operation(
         kwargs['availability_strategy'] = availability_strategy
     if _has_threshold_steps(availability_strategy):
         pytest.skip(_PROGRESSIVE_HEDGING_SKIP)
-    pytest.skip(_RETRY_WRITE_SKIP)
 
     if operation == CREATE:
         doc = _create_doc()
         container.create_item(
             body=doc,
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
 
@@ -197,7 +192,6 @@ def _perform_write_operation(
         doc = _create_doc()
         container.upsert_item(
             body=doc,
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
 
@@ -206,7 +200,6 @@ def _perform_write_operation(
         container.replace_item(
             item=created_doc['id'],
             body=created_doc,
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
 
@@ -214,7 +207,6 @@ def _perform_write_operation(
         container.delete_item(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
 
@@ -224,7 +216,6 @@ def _perform_write_operation(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
             patch_operations=operations,
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
 
@@ -236,7 +227,6 @@ def _perform_write_operation(
         container.execute_item_batch(
             batch_ops,
             partition_key=doc['pk'],
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
 
@@ -360,7 +350,7 @@ class TestAvailabilityStrategy:
         while self._open_clients:
             self._open_clients.pop().close()
 
-    def _setup_method_with_custom_transport(self, custom_transport, default_endpoint=None, retry_write=False, **kwargs):
+    def _setup_method_with_custom_transport(self, custom_transport, default_endpoint=None, **kwargs):
         """Initialize test client with optional custom transport and endpoint"""
         endpoint = default_endpoint or self.host
 
@@ -380,7 +370,6 @@ class TestAvailabilityStrategy:
 
         client_kwargs = {
             "preferred_locations": preferred_locations,
-            "retry_write": retry_write,
             **kwargs,
         }
         if custom_transport is not None:
@@ -505,7 +494,6 @@ class TestAvailabilityStrategy:
                 doc,
                 expected_uris,
                 [],
-                retry_write=True,
                 availability_strategy=request_availability_strategy)
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
@@ -552,7 +540,8 @@ class TestAvailabilityStrategy:
             if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
                 _perform_read_operation(operation, setup['col'], doc, expected_uris, [], availability_strategy=strategy)
             else:
-                _perform_write_operation(operation, setup['col'], doc, expected_uris, [], retry_write=True, availability_strategy=strategy)
+                _perform_write_operation(
+                    operation, setup['col'], doc, expected_uris, [], availability_strategy=strategy)
 
         # Verify error code
         assert exc_info.value.status_code == status_code
@@ -603,7 +592,8 @@ class TestAvailabilityStrategy:
             if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
                 _perform_read_operation(operation, setup['col'], doc, expected_uris, [], availability_strategy=strategy)
             else:
-                _perform_write_operation(operation, setup['col'], doc, expected_uris, [], retry_write=True, availability_strategy=strategy)
+                _perform_write_operation(
+                    operation, setup['col'], doc, expected_uris, [], availability_strategy=strategy)
 
         # Verify error code
         assert exc_info.value.status_code == 400
@@ -640,7 +630,8 @@ class TestAvailabilityStrategy:
             if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
                 _perform_read_operation(operation, setup['col'], doc, expected_uris, excluded_uris, availability_strategy=False)
             else:
-                _perform_write_operation(operation, setup['col'], doc, expected_uris, excluded_uris, retry_write=True, availability_strategy=False)
+                _perform_write_operation(
+                    operation, setup['col'], doc, expected_uris, excluded_uris, availability_strategy=False)
 
         # Verify error code
         assert exc_info.value.status_code == 400
@@ -679,7 +670,8 @@ class TestAvailabilityStrategy:
         if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
             _perform_read_operation(operation, setup['col'], doc, expected_uris, [], availability_strategy=request_strategy)
         else:
-            _perform_write_operation(operation, setup['col'], doc, expected_uris, [], retry_write=True, availability_strategy=request_strategy)
+            _perform_write_operation(
+                operation, setup['col'], doc, expected_uris, [], availability_strategy=request_strategy)
 
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
@@ -729,7 +721,6 @@ class TestAvailabilityStrategy:
                     doc,
                     expected_uris,
                     excluded_uris,
-                    retry_write=True,
                     excluded_locations=[self.REGION_2],
                     availability_strategy=strategy)
 
@@ -824,6 +815,5 @@ class TestAvailabilityStrategy:
                 setup['col'],
                 doc,
                 expected_uris,
-                [],
-                retry_write=True)
+                [])
         self._clean_up_container(setup['db'].id, setup['col'].id)

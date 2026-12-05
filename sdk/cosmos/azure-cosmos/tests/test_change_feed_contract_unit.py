@@ -122,7 +122,7 @@ def test_first_execution_service_error_still_invalidates(feed):
     with pytest.raises(CosmosHttpResponseError):
         feed.next_page(pages)
     assert pages.state.cursor is None
-    with pytest.raises(RuntimeError, match="pager failed"):
+    with pytest.raises(RuntimeError, match="If you saved a continuation token.*'Now' reads only future changes"):
         feed.next_page(pages)
     assert len(feed.calls) == 1
 
@@ -342,14 +342,7 @@ def test_invalid_inputs_never_dispatch(feed, kwargs, error):
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"availability_strategy": None},
-        {"availability_strategy": False},
-        {"request_options": {"availabilityStrategy": None}},
-        {"feed_options": {"availabilityStrategy": False}},
-        {"request_options": {}, "feed_options": {"availabilityStrategy": False}},
-        {"request_options": {}, "feed_options": {"retry_write": None}},
-        {"retry_write": None},
-        {"request_options": {"retry_write": None}},
+        {},
         {"etag": None},
         {"match_condition": None},
         {"if_match": None},
@@ -358,7 +351,6 @@ def test_invalid_inputs_never_dispatch(feed, kwargs, error):
     ],
 )
 def test_unset_values_for_unsupported_options_are_accepted(feed, kwargs):
-    # None (and False for availability_strategy) means "not set", so the feed is read normally.
     feed.next_page(feed.proxy.query_items_change_feed(**kwargs).by_page())
     assert len(feed.calls) == 1
 
@@ -537,15 +529,14 @@ def test_offer_ru_per_minute_rejected_before_io_rust(feed, source, value):  # py
     assert not feed.connection.mock_calls
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-@pytest.mark.parametrize("value", [False, 0, 2])
-def test_retry_write_rejected_before_io_rust(feed, source, value):  # pylint: disable=redefined-outer-name
-    kwargs = {"retry_write": value} if source == "keyword" else {source: {"retry_write": value}}
+@pytest.mark.parametrize("kwargs", [
+    {"retry_write": False},
+    {"request_options": {"retry_write": 0}},
+    {"feed_options": {"retry_write": 2}},
+])
+def test_retry_write_rejected_before_io_rust(feed, kwargs):  # pylint: disable=redefined-outer-name
     original = deepcopy(kwargs)
-    with pytest.raises(
-        TypeError,
-        match=r"does not accept retry_write.*omit this option.*writes, not change-feed reads",
-    ):
+    with pytest.raises(TypeError, match=r"^retry_write is not supported by this SDK; omit this keyword\."):
         feed.proxy.query_items_change_feed(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()

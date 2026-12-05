@@ -31,7 +31,7 @@ from ._item_prep import (
     apply_patch_item_options,
     validate_item_arguments,
 )
-from ._document import build_create_document, serialize_document
+from ._document import build_create_document, require_item_body, serialize_document
 from ._resource_validation import validate_resource
 from ._response_parse import complete_item_response, process_backend_response, process_delete_response
 from ._response_parse import validate_response_hook_is_synchronous
@@ -60,7 +60,7 @@ def normalize_item_arguments(
         for name in ("etag", "match_condition"):
             if arguments.get(name) is not None:
                 warnings.warn(f"'{name}' is deprecated for {op}.", DeprecationWarning, stacklevel=3)
-    if op in ("delete_item", "delete_all_items_by_partition_key"):
+    if op in ("upsert_item", "replace_item", "delete_item", "delete_all_items_by_partition_key"):
         hook = arguments.get("response_hook")
         if hook is not None and not callable(hook):
             raise TypeError(f"{op} response_hook must be callable.")
@@ -93,9 +93,10 @@ def normalize_item_arguments(
         "deadline": deadline if op == "create_item" else inherited_deadline,
     }
     if op in ("create_item", "upsert_item", "replace_item"):
+        require_item_body(body, op)
         if op == "create_item":
             body = build_create_document(body, generate_id=generate_id)
-        elif isinstance(body, dict) or (op == "upsert_item" and isinstance(body, Mapping)):
+        elif isinstance(body, Mapping):
             body = dict(body)
             validate_resource(body)
             if op == "upsert_item" and body.get("id", "") == "":
@@ -103,15 +104,7 @@ def normalize_item_arguments(
         args["document"] = serialize_document(
             body, operation=op, compact_utf8=compact_utf8,
         )
-    populate_query_metrics = kwargs.pop("populate_query_metrics", None)
     options = compose_item_options(kwargs)
-    if op in ("upsert_item", "replace_item") and populate_query_metrics is not None:
-        warnings.warn(
-            "the populate_query_metrics flag does not apply to this method "
-            "and will be removed in the future",
-            DeprecationWarning,
-        )
-        options["populateQueryMetrics"] = populate_query_metrics
     if op == "patch_item" and args["filter_predicate"] is not None:
         options["filterPredicate"] = args["filter_predicate"]
     if op == "patch_item":
@@ -140,9 +133,6 @@ def validate_item_options(
     :rtype: None
     """
     name = f"{operation}()" if operation else "This operation"
-    for key in ("connection_timeout", "retry_write"):
-        if args["kwargs"].get(key) is not None or options.get(key) is not None:
-            raise TypeError(f"{name} does not support per-call {key}.")
     if operation in ("create_item", "upsert_item", "replace_item", "patch_item", "delete_item", "execute_item_batch"):
         for option_name in ("availabilityStrategy", "availability_strategy"):
             strategy = options.get(option_name)

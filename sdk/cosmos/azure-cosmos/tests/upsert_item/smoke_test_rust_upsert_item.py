@@ -27,7 +27,7 @@ exists with the ``upsert_item`` entry point.
 
 Exit codes:
 
-* 0 -- insert (201) + replace (200) + insert-only (412) all as expected.
+* 0 -- insert (201), replace (200), and rejection of a stale If-Match (412) all as expected.
 * 1 -- a request executed but an outcome was wrong, the backend returned
        None, or env vars are missing.
 * 2 -- the compiled ``_rust`` module (or its ``upsert_item``) is missing.

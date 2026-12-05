@@ -7,7 +7,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Callable, Mapping, Optional
 
-from .._backend.capabilities import OperationRouting
+from .._backend.capabilities import OperationRouting, option_mappings
 from .._base import _deserialize_throughput
 from .._cosmos_responses import CosmosDict, CosmosList
 from ..offer import ThroughputProperties
@@ -32,6 +32,9 @@ def prepare_throughput_kwargs(
     """
     if response_hook is not None and not callable(response_hook):
         raise TypeError("response_hook must be callable or None")
+    for options in option_mappings(kwargs):
+        if "session_token" in options or "sessionToken" in options:
+            raise TypeError("Throughput operations do not support the 'session_token' option.")
     copied = dict(kwargs)
     for name in ("request_options", "feed_options"):
         if name in copied:

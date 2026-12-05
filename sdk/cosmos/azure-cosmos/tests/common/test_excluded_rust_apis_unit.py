@@ -11,6 +11,7 @@ import asyncio
 import importlib
 import inspect
 import typing
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -30,6 +31,8 @@ from azure.cosmos._helpers._client_context import CosmosClientContext
 from azure.cosmos._helpers._request_settings import build_request_headers_and_settings
 from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Undefined
 from common.test_connection_free_items_unit import FakeSender, AsyncFakeSender
+
+_AVAILABILITY_ERROR = r"^availability_strategy is supported only on read_item, read_items, and query_items\.$"
 
 
 @pytest.mark.parametrize("proxy", [ContainerProxy, AsyncContainerProxy])
@@ -108,14 +111,14 @@ EXCLUDED_OPTIONS = [
     {"feed_options": {"postTriggerInclude": "auditOrder"}},
     {"initial_headers": {"X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE": "validateOrder"}},
     {"request_options": {"initialHeaders": {"x-ms-documentdb-post-trigger-include": "auditOrder"}}},
+    {"initial_headers": {"X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE": "validateOrder"}},
+    {"feed_options": {"initialHeaders": {"x-ms-documentdb-post-trigger-exclude": "auditOrder"}}},
     {"availability_strategy": {"threshold_ms": 100, "threshold_steps_ms": 50}},
     {"request_options": {"availabilityStrategy": {"threshold_steps_ms": None}}},
 ]
 
 
-@pytest.mark.parametrize("option", ["raw_request_hook", "raw_response_hook"])
-@pytest.mark.parametrize("nested", [None, "request_options", "feed_options", "options"])
-@pytest.mark.parametrize("target,method,arguments", [
+RESOURCE_CALLS = [
     ("container", "read", {}),
     ("container", "get_throughput", {}),
     ("container", "replace_throughput", {"throughput": 400}),
@@ -137,21 +140,28 @@ EXCLUDED_OPTIONS = [
     ("client", "delete_database", {"database": "sales"}),
     ("client", "list_databases", {}),
     ("client", "query_databases", {"query": "SELECT * FROM c"}),
-])
+]
+
+
+@pytest.fixture
+def resource_api(api):
+    client = object.__new__(AsyncCosmosClient if api.asynchronous else CosmosClient)
+    client._response_state = api.connection
+    client._adapter = api.sender
+    client._client_context = api.database._client_context
+    return {"client": client, "database": api.database, "container": api.container}
+
+
+@pytest.mark.parametrize("option", ["raw_request_hook", "raw_response_hook"])
+@pytest.mark.parametrize("nested", [None, "request_options", "feed_options", "options"])
+@pytest.mark.parametrize("target,method,arguments", RESOURCE_CALLS)
 def test_removed_raw_hooks_reject_resource_and_compound_calls_rust(
-    api, option, nested, target, method, arguments,
+    api, resource_api, option, nested, target, method, arguments,
 ):
     """The raw hooks are also rejected on container, database and client calls,
     before anything is sent.
     """
-    context = CosmosClientContext(api.sender)
-    api.container._client_context = context
-    api.database._client_context = context
-    client = object.__new__(AsyncCosmosClient if api.asynchronous else CosmosClient)
-    client._response_state = api.connection
-    client._adapter = api.sender
-    client._client_context = context
-    proxy = client if target == "client" else getattr(api, target)
+    proxy = resource_api[target]
     options = {option: None}
     kwargs = {nested: options} if nested else options
     with pytest.raises(TypeError, match=rf"{option} has been removed"):
@@ -166,7 +176,11 @@ def test_excluded_options_never_send_or_fall_back_rust(api, method, arguments, o
     """Trigger options, trigger headers and threshold_steps_ms on item calls are
     rejected before sending, and the connection is not used.
     """
-    with pytest.raises(TypeError, match="not supported"):
+    unsupported_strategy = (
+        method not in ("read_item", "query_items")
+        and ("availability_strategy" in options or "availabilityStrategy" in options.get("request_options", {}))
+    )
+    with pytest.raises(TypeError, match=_AVAILABILITY_ERROR if unsupported_strategy else "not supported"):
         finish(getattr(api.container, method)(**arguments, **options))
     assert api.sender.events == []
     assert api.connection.mock_calls == []
@@ -342,17 +356,180 @@ def test_signatures_do_not_advertise_unsupported_options_rust(proxy, method, hid
             assert name not in signature.parameters
 
 
-@pytest.mark.parametrize("method,arguments", [
-    call for call in ITEM_CALLS if call[0] not in ("read_item", "query_items", "read_all_items")
+@pytest.mark.parametrize("method,option", [
+    ("execute_item_batch", "response_hook"),
+    ("query_items", "enable_cross_partition_query"),
 ])
-@pytest.mark.parametrize("options", [{"retry_write": 1}, {"availability_strategy": True}])
-def test_unsupported_write_options_still_raise_rust(api, method, arguments, options):
-    """retry_write and availability_strategy are still accepted as keywords on write
-    methods, and enabling them raises TypeError before anything is sent.
-    """
-    with pytest.raises(TypeError, match="retry_write|availability_strategy|hedging"):
+def test_async_signatures_declare_supported_keywords_rust(method, option):
+    function = inspect.unwrap(getattr(AsyncContainerProxy, method))
+    for candidate in (function, *getattr(typing, "get_overloads", lambda _: [])(function)):
+        parameter = inspect.signature(candidate).parameters[option]
+        assert parameter.kind == inspect.Parameter.KEYWORD_ONLY
+        assert parameter.default is None
+
+
+OPERATION_CALLS = [
+    *(("container", method, arguments) for method, arguments in ITEM_CALLS),
+    ("container", "delete_all_items_by_partition_key", {"partition_key": "customer-17"}),
+    ("container", "query_items_change_feed", {}),
+    *RESOURCE_CALLS,
+]
+
+
+@pytest.mark.parametrize("method,arguments,supports_strategy", [
+    ("upsert_item", {"body": {"id": "order-42"}}, False),
+    ("execute_item_batch", {"batch_operations": [("read", ("id",))], "partition_key": "pk"}, False),
+    ("get_throughput", {}, False),
+    ("read_item", {"item": "order-42", "partition_key": "customer-17"}, True),
+])
+@pytest.mark.parametrize("options,name", [
+    ({"consistency_level": None}, "consistency_level"),
+    ({"initial_headers": {"x-ms-consistency-level": "Session"}}, "x-ms-consistency-level"),
+    ({"feed_options": {"initialHeaders": {"X-MS-CONSISTENCY-LEVEL": "Session"}}}, "X-MS-CONSISTENCY-LEVEL"),
+    ({"request_options": {"consistencyLevel": "Session"}}, "consistencyLevel"),
+    ({"request_options": {}, "feed_options": {"consistencyLevel": "Session"}}, "consistencyLevel"),
+])
+def test_removed_consistency_option_gives_applicable_advice_rust(
+    api, method, arguments, supports_strategy, options, name
+):
+    with pytest.raises(TypeError) as error:
         finish(getattr(api.container, method)(**arguments, **options))
-    assert api.sender.events == []
+    message = str(error.value)
+    assert name in message
+    if supports_strategy:
+        assert "use read_consistency_strategy" in message
+    else:
+        assert "no per-call replacement" in message
+        assert "read_consistency_strategy" not in message
+    assert not api.sender.events
+    assert not api.connection.mock_calls
+
+
+@pytest.mark.parametrize("method,arguments", [
+    call for call in ITEM_CALLS if call[0] in ("upsert_item", "replace_item")
+])
+def test_async_response_hook_rejected_before_item_write_rust(api, method, arguments):
+    async def hook(_headers, _item):
+        pytest.fail("The hook must not run")
+
+    with pytest.raises(TypeError, match=f"{method} response_hook must be synchronous"):
+        finish(getattr(api.container, method)(**arguments, response_hook=hook))
+    assert not api.sender.events
+    assert not api.connection.mock_calls
+
+
+@pytest.mark.parametrize("method,arguments", [
+    call for call in ITEM_CALLS if call[0] in ("upsert_item", "replace_item", "delete_item")
+])
+@pytest.mark.parametrize("options", [
+    {"populate_query_metrics": None}, {"populate_query_metrics": False}, {"populate_query_metrics": True},
+    {"request_options": {"populateQueryMetrics": None}},
+    {"request_options": {}, "feed_options": {"populate_query_metrics": True}},
+])
+def test_item_write_rejects_query_metrics_rust(api, method, arguments, options):
+    with pytest.raises(TypeError, match="populate_query_metrics|populateQueryMetrics"):
+        finish(getattr(api.container, method)(**arguments, **options))
+    assert not api.sender.events
+    assert not api.connection.mock_calls
+
+
+@pytest.mark.parametrize("target,method,arguments", [
+    call for call in OPERATION_CALLS
+    if call[1] in ("delete_item", "execute_item_batch", "get_throughput", "replace_throughput", "delete_database")
+])
+@pytest.mark.parametrize("options", [
+    {"no_response": True}, {"no_response": False}, {"no_response": None},
+    {"request_options": {"responsePayloadOnWriteDisabled": False}},
+    {"request_options": {}, "feed_options": {"responsePayloadOnWriteDisabled": True}},
+    {"feed_options": {"no_response": None}},
+])
+def test_unsupported_no_response_never_dispatches_rust(api, resource_api, target, method, arguments, options):
+    with pytest.raises(TypeError, match=f"{method}.*no_response"):
+        finish(getattr(resource_api[target], method)(**arguments, **options))
+    assert not api.sender.events
+    assert not api.connection.mock_calls
+
+
+@pytest.mark.parametrize("target,method,arguments", [
+    call for call in OPERATION_CALLS if call[1] in ("replace_throughput", "delete_database")
+])
+@pytest.mark.parametrize("options", [
+    {"max_item_count": None}, {"max_item_count": 5},
+    {"request_options": {}, "feed_options": {"maxItemCount": 5}},
+])
+def test_write_rejects_max_item_count_rust(api, resource_api, target, method, arguments, options):
+    with pytest.raises(TypeError, match=f"{method}.*'max_item_count'"):
+        finish(getattr(resource_api[target], method)(**arguments, **options))
+    assert not api.sender.events
+    assert not api.connection.mock_calls
+
+
+@pytest.mark.parametrize("target,method,arguments", [
+    call for call in OPERATION_CALLS if call[1] in ("get_throughput", "replace_throughput")
+])
+@pytest.mark.parametrize("options", [
+    {"populate_query_metrics": None},
+    {"request_options": {"populateQueryMetrics": None}},
+    {"request_options": {}, "feed_options": {"populateQueryMetrics": True}},
+])
+def test_throughput_rejects_query_metrics_rust(api, resource_api, target, method, arguments, options):
+    with pytest.raises(TypeError, match="'populate_query_metrics'"):
+        finish(getattr(resource_api[target], method)(**arguments, **options))
+    assert not api.sender.events
+    assert not api.connection.mock_calls
+
+
+@pytest.mark.parametrize("method,arguments", [
+    call for call in ITEM_CALLS if call[0] not in ("query_items", "read_all_items")
+])
+@pytest.mark.parametrize("options", [
+    {"connection_timeout": None},
+    {"request_options": {"connection_timeout": None}},
+    {"request_options": {}, "feed_options": {"connection_timeout": None}},
+])
+def test_item_connection_timeout_rejected_before_dispatch_rust(api, method, arguments, options):
+    message = rf"^{method}\(\) does not support per-call option\(s\): 'connection_timeout'\. Set ConnectionPoolOptions"
+    with pytest.raises(TypeError, match=message):
+        finish(getattr(api.container, method)(**arguments, **options))
+    assert not api.sender.events
+    assert not api.connection.mock_calls
+
+
+@pytest.mark.parametrize("target,method,arguments", [
+    call for call in OPERATION_CALLS if call[1] not in ("read_item", "read_items", "query_items")
+])
+@pytest.mark.parametrize("options", [
+    pytest.param({"availability_strategy": None}, id="keyword-none"),
+    pytest.param({"availabilityStrategy": False}, id="camel-keyword-false"),
+    pytest.param({"availability_strategy": True}, id="keyword-enabled"),
+    pytest.param({"request_options": {"availabilityStrategy": {}}, "feed_options": {}}, id="request"),
+    pytest.param({"request_options": {}, "feed_options": {"availability_strategy": False}}, id="shadowed-feed"),
+    pytest.param({"options": {"availabilityStrategy": None}}, id="legacy-options"),
+    pytest.param({"request_options": {"availability_strategy": None},
+                  "feed_options": {"availabilityStrategy": {"threshold_ms": 25}}}, id="both"),
+])
+def test_explicit_availability_strategy_never_dispatches_rust(api, resource_api, target, method, arguments, options):
+    original = deepcopy(options)
+    with pytest.raises(TypeError, match=_AVAILABILITY_ERROR):
+        finish(getattr(resource_api[target], method)(**arguments, **options))
+    assert options == original
+    assert not api.sender.events
+    assert not api.connection.mock_calls
+
+
+@pytest.mark.parametrize("target,method,arguments", OPERATION_CALLS)
+@pytest.mark.parametrize("options", [
+    pytest.param({"retry_write": None}, id="keyword"),
+    pytest.param({"request_options": {"retry_write": False}, "feed_options": {}}, id="request"),
+    pytest.param({"request_options": {}, "feed_options": {"retry_write": None}}, id="shadowed-feed"),
+])
+def test_explicit_retry_write_never_dispatches_rust(api, resource_api, target, method, arguments, options):
+    original = deepcopy(options)
+    with pytest.raises(TypeError, match=r"^retry_write is not supported by this SDK; omit this keyword\."):
+        finish(getattr(resource_api[target], method)(**arguments, **options))
+    assert options == original
+    assert not api.sender.events
+    assert not api.connection.mock_calls
 
 
 def test_samples_do_not_use_removed_apis_rust():

@@ -1,6 +1,7 @@
 """Build backend for the azure-cosmos package.
 
-The build hooks check that the package versions agree before calling Maturin.
+The build hooks check that the package versions agree before calling Maturin,
+and check that each finished wheel and source archive contains the license file.
 A wheel can also include QueryPlanInterop for local query planning.
 
 To include the library, set AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR to a
@@ -16,6 +17,7 @@ import hashlib
 import json
 import os
 import shutil
+import tarfile
 import tempfile
 import time
 from contextlib import contextmanager
@@ -53,6 +55,7 @@ _PRIMARY_LIBRARY_NAMES = {
     "libqueryplaninterop.so",
     "libqueryplaninterop.dylib",
 }
+_LICENSE_FILE = "LICENSE"
 
 
 def _is_native_library(path: Path, primary_library: str) -> bool:
@@ -313,6 +316,53 @@ def _validate_native_wheel(wheel_path: Path) -> None:
         )
 
 
+def _require_license(artifact_name: str, names: list[str], license_path: str, metadata: str) -> None:
+    """Require the license file and its ``License-File`` metadata line.
+
+    :param str artifact_name: File name of the wheel or source archive, for the error message.
+    :param list[str] names: Paths of the files inside the artifact.
+    :param str license_path: Where the license file must be inside the artifact.
+    :param str metadata: Text of the artifact's METADATA or PKG-INFO file.
+    :raises RuntimeError: If the file or the metadata line is missing.
+    """
+    if license_path not in names or f"License-File: {_LICENSE_FILE}" not in metadata.splitlines():
+        raise RuntimeError(
+            f"{artifact_name} must contain {_LICENSE_FILE} and list it as License-File in its metadata. "
+            f"Check the [tool.maturin] include list in pyproject.toml."
+        )
+
+
+def _validate_wheel_license(wheel_path: Path) -> None:
+    """Require the license file in the wheel's ``.dist-info/licenses`` folder.
+
+    :param pathlib.Path wheel_path: The finished wheel returned by Maturin.
+    :raises RuntimeError: If the check fails.
+    """
+    with ZipFile(wheel_path) as wheel:
+        names = wheel.namelist()
+        metadata_files = [name for name in names if PurePosixPath(name).match("*.dist-info/METADATA")]
+        metadata = wheel.read(metadata_files[0]).decode("utf-8") if len(metadata_files) == 1 else ""
+    dist_info = PurePosixPath(metadata_files[0]).parent if metadata_files else PurePosixPath("")
+    _require_license(wheel_path.name, names, f"{dist_info}/licenses/{_LICENSE_FILE}", metadata)
+
+
+def _validate_sdist_license(sdist_path: Path) -> None:
+    """Require the license file at the top of the source archive.
+
+    A wheel built from the archive can only include the license if the archive has it.
+
+    :param pathlib.Path sdist_path: The finished source archive returned by Maturin.
+    :raises RuntimeError: If the check fails.
+    """
+    with tarfile.open(sdist_path, "r:gz") as archive:
+        names = archive.getnames()
+        metadata_files = [name for name in names if PurePosixPath(name).parts[1:] == ("PKG-INFO",)]
+        metadata_file = archive.extractfile(metadata_files[0]) if len(metadata_files) == 1 else None
+        metadata = metadata_file.read().decode("utf-8") if metadata_file else ""
+    root = PurePosixPath(metadata_files[0]).parent if metadata_files else PurePosixPath("")
+    _require_license(sdist_path.name, names, f"{root}/{_LICENSE_FILE}", metadata)
+
+
 def build_wheel(
     wheel_directory: str,
     config_settings: Optional[Mapping[str, Any]] = None,
@@ -331,6 +381,7 @@ def build_wheel(
             metadata_directory=metadata_directory,
         )
         _validate_native_wheel(Path(wheel_directory) / wheel_name)
+        _validate_wheel_license(Path(wheel_directory) / wheel_name)
         return wheel_name
 
 
@@ -338,9 +389,12 @@ def build_sdist(
     sdist_directory: str,
     config_settings: Optional[Mapping[str, Any]] = None,
 ) -> str:
-    """Check the package version and build a source archive in the requested directory."""
+    """Check the package version, build a source archive in the requested directory,
+    and check that the archive contains the license file."""
     validate_version_metadata()
-    return maturin.build_sdist(sdist_directory, config_settings=config_settings)
+    sdist_name = maturin.build_sdist(sdist_directory, config_settings=config_settings)
+    _validate_sdist_license(Path(sdist_directory) / sdist_name)
+    return sdist_name
 
 
 def build_editable(

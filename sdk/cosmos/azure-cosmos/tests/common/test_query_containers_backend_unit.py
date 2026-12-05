@@ -297,17 +297,8 @@ def test_retired_options_rejected_before_requests_rust(listing_case, option, val
     (rejected as for query_databases). Each is tried with
     None, False, and True. No request is sent, so the error appears at the call that
     caused it rather than later, when the pager is iterated.
-
-    `availability_strategy` set to None or False means it is not set, so the query
-    works as normal. True raises TypeError saying it applies only to item reads and
-    queries.
     """
-    if option == "availability_strategy" and value in (None, False):
-        pager = listing_case.database.query_containers(SQL, **{option: value})
-        assert _drain(listing_case, pager) == [{"id": "c1"}, {"id": "c2"}]
-        return
-    message = "availability_strategy applies only to item reads" if option == "availability_strategy" else option
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=option):
         listing_case.database.query_containers(SQL, **{option: value})
     assert listing_case.requests == []
 
@@ -465,12 +456,9 @@ def test_invalid_queries_preserve_errors_at_construction_rust(listing_case, quer
     ({"request_options": {"populateQueryMetrics": None}}, "populate_query_metrics"),
     ({"feed_options": {"populateQueryMetrics": False}}, "populate_query_metrics"),
     ({"request_options": {"populateQueryMetrics": True}}, "populate_query_metrics"),
-    ({"request_options": {"availabilityStrategy": None}}, "availability_strategy"),
-    ({"feed_options": {"availabilityStrategy": False}}, "availability_strategy"),
     ({"request_options": {"availabilityStrategy": True}}, "availability_strategy"),
     ({"request_options": {"session_token": None}}, "session_token"),
     ({"feed_options": {"populate_query_metrics": False}}, "populate_query_metrics"),
-    ({"request_options": {"availability_strategy": False}}, "availability_strategy"),
     ({"request_options": {}, "feed_options": {"sessionToken": None}}, "session_token"),
     ({"request_options": {"maxItemCount": 1}, "feed_options": {"availabilityStrategy": False}},
      "availability_strategy"),
@@ -484,26 +472,11 @@ def test_container_feed_excluded_nested_options_fail_at_construction_rust(listin
     set values, and also when another options dictionary is passed alongside. The
     error names the option, the customer's dictionaries are not changed, no request
     is sent, and the hook does not run.
-
-    `availability_strategy` set to None or False means it is not set, so the call
-    works as normal. Any other value raises TypeError saying it applies only to
-    item reads and queries.
     """
     original = copy.deepcopy(kwargs)
     hook = MagicMock()
     args = [SQL] if operation == "query_containers" else []
-    strategy = next(
-        (value for options in kwargs.values() for name, value in options.items()
-         if name in ("availabilityStrategy", "availability_strategy")),
-        True,
-    )
-    if option == "availability_strategy" and strategy in (None, False):
-        pager = getattr(listing_case.database, operation)(*args, **kwargs)
-        assert kwargs == original
-        assert _drain(listing_case, pager) == [{"id": "c1"}, {"id": "c2"}]
-        assert kwargs == original
-        return
-    message = "availability_strategy applies only to item reads" if option == "availability_strategy" else rf"{operation}.*{option}"
+    message = option if option == "availability_strategy" else rf"{operation}.*{option}"
     with pytest.raises(TypeError, match=message):
         getattr(listing_case.database, operation)(*args, response_hook=hook, **kwargs)
     assert kwargs == original

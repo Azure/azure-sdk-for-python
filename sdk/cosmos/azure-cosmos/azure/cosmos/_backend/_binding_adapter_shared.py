@@ -23,7 +23,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional, Tuple, Type, Union
 
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.core.utils import CaseInsensitiveDict
 
 from ._binding_conversions import acquire_driver_handle_args, response_exception_from_binding
@@ -94,6 +94,13 @@ def _binding_error_type(rust_module: Optional[Any], name: str) -> _BindingErrorM
         "The compiled azure.cosmos._rust extension does not export {0}; "
         "rebuild it from the current source.".format(name)
     )
+
+
+def transport_exception_from_binding(exc: BaseException) -> Union[ServiceRequestError, ServiceResponseError]:
+    """Use ServiceRequestError only for a confirmed failure before sending."""
+    if getattr(exc, "_cosmos_request_not_sent", False) is True:
+        return ServiceRequestError(message=str(exc))
+    return ServiceResponseError(message=str(exc))
 
 
 def driver_transport_error_type(rust_module: Optional[Any]) -> _BindingErrorMatcher:
@@ -199,7 +206,7 @@ def page_binding_call_errors(
             message = f"{prefix}{UNSUPPORTED_AGGREGATE_QUERY_MESSAGE}\nDetails: {feature}"
         raise UnsupportedQueryError(message) from exc
     except transport_error as exc:
-        raise ServiceResponseError(message=str(exc)) from exc
+        raise transport_exception_from_binding(exc) from exc
 
 
 def validate_page_request(
@@ -564,7 +571,9 @@ class BindingAdapterShared:
                     self._driver_handle = handle
             if closed:
                 release_driver_handle_quietly(handle, binding)
-                raise RuntimeError(f"{type(self).__name__}: the client was closed during initialization.")
+                raise RuntimeError(
+                    "CosmosClient was closed during initialization. Create a new client to send requests."
+                )
         # Catch every error, including KeyboardInterrupt, so waiting requests never wait forever.
         except BaseException as error:  # pylint: disable=broad-exception-caught
             with self._driver_handle_lock:
@@ -591,10 +600,11 @@ class BindingAdapterShared:
         None, the default runtime is used.
 
         This method only returns the handle. It does not save it on the client.
-        Two kinds of errors are converted to the SDK's public errors; any other error is raised unchanged:
+        These failures are converted to public exceptions; other errors are raised unchanged:
 
         - an error response from the service backend becomes CosmosHttpResponseError;
-        - no response at all, for example a network failure, becomes ServiceResponseError.
+        - a connection failure during account discovery becomes ServiceRequestError when the lookup was not sent;
+        - other transport failures become ServiceResponseError.
 
         :param binding: The azure.cosmos._rust module.
         :type binding: typing.Any
@@ -617,7 +627,7 @@ class BindingAdapterShared:
         except _binding_error_type(binding, "_DriverResponseError") as exc:
             raise response_exception_from_binding(exc) from exc
         except driver_transport_error_type(binding) as exc:
-            raise ServiceResponseError(message=str(exc)) from exc
+            raise transport_exception_from_binding(exc) from exc
 
     def _acquire_driver_handle_args(self) -> tuple[Any, ...]:
         """Build the arguments for acquiring this client's driver handle.

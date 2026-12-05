@@ -25,16 +25,64 @@ def _offer():
     return {"Offers": [{"content": {"offerThroughput": 4000}, "_self": "offers/offer/"}]}
 
 
+def test_async_hook_rejected_before_database_or_offer_read_rust(case):
+    async def hook(headers, offers):
+        pass
+
+    database = case.client.get_database_client("sales")
+    metadata = case.add_fake_request("read_database")
+    lookup = case.add_fake_request("get_throughput")
+    with pytest.raises(TypeError, match=r"DatabaseProxy\.get_throughput response_hook must be synchronous"):
+        _complete(database.get_throughput(response_hook=hook))
+    metadata.assert_not_called()
+    lookup.assert_not_called()
+
+
 @pytest.mark.parametrize("resource", ["database", "container"])
-def test_read_strategy_reaches_offer_lookup_rust(case, resource):
+@pytest.mark.parametrize("method,args", [("get_throughput", ()), ("replace_throughput", (400,))])
+@pytest.mark.parametrize("options", [
+    {"session_token": "0:-1#1"}, {"session_token": None},
+    {"request_options": {"sessionToken": "0:-1#1"}},
+    {"request_options": {}, "feed_options": {"session_token": None}},
+])
+def test_session_token_rejected_before_throughput_requests_rust(case, resource, method, args, options):
     database = case.client.get_database_client("sales")
     owner = database if resource == "database" else database.get_container_client("orders")
-    case.add_fake_request(
-        "read_" + resource, result=_response({"id": owner.id, "_self": "dbs/rid/", "_rid": "rid"})
-    )
-    lookup = case.add_fake_request("get_throughput", result=_response(_offer()))
-    assert _complete(owner.get_throughput(read_consistency_strategy="Eventual")).offer_throughput == 4000
-    assert lookup.call_args.args[1].settings.read_consistency_strategy == "Eventual"
+    with pytest.raises(TypeError, match="session_token"):
+        _complete(getattr(owner, method)(*args, **options))
+    case.open_handle.assert_not_called()
+
+
+@pytest.mark.parametrize("resource", ["database", "container"])
+@pytest.mark.parametrize("name,options", [
+    ("max_item_count", {"max_item_count": 2}), ("max_item_count", {"max_item_count": False}),
+    ("max_item_count", {"max_item_count": None}), ("max_item_count", {"request_options": {"maxItemCount": None}}),
+    ("max_item_count", {"request_options": {}, "feed_options": {"max_item_count": 2}}),
+    ("priority", {"priority": "Low"}), ("priority", {"priority": None}),
+    ("priority", {"request_options": {}, "feed_options": {"priorityLevel": "High"}}),
+    ("throughput_bucket", {"throughput_bucket": 3}), ("throughput_bucket", {"throughput_bucket": None}),
+    ("throughput_bucket", {"request_options": {"throughputBucket": 0}}),
+    ("read_consistency_strategy", {"read_consistency_strategy": "Eventual"}),
+    ("read_consistency_strategy", {"read_consistency_strategy": None}),
+    ("read_consistency_strategy", {"request_options": {"read_consistency_strategy": "Session"}}),
+    ("read_consistency_strategy", {"request_options": {}, "feed_options": {"read_consistency_strategy": None}}),
+])
+def test_unsupported_read_options_rejected_before_metadata_or_offer_lookup_rust(case, resource, name, options):
+    database = case.client.get_database_client("sales")
+    owner = database if resource == "database" else database.get_container_client("orders")
+    metadata = case.add_fake_request("read_" + resource)
+    lookup = case.add_fake_request("get_throughput")
+    with pytest.raises(TypeError, match=f"get_throughput.*{name}"):
+        _complete(owner.get_throughput(**options))
+    metadata.assert_not_called()
+    lookup.assert_not_called()
+
+
+@pytest.mark.parametrize("resource", ["database", "container"])
+def test_get_throughput_signature_has_no_read_strategy_rust(case, resource):
+    database = case.client.get_database_client("sales")
+    owner = database if resource == "database" else database.get_container_client("orders")
+    assert "read_consistency_strategy" not in inspect.signature(owner.get_throughput).parameters
 
 
 @pytest.mark.parametrize(

@@ -6,8 +6,10 @@ import asyncio
 import ast
 import json
 import time
+from collections import UserDict
 from copy import deepcopy
 from pathlib import Path
+from types import MappingProxyType
 from unittest.mock import MagicMock
 
 import pytest
@@ -81,6 +83,35 @@ def _batch_client_fixture(request):
     yield call, backend, context
     connection.Batch.assert_not_called()
     container._get_properties_with_options.assert_not_called()
+
+
+@pytest.mark.parametrize("mapping", [UserDict, MappingProxyType])
+def test_batch_accepts_mapping_item_bodies_rust(batch_client, mapping):
+    call, backend, _ = batch_client
+    expected = {"id": "a", "pk": "bank"}
+    body = mapping(expected.copy())
+    call([("create", (body,)), ("upsert", (body,)), ("replace", ("a", body))])
+    entries = json.loads(backend.send.call_args.args[0].body_bytes)
+    assert [entry["resourceBody"] for entry in entries] == [expected] * 3
+    assert body == expected
+
+
+@pytest.mark.parametrize("entry", [
+    ("create", ([1, 2],)),
+    ("upsert", ("order",)),
+    ("replace", ("b", None)),
+    ("replace", ("b", '{"id":"b","pk":"bank"}')),
+])
+def test_wrong_batch_body_type_rejects_entire_batch_rust(batch_client, entry):
+    """A good first entry does not hide a bad second one, and nothing is sent.
+
+    Batch replace does not accept encoded JSON text, unlike ``replace_item``.
+    """
+    call, backend, _ = batch_client
+    with pytest.raises(TypeError) as error:
+        call([("create", ({"id": "a", "pk": "bank"},)), entry])
+    assert str(error.value) == f"{entry[0]} body at batch index 1 must be a mapping."
+    backend.send.assert_not_called()
 
 
 def test_native_batch_request_and_result_rust(batch_client):
@@ -187,7 +218,7 @@ def test_conditions_patch_and_caller_snapshot_rust(batch_client):
     call, backend, _ = batch_client
     operations = [
         ("replace", ("a", {"id": "a"}), {"if_match_etag": "etag"}),
-        ("read", ("a",), {"if_none_match_etag": "other"}),
+        ("delete", ("b",), {"if_match_etag": "other"}),
         (
             "patch",
             ("a", [{"op": "incr", "path": "/balance", "value": 1}]),
@@ -199,32 +230,89 @@ def test_conditions_patch_and_caller_snapshot_rust(batch_client):
     prepared = backend.send.call_args.args[0]
     body = json.loads(prepared.body_bytes)
     assert body[0]["ifMatch"] == "etag"
-    assert body[1]["ifNoneMatch"] == "other"
+    assert body[1]["ifMatch"] == "other"
     assert body[2]["resourceBody"]["condition"] == "from c where c.balance = 0"
     assert operations == original
     assert prepared.partition_key.values == ("bank", "branch")
 
 
-def test_operation_with_both_etag_conditions_is_rejected_before_sending_rust(batch_client):
+_ENTRIES = {
+    "create": ("create", ({"id": "a"},)),
+    "upsert": ("upsert", ({"id": "a"},)),
+    "read": ("read", ("a",)),
+    "delete": ("delete", ("a",)),
+    "replace": ("replace", ("a", {"id": "a"})),
+    "patch": ("patch", ("a", [{"op": "add", "path": "/x", "value": 1}])),
+}
+
+
+@pytest.mark.parametrize("entry", list(_ENTRIES))
+@pytest.mark.parametrize("etag", ["*", "etag", None])
+def test_if_none_match_etag_is_rejected_on_every_entry_before_sending_rust(batch_client, entry, etag):
+    """``if_none_match_etag`` raises ``TypeError`` on every batch entry, for any value.
+
+    The service backend doesn't check If-None-Match inside a batch, so an ``upsert``
+    with ``"*"`` would still overwrite an existing item. Nothing is sent.
+    """
     call, backend, _ = batch_client
-    operations = [("read", ("a",), {"if_match_etag": "etag", "if_none_match_etag": "etag"})]
-    with pytest.raises(TypeError, match=r"Batch index 0 cannot use if_match_etag and if_none_match_etag together"):
-        call(operations)
+    name, args = _ENTRIES[entry]
+    with pytest.raises(TypeError, match=r"^if_none_match_etag is not supported at batch index 1"):
+        call([("read", ("z",)), (name, args, {"if_none_match_etag": etag})])
     backend.send.assert_not_called()
 
 
-@pytest.mark.parametrize("option", ["if_match_etag", "if_none_match_etag"])
-@pytest.mark.parametrize("etag, error", [(False, TypeError), (0, TypeError), ("", ValueError), ("  ", ValueError)])
-def test_etag_that_is_not_a_usable_string_is_rejected_before_sending_rust(batch_client, option, etag, error):
+@pytest.mark.parametrize("entry", ["create", "read"])
+@pytest.mark.parametrize("etag", ["etag", None])
+def test_if_match_etag_is_rejected_on_create_and_read_before_sending_rust(batch_client, entry, etag):
+    """if_match_etag on a create or read batch entry raises ``TypeError``.
+
+    The service backend doesn't check If-Match on these entries, so the condition
+    would be ignored. Any value, including None, is rejected and nothing is sent.
+    """
+    call, backend, _ = batch_client
+    name, args = _ENTRIES[entry]
+    with pytest.raises(TypeError, match=rf"^if_match_etag is not supported on {entry} at batch index 0"):
+        call([(name, args, {"if_match_etag": etag})])
+    backend.send.assert_not_called()
+
+
+@pytest.mark.parametrize("entry", ["upsert", "replace", "patch", "delete"])
+def test_if_match_etag_is_sent_on_checked_entries_rust(batch_client, entry):
+    call, backend, _ = batch_client
+    name, args = _ENTRIES[entry]
+    call([(name, args, {"if_match_etag": "etag"})])
+    assert json.loads(backend.send.call_args.args[0].body_bytes)[0]["ifMatch"] == "etag"
+
+
+def test_generator_of_operations_is_sent_like_a_list_rust(batch_client):
+    """Any iterable of entries is accepted, so a generator works like a list.
+
+    The SDK copies the entries before reading them; a generator can't be copied
+    directly, so it is read into a list first. The caller's options stay unchanged.
+    """
+    call, backend, _ = batch_client
+    options = {"if_match_etag": "etag"}
+    call(("upsert", ({"id": str(i)},), options) for i in range(3))
+    body = json.loads(backend.send.call_args.args[0].body_bytes)
+    assert [entry["resourceBody"]["id"] for entry in body] == ["0", "1", "2"]
+    assert all(entry["ifMatch"] == "etag" for entry in body)
+    assert options == {"if_match_etag": "etag"}
+
+
+@pytest.mark.parametrize("etag, error", [
+    (None, TypeError), (False, TypeError), (0, TypeError), ("", ValueError), ("  ", ValueError),
+])
+def test_etag_that_is_not_a_usable_string_is_rejected_before_sending_rust(batch_client, etag, error):
     """An entry's ETag must be a non-empty string.
 
     Any other value could be sent as something that is not a real ETag, so an entry
-    the app meant to protect would not be checked as intended. The whole batch is
-    rejected and nothing is sent.
+    the app meant to protect would not be checked as intended. ``None`` is rejected
+    too: it often comes from ``item.get("_etag")``, and dropping the condition would
+    run the entry unchecked. The whole batch is rejected and nothing is sent.
     """
     call, backend, _ = batch_client
-    operations = [("read", ("a",)), ("delete", ("b",), {option: etag})]
-    with pytest.raises(error, match=f"{option} at batch index 1"):
+    operations = [("read", ("a",)), ("delete", ("b",), {"if_match_etag": etag})]
+    with pytest.raises(error, match="if_match_etag at batch index 1"):
         call(operations)
     backend.send.assert_not_called()
 
@@ -333,6 +421,17 @@ def test_hook_failure_is_not_replayed_rust(batch_client):
     "options,error,name", [
         ({"retry_write": 0}, TypeError, "retry_write"),
         ({"connection_timeout": 2}, TypeError, "connection_timeout"),
+        ({"populate_query_metrics": None}, TypeError, "populate_query_metrics"),
+        ({"request_options": {"populateQueryMetrics": True}}, TypeError, "populate_query_metrics"),
+        (
+            {"request_options": {}, "feed_options": {"populate_query_metrics": False}},
+            TypeError, "populate_query_metrics",
+        ),
+        ({"max_item_count": 1}, TypeError, "max_item_count"),
+        ({"max_item_count": False}, TypeError, "max_item_count"),
+        ({"max_item_count": None}, TypeError, "max_item_count"),
+        ({"request_options": {"maxItemCount": None}}, TypeError, "max_item_count"),
+        ({"request_options": {}, "feed_options": {"max_item_count": 1}}, TypeError, "max_item_count"),
         ({"availability_strategy": True}, TypeError, "availability_strategy"),
         ({"request_options": {"availabilityStrategy": {"threshold_ms": 10}}}, TypeError, "availability_strategy"),
         ({"feed_options": {"retry_total": 1}}, TypeError, "retry_total"),
@@ -407,6 +506,32 @@ def test_invalid_status_is_not_disguised_as_an_operation_error_rust(batch_client
     )
     with pytest.raises(BindingProtocolError, match="invalid statusCode at index 2"):
         call()
+    backend.send.assert_called_once()
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_whole_batch_rejected_with_minus_one_raises_public_400_rust(batch_client, count):
+    """When the service refuses the whole batch, it can reply 200 with statusCode -1
+    on every entry. A malformed ``session_token`` is one cause.
+
+    The app gets a catchable 400 with the reply headers, not an internal error,
+    and the hook isn't called.
+    """
+    call, backend, context = batch_client
+    backend.send.return_value = BackendResponse(
+        200,
+        body=json.dumps([{"statusCode": -1, "requestCharge": 0}] * count).encode(),
+        headers={"x-ms-activity-id": "rejected-batch"},
+    )
+    hook = MagicMock()
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        call(response_hook=hook)
+    assert type(caught.value) is CosmosHttpResponseError
+    assert caught.value.status_code == 400
+    assert "rejected the whole transactional batch" in str(caught.value)
+    assert caught.value.headers["x-ms-activity-id"] == "rejected-batch"
+    assert context.response_state.last_response_headers["x-ms-activity-id"] == "rejected-batch"
+    hook.assert_not_called()
     backend.send.assert_called_once()
 
 

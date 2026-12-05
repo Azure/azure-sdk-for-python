@@ -49,13 +49,16 @@ class TestNoneOptions(unittest.TestCase):
             initial_headers=None,
             priority=None,
             no_response=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         return item
 
     def test_replace_item_none_options_rust(self):
-        """Verify replace_item accepts None for every optional kwarg (session_token, initial_headers, etag, match_condition, priority, no_response, retry_write, throughput_bucket) and returns the replaced item."""
+        """Verify replace_item accepts None for supported optional kwargs and returns the replaced item.
+
+        The kwargs are session_token, initial_headers, etag, match_condition, priority, no_response and
+        throughput_bucket.
+        """
         item = self._create_sample_item()
         new_body = {"id": item["id"], "pk": item["pk"], "value": 999}
         # Trigger options are rejected even when set to None.
@@ -71,7 +74,6 @@ class TestNoneOptions(unittest.TestCase):
                 match_condition=None,
                 priority=None,
                 no_response=None,
-                retry_write=None,
                 throughput_bucket=None,
             )
 
@@ -84,7 +86,6 @@ class TestNoneOptions(unittest.TestCase):
             match_condition=None,
             priority=None,
             no_response=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         assert replaced["value"] == 999

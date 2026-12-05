@@ -20,14 +20,19 @@ The package builder guards against this with a lock that only one build can hold
 a time, and a manifest that records exactly which files the build created, so
 cleanup never touches anything else. These tests run that code directly with fake
 files in a temporary folder.
+
+The last tests check that every finished wheel and source archive contains the
+license file.
 """
 # pylint: disable=protected-access
 
 import importlib.util
+import io
 import json
 import os
 import subprocess
 import sys
+import tarfile
 import threading
 from pathlib import Path
 from zipfile import ZipFile
@@ -385,6 +390,7 @@ def test_final_wheel_contains_compiled_extension_rust(
         with ZipFile(Path(wheel_directory) / wheel_name, "w") as wheel:
             wheel.writestr(f"azure/cosmos/{extension_name}", b"extension fixture")
             wheel.writestr("azure/cosmos/_rust.pyi", b"stub")
+            _write_license_entries(wheel.writestr, "azure_cosmos-4.17.2.dist-info", "METADATA")
         return wheel_name
 
     monkeypatch.setattr(build_backend.maturin, "build_wheel", fake_build_wheel)
@@ -435,3 +441,69 @@ def test_final_wheel_rejects_missing_or_invalid_compiled_extension_rust(
         build_backend.build_wheel(str(tmp_path))
     assert not libs_directory.exists()
     assert not manifest_file.exists()
+
+
+def _write_license_entries(write, folder, metadata_name, license_file=True, declared=True):
+    """Add the metadata file, and optionally the license file, that Maturin writes."""
+    write(f"{folder}/{metadata_name}", "Metadata-Version: 2.4\nName: azure-cosmos\n"
+          + ("License-File: LICENSE\n" if declared else ""))
+    if license_file:
+        license_folder = f"{folder}/licenses" if folder.endswith(".dist-info") else folder
+        write(f"{license_folder}/LICENSE", "MIT License")
+
+
+def _write_sdist(path, **license_options):
+    def write(name, text):
+        data = text.encode("utf-8")
+        member = tarfile.TarInfo(name)
+        member.size = len(data)
+        archive.addfile(member, io.BytesIO(data))
+
+    with tarfile.open(path, "w:gz") as archive:
+        write("azure_cosmos-4.17.2/pyproject.toml", "[project]")
+        _write_license_entries(write, "azure_cosmos-4.17.2", "PKG-INFO", **license_options)
+
+
+@pytest.mark.parametrize("license_options", [{"license_file": False}, {"declared": False}])
+def test_wheel_without_license_file_fails_rust(monkeypatch, tmp_path, license_options):
+    """A wheel build fails unless the wheel contains LICENSE and its metadata names it.
+
+    A wheel built from a source archive that lacks LICENSE has neither, so the check
+    requires the file itself, not only the files the metadata happens to name.
+    """
+    wheel_name = "azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl"
+
+    def fake_build_wheel(wheel_directory, **_kwargs):
+        with ZipFile(Path(wheel_directory) / wheel_name, "w") as wheel:
+            wheel.writestr("azure/cosmos/_rust.pyd", b"extension")
+            _write_license_entries(wheel.writestr, "azure_cosmos-4.17.2.dist-info", "METADATA", **license_options)
+        return wheel_name
+
+    monkeypatch.delenv("AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR", raising=False)
+    monkeypatch.setattr(build_backend.maturin, "build_wheel", fake_build_wheel)
+    with pytest.raises(RuntimeError, match=f"{wheel_name} must contain LICENSE"):
+        build_backend.build_wheel(str(tmp_path))
+
+
+def test_source_archive_with_license_file_builds_rust(monkeypatch, tmp_path):
+    """A source archive build succeeds when the archive contains LICENSE and its
+    metadata names it."""
+    sdist_name = "azure_cosmos-4.17.2.tar.gz"
+    monkeypatch.setattr(
+        build_backend.maturin, "build_sdist",
+        lambda directory, **_kwargs: _write_sdist(Path(directory) / sdist_name) or sdist_name,
+    )
+    assert build_backend.build_sdist(str(tmp_path)) == sdist_name
+
+
+@pytest.mark.parametrize("license_options", [{"license_file": False}, {"declared": False}])
+def test_source_archive_without_license_file_fails_rust(monkeypatch, tmp_path, license_options):
+    """A source archive build fails if LICENSE is missing from the archive or from its
+    metadata."""
+    sdist_name = "azure_cosmos-4.17.2.tar.gz"
+    monkeypatch.setattr(
+        build_backend.maturin, "build_sdist",
+        lambda directory, **_kwargs: _write_sdist(Path(directory) / sdist_name, **license_options) or sdist_name,
+    )
+    with pytest.raises(RuntimeError, match=f"{sdist_name} must contain LICENSE"):
+        build_backend.build_sdist(str(tmp_path))

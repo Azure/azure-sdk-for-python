@@ -12,11 +12,8 @@ from config.diagnostics import _binding_operation_count
 pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 
 
-@pytest.mark.parametrize("options", [
-    {"availability_strategy": True}, {"initial_headers": {"Accept": "unsupported"}},
-], ids=["availability_strategy", "accept_header"])
-async def test_get_container_throughput_unsupported_input_raises_type_error_async_rust(monkeypatch, options):
-    """Unsupported options raise TypeError before the read.
+async def test_get_container_throughput_unsupported_input_raises_type_error_async_rust(monkeypatch):
+    """availability_strategy raises TypeError before the read.
 
     Nothing reaches the Rust binding or container metadata.
     """
@@ -30,6 +27,6 @@ async def test_get_container_throughput_unsupported_input_raises_type_error_asyn
         monkeypatch.setattr(container, "read", forbidden)
 
         before = _binding_operation_count()
-        with pytest.raises(TypeError, match="container throughput read does not support"):
-            await container.get_throughput(**options)
+        with pytest.raises(TypeError, match="availability_strategy is supported only on read_item"):
+            await container.get_throughput(availability_strategy=True)
         assert _binding_operation_count() == before

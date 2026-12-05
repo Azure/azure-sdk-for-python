@@ -29,7 +29,6 @@ For example, client = CosmosClient(url, credential=key) creates a client
 for one account.
 """
 
-import warnings
 import logging
 from copy import copy, deepcopy
 from typing import TypedDict, Any, Mapping, Optional, Union, Callable, overload, Literal, TYPE_CHECKING
@@ -39,16 +38,22 @@ from azure.core.credentials import TokenCredential
 from azure.core.paging import ItemPaged
 from azure.core.tracing.decorator import distributed_trace
 
-from ._backend.capabilities import reject_removed_options, reject_unsupported_arguments, prepare_operation_kwargs
+from ._backend.capabilities import (
+    reject_removed_options, reject_unsupported_arguments, prepare_operation_kwargs, reject_max_item_count,
+    reject_no_response,
+)
 from ._backend.cosmos_adapter import CosmosAdapter
 from ._backend.credentials import validate_credential
 from ._helpers._removed_attributes import REMOVED_CLIENT_ATTRIBUTES, missing_attribute
 from ._helpers._conditions import IF_MATCH, check_conditions
-from ._helpers._client_context import _HasLastResponseHeaders, CosmosClientContext, ClientOperationDefaults, service_default_headers
+from ._helpers._client_context import (
+    _HasLastResponseHeaders, CosmosClientContext, ClientOperationDefaults, service_default_headers
+)
 from ._utils import _validate_enable_compact_utf8_item_writes, get_user_agent, id_from_properties
 from ._inference_client import InferenceClient, InferenceClientSettings
 from ._inference_service import _InferenceService
 from ._backend.factory import make_adapter
+from ._backend.request_settings import normalize_priority
 from ._backend.transport_settings import validate_client_runtime_settings
 from .runtime import CosmosRuntime
 from ._base import build_options
@@ -59,6 +64,7 @@ from ._constants import _Constants as Constants
 from ._client_lifecycle import unwind_client_construction
 from ._connection_policy import (
     copy_connection_policy,
+    reject_unknown_client_keywords,
     reject_unsupported_connection_options,
     resolve_connection_policy_kwargs,
     resolve_retry_option,
@@ -120,12 +126,6 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
         policy.UseMultipleWriteLocations = kwargs.pop('multiple_write_locations')
 
     # Retry config
-    retry_options = kwargs.pop('retry_options', None)
-    if retry_options is not None:
-        warnings.warn(
-            "'retry_options' has been deprecated and will be removed from the SDK in a future release.",
-            DeprecationWarning
-        )
     retry_options = policy.RetryOptions
     throttle_count = resolve_retry_option(
         kwargs, 'retry_throttle_total', 'retry_total', retry_options.MaxRetryAttemptCount
@@ -184,6 +184,8 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
     :keyword str connection_mode: The connection mode for the client - currently only supports 'Gateway'.
     :keyword int retry_total: Not supported. Passing it raises ``TypeError``, even with ``None``.
         Use ``retry_throttle_total``.
+    :keyword retry_options: Not supported. Passing it raises ``TypeError``, even with ``None``.
+        Use ``retry_throttle_total`` and ``throttle_retry_wait_threshold_seconds``.
     :keyword int retry_throttle_total: Maximum number of retries for a request throttled by the service
         (HTTP 429). Use an integer from 0 to 2**32 - 1; 0 turns these retries off.
     :keyword object connection_retry_policy: Not supported. Passing it raises ``TypeError``, even with
@@ -259,6 +261,8 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         ``False`` or ``None``. The SDK does not add ``AZURE_HTTP_USER_AGENT`` to the user agent.
     :keyword Union[bool, dict[str, Any]] availability_strategy:
         Enables an availability strategy by using cross-region request hedging.
+        Point reads are hedged. For queries and ``read_items``, see those methods for when hedging
+        applies. Writes are not hedged.
         Can be True (use default values: threshold_ms=500),
         False (disable hedging), or a dict with key ``threshold_ms``.
         Default value is False (hedging disabled).
@@ -307,11 +311,13 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         reject_removed_options(kwargs)
         self._url = url
         kwargs = resolve_connection_policy_kwargs(kwargs)
-        if "_backend" in kwargs:
-            raise TypeError("CosmosClient() got an unexpected keyword argument '_backend'")
         reject_unsupported_connection_options(kwargs)
         validate_client_runtime_settings(dict(kwargs, runtime=runtime))
         reject_unsupported_arguments(kwargs, strategy=availability_strategy)
+        reject_unknown_client_keywords(kwargs)
+        # An empty priority means "not set", as it does per call.
+        if "priority" in kwargs:
+            kwargs["priority"] = normalize_priority(kwargs["priority"])
         fault_injection_rules = kwargs.pop("_fault_injection_rules", None)
         kwargs.pop("proxy_allowed", None)
         adapter = make_adapter(
@@ -585,7 +591,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
                 :dedent: 0
                 :caption: Create a database in the Cosmos DB account:
         """
-        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
+        prepare_operation_kwargs(self, kwargs)
         return_properties = kwargs.pop("return_properties", False)
 
         response_hook = kwargs.pop("response_hook", None)
@@ -756,7 +762,7 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         creation requests no shared database throughput; an existing database's
         allocation is never changed.
         """
-        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
+        prepare_operation_kwargs(self, kwargs)
         return_properties = kwargs.pop("return_properties", False)
 
         response_hook = kwargs.pop("response_hook", None)
@@ -839,10 +845,9 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         All settings are keyword-only. ``session_token``, ``populate_query_metrics`` and
         ``no_response`` do not apply to database listing and raise ``TypeError`` when this
         method is called, including explicit ``None`` or ``False`` and equivalent nested
-        options. ``availability_strategy`` applies only to item reads and queries: ``None``
-        or ``False`` counts as not set, and any other value raises ``TypeError``.
+        options. Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
         Removed options such as ``read_timeout`` also
-        raise ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when you fetch the first page.
+        raise ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when this method is called.
         Settings are copied when this method is called. Each pager keeps its own continuation token.
         Each page fetch includes any client setup and empty service pages it needs.
         Synchronous setup and callbacks cannot be interrupted and may outlast the timeout.
@@ -857,7 +862,6 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
-            item_options_supported=False,
         )
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
@@ -926,10 +930,10 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
 
         ``session_token``, ``populate_query_metrics``, ``no_response``, and ``content_type``
         are rejected with ``TypeError`` when this method is called, including explicit
-        ``None``/``False`` and nested equivalents. ``availability_strategy`` applies only to
-        item reads and queries: ``None`` or ``False`` counts as not set, and any other value
-        raises ``TypeError``. Removed options such as ``read_timeout`` also raise ``TypeError`` at
-        call time. Unrecognized keywords raise ``TypeError`` when you fetch the first page.
+        ``None``/``False`` and nested equivalents. Passing ``availability_strategy``, even as ``None``
+        or ``False``, raises ``TypeError``. Removed options such as ``read_timeout`` also raise
+        ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when this
+        method is called.
 
         Each pager owns its continuation. Hook failures do not replay pages; hook
         iteration-stop exceptions become ``RuntimeError``. After a failed
@@ -939,7 +943,6 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
-            item_options_supported=False,
         )
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
@@ -991,7 +994,9 @@ class CosmosClient(_HasLastResponseHeaders):  # pylint: disable=client-accepts-a
         dictionaries are supplied. Conditional request arguments remain supported
         and are validated before dispatch. Unsupported options raise ``TypeError``.
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers, item_options_supported=False)
+        reject_no_response(kwargs, "delete_database")
+        reject_max_item_count(kwargs, "delete_database")
+        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
         validate_obsolete_resource_options(kwargs, "delete_database")
         if throughput_bucket is not None:
             kwargs['throughput_bucket'] = throughput_bucket

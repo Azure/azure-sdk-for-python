@@ -18,8 +18,7 @@ mod transport_error {
     );
 }
 /// Raised when an operation fails and there is no response to return. This does
-/// not mean the request never reached the service backend. The SDK reports it to
-/// the customer app as `ServiceResponseError`.
+/// not by itself mean the request never reached the service backend.
 pub use transport_error::_DriverTransportError;
 
 #[allow(unexpected_cfgs)]

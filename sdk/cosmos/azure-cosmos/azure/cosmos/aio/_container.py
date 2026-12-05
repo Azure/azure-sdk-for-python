@@ -31,7 +31,10 @@ from azure.core.async_paging import AsyncItemPaged
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async  # type: ignore
 
-from .._backend.capabilities import prepare_operation_kwargs
+from .._backend.capabilities import (
+    prepare_operation_kwargs, reject_no_response, validate_get_throughput_options,
+    validate_replace_throughput_options,
+)
 from .._telemetry import BindingAlternatives, RepeatedBinding, delegate_operation, trace_operation_async
 from .. import _utils as utils
 from .._availability_strategy_config import _validate_request_hedging_strategy
@@ -241,7 +244,6 @@ class ContainerProxy(_HasLastResponseHeaders):
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
-            item_options_supported=False,
         )
         validate_obsolete_resource_options(kwargs, "ContainerProxy.read")
         reject_single_read_options(kwargs, "ContainerProxy.read")
@@ -277,7 +279,7 @@ class ContainerProxy(_HasLastResponseHeaders):
     @check_conditions()
     async def create_item(
         self,
-        body: dict[str, Any],
+        body: Mapping[str, Any],
         *,
         indexing_directive: Optional[int] = None,
         enable_automatic_id_generation: bool = False,
@@ -304,7 +306,7 @@ class ContainerProxy(_HasLastResponseHeaders):
         ``max_item_count``, raise ``TypeError`` before any request is sent. This
         also applies to the same options passed in an options dictionary or as headers.
 
-        :param dict[str, str] body: A dict-like object representing the item to create.
+        :param Mapping[str, Any] body: A mapping representing the item to create.
         :keyword indexing_directive: Enumerates the possible values to indicate whether the document should
             be omitted from indexing. Possible values include: 0 for Default, 1 for Exclude, or 2 for Include.
         :paramtype indexing_directive: Union[int, ~azure.cosmos.documents.IndexingDirective]
@@ -337,9 +339,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        retry_write = kwargs.pop("retry_write", None)
-        availability_strategy = kwargs.pop("availability_strategy", None)
-        prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
+        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
         deadline = prepare_create_item_kwargs(kwargs, response_hook=response_hook)
         # Fold the named keyword arguments back into kwargs so the helper
         # receives a single dict.
@@ -349,9 +349,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             initial_headers=initial_headers,
             priority=priority,
             no_response=no_response,
-            retry_write=retry_write,
             throughput_bucket=throughput_bucket,
-            availability_strategy=availability_strategy,
         )
 
         result = await self._get_item_helper().create_item(
@@ -435,7 +433,7 @@ class ContainerProxy(_HasLastResponseHeaders):
                 :name: update_item
         """
         prepare_operation_kwargs(
-            self, kwargs, strategy=availability_strategy, headers=initial_headers,
+            self, kwargs, supports_hedging=True, strategy=availability_strategy, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
         )
         prepare_item_target(kwargs, item)
@@ -514,12 +512,11 @@ class ContainerProxy(_HasLastResponseHeaders):
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :raises TypeError: ``availability_strategy`` was passed with a value other than ``None`` or ``False``.
+        :raises TypeError: ``availability_strategy`` was passed, even as ``None`` or ``False``.
             This option is not supported here.
         :returns: An AsyncItemPaged of items (dicts).
         :rtype: AsyncItemPaged[dict[str, Any]]
         """
-        availability_strategy = kwargs.pop("availability_strategy", None)
         if read_consistency_strategy is not None:
             kwargs["read_consistency_strategy"] = read_consistency_strategy
         if session_token is not None:
@@ -530,8 +527,6 @@ class ContainerProxy(_HasLastResponseHeaders):
             kwargs['priority'] = priority
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
 
         if response_hook is not None:
             kwargs["response_hook"] = response_hook
@@ -553,6 +548,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             excluded_locations: Optional[list[str]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             throughput_bucket: Optional[int] = None,
+            max_integrated_cache_staleness_in_ms: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             **kwargs: Any
     ) -> CosmosList:
@@ -571,7 +567,13 @@ class ContainerProxy(_HasLastResponseHeaders):
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int max_integrated_cache_staleness_in_ms: The oldest cached result, in milliseconds, that the
+            integrated cache may return. It applies only when the request goes through a dedicated gateway with
+            Session or Eventual consistency; a cache miss still reads from the service backend. ``0`` and ``None``
+            send no limit.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
+            Only an item that is the sole requested item in its physical partition is hedged. Items that
+            share a physical partition with other requested items are read together and are not hedged.
             Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
@@ -599,6 +601,8 @@ class ContainerProxy(_HasLastResponseHeaders):
             kwargs['priority'] = priority
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
+        if max_integrated_cache_staleness_in_ms is not None:
+            kwargs["max_integrated_cache_staleness_in_ms"] = max_integrated_cache_staleness_in_ms
         if availability_strategy is not None:
             kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
 
@@ -612,6 +616,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
+            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -642,6 +647,7 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
+        :keyword bool enable_cross_partition_query: Allows execution across partitions.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -680,6 +686,8 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
+            Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
+            ``feed_range``, or with part of a hierarchical partition key are not hedged.
             Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
@@ -711,6 +719,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
+            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
             feed_range: dict[str, Any],
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
@@ -741,6 +750,7 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
+        :keyword bool enable_cross_partition_query: Allows execution across partitions.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword list[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -776,6 +786,8 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
+            Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
+            ``feed_range``, or with part of a hierarchical partition key are not hedged.
             Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
@@ -807,6 +819,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
+            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -836,6 +849,7 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
+        :keyword bool enable_cross_partition_query: Allows execution across partitions.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -870,6 +884,8 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
+            Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
+            ``feed_range``, or with part of a hierarchical partition key are not hedged.
             Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
@@ -900,6 +916,7 @@ class ContainerProxy(_HasLastResponseHeaders):
     def query_items(
         self,
         *args: Any,
+        enable_cross_partition_query: Optional[bool] = None,
         read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> CosmosAsyncItemPaged:
@@ -970,6 +987,8 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
+            Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
+            ``feed_range``, or with part of a hierarchical partition key are not hedged.
             Can be True (use client config if present, otherwise use default values: threshold_ms=500),
             False (disable hedging even if client has it enabled),
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
@@ -994,11 +1013,13 @@ class ContainerProxy(_HasLastResponseHeaders):
                 :caption: Parameterized query to get all products that have been discontinued:
         """
         prepare_operation_kwargs(
-            self, kwargs,
+            self, kwargs, supports_hedging=True,
             read_consistency_strategy=read_consistency_strategy,
         )
         original_positional_arg_names = ["query"]
         utils.add_args_to_kwargs(original_positional_arg_names, args, kwargs)
+        if enable_cross_partition_query is not None:
+            kwargs["enable_cross_partition_query"] = enable_cross_partition_query
         return _query_items(self, kwargs)
 
     @overload
@@ -1169,7 +1190,9 @@ class ContainerProxy(_HasLastResponseHeaders):
         ...
 
     @distributed_trace
-    @check_conditions(hint="To resume a change feed, use continuation with a token returned by query_items_change_feed.")
+    @check_conditions(
+        hint="To resume a change feed, use continuation with a token returned by query_items_change_feed."
+    )
     def query_items_change_feed(  # pylint: disable=unused-argument
             self,
             *,
@@ -1226,7 +1249,7 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword float timeout: Time limit in seconds for one page fetch, including the lookups and
             extra requests the SDK makes for that page.
         :raises TypeError: ``max_integrated_cache_staleness_in_ms`` is passed, even with ``None``,
-            or ``availability_strategy`` is passed with a value other than ``None`` or ``False``.
+            or ``availability_strategy`` is passed, even as ``None`` or ``False``.
             Change-feed calls do not accept these options.
         :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
         :rtype: AsyncItemPaged[dict[str, Any]]
@@ -1282,19 +1305,13 @@ class ContainerProxy(_HasLastResponseHeaders):
             This excluded_location will override existing excluded_locations in client level.
         :raises ValueError: The item has no ``id`` or its ``id`` is an empty string.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item could not be upserted.
-        :raises TypeError: A ``retry_write`` value other than ``None``, or write hedging through
-            ``availability_strategy``, was passed. These options are not supported.
+        :raises TypeError: The body is not a mapping, or ``retry_write`` (even ``None``) or
+            ``availability_strategy`` (even ``None`` or ``False``) was passed.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        retry_write = kwargs.pop("retry_write", None)
-        availability_strategy = kwargs.pop("availability_strategy", None)
-        prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
-        # Upsert sends a body, like create, so the partition key is read out
-        # of that body during the send. It also accepts etag and
-        # match_condition, which narrow it to insert-only or to a replace
-        # guarded by version.
+        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
         merge_upsert_replace_item_kwargs(
             kwargs,
             session_token=session_token,
@@ -1303,9 +1320,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             match_condition=match_condition,
             priority=priority,
             no_response=no_response,
-            retry_write=retry_write,
             throughput_bucket=throughput_bucket,
-            availability_strategy=availability_strategy,
             response_hook=response_hook,
         )
 
@@ -1366,7 +1381,7 @@ class ContainerProxy(_HasLastResponseHeaders):
     async def replace_item(
         self,
         item: Union[str, Mapping[str, Any]],
-        body: dict[str, Any],
+        body: Union[Mapping[str, Any], str, bytes, bytearray],
         *,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
@@ -1384,7 +1399,9 @@ class ContainerProxy(_HasLastResponseHeaders):
 
         :param item: The ID (name) or dict representing item to be replaced.
         :type item: Union[str, dict[str, Any]]
-        :param dict[str, Any] body: A dict representing the item to replace.
+        :param body: A mapping representing the item to replace, or the item already encoded as
+            JSON text in ``str``, ``bytes`` or ``bytearray``.
+        :type body: Union[Mapping[str, Any], str, bytes, bytearray]
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1406,15 +1423,15 @@ class ContainerProxy(_HasLastResponseHeaders):
             This excluded_location will override existing excluded_locations in client level.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The replace operation failed or the item with
             given id does not exist.
-        :raises TypeError: A ``retry_write`` value other than ``None``, or write hedging through
-            ``availability_strategy``, was passed. These options are not supported.
+        :raises TypeError: The body is not a mapping or a JSON object encoded as ``str``, ``bytes``
+            or ``bytearray``, or ``retry_write`` (even ``None``) or ``availability_strategy``
+            (even ``None`` or ``False``) was passed.
+        :raises ValueError: An encoded body is not valid JSON or is not a JSON object.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        retry_write = kwargs.pop("retry_write", None)
-        availability_strategy = kwargs.pop("availability_strategy", None)
-        prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
+        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
         prepare_item_target(kwargs, item)
         item_id = item if isinstance(item, str) else None
         merge_upsert_replace_item_kwargs(
@@ -1425,9 +1442,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             match_condition=match_condition,
             priority=priority,
             no_response=no_response,
-            retry_write=retry_write,
             throughput_bucket=throughput_bucket,
-            availability_strategy=availability_strategy,
             response_hook=response_hook,
         )
 
@@ -1492,15 +1507,13 @@ class ContainerProxy(_HasLastResponseHeaders):
             This excluded_location will override existing excluded_locations in client level.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The patch operations failed or the item with
             given id does not exist.
-        :raises TypeError: A ``retry_write`` value other than ``None``, or write hedging through
-            ``availability_strategy``, was passed. These options are not supported.
+        :raises TypeError: ``retry_write`` (even ``None``), or ``availability_strategy`` (even ``None``
+            or ``False``) was passed.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        retry_write = kwargs.pop("retry_write", None)
-        availability_strategy = kwargs.pop("availability_strategy", None)
-        prepare_operation_kwargs(self, kwargs, strategy=availability_strategy)
+        prepare_operation_kwargs(self, kwargs)
         # Fold the named keyword arguments into kwargs, then hand off.
         merge_patch_item_explicit_kwargs(
             kwargs,
@@ -1509,9 +1522,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             match_condition=match_condition,
             priority=priority,
             no_response=no_response,
-            retry_write=retry_write,
             throughput_bucket=throughput_bucket,
-            availability_strategy=availability_strategy,
             response_hook=response_hook,
         )
 
@@ -1571,16 +1582,15 @@ class ContainerProxy(_HasLastResponseHeaders):
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :raises TypeError: An option is not supported for delete, such as a ``retry_write`` value other than
-            ``None`` or write hedging through ``availability_strategy``.
+        :raises TypeError: An option is not supported for delete, such as ``retry_write`` (even ``None``)
+            or ``availability_strategy`` (even ``None`` or ``False``).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The item wasn't deleted successfully.
         :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The item does not exist in the container.
         :return: None after the item is deleted.
         :rtype: None
         """
-        retry_write = kwargs.pop("retry_write", None)
-        availability_strategy = kwargs.pop("availability_strategy", None)
-        prepare_operation_kwargs(self, kwargs, strategy=availability_strategy, headers=initial_headers)
+        reject_no_response(kwargs, "delete_item")
+        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
         merge_delete_item_explicit_kwargs(
             kwargs,
             session_token=session_token,
@@ -1588,9 +1598,7 @@ class ContainerProxy(_HasLastResponseHeaders):
             etag=etag,
             match_condition=match_condition,
             priority=priority,
-            retry_write=retry_write,
             throughput_bucket=throughput_bucket,
-            availability_strategy=availability_strategy,
             response_hook=response_hook,
         )
 
@@ -1619,7 +1627,6 @@ class ContainerProxy(_HasLastResponseHeaders):
             self,
             *,
             response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = None,
-            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any
     ) -> ThroughputProperties:
         """Get the ThroughputProperties object for this container.
@@ -1632,7 +1639,6 @@ class ContainerProxy(_HasLastResponseHeaders):
         The result retains the final offer-response headers; callback changes do
         not change the returned throughput or the customer app's input options.
 
-        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[dict[str, str], list[dict[str, Any]]], None]
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
@@ -1642,15 +1648,14 @@ class ContainerProxy(_HasLastResponseHeaders):
         :returns: ThroughputProperties for the container.
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
-        prepare_operation_kwargs(
-            self, kwargs,
-            read_consistency_strategy=read_consistency_strategy,
-            item_options_supported=False,
-        )
+        validate_get_throughput_options(kwargs)
+        prepare_operation_kwargs(self, kwargs)
 
         async def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):
-                return await self._get_properties() if deadline is None else await self._get_properties(deadline=deadline)
+                if deadline is None:
+                    return await self._get_properties()
+                return await self._get_properties(deadline=deadline)
 
         async def refresh_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):
@@ -1698,13 +1703,15 @@ class ContainerProxy(_HasLastResponseHeaders):
         :paramtype response_hook: Callable[[Mapping[str, Any], CosmosDict], None]
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
             or the throughput properties could not be updated.
-        :raises TypeError: A request option is unsupported, or the response hook or an
-            options dictionary is invalid.
-        :raises ValueError: Manual and autoscale settings were supplied together.
+        :raises TypeError: A request option is unsupported, such as `priority` or `throughput_bucket`,
+            or the response hook or an options dictionary is invalid.
+        :raises ValueError: Manual and autoscale settings were combined or do not match the existing throughput mode,
+            or neither a manual value nor a maximum autoscale throughput was set.
         :returns: ThroughputProperties for the container, updated with new throughput.
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
-        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
+        validate_replace_throughput_options(kwargs)
+        prepare_operation_kwargs(self, kwargs)
 
         async def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):
@@ -1775,6 +1782,7 @@ class ContainerProxy(_HasLastResponseHeaders):
         session_token: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
+        response_hook: Optional[Callable[[Mapping[str, str], list[dict[str, Any]]], None]] = None,
         **kwargs: Any
     ) -> CosmosList:
         """ Executes the transactional batch for the specified partition key.
@@ -1791,18 +1799,18 @@ class ContainerProxy(_HasLastResponseHeaders):
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Callable response_hook: A synchronous callback that receives the headers and results of a successful batch.
+        :keyword Callable response_hook: A synchronous callback that receives the headers and results of a
+            successful batch.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :raises TypeError: A ``retry_write`` value other than ``None``, or write hedging through
-            ``availability_strategy``, was passed. These options are not supported.
+        :raises TypeError: A create, upsert or replace body is not a mapping, or ``retry_write``
+            (even ``None``) or ``availability_strategy`` (even ``None`` or ``False``) was passed.
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
-        retry_write = kwargs.pop("retry_write", None)
-        availability_strategy = kwargs.pop("availability_strategy", None)
-        prepare_operation_kwargs(self, kwargs, strategy=availability_strategy)
+        reject_no_response(kwargs, "execute_item_batch")
+        prepare_operation_kwargs(self, kwargs)
         etag = kwargs.get('etag')
         if etag is not None:
             warnings.warn(
@@ -1822,10 +1830,8 @@ class ContainerProxy(_HasLastResponseHeaders):
             kwargs['priority'] = priority
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
-        if retry_write is not None:
-            kwargs[Constants.Kwargs.RETRY_WRITE] = retry_write
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
+        if response_hook is not None:
+            kwargs["response_hook"] = response_hook
         return await execute_batch_async(self, batch_operations, partition_key, kwargs)
 
     @distributed_trace
@@ -1904,9 +1910,8 @@ class ContainerProxy(_HasLastResponseHeaders):
         :returns: A session token, possibly containing comma-separated partition token segments.
         :rtype: str
         :raises TypeError: An argument or pair contains an incorrect value type.
-        :raises ValueError: A range or overlapping token is malformed or unsupported, or no range overlaps.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Supplied vector token values cannot be merged.
-            This failure is local; no service request is made.
+        :raises ValueError: A range or overlapping token is malformed or unsupported, no range overlaps,
+            or vector tokens of the same version have different region IDs.
         """
         return get_latest_session_token(feed_ranges_to_session_tokens, target_feed_range)
 

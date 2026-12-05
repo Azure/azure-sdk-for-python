@@ -12,8 +12,13 @@
   To read account settings, use `CosmosDBManagementClient.database_accounts.get`
   from `azure-mgmt-cosmosdb`, which returns `DatabaseAccountGetResults`.
 * Both clients reject `resource_token_expiry_seconds` at construction, including `None`.
-* `create_container` and `replace_container` now reject non-`None` `retry_write`
-  values instead of ignoring them, including values in either options dictionary.
+* Passing `retry_write` raises `TypeError`, even when its value is `None`.
+  Omit it from calls, `request_options`, and `feed_options`. The SDK controls write retries.
+* Only `read_item`, `read_items`, and `query_items` accept a per-call `availability_strategy`.
+  On other operations, omit it rather than passing `None` or `False`. The client-wide setting is unchanged.
+  `query_items` is hedged only with a complete `partition_key`. `read_items` hedges only an item that is the
+  sole requested item in its physical partition. Previously, every read request could be hedged, including
+  each partition of a cross-partition query.
 * Both clients reject a non-`None` `connection_policy.ConnectionRetryConfiguration`.
   The synchronous client previously ignored it.
 * Database listing, querying, creation, and get-or-create now reject `sessionToken`
@@ -27,7 +32,14 @@
   account-default behavior. `LatestCommitted` is a regional read, not a
   replacement for `BoundedStaleness`. This change does not affect writes.
 * Retired the Python per-partition circuit breaker and its environment variables. The Rust driver's circuit breaker and per-partition automatic failover are unaffected.
-* `delete_all_items_by_partition_key` is temporarily unavailable on synchronous and asynchronous container clients.
+* In `execute_item_batch`, `if_match_etag` set to `None` raises `TypeError`. Previously the entry ran without
+  an ETag check. To run an entry without a condition, leave out `if_match_etag`.
+* `replace_throughput` raises `ValueError` when `ThroughputProperties` sets neither `offer_throughput` nor
+  `auto_scale_max_throughput`, including when it sets only `auto_scale_increment_percent`.
+  Previously the call reported success without changing the throughput.
+* Both clients reject `retry_options`, even when its value is `None`. The synchronous client previously
+  accepted it with a warning and ignored its values. Use `retry_throttle_total` and
+  `throttle_retry_wait_threshold_seconds`.
 
 #### Bugs Fixed
 

@@ -345,24 +345,27 @@ def _replace_throughput(
     :param new_throughput_properties: The offer to update.
     :type new_throughput_properties: dict[str, Any]
     :raises TypeError: ``throughput`` is not an int or ``ThroughputProperties``.
+    :raises ValueError: The replacement does not match the existing throughput mode.
     """
-    if isinstance(throughput, int):
-        new_throughput_properties["content"]["offerThroughput"] = throughput
-    else:
-        try:
-            max_throughput = throughput.auto_scale_max_throughput
-            increment_percent = throughput.auto_scale_increment_percent
-            if max_throughput is not None:
-                new_throughput_properties['content']['offerAutopilotSettings']['maxThroughput'] = max_throughput
-                if increment_percent is not None:
-                    policy = new_throughput_properties['content']['offerAutopilotSettings'].setdefault(
-                        'autoUpgradePolicy', {}
-                    ).setdefault('throughputPolicy', {})
-                    policy['incrementPercent'] = increment_percent
-            if throughput.offer_throughput:
-                new_throughput_properties["content"]["offerThroughput"] = throughput.offer_throughput
-        except AttributeError as e:
-            raise TypeError("offer_throughput must be int or an instance of ThroughputProperties") from e
+    content = new_throughput_properties["content"]
+    autoscale = content.get("offerAutopilotSettings")
+    if not isinstance(throughput, (int, ThroughputProperties)):
+        raise TypeError("offer_throughput must be int or an instance of ThroughputProperties")
+    manual = throughput if isinstance(throughput, int) else throughput.offer_throughput
+    if manual is not None:
+        if autoscale:
+            raise ValueError("This resource uses autoscale throughput. Set auto_scale_max_throughput instead.")
+        content["offerThroughput"] = manual
+    elif isinstance(throughput, ThroughputProperties):
+        maximum = throughput.auto_scale_max_throughput
+        increment = throughput.auto_scale_increment_percent
+        if not autoscale and (maximum is not None or increment is not None):
+            raise ValueError("This resource uses manual throughput. Pass a manual RU/s value instead.")
+        if maximum is not None:
+            autoscale["maxThroughput"] = maximum
+            if increment is not None:
+                policy = autoscale.setdefault("autoUpgradePolicy", {}).setdefault("throughputPolicy", {})
+                policy["incrementPercent"] = increment
 
 
 def _format_batch_operations(
@@ -373,7 +376,8 @@ def _format_batch_operations(
     Each operation is ``(type, args)`` or ``(type, args, options)``. Create,
     upsert, read and delete take one argument; replace and patch take two.
     Each entry reads its own copy of the options, so entries can share a dictionary.
-    An entry may set ``if_match_etag`` or ``if_none_match_etag``, but not both.
+    Only upsert, replace, patch and delete entries accept ``if_match_etag``; the
+    service backend ignores other conditions inside a batch, so they are rejected.
     Only patch operations accept ``filter_predicate``.
 
     :param operations: The batch operations.
@@ -382,8 +386,10 @@ def _format_batch_operations(
     :rtype: list[dict[str, Any]]
     :raises ValueError: A batch entry is missing its type or argument tuple, contains more than three fields,
         names an unknown operation, has the wrong number of arguments, or has an empty ETag.
-    :raises TypeError: An operation name is not a string, a batch entry contains an option not supported
-        by that operation, sets both ETag options, or has an ETag that is not a string.
+    :raises TypeError: An operation name is not a string, a create, upsert or replace body is not a
+        mapping, a batch entry contains an option not supported
+        by that operation (including ``if_none_match_etag`` on any entry and ``if_match_etag`` on create
+        or read), or has an ETag that is not a string, including ``None``.
     """
     final_operations = []
     for index, batch_operation in enumerate(operations):
@@ -418,24 +424,42 @@ def _format_batch_operations(
         else:
             raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 
+        if name in ("create", "upsert", "replace"):
+            if not isinstance(operation["resourceBody"], Mapping):
+                raise TypeError(f"{name} body at batch index {index} must be a mapping.")
+            operation["resourceBody"] = dict(operation["resourceBody"])
+
+        # The service backend ignores these conditions inside a batch, so an entry
+        # the app meant to protect would run unchecked.
+        if "if_none_match_etag" in kwargs:
+            raise TypeError(
+                f"if_none_match_etag is not supported at batch index {index}: the service does not check it "
+                "inside a batch. Remove it."
+            )
+        if name in ("create", "read") and "if_match_etag" in kwargs:
+            raise TypeError(
+                f"if_match_etag is not supported on {name} at batch index {index}: the service does not check it "
+                "there. Use it only on upsert, replace, patch or delete entries."
+            )
+        has_if_match_etag = "if_match_etag" in kwargs
         if_match_etag = kwargs.pop("if_match_etag", None)
-        if_none_match_etag = kwargs.pop("if_none_match_etag", None)
         if kwargs:
             raise TypeError(f"Unsupported option {next(iter(kwargs))!r} for {name} at batch index {index}.")
-        if if_match_etag is not None and if_none_match_etag is not None:
+        # An entry the app meant to protect must not run without its condition.
+        # None often comes from item.get("_etag") on an item with no ETag.
+        if has_if_match_etag and if_match_etag is None:
             raise TypeError(
-                f"Batch index {index} cannot use if_match_etag and if_none_match_etag together; give one condition."
+                f"if_match_etag at batch index {index} is None. Pass the item's ETag, "
+                "or remove if_match_etag to run the entry without a condition."
             )
-        for option, etag in (("if_match_etag", if_match_etag), ("if_none_match_etag", if_none_match_etag)):
-            # An entry the app meant to protect must not run without its condition.
-            if etag is not None and not isinstance(etag, str):
-                raise TypeError(f"{option} at batch index {index} must be a string, not {type(etag).__name__}.")
-            if etag is not None and not etag.strip():
-                raise ValueError(f"{option} at batch index {index} cannot be empty.")
+        if if_match_etag is not None and not isinstance(if_match_etag, str):
+            raise TypeError(
+                f"if_match_etag at batch index {index} must be a string, not {type(if_match_etag).__name__}."
+            )
+        if if_match_etag is not None and not if_match_etag.strip():
+            raise ValueError(f"if_match_etag at batch index {index} cannot be empty.")
         if if_match_etag is not None:
             operation["ifMatch"] = if_match_etag
-        elif if_none_match_etag is not None:
-            operation["ifNoneMatch"] = if_none_match_etag
 
         final_operations.append(operation)
 

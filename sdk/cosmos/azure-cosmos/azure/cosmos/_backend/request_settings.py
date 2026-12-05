@@ -22,15 +22,51 @@ def validate_utf8_decoding_mode(value: Optional[str]) -> None:
             raise ValueError("utf8_decoding_mode must be 'Strict' or 'Lossy'.")
 
 
+def normalize_priority(value: Any) -> Any:
+    """Return "High" or "Low" for any capitalization of high or low.
+
+    v4 sent the value unchanged, and the service backend accepted any
+    capitalization; the Rust driver accepts only "High" and "Low". None and ""
+    are returned unchanged because both mean "not set". Nothing is trimmed.
+
+    :param Any value: The priority given by the customer app.
+    :return: The canonical priority, or the unset value given.
+    :rtype: str or None
+    :raises TypeError: The value is not a str.
+    :raises ValueError: The value is not high or low in any capitalization.
+    """
+    if value is None or value == "":
+        return value
+    # pylint: disable-next=unidiomatic-typecheck
+    if type(value) is str:
+        value = {"high": "High", "low": "Low"}.get(value.lower(), value)
+    validate_priority(value)
+    return value
+
+
+def validate_priority(value: Any) -> None:
+    # Used for both per-call priority and the client default.
+    if value is not None:
+        # Only an exact str is accepted; subclasses are rejected.
+        if type(value) is not str:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError("priority must be a string or None.")
+        if value not in ("High", "Low"):
+            raise ValueError("priority must be 'High' or 'Low'.")
+
+
 _TRIGGER_ERROR = "{} is not supported: triggers are excluded from this SDK."
 
 
-def reject_unsupported_header(name: str) -> None:
+def reject_unsupported_header(name: str, *, supports_read_consistency: bool = True) -> None:
     if name.lower() in ("x-ms-consistency-level", "x-ms-cosmos-read-consistency-strategy"):
+        if not supports_read_consistency:
+            raise TypeError(f"Omit {name}; this operation has no per-call replacement.")
         raise TypeError(f"{name} is not supported; use read_consistency_strategy instead.")
     if name.lower() in (
         "x-ms-documentdb-pre-trigger-include",
         "x-ms-documentdb-post-trigger-include",
+        "x-ms-documentdb-pre-trigger-exclude",
+        "x-ms-documentdb-post-trigger-exclude",
     ):
         raise TypeError(_TRIGGER_ERROR.format(name))
 
@@ -187,16 +223,14 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
     resource: ResourceSettings = field(default_factory=ResourceSettings)
 
     def __post_init__(self) -> None:
-        if self.priority is not None:
-            # Only an exact str is accepted; subclasses are rejected.
-            if type(self.priority) is not str:  # pylint: disable=unidiomatic-typecheck
-                raise TypeError("priority must be a string or None.")
-            if self.priority not in ("High", "Low"):
-                raise ValueError("priority must be 'High' or 'Low'.")
+        validate_priority(self.priority)
         self._check_type("throughput_bucket", self.throughput_bucket, int)
         self._check_type("activity_id", self.activity_id, str)
         self._check_type("correlated_activity_id", self.correlated_activity_id, str)
-        self._check_type("session_token", self.session_token, str)
+        # Name the public option, not this internal class, since callers pass it directly.
+        # pylint: disable-next=unidiomatic-typecheck
+        if self.session_token is not None and type(self.session_token) is not str:
+            raise TypeError(f"session_token must be a string, not {type(self.session_token).__name__}.")
         self._check_type("no_response", self.no_response, bool)
         self._check_strings("excluded_locations", self.excluded_locations)
         if self.hedging is not None and not isinstance(self.hedging, HedgingSettings):

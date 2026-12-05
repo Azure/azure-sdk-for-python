@@ -26,13 +26,15 @@ import pytest
 
 from azure.cosmos._helpers import _document, _item_prep
 from azure.cosmos._helpers._document import SerializedDocument, serialize_document
-from azure.cosmos._helpers._client_context import ClientOperationDefaults
+from azure.cosmos._helpers._client_context import ClientOperationDefaults, CosmosClientContext
 from azure.cosmos._helpers._item_operations import (
     ItemHelper,
     build_item_request,
     normalize_item_arguments,
 )
+from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.aio._helpers._item_operations import AsyncItemHelper
+from azure.cosmos.container import ContainerProxy
 from common.test_connection_free_items_unit import AsyncFakeSender, FakeSender
 
 from common.request_preparation import call_item_helper
@@ -458,22 +460,72 @@ def test_invalid_json_fails_before_sending_rust(operation, async_mode, circular)
 
 
 @pytest.mark.parametrize(
-    "body", [b'{"id":"body"}', bytearray(b'{"id":"body"}'), '{"id":"body"}', None]
+    "body", [b'{"id":"body"}', bytearray(b'{"id":"body"}'), '{"id":"body"}']
 )
 def test_replacement_keeps_existing_preencoded_body_support_rust(body):
-    """A body that is already encoded is passed along untouched, and nothing at all becomes
-    empty bytes.
+    """A body that is already encoded is passed along untouched.
 
     Some callers hand over bytes they encoded themselves, as raw bytes, as a writable
     byte buffer, or as text. All three must arrive as the same bytes: encoding text that
     is already JSON would wrap it in quotes and turn a real item into a string.
 
-    Passing nothing sends an empty body rather than failing. The identifier still comes
-    from the call in every case, since there may be no body to read one from.
+    The identifier comes from the call, since an encoded body is not read for one.
     """
     args, options = normalize_item_arguments(
         "replace_item", arguments("replace_item", body)
     )
     prepared = build_item_request("replace_item", args, options, ClientOperationDefaults())
     assert prepared.item_id == "target"
-    assert prepared.body_bytes == (b"" if body is None else b'{"id":"body"}')
+    assert prepared.body_bytes == b'{"id":"body"}'
+
+
+WRONG_BODY_TYPES = {
+    "create_item": [[1, 2], (1,), 5, None, '{"id":"x"}', b'{"id":"x"}', bytearray(b"{}")],
+    "upsert_item": [[1, 2], (1,), 5, None, '{"id":"x"}', b'{"id":"x"}', bytearray(b"{}")],
+    "replace_item": [[1, 2], (1,), 5, None, 1.5],
+}
+WRONG_BODY_MESSAGES = {
+    "create_item": "create_item body must be a mapping.",
+    "upsert_item": "upsert_item body must be a mapping.",
+    "replace_item": (
+        "replace_item body must be a mapping, or a JSON object encoded as str, bytes or bytearray."
+    ),
+}
+WRONG_BODY_CASES = [
+    (operation, body) for operation, bodies in WRONG_BODY_TYPES.items() for body in bodies
+]
+
+
+@pytest.mark.parametrize("async_mode", [False, True])
+@pytest.mark.parametrize("operation, body", WRONG_BODY_CASES)
+def test_wrong_body_type_raises_type_error_before_sending_rust(operation, body, async_mode):
+    """Each write rejects a body of the wrong type with ``TypeError`` before sending.
+
+    Only replace accepts encoded JSON text, so text and bytes are wrong for create
+    and upsert but not for replace.
+    """
+    sender = AsyncFakeSender() if async_mode else FakeSender()
+    helper = (AsyncItemHelper if async_mode else ItemHelper)(sender)
+    with pytest.raises(TypeError) as error:
+        result = call_item_helper(helper, operation, **arguments(operation, body))
+        if async_mode:
+            asyncio.run(result)
+    assert str(error.value) == WRONG_BODY_MESSAGES[operation]
+    assert sender.events == []
+
+
+@pytest.mark.parametrize("async_mode", [False, True])
+@pytest.mark.parametrize("operation", DOCUMENT_WRITES)
+def test_public_write_with_list_body_raises_type_error_before_sending_rust(operation, async_mode):
+    """The container methods give the same error as the helper they call."""
+    sender = AsyncFakeSender() if async_mode else FakeSender()
+    proxy = (AsyncContainerProxy if async_mode else ContainerProxy)(
+        None, "dbs/d", "c", _client_context=CosmosClientContext(sender)
+    )
+    call = getattr(proxy, operation)
+    with pytest.raises(TypeError) as error:
+        result = call("x", [1, 2]) if operation == "replace_item" else call([1, 2])
+        if async_mode:
+            asyncio.run(result)
+    assert str(error.value) == WRONG_BODY_MESSAGES[operation]
+    assert sender.events == []

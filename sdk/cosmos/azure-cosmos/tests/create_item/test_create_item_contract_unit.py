@@ -242,7 +242,9 @@ def test_inapplicable_create_options_fail_before_sending_rust(
     options = {key: value}
     kwargs = options if source == "keyword" else {source: options}
     hook = MagicMock()
-    with pytest.raises(TypeError, match=key):
+    # The query-metrics error names the keyword, wherever the option was passed.
+    expected = name if name == "populate_query_metrics" else key
+    with pytest.raises(TypeError, match=expected):
         point_create.call({"id": "order-42"}, response_hook=hook, **kwargs)
     assert options == {key: value}
     assert point_create.events == []
@@ -335,7 +337,7 @@ def test_supported_create_request_and_telemetry_options_still_send_rust(point_cr
     options = {"priorityLevel": "Low"}
     result = point_create.call(
         {"id": "order-42"}, request_options=options, priority="High",
-        timeout=5, connection_timeout=None, response_hook=hook,
+        timeout=5, response_hook=hook,
         excluded_locations=["East US"], initial_headers={"x-ms-custom": "value"},
         tracing_options={"enabled": False}, tracing_attributes={"test": "create"},
         logger=logging.getLogger(__name__), logging_enable=False,
@@ -355,6 +357,7 @@ def test_supported_create_request_and_telemetry_options_still_send_rust(point_cr
     "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
 )
 @pytest.mark.parametrize("name,internal,value", [
+    ("retry_write", "retry_write", None),
     ("retry_write", "retry_write", 0),
     ("retry_write", "retry_write", False),
     ("retry_write", "retry_write", 1),
@@ -362,9 +365,12 @@ def test_supported_create_request_and_telemetry_options_still_send_rust(point_cr
     ("connection_timeout", "connection_timeout", False),
     ("connection_timeout", "connection_timeout", 2),
     ("availability_strategy", "availabilityStrategy", True),
+    ("availability_strategy", "availabilityStrategy", None),
+    ("availability_strategy", "availabilityStrategy", False),
     ("availability_strategy", "availabilityStrategy", {}),
     ("availability_strategy", "availabilityStrategy", {"threshold_ms": 100}),
-    ("availability_strategy", "availability_strategy", True),
+    ("availability_strategy", "availability_strategy", None),
+    ("availability_strategy", "availability_strategy", False),
 ])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 def test_unsupported_create_settings_raise_type_error_before_sending_rust(
@@ -389,22 +395,15 @@ def test_unsupported_create_settings_raise_type_error_before_sending_rust(
 @pytest.mark.parametrize(
     "point_read", [(False, True), (True, True)], ids=["sync-rust", "async-rust"], indirect=True
 )
-@pytest.mark.parametrize("strategy", [None, False])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_create_without_unsupported_overrides_still_sends_rust(point_create, strategy, source):
-    """The same settings are accepted when left empty (``None``, or ``False`` for
-    ``availability_strategy``), and custom headers still reach the request.
-    """
-    options = {"retry_write": None}
+def test_create_without_unsupported_overrides_still_sends_rust(point_create, source):
+    """Without write overrides, custom headers still reach the request."""
     if source == "keyword":
-        options.update(
-            connection_timeout=None, availability_strategy=strategy,
-            initial_headers={"x-ms-custom": "value"},
-        )
-        kwargs = options
+        kwargs = {
+            "initial_headers": {"x-ms-custom": "value"},
+        }
     else:
-        options.update(availabilityStrategy=strategy, initialHeaders={"x-ms-custom": "value"})
-        kwargs = {source: options}
+        kwargs = {source: {"initialHeaders": {"x-ms-custom": "value"}}}
     assert point_create.call({"id": "order-42"}, **kwargs)["id"] == "order-42"
     assert point_create.compiled_calls == 1
     assert wire_headers(point_create.prepared)["x-ms-custom"] == "value"

@@ -373,7 +373,7 @@ publishes it to learn.microsoft.com (`eng\common\scripts\Package-Properties.ps1`
 and `Update-DocsMsMetadata.ps1`).
 
 So `README.md` contains customer information only. Building and testing the
-SDK is described in `docs\local_development.md`. `README.md` does not link to
+SDK is described in `CONTRIBUTING.md`. `README.md` does not link to
 it yet. The link pointed to the guide on `main`, where it does not exist
 until this branch merges, so the pipeline's link check reported it as broken.
 
@@ -381,7 +381,7 @@ We considered two other layouts:
 
 | Layout | Why we did not use it |
 |---|---|
-| Keep the build and test steps in `README.md` | Customers install a prebuilt wheel. They would still read steps they never need, such as installing the Microsoft Rust toolchain |
+| Keep the build and test steps in `README.md` | Customers install a prebuilt wheel. They would still read steps they never need, such as installing Rust |
 | Keep `README.md` for developers and point `readme` at a separate customer file | Fixes PyPI only. learn.microsoft.com would still publish the developer steps from `README.md` |
 
 For example, an Alpha Bank developer who looks up `azure-cosmos` on PyPI or
@@ -506,6 +506,7 @@ The relevant files are inside the package source directory:
 | `azure_cosmos_rust\Cargo.toml` | "What is our Python-facing Rust binding, and what does it need to build?" |
 | `Cargo.lock` | "Which exact dependency versions and sources have been selected?" |
 | `rust-toolchain.toml` | "Which Rust build tools should this checkout use by default?" |
+| `ms-rust-toolchain.toml` | "Which Rust build tools should the pipeline use for official wheels?" |
 
 There are two files named `Cargo.toml`, but they do not have the same job.
 
@@ -726,20 +727,47 @@ Our `rust-toolchain.toml` currently contains:
 
 ```toml
 [toolchain]
+channel = "1.97"
+profile = "minimal"
+components = ["clippy"]
+```
+
+The `channel` selects the default toolchain for this checkout. `1.97` is the
+public Rust release. **rustup**, the public toolchain manager, reads this
+file and downloads that release automatically, so anyone can build from a
+checkout without Microsoft access.
+
+Official wheels are built with Microsoft's own build of the same Rust
+release. A second file, `ms-rust-toolchain.toml`, selects it:
+
+```toml
+[toolchain]
 channel = "ms-prod-1.97"
 profile = "minimal"
 components = ["clippy"]
 ```
 
-The `channel` selects the default toolchain for this prototype.
 `ms-prod-1.97` is an internal Microsoft toolchain channel. It requires
-**msrustup**, Microsoft's internal toolchain manager. The public toolchain
-manager, **rustup**, cannot resolve this internal channel.
+**msrustup**, Microsoft's internal toolchain manager; public rustup cannot
+resolve it. Rust tools never read `ms-rust-toolchain.toml` on their own.
+Before the pipeline installs Rust, it copies this file over
+`rust-toolchain.toml`, so every later step in that job uses the Microsoft
+compiler. Section 12 shows where that happens.
 
-The file records the choice; developer environments and pipeline machines
-still need the installation setup and access. The channel is not an immutable
-compiler patch-version pin, so release builds must also record the actual
-toolchain used.
+| File | Who uses it |
+|---|---|
+| `rust-toolchain.toml` | Anyone building from a checkout |
+| `ms-rust-toolchain.toml` | The pipeline, for official wheels |
+
+The two files must stay in step with `rust-version` in `Cargo.toml`. A unit
+test checks that `ms-rust-toolchain.toml` names that version, and that
+`rust-toolchain.toml` either names the same public version with the same
+other settings or, in an official build after the copy, matches
+`ms-rust-toolchain.toml` exactly.
+
+Each file records a choice; machines still need the matching installation
+setup and access. The channel is not an immutable compiler patch-version
+pin, so release builds must also record the actual toolchain used.
 
 `profile = "minimal"` requests basic compilation components rather than
 additional tools and documentation. **It does not mean "produce a smaller
@@ -763,15 +791,15 @@ The binding inherits that value. It answers a different question:
 | Setting | Meaning |
 |---|---|
 | `rust-version = "1.97"` | "This project declares Rust 1.97 as its minimum supported compiler." |
-| `channel = "ms-prod-1.97"` | "Use this selected toolchain by default for our current builds." |
+| `channel = "1.97"` | "Use this selected toolchain by default for builds from this checkout." |
 
 **Declaring a minimum does not install or select that compiler.**
 
 A declared minimum is only true if something builds with it. CI builds only
 with the selected toolchain, so `rust-version` names that same version. An
 older minimum would be an untested promise; the pinned driver already needs
-Rust 1.88. A unit test fails if the two versions drift apart, so update both
-together.
+Rust 1.88. A unit test fails if `rust-version` and the two toolchain files
+drift apart, so update all three together.
 
 The distinction to retain is:
 
@@ -783,7 +811,10 @@ Cargo.lock
     -> the exact dependencies selected
 
 rust-toolchain.toml
-    -> the build tools selected
+    -> the build tools selected for a checkout
+
+ms-rust-toolchain.toml
+    -> the build tools the pipeline selects for official wheels
 
 rust-version
     -> the minimum compiler compatibility we declare
@@ -997,25 +1028,43 @@ maturin develop --release
 This makes the SDK available in the developer's active Python environment.
 It is not the process for collecting release wheels.
 
-### Install the Microsoft Rust toolchain on a developer machine
+<a id="install-the-microsoft-rust-toolchain-on-a-developer-machine"></a>
+
+### Install Rust on a developer machine
 
 Before `maturin develop` can compile anything, the SDK developer's machine
 needs the Rust build tools that `rust-toolchain.toml` selects.
 [Section 5](#5-files-that-control-the-rust-build) explains that this file
-selects `ms-prod-1.97`, a Microsoft toolchain that only **msrustup** can
-install.
+selects public Rust 1.97.
 
-Suppose the SDK developer already has public Rust installed through `rustup`.
-They run `cargo -V` in `sdk\cosmos\azure-cosmos`, and the command stops:
+Install **rustup**, the public toolchain manager, from
+[rustup.rs](https://rustup.rs). Then, in `sdk\cosmos\azure-cosmos`, run:
 
-```text
-error: custom toolchain 'ms-prod-1.97' specified in override file
-'...\sdk\cosmos\azure-cosmos\rust-toolchain.toml' is not installed
+```powershell
+cargo -V
 ```
 
-Public Rust is present, but the selected Microsoft toolchain is not.
+The first time, rustup reads `rust-toolchain.toml`, downloads Rust 1.97 and
+clippy, and then prints the version:
 
-### Why the developer cannot use the pipeline's installer
+```text
+cargo 1.97.1 (c980f4866 2026-06-30)
+```
+
+No sign-in or internal feed is involved. The Rust driver comes from GitHub,
+and every other Rust library comes from crates.io, the public site for Rust
+libraries.
+
+If `msrustup` is already installed, as described below, its copy of `cargo`
+runs first. It reads the same file and starts the same public Rust 1.97, so
+nothing changes for an ordinary build.
+
+### Match the official compiler (Microsoft developers only)
+
+Official wheels are built with `ms-prod-1.97`, Microsoft's own build of
+Rust 1.97 ([section 5](#rust-toolchaintoml-selecting-the-build-tools)).
+Most changes do not need it. Use it only to reproduce a problem that appears
+in an official build but not in a build with public Rust.
 
 The pipeline installs the toolchain with an Azure DevOps step named
 `RustInstaller@1`, described in
@@ -1028,7 +1077,7 @@ route, and the header of `scripts\install-msrustup.sh` names it:
 > pipeline and the Rust installer pipeline task."
 
 **Installation therefore has two parts: the script downloads `msrustup`, then
-`msrustup` downloads the toolchain that `rust-toolchain.toml` selects.**
+`msrustup` downloads `ms-prod-1.97`.**
 
 ### What the script needs
 
@@ -1078,7 +1127,7 @@ The script can also use `MSRUSTUP_PAT`, a personal access token created in
 Azure DevOps, or the `azureauth` sign-in tool if either is available instead.
 
 Then, from the same PowerShell window and the package directory, download
-`msrustup` and install the selected toolchain:
+`msrustup` and install the Microsoft toolchain:
 
 ```powershell
 $bootstrap = "$env:USERPROFILE\.msrustup\bootstrap"
@@ -1086,13 +1135,13 @@ New-Item -ItemType Directory -Force $bootstrap | Out-Null
 Copy-Item scripts\install-msrustup.sh $bootstrap
 & "C:\Program Files\Git\bin\bash.exe" -lc `
     'cd "$(cygpath "$USERPROFILE")/.msrustup/bootstrap" && sh ./install-msrustup.sh'
-& "$bootstrap\msrustup.exe" toolchain install
+& "$bootstrap\msrustup.exe" toolchain install ms-prod-1.97 -c clippy
 ```
 
 The first two commands create a working folder. The third copies the script
 into it. The fourth runs the script in Git Bash, which places `msrustup.exe`
-in that folder. The last command reads `rust-toolchain.toml` from the current
-directory and installs `ms-prod-1.97`.
+in that folder. The last command installs `ms-prod-1.97` with clippy. It
+names the toolchain because `rust-toolchain.toml` selects public Rust.
 
 If the script reports that it requires `jq` immediately after `jq` was
 installed, Git Bash has not found the new program yet. Add the folder that
@@ -1108,8 +1157,8 @@ already placed its own `cargo` in `%USERPROFILE%\.cargo\bin`.
 
 | Change | What it means for the developer |
 |---|---|
-| Installs `ms-prod-1.97` | The selected Microsoft toolchain is now on the machine. |
-| Places `%USERPROFILE%\.msrustup\multiplexers\bin` first in the user `PATH` | Typing `cargo` or `rustc` now runs `msrustup`'s copy. That copy reads `rust-toolchain.toml` and starts the selected toolchain. |
+| Installs `ms-prod-1.97` | The Microsoft toolchain is now on the machine. |
+| Places `%USERPROFILE%\.msrustup\multiplexers\bin` first in the user `PATH` | Typing `cargo` or `rustc` now runs `msrustup`'s copy. That copy reads `rust-toolchain.toml` and starts the selected toolchain, which is still public Rust 1.97. |
 | Adds a `global-credential-providers` line to `%USERPROFILE%\.cargo\config.toml` | When a Rust package source requires sign-in, Cargo can ask `msrustup` for the credential. |
 
 **The `PATH` change applies only to terminals opened afterward.** A terminal
@@ -1117,12 +1166,18 @@ that was already open keeps its old `PATH`, so `cargo` still runs public
 Rust's copy there. `msrustup` warns about this by saying that `cargo` and
 `rustc` are "shadowed".
 
-Open a new terminal in the package directory and confirm which `cargo` runs:
+Installing the toolchain does not select it. To use it, open a new terminal
+in the package directory and select it for that terminal only:
 
 ```powershell
+$env:RUSTUP_TOOLCHAIN = "ms-prod-1.97"
 Get-Command cargo
 cargo -V
 ```
+
+`RUSTUP_TOOLCHAIN` overrides `rust-toolchain.toml` until the terminal closes.
+Do not edit `rust-toolchain.toml` instead; that change would end up in a pull
+request and take the public build away from contributors.
 
 `Get-Command` should show `%USERPROFILE%\.msrustup\multiplexers\bin\cargo.exe`.
 `cargo -V` should show version `1.97.1` with an `-ms-` label, which marks a
@@ -1136,8 +1191,8 @@ dependency. On one Windows developer machine, that build took about
 12 minutes. Later builds recompile only what changed.
 
 To confirm which compiler produced a build, open `target\.rustc_info.json`.
-It records the `rustc` version that Cargo used, including the Microsoft
-build label.
+It records the `rustc` version that Cargo used. A Microsoft build carries an
+`-ms-` label.
 
 ### Prepare the environment before running the command
 
@@ -1148,11 +1203,11 @@ separate from unrelated projects.
 For the current configuration, the developer needs:
 
 - A suitable Python environment for the prototype's Python 3.10 minimum.
-- The selected Rust toolchain, installed as described in the previous
-  subsection.
+- The selected Rust toolchain, installed as described in "Install Rust on a
+  developer machine".
 - The operating system's required compiler/linker tools.
 - Network access to GitHub, so Cargo can download the pinned driver commit,
-  and access to the other Rust dependency sources.
+  and access to crates.io for the other Rust libraries.
 
 Activate the intended virtual environment, then run these commands from the
 package source directory:
@@ -1161,8 +1216,6 @@ package source directory:
 python -m pip install "maturin==1.15.0"
 maturin --version
 Get-Command maturin
-$env:PATH = "$env:USERPROFILE\.msrustup\multiplexers\bin;$env:PATH"
-$env:RUSTUP_TOOLCHAIN = $null
 Get-Command cargo, rustc
 cargo -V
 rustc -V
@@ -1170,12 +1223,10 @@ $env:AZURE_COSMOS_BUILD_PYTHON_COMMIT = git rev-parse HEAD
 maturin develop --release --locked
 ```
 
-An existing terminal can have an older process `PATH` than the user `PATH`
-configured by the installer. The commands above put the installed Microsoft
-multiplexers first for this process and clear any public-toolchain override.
-Confirm that both tools report the Microsoft build selected by
-`rust-toolchain.toml` before rebuilding. Do not substitute public Rust merely
-because the current terminal cannot find `msrustup`.
+Confirm that `cargo` and `rustc` both report version `1.97.1` before
+rebuilding. Without an `-ms-` label, they are public Rust, selected by
+`rust-toolchain.toml`. With it, `RUSTUP_TOOLCHAIN` has selected the Microsoft
+compiler in this terminal, as described in "Match the official compiler".
 
 The current build configuration selects Maturin `1.15.0`. Confirm that the
 command resolves to that version in the intended environment. Installing a
@@ -2184,26 +2235,32 @@ that produces it.
 
 ### What Microsoft Rust installation means
 
-The pipeline must install the Microsoft Rust tools selected in
-[section 5](#rust-toolchaintoml-selecting-the-build-tools) before building
+The pipeline must install the Microsoft Rust tools that
+`ms-rust-toolchain.toml` selects
+([section 5](#rust-toolchaintoml-selecting-the-build-tools)) before building
 wheels. This prepares the compiler; it does not install or publish the SDK.
-Developer-machine installation follows the separate procedure in
+Developer machines use public Rust by default, as described in
 [section 7](#install-the-microsoft-rust-toolchain-on-a-developer-machine).
 
 ### Who creates rust-toolchain.toml, and where is it used?
 
-`rust-toolchain.toml` is an **SDK-owned configuration file** in
-`sdk\cosmos\azure-cosmos`, alongside `pyproject.toml`. The SDK team creates
-and maintains it with the package source. It is not generated by the
-pipeline or by the tool installer.
+`rust-toolchain.toml` and `ms-rust-toolchain.toml` are **SDK-owned
+configuration files** in `sdk\cosmos\azure-cosmos`, alongside
+`pyproject.toml`. The SDK team creates and maintains them with the package
+source. Neither is generated by the pipeline or by the tool installer.
 
-**The pipeline reads the same selection used for local development.**
-It must prepare the tools wherever compilation actually runs:
+**The pipeline does not use the checkout's public selection.** Before it
+installs Rust, it copies `ms-rust-toolchain.toml` over `rust-toolchain.toml`
+on the build machine. From then on, every Rust tool in that job reads the
+Microsoft selection. The copy changes only the build machine's checkout,
+never the repository.
+
+The pipeline must prepare the tools wherever compilation actually runs:
 
 | Environment | How the file is used |
 |---|---|
-| Pipeline build machine | The installation step reads the file from the configured package directory and prepares that toolchain before the wheel build. |
-| Linux wheel-build container | The compiler must also be installed inside the container. Our `before-all` preparation in `pyproject.toml` obtains `msrustup` with `scripts\install-msrustup.sh`, then runs `msrustup toolchain install` from the mounted source directory. Last, `scripts\configure-cargo-feed.sh` points Cargo at the dependency feed if the pipeline forwarded its address; without an address, Cargo keeps using crates.io. |
+| Pipeline build machine | The installation step copies the Microsoft selection into place, then reads it and prepares that toolchain before the wheel build. |
+| Linux wheel-build container | The compiler must also be installed inside the container. The container receives the build machine's checkout, including the replaced file. Our `before-all` preparation in `pyproject.toml` obtains `msrustup` with `scripts\install-msrustup.sh`, then runs `msrustup toolchain install` from the mounted source directory. Last, `scripts\configure-cargo-feed.sh` points Cargo at the dependency feed if the pipeline forwarded its address; without an address, Cargo keeps using crates.io. |
 
 ### What the pipeline installer is
 
@@ -2214,9 +2271,10 @@ environment. It is not pip, the tool that installs Python packages.
 Central's shared
 `eng\pipelines\templates\steps\install-msrust-toolchain.yml` invokes that
 installation step. The template first checks that the package directory
-contains `rust-toolchain.toml` and that a download source was supplied.
-After installation, it configures Cargo's package source and authentication.
-It reads the SDK's selection; it does not create that selection file.
+contains `ms-rust-toolchain.toml` and that a download source was supplied,
+then copies that file over `rust-toolchain.toml`. After installation, it
+configures Cargo's package source and authentication. It reads the SDK's
+selection; it does not create either selection file.
 
 ### How the SDK requests that installation
 
@@ -2246,7 +2304,7 @@ inputs. Here, one input tells the installer which feed supplies the compiler.
 | Input | What it tells the build |
 |---|---|
 | `InstallMsRustToolchain` | Ask the shared build to run the Microsoft Rust installation steps |
-| `MsRustWorkingDirectory` | Find `rust-toolchain.toml` in this package directory and use its selected compiler version |
+| `MsRustWorkingDirectory` | Find `ms-rust-toolchain.toml` in this package directory, put it in place of `rust-toolchain.toml`, and use its selected compiler version |
 | `MsRustToolchainFeed` | Download the toolchain from this package source, explained below |
 | `MsRustAdditionalTargets` | Also install support for compiling Windows ARM64 on the Windows x64 build machine |
 
@@ -2399,10 +2457,11 @@ a different address:
 
 | Feed | What the build obtains | How the shared setup selects it |
 |---|---|---|
-| Microsoft Rust toolchain feed | The Microsoft Rust build tools selected by `rust-toolchain.toml` | Explicit `MsRustToolchainFeed` input, passed to the installer's `ToolchainFeed` parameter |
+| Microsoft Rust toolchain feed | The Microsoft Rust build tools selected by `ms-rust-toolchain.toml` | Explicit `MsRustToolchainFeed` input, passed to the installer's `ToolchainFeed` parameter |
 | Cargo dependency feed | Rust dependency packages, through the configured crates.io mirror | The installer's `CratesIoFeed` parameter, whose current default selects `azure-sdk-for-rust-public` |
 
-For our package, `rust-toolchain.toml` selects `ms-prod-1.97`. That answers
+For pipeline builds, `ms-rust-toolchain.toml` selects `ms-prod-1.97`. That
+answers
 **which toolchain version to use**. The toolchain feed answers **where to
 download it**. Neither setting replaces the other.
 
@@ -2975,9 +3034,11 @@ The Rust-backed release policy requires wheels-only publication. Once that
 policy is enforced, if none of that version's wheels is compatible, the
 customer cannot install that version using our published packages.
 
-The SDK records this policy, but enforcement in the shared
-publishers is still pending with Central. The current publishing path must
-not be used for this Rust-backed release before that work is integrated.
+The SDK records this policy. This branch enforces it with a temporary change
+to the shared publishing templates
+([section 17](#use-and-validate-the-actual-source-archive-creation-path)), but
+the shared release pipeline does not enforce it yet. Do not release this
+package from a pipeline that lacks that change.
 
 ### Which customers have no compatible wheel
 
@@ -3080,14 +3141,18 @@ complete Rust and operating-system toolchain.
 
 ### The internal compiler choice is a release decision, not a customer prerequisite
 
-Our current `rust-toolchain.toml` selects `ms-prod-1.97`.
-External customers cannot be assumed to have access to that internal channel,
-`msrustup`, or internal feeds.
+A checkout's `rust-toolchain.toml` selects public Rust 1.97, which anyone can
+install with rustup. The archive the pipeline produces does not, yet. The
+pipeline replaces that file with the Microsoft selection before it builds
+anything ([section 12](#who-creates-rust-toolchaintoml-and-where-is-it-used)),
+and the same step that builds the wheels also builds the archive. So today's
+archive would select `ms-prod-1.97`. External customers cannot be assumed to
+have access to that internal channel, `msrustup`, or internal feeds.
 
-Before supporting source installation, the SDK and Central teams must define
-and test a customer-accessible toolchain selection and dependency setup.
-That could require a documented public-toolchain selection or override;
-the current prototype does not establish a supported customer procedure.
+Before supporting source installation, the SDK and Central teams must make
+the archive carry the public selection, then test that a clean machine can
+build from it with public tools alone. The current prototype does not
+establish a supported customer procedure.
 
 This concern does not apply to installing an already-built compatible wheel.
 The compiler used to create that wheel is not a program the customer must
@@ -3144,35 +3209,48 @@ To change archive contents, edit `include` and `exclude` under
 binding and the Python package on its own, and `README.md` because
 `pyproject.toml` names it as `readme`. Every other file
 must be listed under `[tool.maturin] include` in `pyproject.toml` with
-`format = "sdist"`. That list does not name the files above, so they
-silently dropped out.
+`format = "sdist"`. That list names samples and tests, but not every file
+`main` carried. The others silently dropped out.
 
-A Maturin source archive built from this branch has 263 files:
+A Maturin source archive built from this branch has
+1,073 files:
 
 | Content | In main's archive | In today's archive |
 |---|---|---|
-| `azure\cosmos\` Python package | Yes | Yes (210 files) |
-| `azure_cosmos_rust\` binding source | Not applicable | Yes (40 files) |
+| `azure\cosmos\` Python package | Yes | Yes (130 files) |
+| `azure_cosmos_rust\` binding source | Not applicable | Yes (36 files) |
 | `README.md`, `CHANGELOG.md` | Yes | Yes |
-| `LICENSE` | Yes | **No** |
-| `samples\` | Yes | **No** |
-| Python `tests\` | Yes | **No** |
-| `doc\*.rst`, `api.md`, `Contributing.md` | Yes | **No** |
+| `LICENSE` | Yes | Yes; added to the `include` list on this branch |
+| `samples\*.py` (44 files) | Yes | Yes |
+| `samples\README.md` and `samples\MultiMasterOperations\` | Yes | **No**; `samples/*.py` matches only the top folder |
+| Python `tests\` | Yes, `.py` files only | Yes, every file, including the test scripts and data files |
+| `doc\*.rst`, `api.md`, `CONTRIBUTING.md` | Yes | **No** |
 | Rust driver source | Not applicable | No; Cargo downloads the pinned commit during the build |
 
 Only `LICENSE` is required by the table in the previous subsection. The
 package is MIT licensed, and the license text should travel with its source.
-The file exists in the package directory; it is simply not listed. Samples,
-tests, and docs do not affect whether the archive builds. `main` shipped
-them, so leaving them out is a visible change for anyone who used them.
+Maturin lists `License-File: LICENSE` in the archive's `PKG-INFO` whenever
+the file is in the package directory, even if the file is not packed. Before
+this branch listed it under `include`, the archive named a license file it
+did not contain, and a wheel built from that archive had no license file at
+all. Samples, tests, and docs do not affect whether the archive builds.
+`main` shipped them, so leaving any of them out is a visible change for
+anyone who used them.
+
+**The package builder now checks the license in every build.** After Maturin
+finishes, `build_sdist` and `build_wheel` in `azure_cosmos_package_builder.py`
+open the result and fail the build unless the metadata says
+`License-File: LICENSE` and the file is there: at the top of the archive, or
+in the wheel's `.dist-info/licenses` folder. The tests in
+`tests\common\test_query_plan_packaging_unit.py` build fake wheels and
+archives with and without the file.
 
 Whether the archive builds on a clean machine has not been tested.
 
-The preview release publishes wheels only, so this does not block it. Before
-any release that publishes a source archive, add `LICENSE` to
-`[tool.maturin] include` with `format = "sdist"`. Decide whether to add
-samples, tests, and docs to match `main`, then rebuild the archive and list
-its contents to confirm.
+The preview release publishes wheels only, so the missing samples and docs
+do not block it. Before any release that publishes a source archive, decide
+whether to add them to match `main`, then rebuild the archive and list its
+contents to confirm.
 
 ### Use and validate the actual source-archive creation path
 
@@ -3188,34 +3266,39 @@ works.**
 Internal documentation builds use the archive's README and source files, so
 we retain archive generation. Publication must be blocked separately.
 
-Our Cosmos configuration in `sdk\cosmos\ci.yml` already requests that
-separation with `skipPublishSdist: true`. **The shared publishing templates do not
-read this setting.** They still select `.tar.gz` files for publication, so
-the SDK flag alone does not protect customers.
+Our Cosmos configuration in `sdk\cosmos\ci.yml` requests that separation
+with `skipPublishSdist: true`. **The shared publishing templates on `main` do
+not read this setting.** They still select `.tar.gz` files for publication, so
+on `main` the SDK flag alone does not stop the archive from being published.
 
 **The fix belongs in Central's shared pipeline files, not our Python wrapper
 or Rust binding.** These files are in the same `azure-sdk-for-python`
 repository, but fall under the `/eng/` ownership rule in `.github\CODEOWNERS`.
 
-| Owner | File | Required change |
-|---|---|---|
-| Our Cosmos team | `sdk\cosmos\ci.yml` | Keep `skipPublishSdist: true`; the setting is already present. |
-| Central team | `eng\pipelines\templates\stages\release-artifact.yml` | Read the setting and exclude source archives from PyPI staging and uploads to release and development feeds. |
-| Central team | `eng\pipelines\templates\steps\publish-alpha-package.yml` | Read the same setting and skip source-archive uploads for daily development packages. |
+**This branch carries a temporary copy of that fix. It is implemented and
+tested here, but the shared release pipeline does not enforce it yet.**
 
-Central must also reject source archives already present in a wheels-only
-staging directory. Packages that do not opt in should retain their existing
-publication behavior.
+| File | What it does when `skipPublishSdist: true` |
+|---|---|
+| `eng\pipelines\templates\stages\release-artifact.yml` | Copies only wheels into the PyPI folder and fails before publishing if that folder holds anything else, including an archive left by an earlier run. Uploads only wheels to other release feeds and to the development feed. Fails if there is no wheel. |
+| `eng\pipelines\templates\steps\publish-alpha-package.yml` | Counts only daily wheels as publishable and skips the archive upload. |
 
-Our Cosmos team must verify the result: start with a release folder containing
-both `azure_cosmos-<version>-cp310-abi3-win_amd64.whl` and
-`azure_cosmos-<version>.tar.gz`, then check that the publishing steps select
-only the wheel. Repeat the check for the release and daily development paths.
-This describes the required check, not a completed pipeline run or evidence
-that an unwanted source archive has already been published.
+Packages without the setting, or with it set to false, keep their existing
+steps.
 
-Do not publish this Rust-backed package through those paths until the
-restriction is implemented and demonstrated.
+`eng\tools\azure-sdk-tools\tests\test_release_publish_pipeline.py` runs these
+steps with a stand-in for twine and checks which files reach each of the four
+destinations: PyPI, another release feed, the development feed during a
+release, and the daily development feed. It covers a wheel with an archive, an
+archive alone, and an old archive left in the PyPI folder, with and without
+the setting. Against the `main` versions of the two templates, the six
+wheels-only cases fail. This is a local test run; no release has used these
+steps yet.
+
+**Keep the temporary change until Central's own version is active in the
+shared release pipeline.** Dropping it earlier reopens the path that lets the
+archive be published. Do not release this package from a pipeline that lacks
+this restriction.
 
 For customers, `pip --no-binary` requests installation from source rather than
 a prebuilt wheel. Under the required wheels-only policy, that option will not
@@ -3263,30 +3346,52 @@ To test the fix, they must compile the Rust extension from their own copy of
 the code. Installing a published wheel does not help, because the wheel holds
 our code, not theirs.
 
-Today they cannot follow our build steps without Microsoft access. Section 7
-sets up Microsoft's own build of the Rust compiler, and downloading it needs
-a Microsoft sign-in. Everything else the build needs is public: the Rust
-driver comes from GitHub, and every other Rust library comes from crates.io,
-the public site for Rust libraries.
+Section 7 uses the public Rust compiler. `rust-toolchain.toml`
+selects public Rust 1.97, and only the pipeline switches to Microsoft's
+compiler, just before it builds
+([section 12](#who-creates-rust-toolchaintoml-and-where-is-it-used)). The Rust
+SDK repository works the same way. Everything else the build needs is public:
+the Rust driver comes from GitHub, and every other Rust library comes from
+crates.io, the public site for Rust libraries.
 
-The compiler is not a blocker. During this review the extension compiled
-with the public Rust compiler, version 1.99.1. That only shows it compiles.
-Nobody has yet built a wheel with it and run the tests.
+This has been checked on one Windows machine. With Microsoft's Rust tools and
+internal Rust feeds turned off, rustup installed public Rust 1.97 from the
+file alone, and the wheels built. The unit tests then passed against the
+installed wheels: 31,825 passed, 9 skipped. Python packages still came from
+Microsoft's copy of PyPI, because that network blocks downloads from PyPI
+itself.
 
-The Rust SDK repository already handles this. Its code selects the public
-compiler, so contributors use public tools. Only its internal pipeline
-switches to Microsoft's compiler, just before it builds. We can do the same:
-contributors use the public compiler, and our pipeline keeps using
-Microsoft's.
+**Decision needed:** Central agrees that the checkout selects public Rust and
+that its shared pipeline step puts the Microsoft selection in place. That
+step is Central's code.
 
-**Decision needed:** the SDK team and Central agree whether contributors can
-build with the public Rust compiler, and which version they use. It must be
-1.97 or newer, because `Cargo.toml` requires that.
+**Proof needed:** the pipeline's own logs show the Microsoft compiler in
+every wheel job: Windows, the Linux container, and macOS. Linux and macOS
+builds with public Rust are also unchecked. The contributor steps are in
+`CONTRIBUTING.md`, and `sdk\cosmos\templates\public-rust-build.yml` keeps
+them working. It runs in the Windows Python 3.13 test job, in a clean copy of
+the commit. It installs public Rust with rustup, builds the extension, and
+runs the Rust tests and Clippy. It fails if the compiler is Microsoft's, or
+if the committed public version differs from `rust-version` in `Cargo.toml`.
+Official jobs cannot catch that second mistake, because they see only the
+copied Microsoft file.
 
-**Proof needed:** on a machine with no Microsoft access, build the wheel with
-that compiler and run the tests. Write the steps in
-`docs\local_development.md`, and add a pipeline check so the steps keep
-working.
+The check also avoids Microsoft package feeds. Earlier steps in the job
+point Cargo and pip at Azure Artifacts and add credentials. The check
+removes those settings, gives Cargo an empty settings folder, and installs
+Python packages from PyPI. It fails if Cargo would read a `.cargo` settings
+file from any folder above the package. So Rust libraries come from
+crates.io and the driver from GitHub, as on a contributor's machine.
+Official builds still use the feeds.
+
+No successful pipeline run of this check has been confirmed yet, so it is
+off by default. To try it, queue the Cosmos pipeline with **Build and test
+with public Rust and public packages** (`RunPublicRustBuild`) turned on. A
+failure still fails the job. That first run must also show that the build
+agents can reach rustup, crates.io, GitHub and PyPI directly. A wheel built
+on a developer machine does not prove this, because that machine usually has
+its own feed settings and downloaded libraries. Once a run passes, turn the
+check on by default in `sdk\cosmos\ci.yml`, so every pull request runs it.
 
 This is about people who change the SDK. Whether customers can install from
 a source archive is a separate question, covered in
@@ -3418,7 +3523,7 @@ steps. Those steps still need the following changes:
 
 | Item | Who changes what | Done when |
 |---|---|---|
-| Stop publishing the source archive | Central changes the shared publishing files; see [section 17](#use-and-validate-the-actual-source-archive-creation-path) | Our team's release-folder check in section 17 passes |
+| Stop publishing the source archive | This branch has a temporary version; Central makes the same change in the shared publishing files. See [section 17](#use-and-validate-the-actual-source-archive-creation-path) | Central's version is active in the shared release pipeline and `test_release_publish_pipeline.py` passes against it; only then drop the temporary change |
 | Record the Python commit in Linux wheels | Central adds one setting to the list of settings passed into the Linux container | Each final Linux wheel reports the right commit |
 | Limit who can read the Rust installer token | Central changes when the token is set | Only the installer can read the token |
 

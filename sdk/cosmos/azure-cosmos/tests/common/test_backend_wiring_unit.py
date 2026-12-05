@@ -4168,14 +4168,16 @@ def test_resolve_credential_generator_gets_general_error_rust():
 
 
 # ---------------------------------------------------------------------------
-# Network failures raise ServiceResponseError
+# Network failures raise ServiceResponseError or ServiceRequestError
 # ---------------------------------------------------------------------------
 #
 # When a request gets no HTTP reply (for example, the connection drops), the
 # compiled module raises _DriverTransportError. The adapter raises azure-core's
 # ServiceResponseError instead, with the same message, so customer code can catch
 # it like other azure-core network errors. The request may still have reached
-# the service.
+# the service. If the compiled module marks the error as definitely not sent
+# (for example, no region could be reached), the adapter raises
+# ServiceRequestError, as v4 did.
 
 
 def _network_failure_test_request():
@@ -4254,6 +4256,75 @@ def test_async_network_failure_raises_service_response_error_rust(monkeypatch):
             await adapter.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_network_failure_before_sending_raises_service_request_error_rust(monkeypatch, asynchronous):
+    """When the compiled module marks a network failure as not sent, the adapter raises
+    ServiceRequestError, as v4 did when no region could be reached. The message and
+    cause are kept. A ServiceRequestError is not a ServiceResponseError, so code that
+    retries only unsent requests can tell the two apart."""
+    from azure.core.exceptions import ServiceRequestError, ServiceResponseError
+    import azure.cosmos._backend.binding_adapter as sync_module
+    import azure.cosmos.aio._backend.binding_adapter as async_module
+
+    module = async_module if asynchronous else sync_module
+    adapter_type = AsyncBindingAdapter if asynchronous else BindingAdapter
+    adapter = adapter_type(endpoint="https://x.documents.azure.com", master_key="k")
+    adapter._driver_handle = "handle"
+    monkeypatch.setattr(module, "_rust_module", object())
+    monkeypatch.setattr(module, "_DRIVER_TRANSPORT_ERROR", _FakeDriverTransportError)
+    message = "Request failed: 503/20010: AccountProperties fetch: error sending request"
+
+    def not_sent_error():
+        error = _FakeDriverTransportError(message)
+        error._cosmos_request_not_sent = True
+        return error
+
+    def fail(_driver_handle, _prepared):
+        raise not_sent_error()
+
+    async def fail_async(_driver_handle, _prepared):
+        raise not_sent_error()
+
+    monkeypatch.setattr(module, "_binding_function_for_op", lambda op: fail_async if asynchronous else fail)
+
+    def check(raised):
+        assert type(raised.value) is ServiceRequestError
+        assert not isinstance(raised.value, ServiceResponseError)
+        assert str(raised.value) == message
+        assert isinstance(raised.value.__cause__, _FakeDriverTransportError)
+
+    if asynchronous:
+        async def run():
+            try:
+                with pytest.raises(ServiceRequestError) as raised:
+                    await adapter.execute(_network_failure_test_request())
+                check(raised)
+            finally:
+                await adapter.close()
+
+        asyncio.run(run())
+    else:
+        try:
+            with pytest.raises(ServiceRequestError) as raised:
+                adapter.execute(_network_failure_test_request())
+            check(raised)
+        finally:
+            adapter.close()
+
+
+@pytest.mark.parametrize("flag", [False, "yes", 1], ids=["false", "truthy-string", "truthy-int"])
+def test_only_an_exact_true_not_sent_flag_gives_service_request_error_rust(flag):
+    """Only a not-sent mark of exactly True gives ServiceRequestError. Any other value, or
+    no mark, keeps ServiceResponseError, because the request may have reached the service."""
+    from azure.core.exceptions import ServiceResponseError
+    from azure.cosmos._backend._binding_adapter_shared import transport_exception_from_binding
+
+    error = _FakeDriverTransportError("Request failed")
+    assert type(transport_exception_from_binding(error)) is ServiceResponseError
+    error._cosmos_request_not_sent = flag
+    assert type(transport_exception_from_binding(error)) is ServiceResponseError
 
 
 def test_list_databases_network_failure_raises_service_response_error_rust(monkeypatch):

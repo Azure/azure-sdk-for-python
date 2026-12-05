@@ -173,7 +173,7 @@ def test_settings_checks_match_type_hint_reference_rust(cls, field_name, value):
     """Every settings field accepts and rejects the same values as the reference
     checks.
 
-    Priority and fault rule response headers have their own clearer messages.
+    Priority, session token and fault rule response headers have their own clearer messages.
     """
     kwargs = {**_required_settings_values(cls), field_name: value}
     try:
@@ -188,6 +188,9 @@ def test_settings_checks_match_type_hint_reference_rust(cls, field_name, value):
                 "priority must be 'High' or 'Low'."
                 if _reflective_matches(value, str) else "priority must be a string or None."
             )
+        if cls is RequestSettings and field_name == "session_token":
+            # The session token error names the public option and the wrong type.
+            expected_message = f"session_token must be a string, not {type(value).__name__}."
         if cls is PreparedFaultInjectionRule and field_name == "response_headers":
             # Header snapshot validation has its own message, but the same type contract.
             expected_message = "Prepared headers must be a mapping of strings to strings"
@@ -225,10 +228,10 @@ def test_field_type_errors_still_precede_range_errors_rust(kwargs, field_name):
     """A wrong type is reported before an out-of-range value on another field."""
     with pytest.raises(TypeError) as caught:
         RequestSettings(**kwargs)
-    expected_message = (
-        "priority must be a string or None."
-        if field_name == "priority" else f"RequestSettings.{field_name} has an invalid value type"
-    )
+    expected_message = {
+        "priority": "priority must be a string or None.",
+        "session_token": "session_token must be a string, not int.",
+    }.get(field_name, f"RequestSettings.{field_name} has an invalid value type")
     assert str(caught.value) == expected_message
 
 
@@ -243,28 +246,31 @@ def test_multiple_invalid_fields_preserve_error_order_rust(cls, first, second):
         _reflective_settings_values(cls, kwargs)
     with pytest.raises(TypeError) as actual:
         cls(**kwargs)
+    public_messages = {
+        "priority": "priority must be a string or None.",
+        "session_token": "session_token must be a string, not object.",
+    }
     expected_message = (
-        "priority must be a string or None."
-        if cls is RequestSettings and first == "priority" else str(expected.value)
+        public_messages[first]
+        if cls is RequestSettings and first in public_messages else str(expected.value)
     )
     assert str(actual.value) == expected_message
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-@pytest.mark.parametrize("client_default", [False, True], ids=["per-call", "client-default"])
 @pytest.mark.parametrize("priority,error_type,message", [
     ("Bad", ValueError, "priority must be 'High' or 'Low'."),
     ("Medium", ValueError, "priority must be 'High' or 'Low'."),
     (123, TypeError, "priority must be a string or None."),
 ])
 def test_invalid_priority_names_public_option_before_client_setup_rust(
-    monkeypatch, async_mode, client_default, priority, error_type, message,
+    monkeypatch, async_mode, priority, error_type, message,
 ):
-    """An invalid priority raises an error that names the option, before any work
-    starts.
+    """An invalid per-call priority raises an error that names the option, before
+    any work starts.
 
-    This holds whether the priority is set on the client or on the call. Client
-    setup does not start and no request is sent.
+    Client setup does not start and no request is sent. A client-level priority
+    is checked when the client is created.
     """
     import asyncio
     from azure.cosmos import CosmosClient, _rust
@@ -276,15 +282,12 @@ def test_invalid_priority_names_public_option_before_client_setup_rust(
     monkeypatch.setattr(_rust, "read_item_async" if async_mode else "read_item", send)
     options = {"priority": priority}
     client_type = AsyncCosmosClient if async_mode else CosmosClient
-    client = client_type(
-        "https://priority.invalid", "ZmFrZQ==",
-        **(options if client_default else {}),
-    )
+    client = client_type("https://priority.invalid", "ZmFrZQ==")
     container = client.get_database_client("sales").get_container_client("orders")
 
     async def read_async():
         try:
-            await container.read_item("order-42", partition_key="A", **({} if client_default else options))
+            await container.read_item("order-42", partition_key="A", **options)
         finally:
             await client.close()
 
@@ -293,7 +296,7 @@ def test_invalid_priority_names_public_option_before_client_setup_rust(
             asyncio.run(read_async())
         else:
             try:
-                container.read_item("order-42", partition_key="A", **({} if client_default else options))
+                container.read_item("order-42", partition_key="A", **options)
             finally:
                 client.close()
     assert str(caught.value) == message

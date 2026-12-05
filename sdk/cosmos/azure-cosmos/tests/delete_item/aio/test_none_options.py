@@ -61,13 +61,15 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             initial_headers=None,
             priority=None,
             no_response=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         return item
 
     async def test_delete_item_none_options_async_rust(self):
-        """Verify the async delete_item accepts None for every optional kwarg (session_token, initial_headers, etag, match_condition, priority, retry_write, throughput_bucket) and removes the item."""
+        """Verify the async delete_item accepts None for supported optional kwargs and removes the item.
+
+        The kwargs are session_token, initial_headers, etag, match_condition, priority and throughput_bucket.
+        """
         item = await self._create_sample_item()
         await self.container.delete_item(
             item["id"],
@@ -77,7 +79,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             etag=None,
             match_condition=None,
             priority=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         with self.assertRaises(CosmosHttpResponseError):

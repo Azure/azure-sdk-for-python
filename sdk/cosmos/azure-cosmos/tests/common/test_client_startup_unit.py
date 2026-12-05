@@ -22,13 +22,16 @@ import asyncio
 import concurrent.futures
 import inspect
 import logging
+import re
+import socket
 import subprocess
 import threading
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from azure.core.credentials import AccessToken
+from azure.core.exceptions import ServiceRequestError
 
 import azure.cosmos.cosmos_client as sync_client
 import azure.cosmos.aio._cosmos_client as async_client
@@ -38,6 +41,7 @@ from azure.cosmos._backend.contracts import PreparedClientConfig
 from azure.cosmos._backend.client_config import build_client_config
 from azure.cosmos._retry_options import RetryOptions
 from azure.cosmos.documents import ConnectionPolicy
+from azure.cosmos.runtime import ConnectionPoolOptions, CosmosRuntime
 from common.sdk_subprocess import sdk_python_command
 
 
@@ -47,6 +51,36 @@ def module(request, monkeypatch):
     client = request.param
     monkeypatch.setattr(client, "InferenceClient", MagicMock(wraps=client.InferenceClient))
     return client
+
+
+@pytest.mark.parametrize("from_string", [False, True], ids=["direct", "connection_string"])
+def test_unknown_constructor_keyword_rust(module, from_string):
+    with pytest.raises(TypeError, match=r"CosmosClient\(\) got an unexpected keyword argument 'preferred_locatons'"):
+        if from_string:
+            module.CosmosClient.from_connection_string(
+                "AccountEndpoint=https://localhost:8081;AccountKey=dGVzdA==", preferred_locatons=None
+            )
+        else:
+            module.CosmosClient("https://localhost:8081", "dGVzdA==", preferred_locatons=None)
+
+
+def test_refused_connection_before_first_operation_rust(module):
+    runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
+    # Reserve the port without listening so no other process can accept this connection.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        endpoint = f"https://127.0.0.1:{sock.getsockname()[1]}"
+
+        async def read_async():
+            async with module.CosmosClient(endpoint, "dGVzdA==", runtime=runtime) as client:
+                await client.get_database_client("db").read()
+
+        with pytest.raises(ServiceRequestError):
+            if module is async_client:
+                asyncio.run(read_async())
+            else:
+                with module.CosmosClient(endpoint, "dGVzdA==", runtime=runtime) as client:
+                    client.get_database_client("db").read()
 
 
 def close_adapter(adapter):
@@ -666,6 +700,74 @@ def test_client_priority_defaults_are_captured_rust(module):
     )
     assert client._client_context.defaults.priority == "Low"
     assert client._client_context.defaults.throughput_bucket == 3
+    close_adapter(client._adapter)
+
+
+def test_priority_in_any_capitalization_is_sent_as_high_or_low_rust(module, monkeypatch):
+    """Priority is accepted in any capitalization and sent as "High" or "Low".
+
+    A client default of "LOW" is sent as "Low", and a per-call "hIgH" as "High",
+    without changing the default used by the next call.
+    """
+    body = b'{"id":"order-42"}'
+    is_async = module is async_client
+    fake_module = SimpleNamespace(
+        _DriverResponseError=type("_DriverResponseError", (RuntimeError,), {}),
+        _DriverTransportError=type("_DriverTransportError", (RuntimeError,), {}),
+        acquire_driver_handle=MagicMock(return_value="handle"),
+        release_driver_handle=MagicMock(),
+        read_item=MagicMock(return_value=(200, 0, {}, body)),
+        read_item_async=AsyncMock(return_value=(200, 0, {}, body)),
+    )
+    monkeypatch.setattr(async_adapter_module if is_async else sync_adapter_module, "_rust_module", fake_module)
+    client = module.CosmosClient("https://account.invalid", "ZmFrZQ==", priority="LOW")
+    container = client.get_database_client("shop").get_container_client("orders")
+
+    async def run():
+        for priority in (None, "hIgH", None):
+            kwargs = {} if priority is None else {"priority": priority}
+            result = container.read_item("order-42", "customer-42", **kwargs)
+            if is_async:
+                await result
+        await client.close() if is_async else client.close()
+
+    asyncio.run(run())
+    sent = fake_module.read_item_async if is_async else fake_module.read_item
+    assert [call.args[1].settings.priority for call in sent.call_args_list] == ["Low", "High", "Low"]
+    assert client._client_context.default_headers["x-ms-cosmos-priority-level"] == "Low"
+
+
+@pytest.mark.parametrize("priority,error,message", [
+    ("Bad", ValueError, "priority must be 'High' or 'Low'."),
+    ("Medium", ValueError, "priority must be 'High' or 'Low'."),
+    (" Low", ValueError, "priority must be 'High' or 'Low'."),
+    (5, TypeError, "priority must be a string or None."),
+])
+@pytest.mark.parametrize("from_connection_string", [False, True])
+def test_client_rejects_bad_priority_at_construction_rust(
+    module, monkeypatch, priority, error, message, from_connection_string
+):
+    """A bad client priority fails when the client is created, with the same
+    error a per-call priority gives, so no call, including account calls such as
+    list_databases, sends a bad priority to the service backend.
+    """
+    factory = "make_async_adapter" if module is async_client else "make_adapter"
+    monkeypatch.setattr(module, factory, Mock(side_effect=AssertionError("Adapter must not be created")))
+    with pytest.raises(error, match=f"^{re.escape(message)}$"):
+        if from_connection_string:
+            module.CosmosClient.from_connection_string(
+                "AccountEndpoint=https://account.invalid;AccountKey=ZmFrZQ==;", priority=priority
+            )
+        else:
+            module.CosmosClient("https://account.invalid", "ZmFrZQ==", priority=priority)
+
+
+def test_client_empty_priority_means_not_set_rust(module):
+    """An empty client priority is accepted and adds no priority to requests, as in v4."""
+    client = module.CosmosClient("https://account.invalid", "ZmFrZQ==", priority="")
+    options = {}
+    client._client_context.defaults.apply_to_options(options)
+    assert "priorityLevel" not in options
     close_adapter(client._adapter)
 
 

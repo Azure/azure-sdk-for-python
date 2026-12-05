@@ -93,6 +93,16 @@ def test_async_response_hook_rejected_before_backend_work_rust(mode, pairs):
     assert not backend.calls
 
 
+@pytest.mark.parametrize("kwargs", [{"no_response": True}, {"feed_options": {"responsePayloadOnWriteDisabled": None}}])
+def test_no_response_error_names_public_option_rust(mode, kwargs):
+    proxy, backend = mode.make()
+    with pytest.raises(TypeError, match=r"read_items\(\) does not support the 'no_response' option") as error:
+        mode.run(proxy.read_items([("a", "p")], **kwargs))
+    assert "responsePayloadOnWriteDisabled" not in str(error.value)
+    backend.get_container_metadata.assert_not_called()
+    assert not backend.calls
+
+
 def test_empty_input_skips_backend_and_hook_rust(mode):
     proxy, backend = mode.make()
     hook = MagicMock()
@@ -168,6 +178,22 @@ def test_standard_initial_headers_are_passed_on_rust(mode, header):
     assert len(backend.calls) == 1
     headers = {name.lower(): value for name, value in backend.calls[0].headers.items()}
     assert headers[header.lower()] == "custom"
+
+
+@pytest.mark.parametrize("kwargs,expected", [
+    ({"max_integrated_cache_staleness_in_ms": 500}, 500),
+    ({"feed_options": {"maxIntegratedCacheStaleness": 500}}, 500),
+    ({"max_integrated_cache_staleness_in_ms": 0}, None),
+    ({"max_integrated_cache_staleness_in_ms": None}, None),
+    ({}, None),
+])
+def test_cache_staleness_reaches_every_page_rust(mode, kwargs, expected):
+    """The cache limit is sent on every page; ``0`` and ``None`` send no limit, as for ``read_item``."""
+    proxy, backend = mode.make([page([], more=True), page([{"id": "a", "pk": "p"}])])
+    mode.run(proxy.read_items([("a", "p")], **kwargs))
+    assert len(backend.calls) == 2
+    assert [call.settings.item.max_staleness_ms for call in backend.calls] == [expected, expected]
+    assert all("x-ms-dedicatedgateway-max-age" not in call.headers for call in backend.calls)
 
 
 def test_input_keys_snapshot_before_container_lookup_rust(mode):

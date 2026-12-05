@@ -54,13 +54,15 @@ class TestNoneOptions(unittest.TestCase):
             initial_headers=None,
             priority=None,
             no_response=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         return item
 
     def test_delete_item_none_options_rust(self):
-        """Verify delete_item accepts None for every optional kwarg (session_token, initial_headers, etag, match_condition, priority, retry_write, throughput_bucket) and removes the item."""
+        """Verify delete_item accepts None for supported optional kwargs and removes the item.
+
+        The kwargs are session_token, initial_headers, etag, match_condition, priority and throughput_bucket.
+        """
         item = self._create_sample_item()
         before_delete = self.container.read_item(item["id"], partition_key=item["pk"])
         self.assertEqual({key: before_delete[key] for key in item}, item)
@@ -72,7 +74,6 @@ class TestNoneOptions(unittest.TestCase):
             etag=None,
             match_condition=None,
             priority=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         with self.assertRaises(CosmosHttpResponseError) as caught:

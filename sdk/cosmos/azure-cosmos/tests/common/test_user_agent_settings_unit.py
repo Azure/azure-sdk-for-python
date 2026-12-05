@@ -91,7 +91,7 @@ def test_public_operations_reject_user_agent_before_work(current_client, name, o
     current_client.execute_pages.assert_not_called()
 
 
-@pytest.mark.parametrize("suffix", [None, "", "alpha-orders"])
+@pytest.mark.parametrize("suffix", [None, "", "alpha-orders", "a-b_c.d~E9" + "x" * 15])
 @pytest.mark.parametrize("from_connection_string", [False, True])
 def test_current_path_constructor_keeps_supported_suffix(construct_client, monkeypatch, suffix, from_connection_string):
     """user_agent_suffix is kept in the client settings.
@@ -106,3 +106,11 @@ def test_current_path_constructor_keeps_supported_suffix(construct_client, monke
     else:
         assert config is None
     reject_unsupported_arguments({})
+
+
+@pytest.mark.parametrize("suffix", ["shop app", "x" * 26, "caf\u00e9", "orders/west"])
+@pytest.mark.parametrize("from_connection_string", [False, True])
+def test_constructor_rejects_invalid_suffix(construct_client, suffix, from_connection_string):
+    """An invalid user_agent_suffix fails when the client is created, not at its first request."""
+    with pytest.raises(ValueError, match="user_agent_suffix .* is not valid: it must be at most 25 characters"):
+        construct_client(user_agent_suffix=suffix, from_connection_string=from_connection_string)

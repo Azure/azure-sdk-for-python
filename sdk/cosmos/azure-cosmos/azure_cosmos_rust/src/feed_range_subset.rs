@@ -7,6 +7,9 @@
 //! ends of each range are compared as given, together with their inclusive
 //! flags. They are not first converted to exclusive ends, because that gives
 //! wrong answers at the highest value (`FF`) and for keys of different lengths.
+//!
+//! When a range starts and ends at the same value, its end flag is ignored. If
+//! the start is included, the range holds that one value; if not, it is empty.
 
 use serde::Deserialize;
 
@@ -52,19 +55,17 @@ fn parse_feed_range_bounds(
     Ok((min, max))
 }
 
-/// Returns true when the range has no values: both ends are equal and at least
-/// one of them is excluded.
-fn is_empty(min: &EffectivePartitionKey, max: &EffectivePartitionKey, range: &RangeJson) -> bool {
-    min == max && !(range.is_min_inclusive && range.is_max_inclusive)
-}
-
 /// Returns true when the child feed range is fully inside the parent.
+///
+/// A range is empty when it starts and ends at the same value and excludes
+/// that value.
 ///
 /// 1. An empty child is inside any range.
 /// 2. An empty parent holds nothing, so a child that is not empty is not inside it.
 /// 3. Otherwise the child must start at or after the parent's start, and end at
 ///    or before the parent's end. When both share an end, it counts only if the
-///    parent includes that end or the child excludes it.
+///    parent includes that end or the child excludes it. A range that holds one
+///    value includes its end, whatever its end flag says.
 pub(crate) fn compute_is_feed_range_subset(body_bytes: &[u8]) -> Result<bool, String> {
     let parsed: IsFeedRangeSubsetBody = serde_json::from_slice(body_bytes).map_err(|e| {
         format!("The feed ranges passed to is_feed_range_subset are not valid: {e}")
@@ -73,16 +74,21 @@ pub(crate) fn compute_is_feed_range_subset(body_bytes: &[u8]) -> Result<bool, St
     let child = parsed.child.range;
     let (parent_min, parent_max) = parse_feed_range_bounds(&parent)?;
     let (child_min, child_max) = parse_feed_range_bounds(&child)?;
-    if is_empty(&child_min, &child_max, &child) {
+    let child_equal = child_min == child_max;
+    let parent_equal = parent_min == parent_max;
+    if child_equal && !child.is_min_inclusive {
         return Ok(true);
     }
-    if is_empty(&parent_min, &parent_max, &parent) {
+    if parent_equal && !parent.is_min_inclusive {
         return Ok(false);
     }
+    // [key, key) and [key, key] both hold the single value key.
+    let child_includes_max = child_equal || child.is_max_inclusive;
+    let parent_includes_max = parent_equal || parent.is_max_inclusive;
     let starts_inside = child_min > parent_min
         || (child_min == parent_min && (!child.is_min_inclusive || parent.is_min_inclusive));
     let ends_inside = child_max < parent_max
-        || (child_max == parent_max && (!child.is_max_inclusive || parent.is_max_inclusive));
+        || (child_max == parent_max && (!child_includes_max || parent_includes_max));
     Ok(starts_inside && ends_inside)
 }
 
@@ -183,13 +189,23 @@ mod tests {
 
     #[test]
     fn subset_distinguishes_empty_ranges_from_points() {
-        let empty = range_json("80", "8000", true, false);
+        let empty = range_json("80", "8000", false, true);
         let point = range_json("80", "80", true, true);
+        let driver_point = range_json("80", "8000", true, false);
         let outside = range_json("90", "A0", true, false);
         assert!(compute_is_feed_range_subset(subset_body(&outside, &empty).as_bytes()).unwrap());
         assert!(!compute_is_feed_range_subset(subset_body(&empty, &point).as_bytes()).unwrap());
         assert!(!compute_is_feed_range_subset(subset_body(&outside, &point).as_bytes()).unwrap());
         assert!(compute_is_feed_range_subset(subset_body(&point, &point).as_bytes()).unwrap());
+        assert!(
+            compute_is_feed_range_subset(subset_body(&driver_point, &point).as_bytes()).unwrap()
+        );
+        assert!(
+            compute_is_feed_range_subset(subset_body(&point, &driver_point).as_bytes()).unwrap()
+        );
+        assert!(
+            !compute_is_feed_range_subset(subset_body(&outside, &driver_point).as_bytes()).unwrap()
+        );
     }
 
     #[test]

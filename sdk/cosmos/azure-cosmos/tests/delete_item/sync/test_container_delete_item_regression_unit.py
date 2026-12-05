@@ -21,8 +21,6 @@ from azure.cosmos._backend.contracts import BackendResponse
 from azure.cosmos._backend.operations import OP_DELETE_ITEM
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos._helpers._client_context import CosmosClientContext
-from azure.cosmos.http_constants import HttpHeaders
-from common.typed_requests import partition_key_header_text, wire_headers
 
 
 class _CapturingSender(CosmosAdapter):
@@ -57,17 +55,15 @@ def _make_proxy():
     return proxy, cc, backend
 
 
-@pytest.mark.parametrize("populate_query_metrics", [False, True])
-def test_deprecated_query_metrics_warn_and_do_not_reach_delete_headers_rust(populate_query_metrics):
-    """The retired query-metrics argument warns and is not sent with the delete."""
+def test_delete_rejects_old_positional_metrics_argument_rust():
+    """delete_item takes only the item and partition key by position. An old
+    third positional argument is refused by the method signature, and nothing
+    is sent.
+    """
     container, connection, backend = _make_proxy()
-
-    with pytest.warns(DeprecationWarning, match="populate_query_metrics"):
-        assert container.delete_item("order", "customer", populate_query_metrics=populate_query_metrics) is None
-
-    assert backend.prepared.item_id == "order"
-    assert partition_key_header_text(backend.prepared) == '["customer"]'
-    assert HttpHeaders.PopulateQueryMetrics not in CaseInsensitiveDict(wire_headers(backend.prepared))
+    with pytest.raises(TypeError, match=r"delete_item\(\) takes 3 positional arguments but 4 were given"):
+        container.delete_item("order", "customer", False)
+    assert not backend.executed
     connection.DeleteItem.assert_not_called()
 
 

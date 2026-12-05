@@ -267,9 +267,7 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
     :rtype: str
     :raises TypeError: An argument or pair has the wrong type.
     :raises ValueError: A pair does not contain two values, a range or overlapping token
-        is malformed, or no range overlaps the target.
-    :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Vector tokens of the same version
-        refer to inconsistent regions.
+        is malformed, no range overlaps the target, or vector tokens of the same version have different region IDs.
     """
     target_feed_range_normalized = _normalize_feed_range(target_feed_range, "target_feed_range")
     if isinstance(feed_ranges_to_session_tokens, (str, bytes, dict)) or not isinstance(

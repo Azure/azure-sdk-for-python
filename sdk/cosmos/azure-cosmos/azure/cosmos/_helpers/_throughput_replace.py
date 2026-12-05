@@ -21,7 +21,8 @@ def validate_replacement_throughput(
     """Check the new throughput before any request is sent.
 
     It must be an int or ThroughputProperties, and cannot set both a manual
-    value and autoscale values.
+    value and autoscale values. ThroughputProperties must set a manual value or
+    a maximum autoscale throughput; otherwise the replace would change nothing.
 
     :param int or azure.cosmos.ThroughputProperties throughput: Replacement manual or autoscale settings.
     :return: None.
@@ -38,6 +39,15 @@ def validate_replacement_throughput(
         ):
             raise ValueError(
                 "Manual and autoscale throughput settings cannot be combined"
+            )
+        if throughput.offer_throughput is None and throughput.auto_scale_max_throughput is None:
+            if throughput.auto_scale_increment_percent is not None:
+                raise ValueError(
+                    "auto_scale_increment_percent needs auto_scale_max_throughput. "
+                    "Pass the maximum autoscale throughput with the increment percent."
+                )
+            raise ValueError(
+                "ThroughputProperties must set offer_throughput or auto_scale_max_throughput."
             )
 
 

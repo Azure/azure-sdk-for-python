@@ -155,7 +155,7 @@ def test_hook_failure_keeps_continuation_token_and_stops_pager_rust(metadata_cas
         _next(case, pages)
     assert pages.continuation_token == "next"
     assert len(case.requests) == 2
-    with pytest.raises(RuntimeError, match="pager failed"):
+    with pytest.raises(RuntimeError, match="If you saved a continuation token.*restart from the beginning"):
         _next(case, pages)
     assert len(case.requests) == 2
 

@@ -250,19 +250,10 @@ def test_hook_keeps_each_listings_iterator_and_can_retain_it_rust(listing_case):
 def test_obsolete_options_fail_before_paging_rust(listing_case, option, value):
     """Retired options are rejected when the pager is built, not on the first fetch.
 
-    `session_token`, `populate_query_metrics` and `no_response` each raise TypeError
-    naming the option, whatever the value, and nothing is sent. Failing early means the error
-    points at the call that caused it. `availability_strategy` set to None or False
-    means it is not set, so the listing works as normal; any other value raises
-    TypeError saying it applies only to item reads and queries.
+    Each raises TypeError naming the option, whatever its value, and nothing is sent.
     """
     case = listing_case
-    if option == "availability_strategy" and value in (None, False):
-        pager = case.database.list_containers(**{option: value})
-        assert _drain(case, pager) == [{"id": "c1"}, {"id": "c2"}]
-        return
-    message = "availability_strategy applies only to item reads" if option == "availability_strategy" else option
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=option):
         case.database.list_containers(**{option: value})
     assert case.requests == []
 

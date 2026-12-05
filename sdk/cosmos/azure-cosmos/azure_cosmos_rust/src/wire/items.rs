@@ -1455,6 +1455,118 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn only_unsent_transport_failures_mark_the_error_not_sent_rust() {
+        use crate::wire::errors::_DriverTransportError;
+        use azure_data_cosmos_driver::fault_injection::{
+            FaultInjectionConditionBuilder, FaultInjectionErrorType, FaultInjectionResultBuilder,
+            FaultInjectionRuleBuilder, FaultOperationType,
+        };
+
+        // A connection failure is recorded as not sent, so Python raises
+        // ServiceRequestError. A lost response may have reached the service, so
+        // Python keeps ServiceResponseError.
+        crate::test_support::prepare_python();
+        for (error_type, not_sent) in [
+            (FaultInjectionErrorType::ConnectionError, true),
+            (FaultInjectionErrorType::ResponseTimeout, false),
+        ] {
+            let url = Url::parse("https://unsent-read.emulator.local").unwrap();
+            let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                    .unwrap(),
+            ));
+            emulator.store().create_database("db");
+            emulator
+                .store()
+                .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
+            let fault = Arc::new(
+                FaultInjectionRuleBuilder::new(
+                    "read-transport-failure",
+                    FaultInjectionResultBuilder::new()
+                        .with_error(error_type)
+                        .with_probability(1.0)
+                        .build(),
+                )
+                .with_condition(
+                    FaultInjectionConditionBuilder::new()
+                        .with_operation_type(FaultOperationType::ReadItem)
+                        .build(),
+                )
+                .build(),
+            );
+            let runtime = emulator
+                .runtime_builder_with_fault_rules(vec![fault.clone()])
+                .build()
+                .await
+                .unwrap();
+            let driver = runtime
+                .create_driver(
+                    DriverOptions::builder(AccountReference::with_account_key(
+                        url,
+                        "ZW11bGF0b3Ita2V5",
+                    ))
+                    .build(),
+                )
+                .await
+                .unwrap();
+            let error = execute_item_on_driver(
+                driver,
+                "db".into(),
+                "orders".into(),
+                Some(PartitionKey::from("A")),
+                "order".into(),
+                Vec::new(),
+                RequestHeadersAndOptions::for_tests(),
+                false,
+                false,
+                |item, _| CosmosOperation::read_item(item),
+            )
+            .await
+            .unwrap()
+            .unwrap_err();
+            assert!(fault.hit_count() > 0, "{error_type:?} was never injected");
+            Python::with_gil(|py| {
+                // Metadata lookups report the same marker as item operations.
+                for (description, result) in [
+                    ("item", tuple_from_result(py, Err(error.clone()))),
+                    (
+                        "feed ranges",
+                        crate::wire::response::tuple_from_partition_key_ranges_result(
+                            py,
+                            Err(error.clone()),
+                        ),
+                    ),
+                    (
+                        "partition key feed range",
+                        crate::wire::response::tuple_from_feed_range_from_partition_key_result(
+                            py,
+                            Err(crate::wire::feed_range::FeedRangeFromPartitionKeyError::Cosmos(
+                                error.clone(),
+                            )),
+                        ),
+                    ),
+                    (
+                        "throughput",
+                        crate::wire::response::tuple_from_offer_feed_result(
+                            py,
+                            Err(error.clone()),
+                        ),
+                    ),
+                ] {
+                    let py_error = result.unwrap_err();
+                    assert!(py_error.is_instance_of::<_DriverTransportError>(py));
+                    let marked = py_error
+                        .value_bound(py)
+                        .getattr("_cosmos_request_not_sent")
+                        .map(|value| value.is_truthy().unwrap())
+                        .unwrap_or(false);
+                    assert_eq!(marked, not_sent, "{error_type:?} {description}");
+                }
+            });
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn create_lost_response_and_post_commit_deadline_preserve_item_rust() {
         use azure_data_cosmos_driver::fault_injection::{
             FaultInjectionConditionBuilder, FaultInjectionErrorType, FaultInjectionResultBuilder,

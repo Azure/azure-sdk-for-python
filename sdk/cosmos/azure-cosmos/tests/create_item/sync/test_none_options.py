@@ -50,7 +50,6 @@ class TestNoneOptions(unittest.TestCase):
             initial_headers=None,
             priority=None,
             no_response=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         assert created["id"] == item["id"]

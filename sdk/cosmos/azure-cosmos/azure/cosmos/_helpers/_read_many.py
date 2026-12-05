@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Generic, Optional, TypeVar
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend.capabilities import reject_removed_options, reject_unsupported_arguments
+from .._backend.capabilities import reject_no_response, reject_removed_options, reject_unsupported_arguments
 from .._backend.contracts import BackendPage, ContainerMetadata, PreparedPageRequest, ReadManyItem
 from .._backend.cosmos_adapter import CosmosAdapter
 from .._backend.partition_key_input import BindingPartitionKey
@@ -67,6 +67,7 @@ class ReadManyRequest(Generic[_AdapterT]):  # pylint: disable=too-many-instance-
         self, context: CosmosClientContext[_AdapterT], container_link: str, items: Any, kwargs: dict[str, Any]
     ) -> None:
         reject_removed_options(kwargs)
+        reject_no_response(kwargs, "read_items")
         reject_unsupported_arguments(kwargs)
         self._client_context: CosmosClientContext[_AdapterT] = context
         self.adapter: _AdapterT = context.adapter
@@ -82,9 +83,6 @@ class ReadManyRequest(Generic[_AdapterT]):  # pylint: disable=too-many-instance-
                 if name in _UNSUPPORTED_HEADERS:
                     raise TypeError(f"read_items does not support initial_headers option '{name}'.")
         options = deepcopy(compose_options_from_kwargs(kwargs))
-        # None means retry_write is not set.
-        if "retry_write" in options and options["retry_write"] is None:
-            del options["retry_write"]
         if "timeout" in kwargs:
             options["timeout"] = kwargs.pop("timeout")
         if kwargs or set(options) - _READ_MANY_OPTIONS:

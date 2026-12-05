@@ -62,7 +62,7 @@ class TestNoneOptionsAsync(_PatchSetup):
                                         **{trigger: None})
         result = await orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],
                                          filter_predicate=None, session_token=None, etag=None, match_condition=None,
-                                         priority=None, no_response=None, retry_write=None, throughput_bucket=None)
+                                         priority=None, no_response=None, throughput_bucket=None)
         assert result["patched"] is True
 
 

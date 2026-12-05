@@ -51,6 +51,7 @@ from azure.cosmos._backend._binding_adapter_shared import (
     _binding_error_type,
     close_credential_bridge_quietly,
     driver_transport_error_type,
+    transport_exception_from_binding,
     driver_unsupported_query_error_type,
     finalize_adapter_resources,
     is_credential_error,
@@ -64,7 +65,7 @@ from azure.cosmos._backend.constants import BACKEND_NAME_RUST
 from azure.cosmos._backend._async_credential_bridge import AsyncTokenCredentialBridge
 from azure.cosmos._backend.credentials import _is_async_credential
 
-from azure.core.exceptions import ClientAuthenticationError, ServiceResponseError
+from azure.core.exceptions import ClientAuthenticationError
 from ..._backend.request_settings import binding_settings_contract_error
 from ..._operation_deadline import remaining_timeout, run_with_deadline
 
@@ -206,7 +207,8 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosAdapter):
             is used from a different event loop.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the service backend rejects the request
             to read the account's details, for example because the account key is wrong.
-        :raises ~azure.core.exceptions.ServiceResponseError: If the service backend cannot be reached.
+        :raises ~azure.core.exceptions.ServiceRequestError: If account discovery cannot establish a connection.
+        :raises ~azure.core.exceptions.ServiceResponseError: If no response is available and delivery is uncertain.
         """
         if _REQUEST_CONTRACT_ERROR is not None:
             raise RuntimeError(_REQUEST_CONTRACT_ERROR)
@@ -218,7 +220,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosAdapter):
         loop = asyncio.get_running_loop()
         with self._driver_handle_lock:
             if self._closing:
-                raise RuntimeError("AsyncBindingAdapter: the client is closed.")
+                raise RuntimeError("CosmosClient is closed. Create a new client to send requests.")
             if isinstance(self._token_credential, AsyncTokenCredentialBridge):
                 self._token_credential.check_owner_loop(loop)
             elif _is_async_credential(self._token_credential):
@@ -421,9 +423,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosAdapter):
         :return: Response tuple from azure.cosmos._rust, before conversion.
         :rtype: typing.Any
         """
-        # Call the async function and await its result. A transport error (no response)
-        # becomes ServiceResponseError. The request may have reached the service backend,
-        # so it is not retried here. A timeout becomes the operation timeout error when a
+        # A transport failure is not retried here. A timeout becomes the operation timeout error when a
         # deadline was set. Other timeouts and credential errors are raised as they are.
         try:
             binding_kwargs: dict[str, Any] = {}
@@ -445,7 +445,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosAdapter):
         except _DRIVER_TRANSPORT_ERROR as exc:
             if contribution is not None:
                 contribution.error(exc)
-            raise ServiceResponseError(message=str(exc)) from exc
+            raise transport_exception_from_binding(exc) from exc
         except _DRIVER_RESPONSE_ERROR as exc:
             if contribution is not None:
                 contribution.error(exc)
@@ -514,7 +514,7 @@ class AsyncBindingAdapter(BindingAdapterShared, AsyncCosmosAdapter):
             raise
         except _DRIVER_TRANSPORT_ERROR as exc:
             record_failed_lookup(operation, exc)
-            raise ServiceResponseError(message=str(exc)) from exc
+            raise transport_exception_from_binding(exc) from exc
         except _DRIVER_RESPONSE_ERROR as exc:
             record_failed_lookup(operation, exc)
             error = response_exception_from_binding(exc)

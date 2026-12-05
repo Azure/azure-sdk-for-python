@@ -3,7 +3,9 @@
 """Offline replacement checks through the public sync and async clients."""
 
 import asyncio
-from types import SimpleNamespace
+import json
+from collections import UserDict
+from types import MappingProxyType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -144,6 +146,15 @@ def test_invalid_body_id_is_rejected_before_driver_acquisition_rust(replacement,
         replacement.call(body={"id": item_id, "tenant": "northwind"})
     replacement.initialize_call.assert_not_called()
     replacement.native_call.assert_not_called()
+
+
+@pytest.mark.parametrize("mapping", [UserDict, MappingProxyType])
+def test_replace_accepts_mapping_body_rust(replacement, mapping):
+    expected = {"id": "order-42", "tenant": "northwind"}
+    body = mapping(expected.copy())
+    replacement.call(body=body)
+    assert json.loads(replacement.prepared.body_bytes) == expected
+    assert body == expected
 
 
 def test_valid_body_id_is_not_used_to_retarget_replacement_rust(replacement):

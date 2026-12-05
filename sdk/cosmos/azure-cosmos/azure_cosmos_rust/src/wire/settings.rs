@@ -429,6 +429,8 @@ pub(crate) fn validate_custom_header(name: &str) -> PyResult<()> {
     }
     if name.eq_ignore_ascii_case("x-ms-documentdb-pre-trigger-include")
         || name.eq_ignore_ascii_case("x-ms-documentdb-post-trigger-include")
+        || name.eq_ignore_ascii_case("x-ms-documentdb-pre-trigger-exclude")
+        || name.eq_ignore_ascii_case("x-ms-documentdb-post-trigger-exclude")
     {
         return Err(triggers_not_supported(name));
     }
@@ -670,6 +672,8 @@ mod tests {
             for name in [
                 "X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE",
                 "x-ms-documentdb-post-trigger-include",
+                "X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE",
+                "x-ms-documentdb-post-trigger-exclude",
             ] {
                 let request = prepared(py);
                 request

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional
 from azure.core.exceptions import AzureError
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend.capabilities import reject_removed_options, reject_unsupported_arguments
+from .._backend.capabilities import reject_query_metrics, reject_removed_options, reject_unsupported_arguments
 from .._backend.contracts import PreparedPageRequest, BackendPage
 from .._backend.partition_key_input import BindingPartitionKey
 from .._cosmos_responses import CosmosDict
@@ -31,6 +31,7 @@ from ._request_settings import (
     build_request_headers_and_settings,
     compose_options_from_kwargs,
     OPTION_HEADER_NAMES,
+    PUBLIC_FEED_OPTION_NAMES,
     validate_operation_timeout,
     reject_unknown_feed_kwargs,
 )
@@ -79,26 +80,6 @@ def normalize_feed_range(feed: Any) -> list[str]:
     return [interval["min"], interval["max"]]
 
 
-def drop_unset_feed_options(options: Mapping[str, Any], operation: str) -> dict[str, Any]:
-    """Return a copy of the feed options without the ones that mean "not set".
-
-    ``retry_write`` set to None, and ``availabilityStrategy`` set to None or
-    False on feeds other than ``query_items``, are treated as not given.
-
-    :param Mapping[str, Any] options: Feed options, using their internal names.
-    :param str operation: The feed operation name, for example "query_items".
-    :return: The options without the unset ones.
-    :rtype: dict[str, Any]
-    """
-    options = dict(options)
-    if "retry_write" in options and options["retry_write"] is None:
-        del options["retry_write"]
-    strategy = options.get("availabilityStrategy", True)
-    if operation != "query_items" and (strategy is None or strategy is False):
-        del options["availabilityStrategy"]
-    return options
-
-
 class FeedConfig:
     """Check the options of one feed call and build the request for each page.
 
@@ -112,13 +93,14 @@ class FeedConfig:
         self, proxy: Any, kwargs: dict[str, Any], *, operation: str, adapter: Any
     ) -> None:
         self.operation = operation
-        if operation != "query_items" and "populate_query_metrics" in kwargs:
-            raise TypeError(f"{operation}() does not accept 'populate_query_metrics'.")
+        reject_removed_options(kwargs)
+        if operation != "query_items":
+            reject_query_metrics(kwargs, operation)
         self.hook = kwargs.pop("response_hook", None)
         if self.hook is not None and not callable(self.hook):
             raise TypeError(f"{operation} response_hook must be callable or None.")
         kwargs["request_options"] = deepcopy(kwargs.get("request_options", kwargs.pop("feed_options", {})) or {})
-        self.options = drop_unset_feed_options(deepcopy(compose_options_from_kwargs(kwargs)), operation)
+        self.options = deepcopy(compose_options_from_kwargs(kwargs))
         if "timeout" in kwargs:
             self.options["timeout"] = kwargs.pop("timeout")
         self.timeout = self.options.get("timeout")
@@ -141,8 +123,6 @@ class FeedConfig:
             raise TypeError(f"{operation} cache staleness must be an integer or None.")
         if cache is not None and cache < 0:
             raise ValueError(f"{operation} cache staleness must be a nonnegative integer or None.")
-        if operation != "query_items" and "populateQueryMetrics" in self.options:
-            raise TypeError(f"{operation}() does not accept query metrics.")
         self.proxy = proxy
         context = proxy._client_context
         self._client_context = context
@@ -166,7 +146,7 @@ class FeedConfig:
         self._validate_option_mapping(kwargs, self.options, supports_cache_staleness)
 
     def _validate_option_mapping(
-        self, kwargs: dict[str, Any], options: Mapping[str, Any], supports_cache_staleness: bool
+        self, kwargs: dict[str, Any], options: Mapping[str, Any], supports_cache_staleness: bool,
     ) -> None:
         operation = self.operation
         if operation in ("read_all_items", "query_items_change_feed") and "availabilityStrategy" in options:
@@ -200,8 +180,9 @@ class FeedConfig:
                 if key not in allowed and key != "contentType"
             }
         reject_unknown_feed_kwargs(operation, kwargs)
+        # Keywords are folded into the options, so name each option the way callers pass it as a keyword.
         unsupported = [repr(name) for name in kwargs]
-        unsupported.extend(f"request_options[{name!r}]" for name in options.keys() - allowed)
+        unsupported.extend(repr(PUBLIC_FEED_OPTION_NAMES.get(name, name)) for name in options.keys() - allowed)
         if operation != "query_items_change_feed":
             unsupported.extend(
                 f"initial_headers[{name!r}]" for name in (initial or {}) if name.lower() in reserved

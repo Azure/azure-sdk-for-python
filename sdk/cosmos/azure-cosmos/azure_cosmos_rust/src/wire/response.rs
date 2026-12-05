@@ -299,14 +299,44 @@ pub(super) fn tuple_from_result<'py>(
                 local_error_tuple(py, &cosmos_error)
             } else {
                 count_responseless_attempts(&cosmos_error);
-                // Python turns this error type into ServiceResponseError. The
-                // text keeps the Cosmos status.
-                Err(_DriverTransportError::new_err(format!(
-                    "Request failed: {cosmos_error}"
-                )))
+                Err(transport_error(py, "Request", &cosmos_error)?)
             }
         }
     }
+}
+
+/// Builds the error raised when a request gets no response from the service
+/// backend. The error is marked as not sent only when every attempt, and every
+/// failed connection within it, is known never to have reached the
+/// service backend and no hedged request was started. The SDK then reports it
+/// as `ServiceRequestError`; otherwise it reports `ServiceResponseError`.
+/// One failed connection on the last attempt does not prove that earlier
+/// attempts were not sent.
+fn transport_error(py: Python<'_>, operation: &str, error: &CosmosError) -> PyResult<PyErr> {
+    let exception = _DriverTransportError::new_err(format!("{operation} failed: {error}"));
+    if error.diagnostics().is_some_and(|d| {
+        let attempts = d.requests();
+        !attempts.is_empty()
+            && attempts.len() == d.request_count()
+            && !d.hedging_started()
+            && attempts.iter().all(|attempt| {
+                matches!(
+                    *attempt.status(),
+                    status_codes::TRANSPORT_CONNECTION_FAILED
+                        | status_codes::TRANSPORT_DNS_FAILED
+                        | status_codes::TRANSPORT_GENERATED_503
+                ) && attempt.request_sent().definitely_not_sent()
+                    && attempt
+                        .failed_transport_shards()
+                        .iter()
+                        .all(|shard| shard.request_sent().definitely_not_sent())
+            })
+    }) {
+        exception
+            .value_bound(py)
+            .setattr("_cosmos_request_not_sent", true)?;
+    }
+    Ok(exception)
 }
 
 /// Build the response tuple for a 400 or 412 error created in the SDK. The
@@ -493,8 +523,10 @@ pub(super) fn tuple_from_query_containers_result_with_attempts<'py>(
 ///    503 error created from a service response: handled the same way as for
 ///    an operation that returns one response.
 /// 2. An operation time-out becomes `TimeoutError`.
-/// 3. A 400 error created in the SDK with no sub-status becomes a response
-///    tuple with the error message as its body.
+/// 3. A 400 error created in the SDK with no sub-status, or for a partition
+///    key with too many values (sub-status 20101), becomes a response tuple
+///    with the error message as its body. Point operations report the same
+///    partition key error this way.
 /// 4. Any other 400 error created in the SDK becomes `ValueError`.
 /// 5. Anything else becomes `_DriverTransportError` with the text
 ///    "`<operation_description>` failed: ...".
@@ -519,15 +551,15 @@ fn tuple_from_named_feed_result<'py>(
                 Ok(raw_http_error)
             } else if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
                 Err(timeout)
-            } else if cosmos_error.status() == status_codes::CLIENT_BAD_REQUEST {
+            } else if cosmos_error.status() == status_codes::CLIENT_BAD_REQUEST
+                || cosmos_error.status() == status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS
+            {
                 tuple_from_result(py, Err(cosmos_error))
             } else if let Some(validation) = feed_validation_error(&cosmos_error) {
                 Err(validation)
             } else {
                 count_responseless_attempts(&cosmos_error);
-                Err(_DriverTransportError::new_err(format!(
-                    "{operation_description} failed: {cosmos_error}"
-                )))
+                Err(transport_error(py, operation_description, &cosmos_error)?)
             }
         }
     }
@@ -544,13 +576,8 @@ pub(super) fn tuple_from_partition_key_ranges_result<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     match response_result {
         Ok(Some(ranges)) => {
-            let response_headers = PyDict::new_bound(py);
-            response_headers.set_item("content-type", "application/json")?;
-            // Always "0". This is not the number of ranges, and it does not
-            // come from a service response.
-            response_headers.set_item("x-ms-item-count", "0")?;
             let body = partition_key_ranges_to_response_body(&ranges)?;
-            backend_response_tuple(py, 200, 0, response_headers, &body, None)
+            backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &body, None)
         }
         Ok(None) => Err(_DriverTransportError::new_err(
             "Reading feed ranges failed: no routing information is available for the container",
@@ -561,9 +588,7 @@ pub(super) fn tuple_from_partition_key_ranges_result<'py>(
                 Ok(raw_http_error)
             } else {
                 count_responseless_attempts(&cosmos_error);
-                Err(_DriverTransportError::new_err(format!(
-                    "Reading feed ranges failed: {cosmos_error}"
-                )))
+                Err(transport_error(py, "Reading feed ranges", &cosmos_error)?)
             }
         }
     }
@@ -632,9 +657,11 @@ pub(super) fn tuple_from_feed_range_from_partition_key_result<'py>(
                 Ok(raw_http_error)
             } else {
                 count_responseless_attempts(&cosmos_error);
-                Err(_DriverTransportError::new_err(format!(
-                    "Resolving the feed range for the partition key failed: {cosmos_error}"
-                )))
+                Err(transport_error(
+                    py,
+                    "Resolving the feed range for the partition key",
+                    &cosmos_error,
+                )?)
             }
         }
     }
@@ -656,9 +683,7 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
                 Ok(raw_http_error)
             } else {
                 count_responseless_attempts(&cosmos_error);
-                Err(_DriverTransportError::new_err(format!(
-                    "Throughput lookup failed: {cosmos_error}"
-                )))
+                Err(transport_error(py, "Throughput lookup", &cosmos_error)?)
             }
         }
     }
@@ -2352,7 +2377,7 @@ def record_unraisable(args):
     // ---- read_feed_ranges body parsing ----------------------------------------
 
     #[test]
-    fn read_feed_ranges_tuple_sets_minimal_headers() {
+    fn read_feed_ranges_tuple_does_not_invent_response_headers() {
         crate::test_support::prepare_python();
         Python::with_gil(|py| {
             let ranges = vec![PartitionKeyRange::new(
@@ -2366,24 +2391,7 @@ def record_unraisable(args):
             let headers = headers_any
                 .downcast::<PyDict>()
                 .expect("headers slot must be a dict");
-            assert_eq!(
-                headers
-                    .get_item("content-type")
-                    .expect("dict lookup should succeed")
-                    .expect("content-type should be present")
-                    .extract::<String>()
-                    .expect("content-type must be string"),
-                "application/json"
-            );
-            assert_eq!(
-                headers
-                    .get_item("x-ms-item-count")
-                    .expect("dict lookup should succeed")
-                    .expect("x-ms-item-count should be present")
-                    .extract::<String>()
-                    .expect("x-ms-item-count must be string"),
-                "0"
-            );
+            assert!(headers.is_empty());
         });
     }
 
@@ -2973,6 +2981,22 @@ def record_unraisable(args):
                     assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 400);
                 }
             }
+        });
+    }
+
+    #[test]
+    fn feed_partition_key_with_too_many_values_keeps_status_and_sub_status() {
+        crate::test_support::prepare_python();
+        Python::with_gil(|py| {
+            let error = CosmosError::builder()
+                .with_status(status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS)
+                .with_message("Partition key supplies more components than the container declares")
+                .build();
+            let expected = tuple_from_result(py, Err(error.clone())).unwrap();
+            let response = tuple_from_item_feed_result(py, Err(error)).unwrap();
+            assert!(response.eq(&expected).unwrap());
+            assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 400);
+            assert_eq!(response.get_item(1).unwrap().extract::<u32>().unwrap(), 20101);
         });
     }
 

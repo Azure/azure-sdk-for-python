@@ -38,8 +38,6 @@ from common.fault_rule_adapters import FaultInjectionTransport as FaultInjection
 
 _PROGRESSIVE_HEDGING_SKIP = ("driver-gap: threshold_steps_ms is rejected by Rust-backed clients and requests "
                       "(progressive read hedging and write hedging are excluded).")
-_RETRY_WRITE_SKIP = ("driver-gap: per-call retry_write raises NotImplementedError on the Rust item backend "
-                            "(Rust owns automatic write retries).")
 _REQUEST_URL_LOG_SKIP = ("driver-gap: Rust requests emit no azure-core 'Request URL:' log records, so contacted regions "
                     "cannot be checked from those logs.")
 
@@ -233,7 +231,6 @@ async def _perform_write_operation(
         created_doc,
         expected_uris,
         excluded_uris,
-        retry_write=False,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         excluded_locations: Optional[list[str]] = None,
         **kwargs):
@@ -243,20 +240,17 @@ async def _perform_write_operation(
         kwargs['availability_strategy'] = availability_strategy
     if _has_threshold_steps(availability_strategy):
         pytest.skip(_PROGRESSIVE_HEDGING_SKIP)
-    pytest.skip(_RETRY_WRITE_SKIP)
 
     if operation == CREATE:
         doc = _create_doc()
         await container.create_item(
             body=doc,
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
     elif operation == UPSERT:
         doc = _create_doc()
         await container.upsert_item(
             body=doc,
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
     elif operation == REPLACE:
@@ -264,14 +258,12 @@ async def _perform_write_operation(
         await container.replace_item(
             item=created_doc['id'],
             body=created_doc,
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
     elif operation == DELETE:
         await container.delete_item(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
     elif operation == PATCH:
@@ -280,7 +272,6 @@ async def _perform_write_operation(
             item=created_doc['id'],
             partition_key=created_doc['pk'],
             patch_operations=operations,
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
     elif operation == BATCH:
@@ -291,7 +282,6 @@ async def _perform_write_operation(
         await container.execute_item_batch(
             batch_ops,
             partition_key=doc['pk'],
-            retry_write=retry_write,
             excluded_locations=excluded_locations,
             **kwargs)
 
@@ -381,7 +371,6 @@ class TestAsyncAvailabilityStrategy:
             read_locations,
             custom_transport,
             default_endpoint=None,
-            retry_write=False,
             **kwargs):
         """Initialize test client with optional custom transport and endpoint"""
         endpoint = default_endpoint or self.host
@@ -402,7 +391,6 @@ class TestAsyncAvailabilityStrategy:
 
         client_kwargs = {
             "preferred_locations": preferred_locations,
-            "retry_write": retry_write,
             **kwargs,
         }
         if custom_transport is not None:
@@ -540,7 +528,6 @@ class TestAsyncAvailabilityStrategy:
                 doc,
                 [uri_down, failed_over_uri],
                 [],
-                retry_write=True,
                 availability_strategy=request_availability_strategy)
         await setup_with_transport['client'].close()
         await setup_without_fault['client'].close()
@@ -609,7 +596,6 @@ class TestAsyncAvailabilityStrategy:
                     doc,
                     expected_uris,
                     [],
-                    retry_write=True,
                     availability_strategy=strategy)
 
         # Verify error code
@@ -682,7 +668,6 @@ class TestAsyncAvailabilityStrategy:
                     doc,
                     expected_uris,
                     [],
-                    retry_write=True,
                     availability_strategy=strategy)
 
         # Verify error code matches first region's error
@@ -733,7 +718,9 @@ class TestAsyncAvailabilityStrategy:
             if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
                 await _perform_read_operation(operation, setup_with_transport['col'], doc, expected_uris, excluded_uris, availability_strategy=False)
             else:
-                await _perform_write_operation(operation, setup_with_transport['col'], doc, expected_uris, excluded_uris, retry_write=True, availability_strategy=False)
+                await _perform_write_operation(
+                    operation, setup_with_transport['col'], doc, expected_uris, excluded_uris,
+                    availability_strategy=False)
 
         # Verify error code
         assert exc_info.value.status_code == 400
@@ -780,7 +767,8 @@ class TestAsyncAvailabilityStrategy:
         if operation in [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED]:
             await _perform_read_operation(operation, setup_with_transport['col'], doc, expected_uris, [], availability_strategy=request_strategy)
         else:
-            await _perform_write_operation(operation, setup_with_transport['col'], doc, expected_uris, [], retry_write=True, availability_strategy=request_strategy)
+            await _perform_write_operation(
+                operation, setup_with_transport['col'], doc, expected_uris, [], availability_strategy=request_strategy)
 
         await setup_with_transport['client'].close()
         await setup_without_fault['client'].close()
@@ -840,7 +828,6 @@ class TestAsyncAvailabilityStrategy:
                     doc,
                     expected_uris,
                     excluded_uris,
-                    retry_write=True,
                     excluded_locations=[setup['region_2']],
                     availability_strategy=strategy)
 
@@ -951,8 +938,7 @@ class TestAsyncAvailabilityStrategy:
                 setup_with_transport['col'],
                 doc,
                 [uri_down, failed_over_uri],
-                [],
-                retry_write=True)
+                [])
         await setup_with_transport['client'].close()
         await setup_without_fault['client'].close()
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id,

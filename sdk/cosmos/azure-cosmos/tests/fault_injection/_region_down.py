@@ -180,8 +180,7 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             kwargs = {} if multi_write else {"partition_key": item_id}
             returned, error, elapsed = await measured(operation, *args, **kwargs)
             assert returned is None
-            # Characterize the existing Rust mapping; legacy expects ServiceRequestError.
-            assert isinstance(error, ServiceResponseError), f"Expected terminal transport failure, got {error!r}"
+            assert isinstance(error, ServiceRequestError), f"Expected a failure before sending, got {error!r}"
             assert isinstance(error.__cause__, _rust._DriverTransportError), "Native transport cause was lost"
             assert elapsed < TIMEOUT, "An operation deadline must not stand in for exhausted regions"
         else:

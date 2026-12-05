@@ -1,0 +1,8 @@
+# Microsoft Rust for official builds. The pipeline copies this file over
+# rust-toolchain.toml before it installs Rust. Keep the version the same as
+# rust-toolchain.toml and rust-version in Cargo.toml.
+[toolchain]
+channel = "ms-prod-1.97"
+profile = "minimal"
+# The minimal profile omits clippy; run_rust_ci.py native runs it.
+components = ["clippy"]

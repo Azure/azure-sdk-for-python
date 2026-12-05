@@ -428,29 +428,16 @@ async def test_database_feed_hook_errors_propagate_without_replay_rust(listing_c
     assert backend.execute_pages.call_count == 1
 
 
-def _database_feed_rejects_irrelevant_arguments_before_iteration(listing_client, database_feed, option, value):
-    _, conn, backend, is_async = listing_client
-    hook = MagicMock()
-    if option == "availability_strategy" and (value is None or value is False):
-        pager = database_feed(**{option: value}).by_page()
-        assert asyncio.run(_next_listing_page(pager, is_async)) == [{"id": "db-1"}, {"id": "db-2"}]
-        backend.execute_pages.assert_called_once()
-        return
-    message = "availability_strategy applies only to item reads" if option == "availability_strategy" else option
-    with pytest.raises(TypeError, match=message):
-        database_feed(response_hook=hook, **{option: value})
-    hook.assert_not_called()
-    backend.execute_pages.assert_not_called()
-
-
 @pytest.mark.parametrize("option", ["session_token", "populate_query_metrics", "availability_strategy"])
 @pytest.mark.parametrize("value", [None, False, True, "unused", CrossRegionHedgingStrategy()])
 def test_database_feed_rejects_irrelevant_arguments_before_iteration_rust(listing_client, database_feed, option, value):
-    """Options that do not apply to database feeds raise TypeError when the feed is
-    created, and nothing is sent. ``availability_strategy`` set to None or False
-    means it is not set, so the feed works as normal.
-    """
-    _database_feed_rejects_irrelevant_arguments_before_iteration(listing_client, database_feed, option, value)
+    """Reject explicit unsupported options when creating the feed, even for falsy values."""
+    _, _, backend, _ = listing_client
+    hook = MagicMock()
+    with pytest.raises(TypeError, match=option):
+        database_feed(response_hook=hook, **{option: value})
+    hook.assert_not_called()
+    backend.execute_pages.assert_not_called()
 
 
 @pytest.mark.parametrize("args", [(2,), (2, False)])

@@ -277,7 +277,7 @@ def test_fixed_throttled_retry_wait_is_refused_rust(
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("keyword", [
     "retry_connect", "retry_read", "connection_retry_policy", "retry_mode", "retry_backoff_factor",
-    "retry_total", "retry_backoff_max", "retry_status", "retry_on_status_codes", "retry_write",
+    "retry_total", "retry_backoff_max", "retry_status", "retry_on_status_codes", "retry_write", "retry_options",
 ])
 @pytest.mark.parametrize("value", [None, 0, 2, False, "2", MagicMock()])
 def test_connection_retry_keywords_are_refused_rust(
@@ -287,9 +287,9 @@ def test_connection_retry_keywords_are_refused_rust(
 
     They are: connection and read retry counts, a custom retry policy, retry delay
     settings, the general retry count and wait (``retry_total`` and
-    ``retry_backoff_max``), the status codes to retry, and ``retry_write``. The
-    compiled module chooses its own retries and has no matching setting for any of
-    them. Instead of ``retry_total`` and ``retry_backoff_max``, use the throttled
+    ``retry_backoff_max``), the status codes to retry, ``retry_write``, and
+    ``retry_options``. The SDK chooses its own retries and has no matching
+    setting for any of them. Instead of these, use the throttled
     retry count and throttled wait limit keywords. The error must come before the
     built policy, the sender or the client context is created.
     """

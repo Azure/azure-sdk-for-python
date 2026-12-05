@@ -750,7 +750,19 @@ def test_pipeline_wires_toxiproxy_through_existing_central_hook_rust():
         {"template": "/sdk/cosmos/templates/rust-tests.yml"},
         {"template": "/sdk/cosmos/templates/telemetry-tests.yml"},
         {"template": "/sdk/cosmos/templates/toxiproxy-tests.yml"},
+        {
+            "${{ if eq(parameters.RunPublicRustBuild, true) }}": [
+                {"template": "/sdk/cosmos/templates/public-rust-build.yml"},
+            ],
+        },
     ]
+    # The public Rust check is off unless someone turns it on when queuing a run.
+    assert ci["parameters"] == [{
+        "name": "RunPublicRustBuild",
+        "displayName": "Build and test with public Rust and public packages",
+        "type": "boolean",
+        "default": False,
+    }]
     archetype = (repository / "eng/pipelines/templates/stages/archetype-sdk-client.yml").read_text()
     assert "AfterTestSteps: ${{ parameters.AfterTestSteps }}" in archetype
     template = (repository / "sdk/cosmos/templates/toxiproxy-tests.yml").read_text()
@@ -846,6 +858,50 @@ def test_live_supplemental_checks_select_one_linux_and_one_macos_job_rust():
     # Supplemental checks must use a hook the live job actually invokes.
     job = (PACKAGE.parents[2] / "eng/pipelines/templates/jobs/live.tests.yml").read_text()
     assert "- ${{ parameters.PostSteps }}" in job
+
+
+def test_public_rust_build_runs_once_on_a_clean_copy_rust():
+    """The public Rust check runs in one Standard job of each matrix. It builds a
+    clean copy of the commit with public rustup and fails if the copy or the
+    compiler selects Microsoft Rust. It also runs the toolchain version test on
+    that copy, because official jobs see only the Microsoft file after the copy.
+
+    It must also work without Microsoft access, so it does not use the job's
+    Cargo feed configuration or credentials, removes the job's Cargo, rustup and
+    pip settings, installs Python packages from PyPI, and fails if Cargo would
+    read a configuration file from any folder above the package.
+    """
+    config = yaml.safe_load((PACKAGE.parent / "templates" / "public-rust-build.yml").read_text())
+    condition = config["parameters"][0]["default"]
+    assert "eq(variables['Agent.OS'], 'Windows_NT')" in condition
+    assert "eq(variables['ChecksOverride'], 'whl,sdist')" in condition
+    assert "eq(variables['PythonVersion'], '3.13')" in condition
+    for matrix in ("cosmos-emulator-public-matrix.json", "cosmos-emulator-internal-matrix.json"):
+        jobs = yaml.safe_load((PACKAGE.parent / matrix).read_text())["matrix"]["EmulatorConfig"].values()
+        assert [job for job in jobs if job["ChecksOverride"] == "whl,sdist" and job["PythonVersion"] == "3.13"]
+    build, cleanup = config["steps"]
+    script = build["pwsh"]
+    assert all(step["condition"] == "${{ parameters.Condition }}" for step in (build, cleanup))
+    assert "$PSNativeCommandUseErrorActionPreference = $true" in script
+    assert "git worktree add --detach $source HEAD" in script
+    assert "if ($channel -like 'ms-*')" in script
+    assert "Where-Object Name -match '^(CARGO|RUSTUP|MSRUSTUP|PIP|UV)_'" in script
+    assert "$env:PIP_INDEX_URL = 'https://pypi.org/simple'" in script
+    assert "$env:PIP_CONFIG_FILE = 'nul'" in script
+    assert 'Join-Path $folder.FullName ".cargo/$name"' in script
+    assert "CargoConfigPath" not in script
+    assert "env" not in build
+    cargo_home = script.index("$env:CARGO_HOME =")
+    assert script.index("Remove-Item \"Env:") < cargo_home < script.index("rustup toolchain install")
+    assert script.index("$env:PIP_INDEX_URL") < script.index("pip install")
+    assert "-match '-ms-'" in script
+    assert "install-msrust-toolchain.yml" not in script
+    assert "maturin develop --release --locked --features test-probes" in script
+    version_test = "test_build_configuration_unit.py::test_minimum_compiler_version_matches_toolchain_rust"
+    assert script.index("maturin develop") < script.index(version_test) < script.index("run_rust_ci.py native")
+    assert "run_rust_ci.py native" in script
+    assert "exit $LASTEXITCODE" in script
+    assert "git worktree remove --force $source" in cleanup["pwsh"]
 
 
 def test_supplemental_checks_reuse_existing_standard_test_jobs_rust():

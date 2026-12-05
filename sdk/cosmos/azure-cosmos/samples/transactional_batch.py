@@ -48,10 +48,6 @@ def execute_item_batch(database, container):
                                        ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
                                                          "message": "item was replaced"}),
                                        {"if_match_etag": replace_item["_etag"]})
-    replace_item_if_none_match_operation = ("replace",
-                                            ("replace_item", {"id": "replace_item", 'account_number': 'Account1',
-                                                              "message": "item was replaced"}),
-                                            {"if_none_match_etag": replace_item["_etag"]})
 
     # Put our operations into a list
     batch_operations = [
@@ -61,8 +57,8 @@ def execute_item_batch(database, container):
         delete_item_operation,
         replace_item_operation,
         # This below operation fails with status code 412, causing batch to fail and all operations to roll back
-        replace_item_if_match_operation, # -> Comment this line out to see batch operations succeeding.
-        replace_item_if_none_match_operation]
+        replace_item_if_match_operation,  # -> Comment this line out to see batch operations succeeding.
+    ]
 
     # Run that list of operations
     try:

@@ -1198,8 +1198,7 @@ def test_container_create_rejects_unsupported_options_before_sending_rust(contai
     options raise ``TypeError``:
     ``connection_timeout``, an unknown keyword, ``timeout`` inside
     ``request_options``, and an internal container id inside ``request_options``.
-    A ``retry_write`` value other than None raises ``TypeError`` saying it applies
-    only to item writes.
+    Passing ``retry_write`` raises ``TypeError`` regardless of value.
     The response hook is not called.
     """
     case = container_create_case
@@ -1208,7 +1207,7 @@ def test_container_create_rejects_unsupported_options_before_sending_rust(contai
         wrong_type = isinstance(kwargs["timeout"], (bool, str))
         error, message = (TypeError if wrong_type else ValueError), "timeout must be"
     elif "retry_write" in repr(kwargs):
-        error, message = TypeError, "retry_write is not supported"
+        error, message = TypeError, r"^retry_write is not supported by this SDK; omit this keyword\."
     else:
         error, message = TypeError, r"create_container\(\)"
     with pytest.raises(error, match=message):
@@ -1677,7 +1676,7 @@ def test_container_get_or_create_sends_headers_from_option_dicts_rust(
 def test_container_get_or_create_rejects_retry_write_before_read_rust(
     container_get_or_create_case, kwargs
 ):
-    """Any ``retry_write`` value other than ``None`` raises ``TypeError`` before the
+    """Any explicit ``retry_write`` value raises ``TypeError`` before the
     read, because the SDK handles write retries itself.
 
     This covers the keyword and the same option inside ``request_options`` or
@@ -1691,9 +1690,7 @@ def test_container_get_or_create_rejects_retry_write_before_read_rust(
     case.database._resolve_gsi_definition = MagicMock(
         side_effect=AssertionError("unexpected source-container lookup")
     )
-    with pytest.raises(
-        TypeError, match=r"^retry_write is not supported; omit this option or pass None\."
-    ):
+    with pytest.raises(TypeError, match=r"^retry_write is not supported by this SDK; omit this keyword\."):
         _call_get_or_create(
             case,
             response_hook=hook,
@@ -1709,33 +1706,10 @@ def test_container_get_or_create_rejects_retry_write_before_read_rust(
     hook.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {},
-        {"retry_write": None},
-        {"request_options": {"retry_write": None}},
-        {"feed_options": {"retry_write": None}},
-        {
-            "retry_write": None,
-            "request_options": {"retry_write": None},
-            "feed_options": {"retry_write": None},
-        },
-    ],
-)
-def test_container_get_or_create_accepts_retry_write_none_rust(
-    container_get_or_create_case, kwargs
-):
-    """Leaving out ``retry_write``, or setting it to ``None`` as a keyword or inside
-    ``request_options`` or ``feed_options``, is accepted.
-
-    No ``retry_write`` setting is sent on the read or the create, and the caller's
-    arguments are not changed.
-    """
+def test_container_get_or_create_omits_retry_write_by_default_rust(container_get_or_create_case):
+    """No retry setting is sent on the read or the optional create."""
     case = container_get_or_create_case
-    kwargs_before = deepcopy(kwargs)
-    assert _call_get_or_create(case, **kwargs).id == "c1"
-    assert kwargs == kwargs_before
+    assert _call_get_or_create(case).id == "c1"
     operations = [call.args[0] for call in case.sender.execute.call_args_list]
     assert [op.op for op in operations] == (
         [OP_READ_CONTAINER, OP_CREATE_CONTAINER]

@@ -9,8 +9,8 @@ These tests cover request preparation and keyword handling:
 
 * ``prepare_upsert_item_request`` -- carries the body like create does (the
   id rides inside the body, which is serialised to JSON bytes), but it
-  never generates an id and it can emit ``If-Match`` / ``If-None-Match`` from
-  an access condition (an upsert honours ``etag`` / ``match_condition``).
+  never generates an id. These tests check header construction, not which
+  conditions the public upsert method accepts.
 * ``merge_upsert_replace_item_kwargs`` -- the shared upsert/replace keyword set:
   create's body-carrying keywords (it keeps ``no_response``) plus
   ``etag`` / ``match_condition``, and no
@@ -101,16 +101,8 @@ def test_missing_id_is_not_generated_or_added_to_input_body_rust():
     assert "id" not in body
 
 
-# ---------------------------------------------------------------------------
-# Access conditions -- the cases that matter on an upsert.
-# ``IfMissing`` (insert-only) is the one that earns its keep here.
-# ---------------------------------------------------------------------------
-
-
-def test_if_missing_translates_to_if_none_match_wildcard_insert_only_rust():
-    """``match_condition=IfMissing`` (no etag) narrows insert-or-replace to
-    insert-only: ``If-None-Match: *``. This is the classic upsert
-    precondition -- a redelivered write fails instead of overwriting."""
+def test_request_builder_encodes_if_missing_as_if_none_match_wildcard_rust():
+    """The request builder encodes IfMissing as If-None-Match: *. Public upsert rejects it."""
     prepared = prepare_upsert_item_request(
         container_link="dbs/d/colls/c",
         body={"id": "order-42", "pk": "customerA"},
@@ -261,7 +253,6 @@ def test_merge_omits_none_entries_rust():
         match_condition=None,
         priority=None,
         no_response=None,
-        retry_write=None,
         throughput_bucket=None,
         availability_strategy=None,
         response_hook=None,

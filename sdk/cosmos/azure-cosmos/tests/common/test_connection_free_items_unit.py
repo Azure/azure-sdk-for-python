@@ -175,44 +175,31 @@ def explicit_item_merger(request):
     return request.param
 
 
-def test_keyword_merge_skips_none_and_keeps_false_and_zero_rust(merge_item_kwargs):
-    """A keyword set to None leaves the earlier value alone. False, 0 and "" replace it.
-
-    None means "not given", so the value already in the options stays. False, 0
-    and the empty string are real choices and must be copied, even though they
-    look empty. ``retry_write`` is checked only for write operations, because
-    ``read_item`` does not take it.
-    """
+def test_keyword_merge_skips_none_and_keeps_falsy_values_rust(merge_item_kwargs):
+    """None leaves the earlier value alone; zero and the empty string replace it."""
     hook = object()
     options = {
         "session_token": "old",
         "priority": "Low",
-        "availability_strategy": True,
         "response_hook": hook,
     }
     call_keywords = {
         "session_token": "",
         "priority": None,
         "throughput_bucket": 0,
-        "availability_strategy": False,
         "response_hook": None,
     }
     expected = {
         "session_token": "",
         "priority": "Low",
-        "availability_strategy": False,
         "response_hook": hook,
         "throughput_bucket": 0,
     }
-    if merge_item_kwargs is not _item_arguments.merge_read_item_explicit_kwargs:
-        options[Constants.Kwargs.RETRY_WRITE] = 3
-        call_keywords["retry_write"] = 0
-        expected[Constants.Kwargs.RETRY_WRITE] = 0
     merge_item_kwargs(options, **call_keywords)
     assert options == expected
 
 
-def test_keyword_merge_converts_hedging_dict_without_changing_it_rust(merge_item_kwargs):
+def test_read_keyword_merge_converts_hedging_dict_without_changing_it_rust():
     """A hedging dict becomes a hedging setting, and the caller's dict is not changed.
 
     The options get an object whose ``threshold_ms`` is 25, while the dict the
@@ -222,13 +209,13 @@ def test_keyword_merge_converts_hedging_dict_without_changing_it_rust(merge_item
     caller_strategy = {"threshold_ms": 25}
     hook = object()
     options = {}
-    merge_item_kwargs(options, availability_strategy=caller_strategy, response_hook=hook)
+    _item_arguments.merge_read_item_explicit_kwargs(options, availability_strategy=caller_strategy, response_hook=hook)
     assert options["availability_strategy"].threshold_ms == 25
     assert caller_strategy == {"threshold_ms": 25}
     assert options["response_hook"] is hook
 
 
-def test_keyword_merge_stops_at_invalid_hedging_value_rust(merge_item_kwargs):
+def test_read_keyword_merge_stops_at_invalid_hedging_value_rust():
     """An invalid hedging value raises ValueError and stops the copy at that point.
 
     Keywords are copied one at a time in a fixed order. ``priority`` and
@@ -239,7 +226,7 @@ def test_keyword_merge_stops_at_invalid_hedging_value_rust(merge_item_kwargs):
     hook = object()
     options = {"availability_strategy": False, "response_hook": hook}
     with pytest.raises(ValueError, match="threshold_ms must be positive"):
-        merge_item_kwargs(
+        _item_arguments.merge_read_item_explicit_kwargs(
             options,
             priority="High",
             throughput_bucket=0,

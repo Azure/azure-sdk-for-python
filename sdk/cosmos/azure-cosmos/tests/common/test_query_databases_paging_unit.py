@@ -88,7 +88,6 @@ async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client
     assert [headers["x-ms-activity-id"] for headers in snapshots] == ["page-0", "page-1"]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize(
     "name,key",
@@ -102,7 +101,7 @@ async def test_page_hooks_are_lazy_once_per_fetch_and_isolated_rust(query_client
     ],
 )
 @pytest.mark.parametrize("value", [None, False, True, "customer-value"])
-async def test_rejected_options_have_no_nested_bypass_rust(query_client, source, name, key, value):
+def test_rejected_options_have_no_nested_bypass_rust(query_client, source, name, key, value):
     """Unsupported options raise TypeError, wherever they are passed.
 
     Six options are covered: `session_token`, `populate_query_metrics`,
@@ -110,22 +109,11 @@ async def test_rejected_options_have_no_nested_bypass_rust(query_client, source,
     `content_type`. Each is passed as a keyword, inside `request_options`, and
     inside `feed_options`, with the values None, False, True, and a string. The
     customer's arguments are not changed and no request is sent.
-
-    `availability_strategy` set to None or False means it is not set, so the query
-    works as normal. Any other value raises TypeError saying it applies only to
-    item reads and queries. The other options raise TypeError naming the option.
     """
-    client, _, _, is_async = query_client
+    client = query_client[0]
     kwargs = {name: value} if source == "keyword" else {source: {key: value}}
     original = deepcopy(kwargs)
-    if name == "availability_strategy" and value in (None, False):
-        pager = client.query_databases(SQL, **kwargs)
-        assert kwargs == original
-        assert await _next_listing_page(pager.by_page(), is_async)
-        assert kwargs == original
-        return
-    message = "availability_strategy applies only to item reads" if name == "availability_strategy" else name
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=name):
         client.query_databases(SQL, **kwargs)
     assert kwargs == original
     assert request_count(query_client) == 0

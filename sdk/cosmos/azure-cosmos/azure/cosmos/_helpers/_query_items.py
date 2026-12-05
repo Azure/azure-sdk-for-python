@@ -35,15 +35,8 @@ from ._partition_key import query_partition_key_components
 from ._feed_paging import ClientFeedConfig, FeedPageState, normalize_feed_range
 from ._read_items import partition_key_components
 from ._wire_encoding import serialize_body_to_bytes
-from ._request_settings import normalize_query_specification
+from ._request_settings import QUERY_OPTIONS, normalize_query_specification
 from ._response_parse import validate_response_hook_is_synchronous
-
-_QUERY_OPTIONS = {
-    "populate_query_metrics": "populateQueryMetrics",
-    "populate_index_metrics": "populateIndexMetrics",
-    "populate_query_advice": "populateQueryAdvice",
-    "enable_scan_in_query": "enableScanInQuery",
-}
 
 
 def validate_query_continuation(token: Optional[str]) -> None:
@@ -75,10 +68,11 @@ class QueryConfig(ClientFeedConfig):
             kwargs.pop("parameters", None),
             operation="query_items",
         )
+        option_source = "request_options" if "request_options" in kwargs else "feed_options"
         options = deepcopy(
             kwargs.pop("request_options", kwargs.pop("feed_options", {})) or {}
         )
-        for public, internal in _QUERY_OPTIONS.items():
+        for public, internal in QUERY_OPTIONS.items():
             if (value := kwargs.pop(public, None)) is not None:
                 options[internal] = value
             if (
@@ -86,7 +80,8 @@ class QueryConfig(ClientFeedConfig):
                 and options[internal] is not None
                 and not isinstance(options[internal], bool)
             ):
-                raise TypeError(f"{public} must be a bool or None.")
+                name = public if value is not None else f"{option_source}[{internal!r}]"
+                raise TypeError(f"query_items {name} must be a bool or None.")
         key = options.pop("partitionKey", None)
         if (explicit_key := kwargs.pop("partition_key", None)) is not None:
             key = explicit_key
@@ -141,7 +136,7 @@ class QueryConfig(ClientFeedConfig):
             raise ValueError("full_text_score_scope must be 'Local' or 'Global'.")
         self.full_text_score_scope = cast(Optional[Literal["Local", "Global"]], scope)
         options["correlatedActivityId"] = str(uuid4())
-        kwargs["request_options"] = options
+        kwargs[option_source] = options
         super().__init__(proxy, kwargs, operation=OP_QUERY_ITEMS)
         validate_response_hook_is_synchronous(self.hook, OP_QUERY_ITEMS)
         self._prepare_query_settings()
@@ -259,7 +254,10 @@ class QueryPageState(FeedPageState):
 
     config: QueryConfig
     PAGER_NAME = "query"
-    FAILED_MESSAGE = "Query pager failed; start a new query with the last delivered continuation token."
+    FAILED_MESSAGE = (
+        "Query pager failed. Run the same query again. If you saved a continuation token after processing "
+        "a page, resume from that token. Otherwise, restart from the beginning."
+    )
 
     def __init__(self, config: QueryConfig, headers: CaseInsensitiveDict, token: Optional[str]) -> None:
         validate_query_continuation(token)

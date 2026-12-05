@@ -18,6 +18,7 @@ from .._backend.request_settings import (
     QuerySettings,
     RequestSettings,
     ResourceSettings,
+    normalize_priority,
     reject_unsupported_header,
     reject_trigger_option,
 )
@@ -198,13 +199,27 @@ COMMON_OPTIONS: Dict[str, str] = {
     "query_version": "queryVersion",
     "priority": "priorityLevel",
     "no_response": "responsePayloadOnWriteDisabled",
-    "retry_write": Constants.Kwargs.RETRY_WRITE,
     "max_item_count": "maxItemCount",
     "throughput_bucket": "throughputBucket",
     "excluded_locations": Constants.Kwargs.EXCLUDED_LOCATIONS,
     "availability_strategy": Constants.Kwargs.AVAILABILITY_STRATEGY,
     "max_integrated_cache_staleness_in_ms": "maxIntegratedCacheStaleness",
 }
+
+
+QUERY_OPTIONS = {
+    "populate_query_metrics": "populateQueryMetrics",
+    "populate_index_metrics": "populateIndexMetrics",
+    "populate_query_advice": "populateQueryAdvice",
+    "enable_scan_in_query": "enableScanInQuery",
+}
+
+PUBLIC_FEED_OPTION_NAMES = {key: name for name, key in (COMMON_OPTIONS | QUERY_OPTIONS).items()}
+PUBLIC_FEED_OPTION_NAMES.update({
+    "partitionKeyRangeId": "partition_key_range_id",
+    "responseContinuationTokenLimitInKb": "continuation_token_limit",
+    "correlatedActivityId": "correlated_activity_id",
+})
 
 
 def compose_options_from_kwargs(kwargs: Dict[str, Any]) -> Dict[str, Any]:
@@ -333,12 +348,10 @@ _TRUTHY_GATED_OPTION_KEYS = frozenset(
 #   * operationStartTime -- when the operation started.
 #   * timeoutScope -- how a time limit was applied. The time limit itself is the
 #     timeout option, which becomes settings.timeout_seconds.
-#   * retry_write -- how many times to retry a write. It is a retry setting, not a header.
 _NON_WIRE_INTERNAL_OPTION_KEYS = frozenset(
     {
         Constants.OperationStartTime,
         Constants.TimeoutScope,
-        Constants.Kwargs.RETRY_WRITE,
     }
 )
 
@@ -648,6 +661,8 @@ def build_request_headers_and_settings(  # pylint: disable=too-many-statements
             continue
         if key == "availabilityStrategy":
             value = _hedging_settings(value)
+        elif key == "priorityLevel":
+            value = normalize_priority(value)
         elif key == "excludedLocations":
             if isinstance(value, str):
                 raise TypeError(

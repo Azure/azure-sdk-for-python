@@ -65,7 +65,6 @@ class TestNoneOptions:
             initial_headers=None,
             priority=None,
             no_response=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         read_back = container.read_item(

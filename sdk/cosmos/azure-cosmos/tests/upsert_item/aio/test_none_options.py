@@ -48,7 +48,11 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             pass
 
     async def test_upsert_item_none_options_async_rust(self):
-        """Verify the async upsert_item accepts None for every optional kwarg (session_token, initial_headers, etag, match_condition, priority, no_response, retry_write, throughput_bucket) and returns the upserted item."""
+        """Verify the async upsert_item accepts None for supported optional kwargs and returns the upserted item.
+
+        The kwargs are session_token, initial_headers, etag, match_condition, priority, no_response and
+        throughput_bucket.
+        """
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 5}
         upserted = await self.container.upsert_item(
             item,
@@ -58,7 +62,6 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             match_condition=None,
             priority=None,
             no_response=None,
-            retry_write=None,
             throughput_bucket=None,
         )
         assert upserted["id"] == item["id"]

@@ -1105,7 +1105,7 @@ async def test_closed_async_client_does_not_open_a_handle_rust(monkeypatch):
     submit = MagicMock(side_effect=AssertionError("closed client must not start work"))
     monkeypatch.setattr(asyncio.get_running_loop(), "run_in_executor", submit)
 
-    with pytest.raises(RuntimeError, match="client is closed"):
+    with pytest.raises(RuntimeError, match=r"^CosmosClient is closed\. Create a new client to send requests\.$"):
         await client._adapter._ensure_driver_handle()
 
     submit.assert_not_called()
@@ -1278,3 +1278,56 @@ async def test_async_with_block_error_precedence_rust(monkeypatch, caplog):
 
     assert raised.value is application_error
     assert "Failed closing async client backend" in caplog.text
+
+
+_CLOSED_KEY = "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=="
+_FULL_RANGE = {"Range": {"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}}
+
+
+@pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
+def test_calls_after_close_raise_runtime_error_rust(async_mode):
+    """After close(), every call that uses the client raises RuntimeError.
+
+    This includes calls that send nothing, such as feed_range_from_partition_key.
+    get_latest_session_token only combines the tokens it is given, so it still
+    answers. Nothing is sent, so an unreachable endpoint is enough.
+    """
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+
+    message = "CosmosClient is closed. Create a new client to send requests."
+
+    async def run():
+        client_type = AsyncCosmosClient if async_mode else CosmosClient
+        client = client_type("https://127.0.0.1:1/", _CLOSED_KEY, timeout=1)
+        container = client.get_database_client("sales").get_container_client("orders")
+        if async_mode:
+            await client.close()
+        else:
+            client.close()
+
+        async def finish(result):
+            if inspect.isawaitable(result):
+                return await result
+            if hasattr(result, "__aiter__"):
+                return [item async for item in result]
+            if hasattr(result, "__iter__") and not isinstance(result, (str, dict)):
+                return list(result)
+            return result
+
+        calls = {
+            "read_item": lambda: container.read_item("order-42", "customer-42"),
+            "query_items": lambda: container.query_items("SELECT * FROM c", partition_key="customer-42"),
+            "list_databases": client.list_databases,
+            "execute_item_batch": lambda: container.execute_item_batch([("read", ("order-42",))], "customer-42"),
+            "feed_range_from_partition_key": lambda: container.feed_range_from_partition_key("customer-42"),
+            "is_feed_range_subset": lambda: container.is_feed_range_subset(_FULL_RANGE, _FULL_RANGE),
+        }
+        for name, call in calls.items():
+            with pytest.raises(RuntimeError) as raised:
+                await finish(call())
+            assert str(raised.value) == message, name
+        token = container.get_latest_session_token([(_FULL_RANGE, "0:1#5")], _FULL_RANGE)
+        assert await finish(token) == "0:1#5"
+
+    asyncio.run(run())

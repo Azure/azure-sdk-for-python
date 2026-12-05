@@ -21,6 +21,8 @@ from azure.cosmos._helpers import _feed_paging
 from azure.cosmos._helpers._client_context import CosmosClientContext, ClientOperationDefaults
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 
+_AVAILABILITY_ERROR = r"^availability_strategy is supported only on read_item, read_items, and query_items\.$"
+
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
 def feed(request, monkeypatch):
@@ -301,6 +303,20 @@ def test_invalid_or_unsupported_options_do_not_send_rust(feed, kwargs, error):
     assert not feed.calls
 
 
+@pytest.mark.parametrize("kwargs,name", [
+    ({"no_response": True}, "no_response"),
+    ({"content_type": "application/json"}, "content_type"),
+    ({"feed_options": {"responsePayloadOnWriteDisabled": False}, "request_options": {}}, "no_response"),
+    ({"request_options": {"populateIndexMetrics": True}}, "populate_index_metrics"),
+    ({"request_options": {"custom_typo": None}}, "custom_typo"),
+])
+def test_unsupported_read_all_option_names_are_public_rust(feed, kwargs, name):
+    with pytest.raises(TypeError) as error:
+        feed.proxy.read_all_items(**kwargs)
+    assert str(error.value) == f"read_all_items does not support these options: '{name}'."
+    assert not feed.calls
+
+
 @pytest.mark.parametrize("kwargs", [
     {"feed_options": {"partitionKey": "a"}}, {"request_options": {"partitionKey": None}}, {"partition_key": "a"},
     {"feed_options": {"partitionKey": "a"}, "request_options": {}},
@@ -335,24 +351,14 @@ def test_reused_hook_history_rust(feed):
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, False, True, {"threshold_ms": 100}])
 def test_availability_strategy_is_rejected_at_pager_construction_rust(feed, operation, source, value):
-    """``availability_strategy`` set to None or False means it is not set, so the pager
-    is built and the caller's options are not changed. Any other value raises
-    TypeError when the pager is built, and nothing is sent.
-    """
+    """Reject explicit hedging, even when disabled, without constructing a cursor."""
     kwargs = (
         {"availability_strategy": value}
         if source == "keyword"
         else {source: {"availabilityStrategy": value}}
     )
     original = deepcopy(kwargs)
-    if value is None or value is False:
-        pager = getattr(feed.proxy, operation)(**kwargs)
-        assert kwargs == original
-        if operation == "read_all_items":
-            assert len(feed.collect(pager)) == 2
-        assert kwargs == original
-        return
-    with pytest.raises(TypeError, match=rf"{operation}\(\) does not accept availability_strategy"):
+    with pytest.raises(TypeError, match=_AVAILABILITY_ERROR):
         getattr(feed.proxy, operation)(**kwargs)
     assert kwargs == original
     feed.backend._ensure_driver_handle.assert_not_called()

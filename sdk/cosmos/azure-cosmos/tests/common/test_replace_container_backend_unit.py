@@ -265,7 +265,7 @@ def test_unsupported_options_send_no_request_rust(replace_case, kwargs):
         wrong_type = isinstance(kwargs["timeout"], (bool, str))
         error, message = (TypeError if wrong_type else ValueError), "timeout must be"
     elif "retry_write" in repr(kwargs):
-        error, message = TypeError, "retry_write is not supported"
+        error, message = TypeError, r"^retry_write is not supported by this SDK; omit this keyword\."
     else:
         error, message = TypeError, r"replace_container\(\)"
     with pytest.raises(error, match=message):

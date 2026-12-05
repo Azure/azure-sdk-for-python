@@ -18,7 +18,6 @@ from azure.cosmos.aio import ContainerProxy as AsyncContainerProxy
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 from azure.cosmos._session_token_helpers import get_latest_session_token, parse_session_token
-from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.http_constants import HttpHeaders
 from get_latest_session_token._fixtures import create_split_ranges
 
@@ -293,11 +292,12 @@ def test_existing_different_version_merge_setting_is_preserved_rust(async_client
 
 
 @pytest.mark.parametrize("async_client", [False, True])
-def test_incompatible_same_version_regions_preserve_local_merge_error_rust(async_client):
-    inputs = [(_range(), "0:1#2#3=1"), (_range(), "0:1#3#4=2")]
-    with pytest.raises(CosmosHttpResponseError, match="unexpected regions") as caught:
+@pytest.mark.parametrize("other_token", ["0:1#3#4=2", "0:1#3#3=1#4=2"])
+def test_incompatible_same_version_regions_raise_value_error_rust(async_client, other_token):
+    inputs = [(_range(), "0:1#2#3=1"), (_range(), other_token)]
+    with pytest.raises(ValueError) as caught:
         _call(async_client, inputs, _range())
-    assert caught.value.status_code == 500
+    assert str(caught.value) == "Cannot combine session tokens of the same version with different region IDs."
 
 
 @pytest.mark.parametrize("async_client", [False, True])

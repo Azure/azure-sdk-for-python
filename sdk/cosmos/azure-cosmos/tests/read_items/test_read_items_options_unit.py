@@ -45,6 +45,20 @@ async def test_consistency_and_routing_options_reach_typed_request_rust(asynchro
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("strategy,expected", [
+    (None, None), (False, (False, None)), (True, (True, 500)), ({"threshold_ms": 25}, (True, 25)),
+])
+async def test_read_many_retains_per_call_availability_strategy_rust(asynchronous, strategy, expected):
+    proxy, backend = make_proxy(asynchronous)
+    result = proxy.read_items([("a", "p")], availability_strategy=strategy)
+    if asynchronous:
+        await result
+    hedging = backend.calls[0].settings.hedging
+    assert (None if hedging is None else (hedging.enabled, hedging.threshold_ms)) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("defaults", [None, ClientOperationDefaults(priority="Low", throughput_bucket=4)])
 async def test_omitted_options_and_client_defaults_rust(asynchronous, defaults):
     proxy, backend = make_proxy(asynchronous, defaults=defaults)

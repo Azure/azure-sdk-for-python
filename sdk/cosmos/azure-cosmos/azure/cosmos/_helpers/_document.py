@@ -44,6 +44,30 @@ def ensure_item_id(body: Dict[str, Any], *, generate: bool = True) -> Optional[s
     return new_id
 
 
+def require_item_body(body: Any, operation: str) -> None:
+    """Check that a write was given a body of a type it accepts.
+
+    Every write accepts a mapping. ``replace_item`` also accepts a JSON object
+    that is already encoded as ``str``, ``bytes`` or ``bytearray``; whether that
+    text holds a JSON object is checked later, when it is parsed.
+
+    :param Any body: The body the caller passed.
+    :param str operation: One of create_item, upsert_item, or replace_item.
+    :return: None.
+    :rtype: None
+    :raises TypeError: The body has a type the operation does not accept.
+    """
+    if isinstance(body, Mapping):
+        return
+    if operation == "replace_item":
+        if isinstance(body, (str, bytes, bytearray)):
+            return
+        raise TypeError(
+            "replace_item body must be a mapping, or a JSON object encoded as str, bytes or bytearray."
+        )
+    raise TypeError(f"{operation} body must be a mapping.")
+
+
 @dataclass(frozen=True)
 class SerializedDocument:
     """The serialized document and its body ID.
@@ -63,8 +87,7 @@ def build_create_document(body: Any, *, generate_id: bool) -> dict[str, Any]:
     :return: A shallow document copy with a valid nonempty string ID.
     :rtype: dict[str, Any]
     """
-    if not isinstance(body, Mapping):
-        raise TypeError("create_item body must be a mapping.")
+    require_item_body(body, "create_item")
     prepared = dict(body)
     validate_resource(prepared)
     item_id = ensure_item_id(prepared, generate=generate_id)

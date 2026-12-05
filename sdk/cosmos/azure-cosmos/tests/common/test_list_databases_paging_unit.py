@@ -241,7 +241,6 @@ def test_invalid_hook_rejected_without_request_rust(listing, hook):
     requests(listing).assert_not_called()
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize(
     "name,key",
@@ -253,25 +252,15 @@ def test_invalid_hook_rejected_without_request_rust(listing, hook):
     ],
 )
 @pytest.mark.parametrize("value", [None, False, True, "customer-value"])
-async def test_inapplicable_options_rejected_through_each_input_route_rust(listing, source, name, key, value):
+def test_inapplicable_options_rejected_through_each_input_route_rust(listing, source, name, key, value):
     """Options that do not apply to listing databases are rejected when the pager is
     created, whether passed as a keyword or inside `request_options` or
     `feed_options`. The caller's input is not changed and no request is sent.
-
-    `availability_strategy` set to None or False means it is not set, so the
-    listing works as normal. Any other value raises TypeError.
     """
-    client, _, _, is_async = listing
+    client = listing[0]
     kwargs = {name: value} if source == "keyword" else {source: {key: value}}
     original = deepcopy(kwargs)
-    if name == "availability_strategy" and value in (None, False):
-        pager = client.list_databases(**kwargs)
-        assert kwargs == original
-        assert await _next_listing_page(pager.by_page(), is_async)
-        assert kwargs == original
-        return
-    message = "availability_strategy applies only to item reads" if name == "availability_strategy" else name
-    with pytest.raises(TypeError, match=message):
+    with pytest.raises(TypeError, match=name):
         client.list_databases(**kwargs)
     assert kwargs == original
     requests(listing).assert_not_called()

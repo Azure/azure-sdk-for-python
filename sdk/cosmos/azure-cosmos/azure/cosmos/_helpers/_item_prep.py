@@ -9,6 +9,7 @@ from typing import Any, Mapping, Optional
 
 from azure.core import MatchConditions
 
+from .._backend.capabilities import option_mappings, reject_query_metrics
 from ._request_settings import (
     COMMON_OPTIONS, OPTION_HEADER_NAMES, build_customer_headers,
     get_match_headers, validate_operation_timeout, reject_unsupported_feed_options,
@@ -21,11 +22,11 @@ _CREATE_ITEM_OPTIONS = frozenset({
     "partitionKey", "indexingDirective", "sessionToken", "initialHeaders",
     "priorityLevel", "responsePayloadOnWriteDisabled", "throughputBucket",
     "excludedLocations", "timeout", "contentType", "utf8DecodingMode",
-    "correlatedActivityId", "retry_write", "availabilityStrategy",
+    "correlatedActivityId", "availabilityStrategy",
 })
 _CREATE_ITEM_KWARGS = frozenset({
     "container_link", "body", "indexing_directive", "enable_automatic_id_generation",
-    "request_options", "feed_options", "timeout", "connection_timeout", "response_hook",
+    "request_options", "feed_options", "timeout", "response_hook",
     "tracing_options", "tracing_attributes", "logger", "logging_enable",
 }) | frozenset(name for name, option in COMMON_OPTIONS.items() if option in _CREATE_ITEM_OPTIONS)
 _CREATE_ITEM_UNSUPPORTED_HEADERS = frozenset({
@@ -35,11 +36,11 @@ _READ_ITEM_OPTIONS = frozenset({
     "partitionKey", "accessCondition", "sessionToken", "initialHeaders",
     "priorityLevel", "throughputBucket", "excludedLocations", "timeout",
     "contentType", "utf8DecodingMode", "read_consistency_strategy", "correlatedActivityId",
-    "retry_write", "availabilityStrategy", "maxIntegratedCacheStaleness",
+    "availabilityStrategy", "maxIntegratedCacheStaleness",
 })
 _READ_ITEM_KWARGS = frozenset({
     "container_link", "item_id", "_item_self_link", "_item_operation_deadline",
-    "request_options", "feed_options", "timeout", "connection_timeout", "response_hook",
+    "request_options", "feed_options", "timeout", "response_hook",
     "if_match", "if_none_match", "etag", "match_condition",
     "tracing_options", "tracing_attributes", "logger", "logging_enable",
 }) | frozenset(name for name, option in COMMON_OPTIONS.items() if option in _READ_ITEM_OPTIONS)
@@ -52,9 +53,11 @@ _WRITE_OPTIONS = (_READ_ITEM_OPTIONS - {"maxIntegratedCacheStaleness", "read_con
 _WRITE_KWARGS = (_READ_ITEM_KWARGS - {
     "max_integrated_cache_staleness_in_ms", "read_consistency_strategy", "item_id", "_item_self_link"
 }) | {
-    "body", "no_response", "populate_query_metrics",
+    "body", "no_response",
 }
-_WRITE_UNSUPPORTED_HEADERS = frozenset(header for option, header in OPTION_HEADER_NAMES.items() if option not in _WRITE_OPTIONS)
+_WRITE_UNSUPPORTED_HEADERS = frozenset(
+    header for option, header in OPTION_HEADER_NAMES.items() if option not in _WRITE_OPTIONS
+)
 _PATCH_IF_NONE_MATCH_ERROR = "patch_item does not support If-None-Match."
 _DELETE_PARTITION_OPTIONS = frozenset({
     "partitionKey", "sessionToken", "initialHeaders", "priorityLevel", "throughputBucket",
@@ -76,21 +79,26 @@ _ITEM_ARGUMENT_RULES = {
     "replace_item": (_WRITE_OPTIONS, _WRITE_KWARGS | {"item_id", "_item_self_link"}, _WRITE_UNSUPPORTED_HEADERS),
     "patch_item": (
         _WRITE_OPTIONS | {"filterPredicate"},
-        (_WRITE_KWARGS - {"body", "populate_query_metrics"}) | {"item_id", "_item_self_link", "patch_operations", "filter_predicate"},
+        (_WRITE_KWARGS - {"body"}) | {"item_id", "_item_self_link", "patch_operations", "filter_predicate"},
         _WRITE_UNSUPPORTED_HEADERS,
     ),
-    "delete_item": (_WRITE_OPTIONS, (_WRITE_KWARGS - {"body", "populate_query_metrics"}) | {"item_id", "_item_self_link"},
+    "delete_item": (_WRITE_OPTIONS, (_WRITE_KWARGS - {"body"}) | {"item_id", "_item_self_link"},
                     _WRITE_UNSUPPORTED_HEADERS),
 }
+
+
+def reject_item_connection_timeout(operation: str, arguments: Mapping[str, Any]) -> None:
+    """Check all supplied options before request_options can hide a feed_options value."""
+    for options in option_mappings(arguments):
+        if "connection_timeout" in options:
+            reject_unsupported_feed_options(operation, {"connection_timeout"}, {})
 
 
 def validate_item_arguments(operation: str, arguments: Mapping[str, Any]) -> None:
     """Reject keyword, option and header names that the item operation does not accept.
 
-    Only names are checked here. Values are checked later; for example,
-    ``retry_write`` is an accepted name, but any value other than None is
-    rejected later. When both ``request_options`` and ``feed_options`` are
-    given, only ``request_options`` is checked, because it is the one used.
+    Only names are checked here. When both ``request_options`` and ``feed_options`` are
+    given, both are checked for a connection timeout and query metrics. Other options come from ``request_options``.
     Option names that start with ``x-ms-`` and the headers ``prefer``,
     ``if-match`` and ``if-none-match`` are allowed unless the operation does
     not accept them.
@@ -101,6 +109,8 @@ def validate_item_arguments(operation: str, arguments: Mapping[str, Any]) -> Non
     :rtype: None
     :raises TypeError: A name is not accepted by the operation.
     """
+    reject_item_connection_timeout(operation, arguments)
+    reject_query_metrics(arguments, operation)
     allowed_options, allowed_kwargs, unsupported_headers = _ITEM_ARGUMENT_RULES[operation]
     reject_unsupported_feed_options(operation, arguments.keys() - allowed_kwargs, {})
     options = dict(arguments.get("request_options", arguments.get("feed_options")) or {})

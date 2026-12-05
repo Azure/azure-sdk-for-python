@@ -71,52 +71,6 @@ def parse_container_create_args(
     )
 
 
-def reject_container_no_response(kwargs: Mapping[str, Any], operation: str) -> None:
-    """Reject ``no_response`` on container writes, whatever its value.
-
-    Skipping the reply body is supported only for item writes, so the option
-    would have no effect. It is looked for as a keyword and, also as
-    ``responsePayloadOnWriteDisabled``, inside ``request_options`` and
-    ``feed_options``. The client-level ``no_response_on_write`` default applies
-    only to item writes and is not affected.
-
-    :param Mapping[str, Any] kwargs: Call keywords, including nested request or feed options.
-    :param str operation: Operation name used in the error.
-    :return: None.
-    :rtype: None
-    """
-    for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options")):
-        if isinstance(options, Mapping) and (
-            "no_response" in options or "responsePayloadOnWriteDisabled" in options
-        ):
-            raise TypeError(
-                f"{operation}() does not support the 'no_response' option; "
-                "skipping the reply body applies only to item writes."
-            )
-
-
-def reject_container_max_item_count(kwargs: Mapping[str, Any], operation: str) -> None:
-    """Reject ``max_item_count`` on container writes, whatever its value.
-
-    The option sets a page size for queries and lists; a container write sends
-    one request about one container and has no pages. It is looked for as a
-    keyword and, also as ``maxItemCount``, inside ``request_options`` and
-    ``feed_options``. An ``x-ms-max-item-count`` entry in ``initial_headers`` is
-    a raw header and is not checked.
-
-    :param Mapping[str, Any] kwargs: Call keywords, including nested request or feed options.
-    :param str operation: Operation name used in the error.
-    :return: None.
-    :rtype: None
-    """
-    for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options")):
-        if isinstance(options, Mapping) and ("max_item_count" in options or "maxItemCount" in options):
-            raise TypeError(
-                f"{operation}() does not support the 'max_item_count' option; "
-                "this call works on one container and returns no pages."
-            )
-
-
 def prepare_container_get_or_create_read(
     kwargs: Mapping[str, Any],
     *,
@@ -188,7 +142,6 @@ def container_creation_read_options(
     create_only = {
         "accessCondition",
         "responsePayloadOnWriteDisabled",
-        Constants.Kwargs.RETRY_WRITE,
         "offerThroughput",
         "autoUpgradePolicy",
         "offerType",

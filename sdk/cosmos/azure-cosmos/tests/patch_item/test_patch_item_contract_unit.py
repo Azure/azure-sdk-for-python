@@ -293,10 +293,7 @@ def test_filter_and_operations_are_snapshotted_before_metadata_rust(rust_patch):
         ({"filter_predicate": 1}, TypeError),
         ({"request_options": {"filterPredicate": {"condition": "FROM c"}}}, TypeError),
         ({"response_hook": False}, TypeError),
-        ({"retry_write": 0}, TypeError),
         ({"connection_timeout": 2}, TypeError),
-        ({"availability_strategy": True}, TypeError),
-        ({"feed_options": {"availabilityStrategy": {"threshold_ms": 10}}}, TypeError),
         ({"request_options": {"retry_total": 1}}, TypeError),
         ({"raw_response_hook": None}, TypeError),
         ({"pre_trigger_include": None}, TypeError),
@@ -305,6 +302,25 @@ def test_filter_and_operations_are_snapshotted_before_metadata_rust(rust_patch):
 def test_invalid_or_unsupported_options_fail_before_io_rust(rust_patch, kwargs, error):
     """Reject invalid or unsupported options without sending the patch or replaying it."""
     with pytest.raises(error):
+        rust_patch.call(**kwargs)
+    assert rust_patch.events == []
+    rust_patch.connection.PatchItem.assert_not_called()
+
+
+@pytest.mark.parametrize("name,internal,value", [
+    ("retry_write", "retry_write", None),
+    ("retry_write", "retry_write", 0),
+    ("availability_strategy", "availability_strategy", False),
+    ("availability_strategy", "availability_strategy", None),
+    ("availability_strategy", "availabilityStrategy", False),
+    ("availability_strategy", "availabilityStrategy", None),
+    ("availability_strategy", "availabilityStrategy", True),
+    ("availability_strategy", "availabilityStrategy", {"threshold_ms": 10}),
+])
+@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
+def test_unsupported_write_controls_are_rejected_before_io_rust(rust_patch, source, name, internal, value):
+    kwargs = {name: value} if source == "keyword" else {source: {internal: value}}
+    with pytest.raises(TypeError, match=name):
         rust_patch.call(**kwargs)
     assert rust_patch.events == []
     rust_patch.connection.PatchItem.assert_not_called()

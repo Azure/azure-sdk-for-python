@@ -30,6 +30,9 @@ from azure.cosmos import CosmosDict
 from azure.cosmos.exceptions import CosmosAccessConditionFailedError, CosmosClientTimeoutError
 from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue
 point_read = pytest.fixture(name="point_read", params=[False, True], ids=["sync", "async"])(make_point_read)
+_QUERY_METRICS_ERROR = (
+    r"^read_item\(\) does not support the 'populate_query_metrics' option; use it only on query_items\.$"
+)
 
 
 @pytest.mark.parametrize("value", [None, False, True, 0])
@@ -41,7 +44,7 @@ def test_retired_metrics_are_rejected_by_presence_before_container_lookup_rust(p
     customer removing this argument gets a clear error instead of silently
     losing whatever they thought it did, and nothing is sent to the service.
     """
-    with pytest.raises(TypeError, match="populate_query_metrics"):
+    with pytest.raises(TypeError, match=r"^read_item\(\) does not accept 'populate_query_metrics'\.$"):
         point_read.call("item", "pk", populate_query_metrics=value)
     assert point_read.events == []
 
@@ -64,7 +67,9 @@ def test_unsupported_read_arguments_fail_before_sending_rust(
     options = {key: value}
     kwargs = options if source == "keyword" else {source: options}
     hook = MagicMock()
-    with pytest.raises(TypeError, match=key):
+    # The query-metrics error names the keyword, wherever the option was passed.
+    expected = name if name == "populate_query_metrics" else key
+    with pytest.raises(TypeError, match=expected):
         point_read.call("item", "pk", response_hook=hook, **kwargs)
     assert options == {key: value}
     assert point_read.events == []
@@ -76,6 +81,7 @@ def test_unsupported_read_arguments_fail_before_sending_rust(
 
 @pytest.mark.parametrize("name,internal,value", [
     ("connection_timeout", "connection_timeout", 5),
+    ("retry_write", "retry_write", None),
     ("retry_write", "retry_write", 1),
 ])
 @pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
@@ -127,7 +133,7 @@ def test_read_validation_preserves_supported_settings_rust(point_read, source):
     original = dict(options)
     hook = MagicMock()
     result = point_read.call(
-        "item", "pk", response_hook=hook, connection_timeout=None, retry_write=None, **{source: options}
+        "item", "pk", response_hook=hook, **{source: options}
     )
     assert result["id"] == "item"
     assert options == original
@@ -144,11 +150,29 @@ def test_read_validation_preserves_supported_settings_rust(point_read, source):
     point_read.connection.ReadItem.assert_not_called()
 
 
-def test_read_validation_ignores_unselected_feed_options_rust(point_read):
-    ignored = {"populateQueryMetrics": True}
-    assert point_read.call("item", "pk", request_options=None, feed_options=ignored)["id"] == "item"
-    assert ignored == {"populateQueryMetrics": True}
+def test_query_metrics_in_unselected_feed_options_fail_before_sending_rust(point_read):
+    """``populateQueryMetrics`` does not apply to a point read, so it is rejected even
+    when ``request_options=None`` means ``feed_options`` would not be used.
+
+    Nothing is sent, and the caller's dictionary is left unchanged.
+    """
+    rejected = {"populateQueryMetrics": True}
+    with pytest.raises(TypeError, match=_QUERY_METRICS_ERROR):
+        point_read.call("item", "pk", request_options=None, feed_options=rejected)
+    assert rejected == {"populateQueryMetrics": True}
+    assert point_read.events == []
+    assert point_read.compiled_calls == 0
+    point_read.connection.ReadItem.assert_not_called()
+
+
+def test_request_options_none_ignores_feed_options_rust(point_read):
+    """When ``request_options=None`` is passed, supported settings in ``feed_options``
+    are not used."""
+    unused = {"priorityLevel": "Low"}
+    assert point_read.call("item", "pk", request_options=None, feed_options=unused)["id"] == "item"
+    assert unused == {"priorityLevel": "Low"}
     assert point_read.compiled_calls == 1
+    assert point_read.prepared.settings.priority is None
     point_read.connection.ReadItem.assert_not_called()
 
 

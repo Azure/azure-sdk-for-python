@@ -37,7 +37,10 @@ import warnings
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.tracing.decorator import distributed_trace
 
-from .._backend.capabilities import prepare_operation_kwargs
+from .._backend.capabilities import (
+    prepare_operation_kwargs, reject_max_item_count, reject_no_response, validate_get_throughput_options,
+    validate_replace_throughput_options,
+)
 from .._telemetry import BindingAlternatives, delegate_operation, trace_operation_async
 from .._base import build_options as _build_options, _set_throughput_options, _build_properties_cache
 from .._utils import id_from_properties
@@ -64,8 +67,6 @@ from .._helpers._request_container import (
     parse_container_create_args,
     preflight_create_container,
     prepare_container_get_or_create_read,
-    reject_container_max_item_count,
-    reject_container_no_response,
 )
 from ._helpers._database_operations import AsyncDatabaseHelper
 from .._helpers._request_database import reject_single_read_options, validate_obsolete_resource_options
@@ -166,7 +167,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
             if deadline is None:
                 self._properties = await self.read()
             else:
-                self._properties = await AsyncDatabaseHelper(require_client_context(self._client_context)).read_database(self.id, {}, deadline=deadline)
+                helper = AsyncDatabaseHelper(require_client_context(self._client_context))
+                self._properties = await helper.read_database(self.id, {}, deadline=deadline)
         return self._properties
 
     @trace_operation_async(binding_operation="read_database")
@@ -205,7 +207,6 @@ class DatabaseProxy(_HasLastResponseHeaders):
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
-            item_options_supported=False,
         )
         validate_obsolete_resource_options(kwargs, "DatabaseProxy.read")
         reject_single_read_options(kwargs, "DatabaseProxy.read")
@@ -237,11 +238,11 @@ class DatabaseProxy(_HasLastResponseHeaders):
         id: str,
         partition_key: PartitionKey,
         *,
-        indexing_policy: Optional[dict[str, str]] = None,
+        indexing_policy: Optional[dict[str, Any]] = None,
         default_ttl: Optional[int] = None,
         offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-        unique_key_policy: Optional[dict[str, str]] = None,
-        conflict_resolution_policy: Optional[dict[str, str]] = None,
+        unique_key_policy: Optional[dict[str, Any]] = None,
+        conflict_resolution_policy: Optional[dict[str, Any]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         computed_properties: Optional[list[dict[str, str]]] = None,
         analytical_storage_ttl: Optional[int] = None,
@@ -259,13 +260,13 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :param str id: ID (name) of container to create.
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
-        :keyword dict[str, str] indexing_policy: The indexing policy to apply to the container.
+        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
         :keyword offer_throughput: The provisioned throughput for this offer.
         :paramtype offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, str] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, str] conflict_resolution_policy: The conflict resolution policy to apply to the container.
+        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
+        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
             container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
@@ -323,11 +324,11 @@ class DatabaseProxy(_HasLastResponseHeaders):
         id: str,
         partition_key: PartitionKey,
         *,
-        indexing_policy: Optional[dict[str, str]] = None,
+        indexing_policy: Optional[dict[str, Any]] = None,
         default_ttl: Optional[int] = None,
         offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-        unique_key_policy: Optional[dict[str, str]] = None,
-        conflict_resolution_policy: Optional[dict[str, str]] = None,
+        unique_key_policy: Optional[dict[str, Any]] = None,
+        conflict_resolution_policy: Optional[dict[str, Any]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         computed_properties: Optional[list[dict[str, str]]] = None,
         analytical_storage_ttl: Optional[int] = None,
@@ -345,13 +346,13 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :param str id: ID (name) of container to create.
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
-        :keyword dict[str, str] indexing_policy: The indexing policy to apply to the container.
+        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
         :keyword offer_throughput: The provisioned throughput for this offer.
         :paramtype offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, str] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, str] conflict_resolution_policy: The conflict resolution policy to apply to the container.
+        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
+        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
             container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
@@ -418,13 +419,13 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :param str id: ID (name) of container to create.
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
-        :keyword dict[str, str] indexing_policy: The indexing policy to apply to the container.
+        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
         :keyword offer_throughput: The provisioned throughput for this offer.
         :paramtype offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, str] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, str] conflict_resolution_policy: The conflict resolution policy to apply to the container.
+        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
+        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
             container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
@@ -495,12 +496,12 @@ class DatabaseProxy(_HasLastResponseHeaders):
         """
         started = time.monotonic()
         deadline = kwargs.pop("_item_operation_deadline", None)
-        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
+        prepare_operation_kwargs(self, kwargs)
 
         id, partition_key = parse_container_create_args(args, kwargs)
         validate_obsolete_resource_options(kwargs, "create_container")
-        reject_container_no_response(kwargs, "create_container")
-        reject_container_max_item_count(kwargs, "create_container")
+        reject_no_response(kwargs, "create_container")
+        reject_max_item_count(kwargs, "create_container")
         response_hook = kwargs.pop("response_hook", None)
         if response_hook is not None and not callable(response_hook):
             raise TypeError("create_container response_hook must be callable or None.")
@@ -584,11 +585,11 @@ class DatabaseProxy(_HasLastResponseHeaders):
         id: str,
         partition_key: PartitionKey,
         *,
-        indexing_policy: Optional[dict[str, str]] = None,
+        indexing_policy: Optional[dict[str, Any]] = None,
         default_ttl: Optional[int] = None,
         offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-        unique_key_policy: Optional[dict[str, str]] = None,
-        conflict_resolution_policy: Optional[dict[str, str]] = None,
+        unique_key_policy: Optional[dict[str, Any]] = None,
+        conflict_resolution_policy: Optional[dict[str, Any]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         computed_properties: Optional[list[dict[str, str]]] = None,
         analytical_storage_ttl: Optional[int] = None,
@@ -609,9 +610,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         ``session_token`` and ``populate_query_metrics`` are rejected even when
         ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
         entries in ``request_options`` or ``feed_options``.
-        A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
-        raises ``TypeError`` before the first read, whether passed as a keyword or
-        inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        Passing ``retry_write``, even as ``None``, raises ``TypeError`` before the first read.
+        Omit it from the call, ``request_options``, and ``feed_options``.
         ``no_response`` raises ``TypeError`` in any form, including
         ``responsePayloadOnWriteDisabled`` in ``request_options``; container
         writes always return the container's properties. ``max_item_count`` also
@@ -628,8 +628,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         remaining timeout. A 404/1013 response means creation is still in progress;
         only that response permits up to nine additional reads, with waits of
         100 ms growing to one second within the same timeout. Other read failures
-        propagate without another create. Conditional headers are forwarded;
-        the workflow is not atomic.
+        propagate without another create. Conditions (``etag``, ``match_condition``, or ``If-Match``/``If-None-Match``
+        in ``initial_headers``) raise ``TypeError``. The workflow is not atomic.
         A 304 existence read returns empty properties without fetching them again.
         For a successful creation response without properties, the hook receives
         empty properties and creation headers, not any later properties read.
@@ -637,13 +637,13 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :param str id: ID (name) of container to create.
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
-        :keyword dict[str, str] indexing_policy: The indexing policy to apply to the container.
+        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
         :keyword offer_throughput: The provisioned throughput for this offer.
         :paramtype offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, str] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, str] conflict_resolution_policy: The conflict resolution policy to apply to the container.
+        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
+        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
             container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
@@ -693,11 +693,11 @@ class DatabaseProxy(_HasLastResponseHeaders):
         id: str,
         partition_key: PartitionKey,
         *,
-        indexing_policy: Optional[dict[str, str]] = None,
+        indexing_policy: Optional[dict[str, Any]] = None,
         default_ttl: Optional[int] = None,
         offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-        unique_key_policy: Optional[dict[str, str]] = None,
-        conflict_resolution_policy: Optional[dict[str, str]] = None,
+        unique_key_policy: Optional[dict[str, Any]] = None,
+        conflict_resolution_policy: Optional[dict[str, Any]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         computed_properties: Optional[list[dict[str, str]]] = None,
         analytical_storage_ttl: Optional[int] = None,
@@ -718,9 +718,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         ``session_token`` and ``populate_query_metrics`` are rejected even when
         ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
         entries in ``request_options`` or ``feed_options``.
-        A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
-        raises ``TypeError`` before the first read, whether passed as a keyword or
-        inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        Passing ``retry_write``, even as ``None``, raises ``TypeError`` before the first read.
+        Omit it from the call, ``request_options``, and ``feed_options``.
         ``no_response`` raises ``TypeError`` in any form, including
         ``responsePayloadOnWriteDisabled`` in ``request_options``; container
         writes always return the container's properties. ``max_item_count`` also
@@ -737,8 +736,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         remaining timeout. A 404/1013 response means creation is still in progress;
         only that response permits up to nine additional reads, with waits of
         100 ms growing to one second within the same timeout. Other read failures
-        propagate without another create. Conditional headers are forwarded;
-        the workflow is not atomic.
+        propagate without another create. Conditions (``etag``, ``match_condition``, or ``If-Match``/``If-None-Match``
+        in ``initial_headers``) raise ``TypeError``. The workflow is not atomic.
         A 304 existence read returns empty properties without fetching them again.
         For a successful creation response without properties, the hook receives
         empty properties and creation headers, not any later properties read.
@@ -746,13 +745,13 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :param str id: ID (name) of container to create.
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
-        :keyword dict[str, str] indexing_policy: The indexing policy to apply to the container.
+        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
         :keyword offer_throughput: The provisioned throughput for this offer.
         :paramtype offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, str] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, str] conflict_resolution_policy: The conflict resolution policy to apply to the container.
+        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
+        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
             container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
@@ -814,9 +813,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         ``session_token`` and ``populate_query_metrics`` are rejected even when
         ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
         entries in ``request_options`` or ``feed_options``.
-        A ``retry_write`` value other than ``None``, including ``0`` and ``False``,
-        raises ``TypeError`` before the first read, whether passed as a keyword or
-        inside ``request_options`` or ``feed_options``. Omit it or use ``None``.
+        Passing ``retry_write``, even as ``None``, raises ``TypeError`` before the first read.
+        Omit it from the call, ``request_options``, and ``feed_options``.
         ``no_response`` raises ``TypeError`` in any form, including
         ``responsePayloadOnWriteDisabled`` in ``request_options``; container
         writes always return the container's properties. ``max_item_count`` also
@@ -833,8 +831,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         remaining timeout. A 404/1013 response means creation is still in progress;
         only that response permits up to nine additional reads, with waits of
         100 ms growing to one second within the same timeout. Other read failures
-        propagate without another create. Conditional headers are forwarded;
-        the workflow is not atomic.
+        propagate without another create. Conditions (``etag``, ``match_condition``, or ``If-Match``/``If-None-Match``
+        in ``initial_headers``) raise ``TypeError``. The workflow is not atomic.
         A 304 existence read returns empty properties without fetching them again.
         For a successful creation response without properties, the hook receives
         empty properties and creation headers, not any later properties read.
@@ -843,13 +841,13 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :param str id: ID (name) of container to create.
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
-        :keyword dict[str, str] indexing_policy: The indexing policy to apply to the container.
+        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
         :keyword offer_throughput: The provisioned throughput for this offer.
         :paramtype offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, str] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, str] conflict_resolution_policy: The conflict resolution policy to apply to the container.
+        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
+        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
             container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
@@ -892,15 +890,15 @@ class DatabaseProxy(_HasLastResponseHeaders):
             and a CosmosDict with the container properties.
         :rtype: ~azure.cosmos.aio.ContainerProxy or tuple[~azure.cosmos.aio.ContainerProxy, ~azure.cosmos.CosmosDict]
         """
-        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
+        prepare_operation_kwargs(self, kwargs)
 
         id, partition_key = parse_container_create_args(
             args, kwargs, method_name="create_container_if_not_exists"
         )
         validate_obsolete_resource_options(kwargs, "create_container_if_not_exists")
         context = require_client_context(self._client_context)
-        reject_container_no_response(kwargs, "create_container_if_not_exists")
-        reject_container_max_item_count(kwargs, "create_container_if_not_exists")
+        reject_no_response(kwargs, "create_container_if_not_exists")
+        reject_max_item_count(kwargs, "create_container_if_not_exists")
         create_options = {
             option: kwargs.pop(option, None)
             for option in (
@@ -1090,9 +1088,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         Supplying these options inside ``request_options`` or ``feed_options`` also
         raises ``TypeError`` when constructing the pager, whether using the names above
         or their aliases ``sessionToken``, ``populateQueryMetrics``, and
-        ``responsePayloadOnWriteDisabled``. ``availability_strategy`` applies only to
-        item reads and queries: ``None`` or ``False`` counts as not set, and any other
-        value raises ``TypeError``.
+        ``responsePayloadOnWriteDisabled``. Passing ``availability_strategy``, even as ``None`` or
+        ``False``, raises ``TypeError``.
         For example, remove ``request_options={"sessionToken": None}`` rather than
         passing an unset session token.
         When constructing the pager, a page size or timeout of the wrong type raises
@@ -1123,7 +1120,6 @@ class DatabaseProxy(_HasLastResponseHeaders):
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
-            item_options_supported=False,
         )
         for option in ("session_token", "populate_query_metrics"):
             if option in kwargs:
@@ -1182,8 +1178,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         ``responsePayloadOnWriteDisabled``, ``enableCrossPartitionQuery``, and
         ``contentType``. Both dictionaries are checked even when one overrides the other.
         For example, ``request_options={"sessionToken": None}`` is rejected before any
-        request. ``availability_strategy`` applies only to item reads and queries:
-        ``None`` or ``False`` counts as not set, and any other value raises ``TypeError``.
+        request. Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
         A ``connection_timeout`` raises ``TypeError`` when constructing the pager.
 
         The query, parameters, and settings are copied when the method is called, as for
@@ -1203,7 +1198,6 @@ class DatabaseProxy(_HasLastResponseHeaders):
         prepare_operation_kwargs(
             self, kwargs, headers=initial_headers,
             read_consistency_strategy=read_consistency_strategy,
-            item_options_supported=False,
         )
         for option in ("session_token", "populate_query_metrics",
                        "enable_cross_partition_query"):
@@ -1244,10 +1238,10 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :type container: Union[str, dict[str, Any], ~azure.cosmos.aio.ContainerProxy]
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
-        :keyword dict[str, str] indexing_policy: The indexing policy to apply to the container.
+        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
-        :keyword dict[str, str] conflict_resolution_policy: The conflict resolution policy to apply to the container.
+        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
@@ -1310,10 +1304,10 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :type container: Union[str, dict[str, Any], ~azure.cosmos.aio.ContainerProxy]
         :param partition_key: The partition key to use for the container.
         :type partition_key: ~azure.cosmos.PartitionKey
-        :keyword dict[str, str] indexing_policy: The indexing policy to apply to the container.
+        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
-        :keyword dict[str, str] conflict_resolution_policy: The conflict resolution policy to apply to the container.
+        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
@@ -1389,8 +1383,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :keyword response_hook: A synchronous callable receiving independent snapshots of
             ``(headers, properties)`` once after a successful replacement.
         :paramtype response_hook: Callable[[Mapping[str, Any], dict[str, Any]], None]
-        :keyword float timeout: Operation timeout in seconds. One timeout covers the container
-            lookup and the replacement. Must be a finite number of seconds from 1 up to, but not
+        :keyword float timeout: Time limit for the replacement, including a source container lookup
+            if ``global_secondary_index`` needs one. Must be a finite number of seconds from 1 up to, but not
             including, 2**64; booleans are not accepted. ``None`` uses the client's default
             timeout, if one is set.
         :keyword dict[str, Any] full_text_policy: **provisional** The full text policy for the container.
@@ -1420,14 +1414,14 @@ class DatabaseProxy(_HasLastResponseHeaders):
         """
         started = time.monotonic()
         deadline = kwargs.pop("_item_operation_deadline", None)
-        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
+        prepare_operation_kwargs(self, kwargs)
 
         container, partition_key = parse_container_create_args(
             args, kwargs, method_name="replace_container", target_parameter="container",
         )
         validate_obsolete_resource_options(kwargs, "replace_container")
-        reject_container_no_response(kwargs, "replace_container")
-        reject_container_max_item_count(kwargs, "replace_container")
+        reject_no_response(kwargs, "replace_container")
+        reject_max_item_count(kwargs, "replace_container")
         response_hook = kwargs.pop("response_hook", None)
         if response_hook is not None and not callable(response_hook):
             raise TypeError("replace_container response_hook must be callable or None.")
@@ -1505,8 +1499,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
         container may be positional. ``session_token`` and ``populate_query_metrics``
         are rejected, including their ``sessionToken`` and ``populateQueryMetrics``
         entries in ``request_options`` or ``feed_options``.
-        Unsupported settings raise ``TypeError``. ``retry_write`` must be omitted or
-        ``None``, both as a keyword and inside ``request_options`` or ``feed_options``,
+        Unsupported settings raise ``TypeError``. Omit ``retry_write`` from the call
+        and from ``request_options`` and ``feed_options``,
         because the SDK decides itself when to retry a write. ``max_item_count`` raises
         ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
         ``no_response`` raises ``TypeError`` in any form, including
@@ -1524,8 +1518,7 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: The container version used with ``match_condition``.
         :keyword ~azure.core.MatchConditions match_condition: The condition applied to the ETag.
-        :keyword float timeout: Operation timeout in seconds. One timeout covers any container
-            lookup the SDK needs and the deletion. Accepts None or finite, non-boolean numeric
+        :keyword float timeout: Time limit for the delete request. Accepts None or finite, non-boolean numeric
             seconds greater than or equal to one and less than 2**64. Expiry does not undo deletion.
         :keyword response_hook: A synchronous callable invoked with copied response headers and None.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
@@ -1535,11 +1528,11 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the container couldn't be deleted.
         :rtype: None
         """
-        prepare_operation_kwargs(self, kwargs, headers=initial_headers, item_options_supported=False)
+        prepare_operation_kwargs(self, kwargs, headers=initial_headers)
         validate_obsolete_resource_options(kwargs, "delete_container")
         context = require_client_context(self._client_context)
-        reject_container_max_item_count(kwargs, "delete_container")
-        reject_container_no_response(kwargs, "delete_container")
+        reject_max_item_count(kwargs, "delete_container")
+        reject_no_response(kwargs, "delete_container")
         if initial_headers is not None:
             kwargs['initial_headers'] = initial_headers
         response_hook = kwargs.pop("response_hook", None)
@@ -1561,14 +1554,12 @@ class DatabaseProxy(_HasLastResponseHeaders):
             self,
             *,
             response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = None,
-            read_consistency_strategy: Optional[str] = None,
             **kwargs: Any) -> ThroughputProperties:
         """Read the manual or autoscale throughput shared by this database.
 
         One timeout covers reading the database properties, if they are not already
         cached, and reading all of the database's throughput records (offers).
 
-        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword response_hook: Called once after success with copied response
             headers and a list of offer dictionaries. Mutations do not change the result.
         :paramtype response_hook: Callable[[Mapping[str, Any], list[dict[str, Any]]], None]
@@ -1584,11 +1575,8 @@ class DatabaseProxy(_HasLastResponseHeaders):
             is passed.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
-        prepare_operation_kwargs(
-            self, kwargs,
-            read_consistency_strategy=read_consistency_strategy,
-            item_options_supported=False,
-        )
+        validate_get_throughput_options(kwargs)
+        prepare_operation_kwargs(self, kwargs)
 
         async def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):
@@ -1631,9 +1619,13 @@ class DatabaseProxy(_HasLastResponseHeaders):
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the database
             or the throughput properties could not be updated.
         :returns: ThroughputProperties for the database, updated with new throughput.
+        :raises TypeError: An unsupported option, such as ``priority`` or ``throughput_bucket``, was passed.
+        :raises ValueError: Manual and autoscale settings were combined or do not match the existing throughput mode,
+            or neither a manual value nor a maximum autoscale throughput was set.
         :rtype: ~azure.cosmos.offer.ThroughputProperties
         """
-        prepare_operation_kwargs(self, kwargs, item_options_supported=False)
+        validate_replace_throughput_options(kwargs)
+        prepare_operation_kwargs(self, kwargs)
 
         async def get_properties(*, deadline: Optional[float] = None) -> dict[str, Any]:
             with delegate_operation(self, "read"):

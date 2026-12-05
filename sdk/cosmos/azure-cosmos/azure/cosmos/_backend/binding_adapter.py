@@ -23,7 +23,7 @@ import logging
 from concurrent.futures import wait
 from typing import TYPE_CHECKING, Any, Iterator, Optional
 
-from azure.core.exceptions import ClientAuthenticationError, ServiceResponseError
+from azure.core.exceptions import ClientAuthenticationError
 from .._operation_deadline import remaining_timeout
 from .._telemetry import get_operation, log_error_diagnostics, log_response_diagnostics, record_failed_lookup
 from ..runtime import CosmosRuntime
@@ -46,6 +46,7 @@ from ._binding_adapter_shared import (
     BindingAdapterShared,
     _binding_error_type,
     driver_transport_error_type,
+    transport_exception_from_binding,
     driver_unsupported_query_error_type,
     finalize_adapter_resources,
     is_credential_error,
@@ -164,7 +165,8 @@ class BindingAdapter(BindingAdapterShared, CosmosAdapter):
         :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: If the deadline passes before the handle is ready.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the service backend rejects the request
             to read the account's details, for example because the account key is wrong.
-        :raises ~azure.core.exceptions.ServiceResponseError: If the service backend cannot be reached.
+        :raises ~azure.core.exceptions.ServiceRequestError: If account discovery cannot establish a connection.
+        :raises ~azure.core.exceptions.ServiceResponseError: If no response is available and delivery is uncertain.
         """
         if _REQUEST_CONTRACT_ERROR is not None:
             raise RuntimeError(_REQUEST_CONTRACT_ERROR)
@@ -176,7 +178,7 @@ class BindingAdapter(BindingAdapterShared, CosmosAdapter):
         remaining_timeout(deadline)
         with self._driver_handle_lock:
             if self._closing:
-                raise RuntimeError("BindingAdapter: the client is closed.")
+                raise RuntimeError("CosmosClient is closed. Create a new client to send requests.")
             if self._driver_handle is not None:
                 return self._driver_handle
             future = self._start_driver_acquisition(_rust_module, _LOGGER)
@@ -330,7 +332,7 @@ class BindingAdapter(BindingAdapterShared, CosmosAdapter):
         except _DRIVER_TRANSPORT_ERROR as exc:
             if contribution is not None:
                 contribution.error(exc)
-            raise ServiceResponseError(message=str(exc)) from exc
+            raise transport_exception_from_binding(exc) from exc
         except _DRIVER_RESPONSE_ERROR as exc:
             if contribution is not None:
                 contribution.error(exc)
@@ -399,7 +401,7 @@ class BindingAdapter(BindingAdapterShared, CosmosAdapter):
             raise
         except _DRIVER_TRANSPORT_ERROR as exc:
             record_failed_lookup(operation, exc)
-            raise ServiceResponseError(message=str(exc)) from exc
+            raise transport_exception_from_binding(exc) from exc
         except _DRIVER_RESPONSE_ERROR as exc:
             record_failed_lookup(operation, exc)
             error = response_exception_from_binding(exc)

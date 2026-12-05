@@ -438,7 +438,8 @@ def test_container_forwarding_preserves_non_rust_builds(enabled):
 def test_rust_installation_requires_explicit_configuration(tmp_path, missing):
     validation = load_template("steps/install-msrust-toolchain.yml")["steps"][0]["pwsh"]
     if missing != "toolchain":
-        (tmp_path / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "ms-prod-1.97"\n')
+        (tmp_path / "ms-rust-toolchain.toml").write_text('[toolchain]\nchannel = "ms-prod-1.97"\n')
+    (tmp_path / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97"\n')
     result = run_powershell(
         validation,
         RUST_TOOLCHAIN_FEED=(
@@ -447,17 +448,21 @@ def test_rust_installation_requires_explicit_configuration(tmp_path, missing):
         RUST_WORKING_DIRECTORY="" if missing == "directory" else str(tmp_path),
     )
     assert result.returncode != 0
+    assert (tmp_path / "rust-toolchain.toml").read_text() == '[toolchain]\nchannel = "1.97"\n'
 
 
-def test_rust_installation_accepts_explicit_configuration(tmp_path):
+def test_rust_installation_selects_microsoft_toolchain(tmp_path):
     validation = load_template("steps/install-msrust-toolchain.yml")["steps"][0]["pwsh"]
-    (tmp_path / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "ms-prod-1.97"\n')
+    microsoft = '[toolchain]\nchannel = "ms-prod-1.97"\n'
+    (tmp_path / "ms-rust-toolchain.toml").write_text(microsoft)
+    (tmp_path / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97"\n')
     result = run_powershell(
         validation,
         RUST_TOOLCHAIN_FEED="https://pkgs.dev.azure.com/azure-sdk/_packaging/example/nuget/v3/index.json",
         RUST_WORKING_DIRECTORY=str(tmp_path),
     )
     assert result.returncode == 0, result.stderr
+    assert (tmp_path / "rust-toolchain.toml").read_text() == microsoft
 
 
 def test_cargo_feed_configuration_does_not_overwrite_existing_config(tmp_path):

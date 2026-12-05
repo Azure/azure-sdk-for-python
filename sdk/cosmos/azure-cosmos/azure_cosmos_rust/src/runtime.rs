@@ -231,7 +231,7 @@ struct FaultRuleSettings {
 
 impl ClientSettings {
     fn from_python(config: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
-        validate_runtime_configuration(config)?;
+        reject_unsupported_configuration(config)?;
         let Some(config) = config else {
             return Ok(Self::default());
         };
@@ -495,10 +495,22 @@ pub(crate) fn runtime_context() -> &'static RuntimeContext {
     })
 }
 
-/// Reject unsupported client configuration without initializing a runtime.
+/// Checks the client configuration when the client is created, without
+/// initializing a runtime, so a bad setting fails before the first request.
 #[pyfunction(name = "_validate_runtime_configuration")]
 #[pyo3(signature = (config=None))]
 pub(crate) fn validate_runtime_configuration(config: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+    reject_unsupported_configuration(config)?;
+    if let Some(config) = config {
+        let suffix = get_config_opt::<String>(config, "user_agent_suffix")?;
+        parse_user_agent_suffix(suffix.as_deref().filter(|value| !value.is_empty()))?;
+    }
+    Ok(())
+}
+
+/// Rejects settings this SDK does not support. Reads only those settings, so
+/// `ClientSettings::from_python` still reads every other setting once.
+fn reject_unsupported_configuration(config: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
     if let Some(config) = config {
         crate::wire::settings::reject_consistency_level(config)?;
         #[cfg(not(any(test, feature = "test-probes")))]
@@ -702,11 +714,14 @@ fn validate_region_names(names: &[String]) -> PyResult<()> {
 /// means no suffix. A value that breaks the driver's length or character rules
 /// raises `ValueError`.
 fn user_agent_suffix_from_settings(settings: &ClientSettings) -> PyResult<Option<UserAgentSuffix>> {
-    let suffix = match &settings.user_agent_suffix {
-        Some(suffix) => suffix,
-        None => return Ok(None),
+    parse_user_agent_suffix(settings.user_agent_suffix.as_deref())
+}
+
+fn parse_user_agent_suffix(suffix: Option<&str>) -> PyResult<Option<UserAgentSuffix>> {
+    let Some(suffix) = suffix else {
+        return Ok(None);
     };
-    match UserAgentSuffix::try_new(suffix.as_str()) {
+    match UserAgentSuffix::try_new(suffix) {
         Some(value) => Ok(Some(value)),
         None => Err(PyValueError::new_err(format!(
             "user_agent_suffix {suffix:?} is not valid: it \
@@ -1496,6 +1511,8 @@ config = SimpleNamespace(fault_injection_rules=(rule,))
             for name in [
                 "X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE",
                 "x-ms-documentdb-post-trigger-include",
+                "X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE",
+                "x-ms-documentdb-post-trigger-exclude",
             ] {
                 headers.clear();
                 headers.set_item(name, "validateOrder").unwrap();

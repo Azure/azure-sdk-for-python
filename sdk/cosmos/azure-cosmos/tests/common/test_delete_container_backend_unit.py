@@ -370,7 +370,7 @@ def test_delete_rejects_unsupported_settings_before_sending_rust(
     ],
 )
 def test_delete_rejects_retry_write_before_sending_rust(delete_case, kwargs):
-    """Any ``retry_write`` value other than ``None`` raises ``TypeError``, whether it
+    """Any explicit ``retry_write`` value raises ``TypeError``, whether it
     is a keyword or inside ``request_options`` or ``feed_options``.
 
     The SDK handles write retries itself. The caller's dictionaries are not changed,
@@ -378,7 +378,7 @@ def test_delete_rejects_retry_write_before_sending_rust(delete_case, kwargs):
     """
     original = deepcopy(kwargs)
     hook = MagicMock()
-    with pytest.raises(TypeError, match="retry_write is not supported.*write failures"):
+    with pytest.raises(TypeError, match=r"^retry_write is not supported by this SDK; omit this keyword\."):
         _call_container_delete(delete_case, "c1", response_hook=hook, **kwargs)
     assert kwargs == original
     _assert_no_request_sent(delete_case)
@@ -438,25 +438,9 @@ def test_delete_rejects_no_response_before_sending_rust(delete_case, kwargs):
     hook.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {},
-        {"retry_write": None},
-        {"request_options": {"retry_write": None}},
-        {"feed_options": {"retry_write": None}},
-        {
-            "retry_write": None,
-            "request_options": {"retry_write": None},
-            "feed_options": {"retry_write": None},
-        },
-    ],
-)
-def test_delete_allows_default_write_retries_rust(delete_case, kwargs):
-    """``retry_write=None``, as a keyword or in either dictionary, is the same as
-    leaving it out. The delete is sent, and no retry setting is added.
-    """
-    assert _call_container_delete(delete_case, "c1", **kwargs) is None
+def test_delete_allows_default_write_retries_rust(delete_case):
+    """Omitting retry_write sends the delete without adding a retry setting."""
+    assert _call_container_delete(delete_case, "c1") is None
     delete_case.sender.execute.assert_called_once()
     prepared = delete_case.sender.execute.call_args.args[0]
     assert "retry_write" not in settings_options(prepared)
