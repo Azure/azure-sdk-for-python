@@ -20,6 +20,7 @@ from urllib.parse import quote
 
 from ._component_runner import _CONVERSIONS
 from .dsl import _ACTIVE_PIPELINE, _DynamicInputRef, _PipelineContext, _Port, _component_ports
+from .operations._job_helper import _version_submission_components
 
 _SUB_PIPELINE_PROPERTY = "azureml.pipelines.dynamicSubPipelineComponentId"
 _COMPONENT_HASH_PROPERTY = "client_component_hash"
@@ -192,6 +193,8 @@ def main(argv: Optional[List[str]] = None) -> None:
         jobs_operations._resolve_graph_code(  # pylint: disable=protected-access
             f"{function_name}-dynamic", spec["jobs"], context.code_dirs
         )
+        # Inline Commands stay inside the registered subgraph, so they keep the default version.
+        _version_submission_components(spec["jobs"], {})
         component_id = _register(jobs_operations, spec, run_id)
     print(f"Registered dynamic subgraph component: {component_id}")
     _write_run_history({_SUB_PIPELINE_PROPERTY: component_id})

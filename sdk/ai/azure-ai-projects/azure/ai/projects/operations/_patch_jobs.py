@@ -43,6 +43,7 @@ from ._job_helper import (
     _MAX_CONCURRENCY,
     _MAX_WORKER,
     _NAMED_OUTPUTS_DIR,
+    _PIPELINE_COMPONENT_CODE_ASSET,
     _ARTIFACTS_DIR,
     _DEFAULT_ARTIFACT_STORE_OUTPUT_NAME,
     _blob_uri_to_prefix,
@@ -51,6 +52,8 @@ from ._job_helper import (
     _validate_output_for_download,
     _validate_command_job,
     _emit_validation_warnings,
+    _command_component_versions,
+    _version_submission_components,
     _content_hash,
     _iter_pipeline_command_components,
     _get_sorted_streamable_logs,
@@ -252,7 +255,7 @@ class JobsOperations(_GeneratedJobsOps):
         self._resolve_code(name, job)
         self._resolve_input_paths(name, job)
 
-    def _resolve_graph_code(self, name: str, jobs: Dict[str, Any], code_dirs: List[Any]) -> None:
+    def _resolve_graph_code(self, name: str, jobs: Dict[str, Any], code_dirs: List[Any]) -> Dict[str, str]:
         """Upload local inline Command code in a graph and clean its staged directories.
 
         :param name: Name used to label uploaded Code assets.
@@ -261,6 +264,8 @@ class JobsOperations(_GeneratedJobsOps):
         :type jobs: dict[str, Any]
         :param code_dirs: Staged temporary directories to clean after resolution.
         :type code_dirs: list
+        :return: Resolved code URIs keyed by their original ``code`` value.
+        :rtype: dict[str, str]
         """
         try:
             resolved_code: Dict[str, str] = {}
@@ -274,8 +279,9 @@ class JobsOperations(_GeneratedJobsOps):
                         name,
                         node_name,
                     )
-                    resolved_code[code] = self._resolve_asset_uri(code, f"{name}-{node_name}-code")
+                    resolved_code[code] = self._resolve_asset_uri(code, _PIPELINE_COMPONENT_CODE_ASSET)
                 component["code"] = resolved_code[code]
+            return resolved_code
         finally:
             _logger.debug(
                 "[PipelineJobCode] Cleaning %d staged code directory item(s) for PipelineJob '%s'.",
@@ -296,9 +302,21 @@ class JobsOperations(_GeneratedJobsOps):
         :return: A submission copy referencing registered Command component IDs.
         :rtype: ~azure.ai.projects.models.PipelineJob
         """
-        self._resolve_graph_code(name, job.jobs or {}, job._component_code_dirs)
+        try:
+            code_digests = dict(job._component_code_digests)
+            component_versions = _command_component_versions(job.jobs or {}, code_digests)
+        except BaseException:
+            for directory in job._component_code_dirs:
+                directory.cleanup()
+            job._component_code_dirs.clear()
+            raise
+        resolved_code = self._resolve_graph_code(name, job.jobs or {}, job._component_code_dirs)
+        for code, uri in resolved_code.items():
+            if uri != code and code in code_digests:
+                job._component_code_digests[uri] = code_digests[code]
 
         submission = PipelineJob(deepcopy(job.as_dict(exclude_readonly=True)))
+        _version_submission_components(submission.jobs or {}, component_versions)
         for node in (submission.jobs or {}).values():
             if not isinstance(node, dict) or node.get("type") != "command" or "componentId" in node:
                 continue
@@ -311,7 +329,7 @@ class JobsOperations(_GeneratedJobsOps):
                 resource["properties"] = dict(component["properties"])
             registered = self._component_registration._register_command_component(
                 name=component["name"],
-                version=str(component["version"]),
+                version=component["version"],
                 component={"properties": resource},
             )
             component_id = registered.get("id")
