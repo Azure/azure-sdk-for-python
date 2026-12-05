@@ -269,7 +269,7 @@ class AttestationClient:
         # it doesn't expect :(.
         options = merge_validation_args(self._config._kwargs, kwargs)
 
-        result = self._client.attestation.attest_sgx_enclave(request, **kwargs)
+        result = self._client.attestation.attest_sgx_enclave(request, **kwargs)  # type: ignore[call-overload]
         token = AttestationToken(token=result.token, body_type=GeneratedAttestationResult)
 
         if options.get("validate_token", True):
@@ -424,7 +424,7 @@ class AttestationClient:
         # it doesn't expect :(.
         options = merge_validation_args(self._config._kwargs, kwargs)
 
-        result = self._client.attestation.attest_open_enclave(request, **kwargs)
+        result = self._client.attestation.attest_open_enclave(request, **kwargs)  # type: ignore[call-overload]
         token = AttestationToken(token=result.token, body_type=GeneratedAttestationResult)
 
         if options.get("validate_token", True):
