@@ -39,7 +39,6 @@ from .._response_decoding import decode_response_body_for_status
 from .._synchronized_request import (
     _request_body_from_data,
     _replace_url_prefix,
-    _should_escape_non_ascii_in_request_body,
 )
 from ..documents import _OperationType
 
@@ -242,13 +241,8 @@ async def AsynchronousRequest(
     :return: tuple of (result, headers)
     :rtype: tuple of (dict dict)
     """
-    request.data = _request_body_from_data(
-        request_data,
-        ensure_ascii=_should_escape_non_ascii_in_request_body(client, request_params, request_data)
-    )
+    request.data = _request_body_from_data(request_data)
     if isinstance(request.data, (bytes, bytearray)):
-        # Compact UTF-8 bodies reach the transport as their final bytes, so
-        # Content-Length cannot drift from the wire body.
         request.headers[http_constants.HttpHeaders.ContentLength] = len(request.data)
     elif request.data and isinstance(request.data, str):
         # Use UTF-8 byte length, not str length (code-point count), so the

@@ -43,7 +43,7 @@ _UNSUPPORTED = frozenset({
 })
 
 
-def _validate_sources(op, kwargs):
+def validate_write_options(op, kwargs):
     """Check feed_options even when request_options is given.
 
     This way an unsupported option or a conflicting condition is not missed.
@@ -79,7 +79,9 @@ def _validate_sources(op, kwargs):
         for key in opts:
             reject_trigger_option(key)
             if key in _UNSUPPORTED or (
-                op == "delete_item" and key in ("no_response", "responsePayloadOnWriteDisabled")
+                op in ("delete_item", "execute_item_batch") and key in ("no_response", "responsePayloadOnWriteDisabled")
+            ) or (
+                op == "execute_item_batch" and key in ("max_item_count", "maxItemCount")
             ):
                 public = {
                     "availabilityStrategy": "availability_strategy",
@@ -117,7 +119,7 @@ def _validate_sources(op, kwargs):
 def prepare_write(container, op, kwargs, hook, default_timeout):
     started = time.monotonic()
     connection = container.client_connection
-    _validate_sources(op, kwargs)
+    validate_write_options(op, kwargs)
     options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
     kwargs["request_options"] = options
     if kwargs.get("timeout", options.get("timeout")) is None and default_timeout is not None:

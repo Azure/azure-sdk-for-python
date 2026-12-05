@@ -1,0 +1,501 @@
+// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License.
+
+//! Read known (partition key, ID) pairs. The first call plans the read; each
+//! subsequent call consumes its cursor to advance the same plan by one page.
+
+use super::{
+    container_metadata::{metadata_error, metadata_error_with_attempts},
+    deadline::{parse_remaining_timeout, with_operation_timeout},
+    driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
+    partition_key_input::extract_partition_key,
+    request::{
+        build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
+    },
+    response::read_many_page,
+    settings::extract_settings,
+};
+use crate::runtime::DriverHandle;
+use azure_data_cosmos_driver::{
+    driver::{CosmosDriver, OperationPlan},
+    error::CosmosError,
+    models::{ContainerReference, CosmosOperation, CosmosResponse, PartitionKey},
+    options::{OperationOptions, PlanOptions},
+    read_many::ItemScope,
+};
+use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
+use std::sync::Arc;
+
+struct Progress {
+    plan: OperationPlan,
+    container: ContainerReference,
+    options: OperationOptions,
+}
+
+/// A successful fetch hands Python a new single-use cursor. If a fetch is
+/// cancelled after execution starts, the partly advanced plan cannot be replayed.
+#[pyclass(name = "_ReadItemsCursor", module = "azure.cosmos._rust")]
+pub(crate) struct ReadItemsCursor {
+    prepared: PyObject,
+    driver: Arc<CosmosDriver>,
+    progress: Option<Progress>,
+}
+
+enum Request {
+    First(
+        String,
+        String,
+        Vec<(PartitionKey, String)>,
+        RequestHeadersAndOptions,
+    ),
+    Next(Progress),
+}
+
+impl Request {
+    fn extract(
+        prepared: &Bound<'_, PyAny>,
+        cursor: Option<PyRefMut<'_, ReadItemsCursor>>,
+        driver: &Arc<CosmosDriver>,
+    ) -> PyResult<Self> {
+        if let Some(mut cursor) = cursor {
+            if !cursor.prepared.bind(prepared.py()).is(prepared)
+                || !Arc::ptr_eq(&cursor.driver, driver)
+            {
+                return Err(PyValueError::new_err(
+                    "read_items cursor does not match the request or client",
+                ));
+            }
+            return cursor.progress.take().map(Self::Next).ok_or_else(|| {
+                PyValueError::new_err("read_items cursor has already been consumed")
+            });
+        }
+        crate::ffi::validate_prepared_operation(prepared, "read_items")?;
+        let link: String = prepared.getattr("container_link")?.extract()?;
+        let (database, container) = parse_container_link(&link)?;
+        let inputs = prepared.getattr("read_many_items")?;
+        let inputs = inputs.downcast::<PyTuple>()?;
+        let mut items = Vec::with_capacity(inputs.len());
+        for input in inputs.iter() {
+            let key = extract_partition_key(&input)?
+                .into_item_key()?
+                .ok_or_else(|| {
+                    PyValueError::new_err("read_items requires an explicit partition key")
+                })?;
+            let id: String = input.getattr("item_id")?.extract()?;
+            if id.is_empty() {
+                return Err(PyValueError::new_err(
+                    "read_items requires a nonempty item ID",
+                ));
+            }
+            items.push((key, id));
+        }
+        Ok(Self::First(
+            database,
+            container,
+            items,
+            extract_settings(prepared)?,
+        ))
+    }
+
+    async fn page(self, driver: &CosmosDriver) -> PyResult<Page> {
+        let mut progress = match self {
+            Self::Next(progress) => progress,
+            Self::First(database, container, items, settings) => {
+                let options = build_operation_options(
+                    None,
+                    settings.excluded_regions_value,
+                    settings.configured_driver_timeout_policy,
+                    settings.availability_strategy,
+                    settings.throughput_control,
+                    settings.utf8_decoding_mode,
+                    settings.read_consistency_strategy,
+                    settings.custom_headers,
+                );
+                let container = match driver
+                    .resolve_container(&database, &container, Default::default())
+                    .await
+                {
+                    Ok(container) => container,
+                    Err(error) => return Ok(Page::LookupFailed(error)),
+                };
+                let width = container.partition_key_definition().paths().len();
+                if width == 0 || items.iter().any(|(key, _)| key.len() != width) {
+                    return Err(PyValueError::new_err(
+                        "read_items requires every component of the container's partition key",
+                    ));
+                }
+                let operation = with_request_ids(
+                    CosmosOperation::read_many(container.clone(), ItemScope::Items(items)),
+                    settings.activity_header,
+                    settings.session_header,
+                );
+                let plan = match driver
+                    .plan_operation(
+                        operation,
+                        &options,
+                        None,
+                        &PlanOptions::default().with_max_fan_out(u32::MAX),
+                    )
+                    .await
+                {
+                    Ok(plan) => plan,
+                    Err(error) => return Ok(Page::Failed(error)),
+                };
+                Progress {
+                    plan,
+                    container,
+                    options,
+                }
+            }
+        };
+        match driver
+            .execute_plan(
+                &mut progress.plan,
+                Some(progress.container.clone()),
+                progress.options.clone(),
+            )
+            .await
+        {
+            Ok(Some(page)) => Ok(Page::More(Box::new((progress, page)))),
+            Ok(None) => Ok(Page::Done),
+            Err(error) => Ok(Page::Failed(error)),
+        }
+    }
+}
+
+enum Page {
+    More(Box<(Progress, CosmosResponse)>),
+    Done,
+    Failed(CosmosError),
+    LookupFailed(CosmosError),
+}
+
+type PageResult = PyResult<(Page, Arc<CosmosDriver>, PyObject, bool)>;
+
+fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
+    let (page, driver, prepared, attempts) = result?;
+    let values = match page {
+        Page::Done => [py.None(), py.None(), py.None()],
+        Page::LookupFailed(error) => {
+            return Err(if attempts {
+                metadata_error_with_attempts(py, error)
+            } else {
+                metadata_error(py, error)
+            })
+        }
+        Page::Failed(error) => [
+            py.None(),
+            py.None(),
+            read_many_page(py, Err(error), attempts)?.into_py(py),
+        ],
+        Page::More(page) => {
+            let (progress, page) = *page;
+            let paths = progress
+                .container
+                .partition_key_definition()
+                .paths()
+                .to_vec();
+            let cursor = Py::new(
+                py,
+                ReadItemsCursor {
+                    prepared,
+                    driver,
+                    progress: Some(progress),
+                },
+            )?;
+            [
+                cursor.into_py(py),
+                paths.into_py(py),
+                read_many_page(py, Ok(page), attempts)?.into_py(py),
+            ]
+        }
+    };
+    Ok(PyTuple::new_bound(py, values))
+}
+
+fn prepare(
+    driver: Arc<CosmosDriver>,
+    prepared: &Bound<'_, PyAny>,
+    cursor: Option<PyRefMut<'_, ReadItemsCursor>>,
+    timeout_seconds: Option<f64>,
+    attempts: bool,
+) -> PyResult<impl std::future::Future<Output = PageResult> + Send + 'static> {
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
+    let request = Request::extract(prepared, cursor, &driver)?;
+    let prepared = prepared.clone().unbind();
+    Ok(async move {
+        let page = Box::pin(with_operation_timeout(timeout, request.page(&driver))).await??;
+        Ok((page, driver, prepared, attempts))
+    })
+}
+
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, cursor=None, timeout_seconds=None, include_attempts=false))]
+pub(crate) fn read_items<'py>(
+    py: Python<'py>,
+    driver_handle: PyRef<'_, DriverHandle>,
+    prepared: &Bound<'_, PyAny>,
+    cursor: Option<PyRefMut<'_, ReadItemsCursor>>,
+    timeout_seconds: Option<f64>,
+    include_attempts: bool,
+) -> PyResult<Bound<'py, PyTuple>> {
+    run_prepared_driver_operation_sync(
+        py,
+        &driver_handle,
+        "read_items",
+        |driver| prepare(driver, prepared, cursor, timeout_seconds, include_attempts),
+        finish,
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, cursor=None, timeout_seconds=None, include_attempts=false))]
+pub(crate) fn read_items_async<'py>(
+    py: Python<'py>,
+    driver_handle: PyRef<'_, DriverHandle>,
+    prepared: &Bound<'_, PyAny>,
+    cursor: Option<PyRefMut<'_, ReadItemsCursor>>,
+    timeout_seconds: Option<f64>,
+    include_attempts: bool,
+) -> PyResult<Bound<'py, PyAny>> {
+    run_prepared_driver_operation_async(
+        py,
+        &driver_handle,
+        "read_items_async",
+        |driver| prepare(driver, prepared, cursor, timeout_seconds, include_attempts),
+        finish,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use azure_core::http::{headers::HeaderName, Method, Request as HttpRequest, Url};
+    use azure_data_cosmos_driver::{
+        fault_injection::{
+            CustomResponseBuilder, FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
+            FaultInjectionRule, FaultInjectionRuleBuilder, FaultOperationType,
+        },
+        in_memory_emulator::{
+            ContainerConfig, InMemoryEmulatorHttpClient, RequestObserver, VirtualAccountConfig,
+            VirtualRegion,
+        },
+        models::{AccountReference, ItemReference, PartitionKeyDefinition},
+        options::DriverOptions,
+    };
+    use std::sync::Mutex;
+
+    #[derive(Debug, Default)]
+    struct Requests(Mutex<Vec<(Method, Option<String>)>>);
+
+    impl RequestObserver for Requests {
+        fn on_request(&self, request: &HttpRequest) {
+            if request.url().path().contains("/docs")
+                && request
+                    .headers()
+                    .get_optional_str(&HeaderName::from_static(
+                        "x-ms-cosmos-is-query-plan-request",
+                    ))
+                    .is_none()
+            {
+                let age = request
+                    .headers()
+                    .get_optional_str(&HeaderName::from_static("x-ms-dedicatedgateway-max-age"));
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push((request.method(), age.map(str::to_owned)));
+            }
+        }
+    }
+
+    async fn seeded_driver(
+        faults: Vec<Arc<FaultInjectionRule>>,
+    ) -> (Arc<CosmosDriver>, Arc<Requests>) {
+        pyo3::prepare_freethreaded_python();
+        let url = Url::parse("https://read-many.emulator.local").unwrap();
+        let observed = Arc::new(Requests::default());
+        let emulator = Arc::new(
+            InMemoryEmulatorHttpClient::new(
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                    .unwrap(),
+            )
+            .with_request_observer(observed.clone()),
+        );
+        emulator.store().create_database("db");
+        emulator.store().create_container_with_config(
+            "db",
+            "c",
+            PartitionKeyDefinition::from("/pk"),
+            ContainerConfig::new()
+                .with_partition_count(1)
+                .build()
+                .unwrap(),
+        );
+        let driver = emulator
+            .runtime_builder_with_fault_rules(faults)
+            .build()
+            .await
+            .unwrap()
+            .create_driver(
+                DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+                    .build(),
+            )
+            .await
+            .unwrap();
+        let container = driver
+            .resolve_container("db", "c", Default::default())
+            .await
+            .unwrap();
+        for id in ["a", "b", "c"] {
+            let item = ItemReference::from_name(&container, PartitionKey::from("P"), id);
+            driver
+                .execute_singleton_operation(
+                    CosmosOperation::create_item(item).with_body(
+                        serde_json::to_vec(&serde_json::json!({"id":id,"pk":"P"})).unwrap(),
+                    ),
+                    Default::default(),
+                )
+                .await
+                .unwrap();
+        }
+        (driver, observed)
+    }
+
+    #[tokio::test]
+    async fn read_many_reuses_one_plan_and_sends_cache_age_on_each_data_request() {
+        let (driver, observed) = seeded_driver(Vec::new()).await;
+        for (ids, method, found) in [
+            (vec!["a"], Method::Get, vec!["a"]),
+            (
+                vec!["a", "b", "missing", "c"],
+                Method::Post,
+                vec!["a", "b", "c"],
+            ),
+        ] {
+            observed.0.lock().unwrap().clear();
+            let mut settings = RequestHeadersAndOptions::for_tests();
+            settings.custom_headers.insert(
+                HeaderName::from_static("x-ms-dedicatedgateway-max-age"),
+                "500".into(),
+            );
+            settings
+                .custom_headers
+                .insert(HeaderName::from_static("x-ms-max-item-count"), "1".into());
+            let mut request = Request::First(
+                "db".into(),
+                "c".into(),
+                ids.into_iter()
+                    .map(|id| (PartitionKey::from("P"), id.into()))
+                    .collect(),
+                settings,
+            );
+            let mut rows = vec![];
+            loop {
+                match request.page(&driver).await.unwrap() {
+                    Page::More(page) => {
+                        let (progress, response) = *page;
+                        Python::with_gil(|py| {
+                            let tuple = read_many_page(py, Ok(response), false).unwrap();
+                            let body: Vec<u8> = tuple.get_item(3).unwrap().extract().unwrap();
+                            let envelope: serde_json::Value =
+                                serde_json::from_slice(&body).unwrap();
+                            for row in envelope["Documents"].as_array().unwrap() {
+                                rows.push(row["id"].as_str().unwrap().to_owned());
+                            }
+                        });
+                        request = Request::Next(progress);
+                    }
+                    Page::Done => break,
+                    Page::Failed(error) | Page::LookupFailed(error) => {
+                        panic!("read failed: {error}")
+                    }
+                }
+            }
+            rows.sort();
+            assert_eq!(rows, found);
+            let requests = observed.0.lock().unwrap();
+            assert!(requests.len() >= found.len());
+            assert!(requests
+                .iter()
+                .all(|(m, age)| *m == method && age.as_deref() == Some("500")));
+        }
+        let wrong_width = Request::First(
+            "db".into(),
+            "c".into(),
+            vec![(
+                PartitionKey::try_from(vec!["1".into(), "2".into()]).unwrap(),
+                "a".into(),
+            )],
+            RequestHeadersAndOptions::for_tests(),
+        );
+        assert!(wrong_width
+            .page(&driver)
+            .await
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("every component"));
+    }
+
+    #[tokio::test]
+    async fn read_many_recovers_from_throttling_and_partition_range_gone() {
+        for (status, sub_status) in [(429_u16, 0), (410, 1002)] {
+            let response = CustomResponseBuilder::new(azure_core::http::StatusCode::from(status))
+                .with_sub_status(sub_status)
+                .with_header("x-ms-retry-after-ms", "1")
+                .build();
+            let rule = Arc::new(
+                FaultInjectionRuleBuilder::new(
+                    "read-many fault",
+                    FaultInjectionResultBuilder::new()
+                        .with_probability(1.0)
+                        .with_custom_response(response)
+                        .build(),
+                )
+                .with_condition(
+                    FaultInjectionConditionBuilder::new()
+                        .with_operation_type(FaultOperationType::QueryItem)
+                        .build(),
+                )
+                .with_hit_limit(1)
+                .build(),
+            );
+            let (driver, _) = seeded_driver(vec![rule.clone()]).await;
+            let mut request = Request::First(
+                "db".into(),
+                "c".into(),
+                ["a", "b"]
+                    .iter()
+                    .map(|id| (PartitionKey::from("P"), id.to_string()))
+                    .collect(),
+                RequestHeadersAndOptions::for_tests(),
+            );
+            let mut rows = vec![];
+            loop {
+                match request.page(&driver).await.unwrap() {
+                    Page::More(page) => {
+                        let (progress, response) = *page;
+                        let items = response
+                            .into_body()
+                            .into_items::<serde_json::Value>()
+                            .unwrap();
+                        rows.extend(
+                            items
+                                .into_iter()
+                                .map(|item| item["id"].as_str().unwrap().to_string()),
+                        );
+                        request = Request::Next(progress);
+                    }
+                    Page::Done => break,
+                    Page::Failed(error) | Page::LookupFailed(error) => {
+                        panic!("read failed: {error}")
+                    }
+                }
+            }
+            rows.sort();
+            assert_eq!(rows, ["a", "b"]);
+            assert_eq!(rule.hit_count(), 1);
+        }
+    }
+}

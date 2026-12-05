@@ -229,11 +229,9 @@ class TestHeaders(unittest.TestCase):
         for i in range(100):
             batch.append(("create", ({"id": "item" + str(i), "company": "Microsoft"},)))
 
-        data_collection.execute_item_batch(
-            batch_operations=batch,
-            partition_key="Microsoft",
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        with expect_write_settings("execute_item_batch", throughput_bucket=request_throughput_bucket_number):
+            data_collection.execute_item_batch(
+                batch_operations=batch, partition_key="Microsoft", throughput_bucket=request_throughput_bucket_number)
 
         self.database.delete_container(created_collection_ref.id)
 

@@ -5,6 +5,7 @@
 from typing import Any, Awaitable
 
 from ._backend._item_request import PreparedRead
+from ._backend._read_many import PreparedReadMany
 from ._backend._write_request import PreparedWrite
 
 _Response = tuple[int, int, dict[str, str], bytes, str | None]
@@ -17,8 +18,29 @@ class _CosmosRuntime:
     def timeouts(self) -> tuple[float, float, float]: ...
 
 class _DriverHandle: ...
+class _ReadItemsCursor: ...
 class _DriverTransportError(RuntimeError): ...
 class _DriverResponseError(RuntimeError): ...
+
+_ReadItemsPage = tuple[_ReadItemsCursor | None, list[str] | None, _Result | None]
+
+def read_items(
+    driver_handle: _DriverHandle, prepared: PreparedReadMany, *, cursor: _ReadItemsCursor | None = None,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> _ReadItemsPage: ...
+def read_items_async(
+    driver_handle: _DriverHandle, prepared: PreparedReadMany, *, cursor: _ReadItemsCursor | None = None,
+    timeout_seconds: float | None = None, include_attempts: bool = False,
+) -> Awaitable[_ReadItemsPage]: ...
+
+def execute_item_batch(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> _Result: ...
+def execute_item_batch_async(
+    driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+    include_attempts: bool = False,
+) -> Awaitable[_Result]: ...
 
 def _request_settings_schema() -> dict[str, list[str]]: ...
 def _create_runtime(options: Any = None) -> _CosmosRuntime: ...

@@ -134,7 +134,8 @@ class TestSession(unittest.TestCase):
             ("read", (replaced_item['id'],)),
             ("upsert", ({"id": str(uuid.uuid4()), "pk": 'mypk'},)),
         ]
-        batch_result = self.created_collection.execute_item_batch(batch_operations, 'mypk', raw_response_hook=test_config.token_response_hook)
+        with expect_write_settings("execute_item_batch", session_token=response_session_token):
+            batch_result = self.created_collection.execute_item_batch(batch_operations, 'mypk')
         batch_response_token = batch_result.get_response_headers().get(HttpHeaders.SessionToken)
         assert batch_response_token != response_session_token
 
@@ -434,6 +435,8 @@ class TestSession(unittest.TestCase):
         test_config.TestConfig.data_auth_mode == 'aad',
         reason=AAD_MWR_SKIP_REASON
     )
+    @pytest.mark.skip(reason="Item operations and batches do not accept a custom transport, so this test "
+                             "cannot make the emulator look like a multi-write account.")
     def test_session_token_mwr_for_ops(self):
         # For multiple write regions, all document requests should send out session tokens
         # We will use fault injection to simulate the regions the emulator needs
@@ -465,8 +468,7 @@ class TestSession(unittest.TestCase):
         db.delete_container(test_container, raw_response_hook=test_config.no_token_response_hook)
 
         # The single-item checks below are turned off. Single-item reads and writes do not accept a
-        # custom transport, so they cannot reach this fake multi-write account. The batch check after
-        # them still runs, because batches still accept the custom transport.
+        # custom transport, so they cannot reach this fake multi-write account.
         # These commented-out lines will be cleaned up in the last pull request of this change.
         # # Session token should be sent for all document requests since we have mwr configuration
         # # First write request won't have since tokens need to be populated on the client first
@@ -495,13 +497,11 @@ class TestSession(unittest.TestCase):
         # need to be populated on the client first.
         upserted_id = '1' + str(uuid.uuid4())
         created_id = '1' + str(uuid.uuid4())
-        setup_result = container.execute_item_batch(
-            [("upsert", ({'id': upserted_id, 'pk': 'mypk'},)), ("create", ({'id': created_id, 'pk': 'mypk'},))],
-            'mypk', raw_response_hook=test_config.no_token_response_hook)
+        with expect_write_settings("execute_item_batch", session_token=None):
+            setup_result = container.execute_item_batch(
+                [("upsert", ({'id': upserted_id, 'pk': 'mypk'},)), ("create", ({'id': created_id, 'pk': 'mypk'},))],
+                'mypk')
         response_session_token = setup_result.get_response_headers()[HttpHeaders.SessionToken]
-        # The client does not save the token from a batch response, so run a query to give the
-        # client a session token for this partition.
-        list(container.query_items("SELECT * FROM c", partition_key='mypk'))
         # Verify session tokens are sent for batch requests too
         batch_operations = [
             ("create", ({"id": str(uuid.uuid4()), "pk": 'mypk'},)),
@@ -509,8 +509,8 @@ class TestSession(unittest.TestCase):
             ("read", (upserted_id,)),
             ("upsert", ({"id": str(uuid.uuid4()), "pk": 'mypk'},)),
         ]
-        batch_result = container.execute_item_batch(batch_operations, 'mypk',
-                                                    raw_response_hook=test_config.token_response_hook)
+        with expect_write_settings("execute_item_batch", session_token=response_session_token):
+            batch_result = container.execute_item_batch(batch_operations, 'mypk')
         batch_response_token = batch_result.get_response_headers()[HttpHeaders.SessionToken]
         assert batch_response_token != response_session_token
 

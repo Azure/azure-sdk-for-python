@@ -20,15 +20,17 @@ from azure.core.exceptions import ODataV4Format, ServiceRequestError, ServiceRes
 from azure.core.utils import CaseInsensitiveDict
 
 from .._constants import _Constants
-from .._cosmos_responses import CosmosDict
+from .._cosmos_responses import CosmosDict, CosmosList
 from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
 )
 from ..http_constants import HttpHeaders, StatusCodes, SubStatusCodes
 from ._async_credential_bridge import AsyncTokenCredentialBridge, _is_coroutine_method
+from ._batch import check_batch_results, prepare_batch
 from ._item_request import PreparedRead, binding_partition_key, item_settings, normalized_key
 from ._item_telemetry import ItemTelemetry
+from ._read_many import ReadManyRequest
 from ._write_request import prepare_write
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error, reject_unsupported_header
@@ -139,15 +141,19 @@ def _finish(raw, connection, hook, deadline, session, telemetry, resource_path):
     ):
         raise response.error(session, resource_path)
     data = json.loads(response.body().decode("utf-8")) if response.body() else {}
-    result = CosmosDict(data, response_headers=headers)
+    is_batch = telemetry.operation == "execute_item_batch"
+    if is_batch:
+        check_batch_results(data, headers)
+    item = None if is_batch else CosmosDict(data, response_headers=headers)
     if session and headers.get(HttpHeaders.SessionToken):
-        session.update_session(connection, result, headers)
+        # A batch has no single item's self link. Its headers identify the container.
+        session.update_session(connection, {} if is_batch else item, headers)
     if telemetry.operation not in ("upsert_item", "delete_item"):
         _remaining(deadline)
     if hook is not None:
         if telemetry.operation == "delete_item":
             hook_body = None
-        elif telemetry.operation in ("replace_item", "upsert_item"):
+        elif telemetry.operation in ("replace_item", "upsert_item", "execute_item_batch"):
             hook_body = data
         else:
             hook_body = CosmosDict(deepcopy(data), response_headers=headers.copy())
@@ -156,7 +162,9 @@ def _finish(raw, connection, hook, deadline, session, telemetry, resource_path):
             returned.close()
         if inspect.isawaitable(returned) or inspect.isasyncgen(returned):
             raise TypeError(f"{telemetry.operation} response_hook must be synchronous.")
-    return None if telemetry.operation == "delete_item" else result
+    if is_batch:
+        return CosmosList(data, response_headers=headers)
+    return None if telemetry.operation == "delete_item" else item
 
 
 class ItemOperationClient:
@@ -361,13 +369,16 @@ class ItemOperationClient:
         return self._send(connection, prepared, hook, deadline, session, telemetry, path)
 
     def _send(self, connection, prepared, hook, deadline, session, telemetry, path):
+        raw = self._send_raw(connection, prepared, deadline, session, telemetry, path)
+        return _finish(raw, connection, hook, deadline, session, telemetry, path)
+
+    def _send_raw(self, connection, prepared, deadline, session, telemetry, path, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, None)
         with _map_errors(binding, deadline, telemetry, session, path):
             handle = future.result(_remaining(deadline))
             send = getattr(binding, prepared.op)
-            raw = send(handle, prepared, **telemetry.request_options(_remaining(deadline)))
-        return _finish(raw, connection, hook, deadline, session, telemetry, path)
+            return send(handle, prepared, **options, **telemetry.request_options(_remaining(deadline)))
 
     async def read_async(self, container, item, partition_key, hook, **kwargs):
         telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link)
@@ -383,6 +394,10 @@ class ItemOperationClient:
         return await self._send_async(connection, prepared, hook, deadline, session, telemetry, path)
 
     async def _send_async(self, connection, prepared, hook, deadline, session, telemetry, path):
+        raw = await self._send_raw_async(connection, prepared, deadline, session, telemetry, path)
+        return _finish(raw, connection, hook, deadline, session, telemetry, path)
+
+    async def _send_raw_async(self, connection, prepared, deadline, session, telemetry, path, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())
         with _map_errors(binding, deadline, telemetry, session, path):
@@ -393,18 +408,64 @@ class ItemOperationClient:
                 waiter.add_done_callback(lambda done: None if done.cancelled() else done.exception())
                 handle = await asyncio.wait_for(asyncio.shield(waiter), _remaining(deadline))
             send = getattr(binding, prepared.op + "_async")
-            raw = await send(handle, prepared, **telemetry.request_options(_remaining(deadline)))
-        return _finish(raw, connection, hook, deadline, session, telemetry, path)
+            remaining = _remaining(deadline)
+            operation = send(handle, prepared, **options, **telemetry.request_options(remaining))
+            if prepared.op == "read_items" and remaining is not None:
+                return await asyncio.wait_for(operation, remaining)
+            return await operation
+
+    @staticmethod
+    def _consume_read_page(request, telemetry, result):
+        cursor, paths, raw = result
+        if raw is not None:
+            response = _Response(telemetry.response(raw))
+            telemetry.log(response)
+            request.consume(response, paths)
+        return cursor
+
+    def read_many(self, container, items, **kwargs):
+        telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link, "read_items")
+        request = ReadManyRequest(container, items, kwargs, self._default_timeout)
+        cursor = None
+        while request.identities:
+            result = self._send_raw(
+                request.connection, request.prepared, request.deadline, None, telemetry, container.container_link,
+                cursor=cursor,
+            )
+            cursor = self._consume_read_page(request, telemetry, result)
+            if cursor is None:
+                break
+        return request.finish(_remaining)
+
+    async def read_many_async(self, container, items, **kwargs):
+        telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link, "read_items")
+        request = ReadManyRequest(container, items, kwargs, self._default_timeout)
+        cursor = None
+        while request.identities:
+            result = await self._send_raw_async(
+                request.connection, request.prepared, request.deadline, None, telemetry, container.container_link,
+                cursor=cursor,
+            )
+            cursor = self._consume_read_page(request, telemetry, result)
+            if cursor is None:
+                break
+        return request.finish(_remaining)
 
     def _prepare_write(self, container, op, hook, kwargs):
         telemetry = ItemTelemetry(self._telemetry, kwargs, container.container_link, op)
-        prepared, deadline, pk = prepare_write(container, op, kwargs, hook, self._default_timeout)
+        if op == "execute_item_batch":
+            prepared, deadline, pk = prepare_batch(
+                container, kwargs.pop("batch_operations"), kwargs.pop("partition_key"),
+                kwargs, hook, self._default_timeout,
+            )
+        else:
+            prepared, deadline, pk = prepare_write(container, op, kwargs, hook, self._default_timeout)
         connection = container.client_connection
         path = prepared.item_self_link or container.container_link
         session = connection.session if connection.session is not None else connection._item_session
         args = None
-        multi_write = connection.session is not None and connection.UseMultipleWriteLocations
-        if multi_write and not prepared.settings.session_token:
+        use_session = connection.session is not None and (op == "execute_item_batch" or connection.UseMultipleWriteLocations)
+        if use_session and not prepared.settings.session_token:
             # Use the SDK's session cache only when the container's partition key is
             # already known. Otherwise the write itself looks up the container and reads the key.
             if prepared.partition_key.kind == "extract":

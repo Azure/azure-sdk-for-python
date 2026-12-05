@@ -57,7 +57,10 @@ struct BodyInputs {
 
 /// Check that the request uses the binding protocol version and that
 /// `PreparedRequest.op` equals `expected`. Every operation calls this first.
-fn validate_prepared_operation(prepared: &Bound<'_, PyAny>, expected: &str) -> PyResult<()> {
+pub(crate) fn validate_prepared_operation(
+    prepared: &Bound<'_, PyAny>,
+    expected: &str,
+) -> PyResult<()> {
     crate::wire::settings::validate_request_protocol(prepared)?;
     if prepared.getattr("op")?.extract::<String>()? != expected {
         return Err(PyValueError::new_err(format!(
@@ -333,11 +336,38 @@ mod tests {
                 read_item_async(py, handle, &prepared, None, false).map(|_| ()),
                 delete_item(py, handle, &prepared, None, false).map(|_| ()),
                 create_item(py, handle, &prepared, None, false).map(|_| ()),
+                crate::wire::batch::execute_item_batch(py, handle, &prepared, None, false)
+                    .map(|_| ()),
+                crate::wire::batch::execute_item_batch_async(py, handle, &prepared, None, false)
+                    .map(|_| ()),
             ]
             .map(Result::unwrap_err)
             {
                 assert!(error.is_instance_of::<PyValueError>(py));
                 assert!(error.to_string().contains("does not match"), "{error}");
+            }
+        });
+    }
+
+    #[test]
+    fn sync_and_async_batches_require_an_explicit_key_before_driver_lookup() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let module = pyo3::wrap_pymodule!(crate::_rust)(py).into_bound(py);
+            let prepared = patch_request(py, &PyDict::new_bound(py), b"[]");
+            prepared.setattr("op", "execute_item_batch").unwrap();
+            let key = prepared.getattr("partition_key").unwrap();
+            key.setattr("kind", "extract").unwrap();
+            key.setattr("values", pyo3::types::PyTuple::empty_bound(py))
+                .unwrap();
+            for name in ["execute_item_batch", "execute_item_batch_async"] {
+                let error = module
+                    .getattr(name)
+                    .unwrap()
+                    .call1((py.None(), &prepared))
+                    .unwrap_err();
+                assert!(error.is_instance_of::<PyValueError>(py));
+                assert!(error.to_string().contains("explicit partition key"));
             }
         });
     }

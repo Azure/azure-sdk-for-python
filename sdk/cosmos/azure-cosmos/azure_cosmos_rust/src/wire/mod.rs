@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
+pub(crate) mod batch;
 mod container_metadata;
 pub(crate) mod deadline;
 mod diagnostics;
@@ -8,6 +9,7 @@ mod driver_runner;
 mod errors;
 mod items;
 pub(crate) mod partition_key_input;
+pub(crate) mod read_many;
 mod request;
 mod response;
 pub(crate) mod settings;
