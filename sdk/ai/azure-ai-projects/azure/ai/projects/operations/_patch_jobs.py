@@ -53,6 +53,7 @@ from ._job_helper import (
     _validate_command_job,
     _emit_validation_warnings,
     _command_component_versions,
+    _version_submission_components,
     _content_hash,
     _iter_pipeline_command_components,
     _get_sorted_streamable_logs,
@@ -293,13 +294,13 @@ class JobsOperations(_GeneratedJobsOps):
             job._component_code_dirs.clear()
 
         submission = PipelineJob(deepcopy(job.as_dict(exclude_readonly=True)))
-        for node_name, node in (submission.jobs or {}).items():
+        _version_submission_components(submission.jobs or {}, component_versions)
+        for node in (submission.jobs or {}).values():
             if not isinstance(node, dict) or node.get("type") != "command" or "componentId" in node:
                 continue
             component = node.get("component")
             if not isinstance(component, dict):
                 continue
-            component["version"] = component_versions[node_name]
             registered = self._component_registration._register_command_component(
                 name=component["name"],
                 version=component["version"],

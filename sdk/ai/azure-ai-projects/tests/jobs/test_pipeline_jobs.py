@@ -91,7 +91,6 @@ _INLINE_PIPELINE_PROPERTIES = {
             "identity": {"type": "managed", "msi_resource_id": "/subscriptions/test/identities/hello"},
             "component": {
                 "name": "hello",
-                "version": "1",
                 "type": "command",
                 "command": "echo hello ${{inputs.name}}",
                 "environment": {"image": "example.azurecr.io/train:latest"},

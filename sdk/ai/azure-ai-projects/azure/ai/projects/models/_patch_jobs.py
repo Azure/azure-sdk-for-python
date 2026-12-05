@@ -220,7 +220,6 @@ class PipelineJob(_RestPipelineJob):
             "type": "command",
             "component": {
                 "name": name,
-                "version": "1",
                 "type": "command",
                 "command": job.command,
                 "environment": {"image": job.environment_image_reference},

@@ -208,9 +208,9 @@ def _iter_pipeline_command_components(jobs: Dict[str, Any], prefix: str = "") ->
 
 
 def _command_component_versions(jobs: Dict[str, Any], code_digests: Dict[str, str]) -> Dict[str, str]:
-    """Derive versions for top-level inline Command components from their content before code upload.
+    """Derive versions for top-level inline Command components without an explicit version.
 
-    The version is a SHA-256 prefix over the component spec, excluding ``version`` and ``code``,
+    Components that already declare a ``version`` keep it and are skipped. Otherwise, the version is a SHA-256 prefix over the component spec, excluding ``version`` and ``code``,
     plus the content digest of ``code``: the content hash of a local path, the digest already known
     for a code URI uploaded from local content, or otherwise the ``code`` string itself.
     Re-submitting identical content reuses a registered version; changed content gets a new one.
@@ -220,7 +220,7 @@ def _command_component_versions(jobs: Dict[str, Any], code_digests: Dict[str, st
     :param code_digests: Known content digests keyed by ``code`` value. Updated in place with the
         digests computed for local paths.
     :type code_digests: dict[str, str]
-    :returns: Component versions keyed by node name.
+    :returns: Derived component versions keyed by node name.
     :rtype: dict[str, str]
     """
     versions: Dict[str, str] = {}
@@ -228,7 +228,7 @@ def _command_component_versions(jobs: Dict[str, Any], code_digests: Dict[str, st
         if not isinstance(node, dict) or node.get("type") != "command" or "componentId" in node:
             continue
         component = node.get("component")
-        if not isinstance(component, dict):
+        if not isinstance(component, dict) or component.get("version") is not None:
             continue
         code = component.get("code")
         code_digest = ""
@@ -241,6 +241,24 @@ def _command_component_versions(jobs: Dict[str, Any], code_digests: Dict[str, st
         sha.update(("#code#" + code_digest).encode("utf-8"))
         versions[node_name] = sha.hexdigest()[:16]
     return versions
+
+
+def _version_submission_components(jobs: Dict[str, Any], derived_versions: Dict[str, str]) -> None:
+    """Set the version of each inline Command component in a submission copy.
+
+    Top-level components without an explicit version take their derived version. Nested inline
+    components, which are not registered, keep the default version ``"1"`` when none is set.
+
+    :param jobs: Top-level graph nodes of the submission copy.
+    :type jobs: dict[str, Any]
+    :param derived_versions: Versions from :func:`_command_component_versions`, keyed by node name.
+    :type derived_versions: dict[str, str]
+    """
+    for node_name, component in _iter_pipeline_command_components(jobs):
+        if component.get("version") is None:
+            component["version"] = derived_versions.get(node_name, "1")
+        else:
+            component["version"] = str(component["version"])
 
 
 def _content_hash(path: Path) -> str:
