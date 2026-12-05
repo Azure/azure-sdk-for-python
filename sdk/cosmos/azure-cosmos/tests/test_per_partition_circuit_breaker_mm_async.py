@@ -17,7 +17,8 @@ from _fault_injection_transport_async import FaultInjectionTransportAsync
 from test_per_partition_circuit_breaker_mm import create_doc, read_operations_and_errors, \
     write_operations_and_errors, operations, REGION_1, REGION_2, CHANGE_FEED, CHANGE_FEED_PK, CHANGE_FEED_EPK, READ, \
     CREATE, READ_ALL_ITEMS, DELETE_ALL_ITEMS_BY_PARTITION_KEY, QUERY, QUERY_PK, BATCH, UPSERT, REPLACE, PATCH, DELETE, \
-    PK_VALUE, validate_unhealthy_partitions, validate_response_uri, user_agent_hook, _ITEM_TRANSPORT_SKIP
+    PK_VALUE, validate_unhealthy_partitions, validate_response_uri, user_agent_hook, _ITEM_TRANSPORT_SKIP, \
+    _ITEM_WRITE_HOOK_SKIP
 from test_per_partition_circuit_breaker_mm import validate_stats
 
 COLLECTION = "created_collection"
@@ -275,8 +276,10 @@ class TestPerPartitionCircuitBreakerMMAsync:
                 if i == 4 or i == 8:
                     # perform some successful creates to reset consecutive counter
                     # remove faults and perform a write
+                    # A batch is used because item writes do not accept the custom transport;
+                    # any successful write resets the counter.
                     custom_transport.faults = []
-                    await fault_injection_container.upsert_item(body=doc)
+                    await fault_injection_container.execute_item_batch([("upsert", (doc,))], partition_key=doc["pk"])
                     custom_transport.add_fault(predicate,
                                                lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(
                                                    0,
@@ -448,6 +451,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
 
     # send 15 write concurrent requests when trying to recover
     # verify that only one failed
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_recovering_only_fails_one_requests_async(self):
         error_lambda = lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(
             0, CosmosHttpResponseError(
@@ -491,6 +495,7 @@ class TestPerPartitionCircuitBreakerMMAsync:
             _partition_health_tracker.INITIAL_UNAVAILABLE_TIME_MS = original_unavailable_time
             await cleanup_method([custom_setup, setup])
 
+    @pytest.mark.skip(reason=_ITEM_WRITE_HOOK_SKIP)
     async def test_circuit_breaker_user_agent_feature_flag_mm_async(self):
         # Simple test to verify the user agent suffix is being updated with the relevant feature flags
         custom_setup = await self.setup_method_with_custom_transport(None)

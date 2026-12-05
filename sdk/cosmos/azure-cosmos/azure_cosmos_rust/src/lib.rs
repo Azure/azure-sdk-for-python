@@ -26,6 +26,16 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(runtime::runtime_configuration, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::create_item, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::create_item_async, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::upsert_item, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::upsert_item_async, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::replace_item, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::replace_item_async, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::delete_item, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::delete_item_async, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::patch_item, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::patch_item_async, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::read_item, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::read_item_async, m)?)?;
     m.add(

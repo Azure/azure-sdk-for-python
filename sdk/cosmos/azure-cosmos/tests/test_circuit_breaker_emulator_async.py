@@ -230,10 +230,11 @@ class TestCircuitBreakerEmulatorAsync:
             for i in range(10):
                 validate_unhealthy_partitions_mm(global_endpoint_manager, 0)
                 if i == 4 or i == 8:
-                    # perform some successful creates to reset consecutive counter
-                    # remove faults and perform a write
+                    # Remove the faults and run one successful write on the same partition to reset
+                    # the consecutive failure count. Item writes do not use the custom transport, so
+                    # the test uses a partition delete, which does.
                     custom_transport.faults = []
-                    await fault_injection_container.upsert_item(body=doc)
+                    await fault_injection_container.delete_all_items_by_partition_key(PK_VALUE)
                     custom_transport.add_fault(predicate,
                                                lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(
                                                    0,
@@ -272,10 +273,11 @@ class TestCircuitBreakerEmulatorAsync:
             for i in range(10):
                 validate_unhealthy_partitions_sm_mrr(global_endpoint_manager, 0)
                 if i == 4 or i == 8:
-                    # perform some successful creates to reset consecutive counter
-                    # remove faults and perform a write
+                    # Remove the faults and run one successful write on the same partition to reset
+                    # the consecutive failure count. Item writes do not use the custom transport, so
+                    # the test uses a partition delete, which does.
                     custom_transport.faults = []
-                    await fault_injection_container.upsert_item(body=doc)
+                    await fault_injection_container.delete_all_items_by_partition_key(PK_VALUE)
                     custom_transport.add_fault(predicate,
                                                lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(
                                                    0,

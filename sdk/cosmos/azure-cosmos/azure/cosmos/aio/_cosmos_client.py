@@ -38,7 +38,7 @@ from ._database import DatabaseProxy, _get_database_link
 from ._retry_utility_async import _ConnectionRetryPolicy
 from .._base import build_options as _build_options, _set_throughput_options
 from .._constants import _Constants as Constants
-from .._backend.point_read import PointReadClient
+from .._backend.item_client import ItemOperationClient
 from .._cosmos_responses import CosmosDict
 from ..cosmos_client import _parse_connection_str
 from ..documents import ConnectionPolicy, DatabaseAccount, _validate_endpoint_discovery
@@ -171,7 +171,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword float retry_backoff_factor: Factor to calculate wait time between retry attempts.
     :keyword bool retry_write: Indicates whether the SDK should automatically retry write operations for items, even if
         the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-        tolerate such risks or has logic to safely detect and handle duplicate operations.
+        tolerate such risks or has logic to safely detect and handle duplicate operations. Transactional batches use
+        this setting. Single-item writes (create, upsert, replace, patch, and delete) do not, and passing
+        ``retry_write`` to one of them raises ``TypeError``.
     :keyword bool enable_endpoint_discovery: Not supported. Omit this option; endpoint discovery is automatic.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
     :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
@@ -222,13 +224,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     ) -> None:
         """Instantiate a new CosmosClient."""
         auth = _build_auth(credential)
-        point_read_client = PointReadClient(kwargs, read_consistency_strategy, availability_strategy)
+        item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy)
         enable_compact_utf8_item_writes = kwargs.pop("enable_compact_utf8_item_writes", False)
         connection_policy = _build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
             url_connection=url,
             auth=auth,
-            point_read_client=point_read_client,
+            item_client=item_client,
             connection_policy=connection_policy,
             availability_strategy=False if availability_strategy is None else availability_strategy,
             availability_strategy_max_concurrency=availability_strategy_max_concurrency,
@@ -254,7 +256,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             except Exception:  # pylint: disable=broad-except
                 pass
             finally:
-                self.client_connection.point_read_client.close()
+                self.client_connection.item_client.close()
 
     async def close(self) -> None:
         """Close this instance of CosmosClient."""

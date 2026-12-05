@@ -2253,61 +2253,17 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         __CreateTriggers(collection1, triggers_in_collection1)
         __CreateTriggers(collection2, triggers_in_collection2)
         __CreateTriggers(collection3, triggers_in_collection3)
-        # create document
         triggers_1 = list(collection1.scripts.list_triggers())
         self.assertEqual(len(triggers_1), 3)
-        document_1_1 = collection1.create_item(
-            body={'id': 'doc1',
-                  'key': 'value'},
-            pre_trigger_include='t1',
-            no_response=False
-        )
-        self.assertEqual(document_1_1['id'],
-                         'DOC1t1',
-                         'id should be capitalized')
-
-        document_1_2 = collection1.create_item(
-            body={'id': 'testing post trigger', 'key': 'value'},
-            pre_trigger_include='t1',
-            post_trigger_include='response1',
-            no_response=False
-        )
-        self.assertEqual(document_1_2['id'], 'TESTING POST TRIGGERt1')
-
-        document_1_3 = collection1.create_item(
-            body={'id': 'responseheaders', 'key': 'value'},
-            pre_trigger_include='t1',
-            no_response=False
-        )
-        self.assertEqual(document_1_3['id'], "RESPONSEHEADERSt1")
-
         triggers_2 = list(collection2.scripts.list_triggers())
         self.assertEqual(len(triggers_2), 2)
-        document_2_1 = collection2.create_item(
-            body={'id': 'doc2',
-                  'key': 'value2'},
-            pre_trigger_include='t2',
-            no_response=False
-        )
-        self.assertEqual(document_2_1['id'],
-                         'doc2',
-                         'id shouldn\'t change')
-        document_2_2 = collection2.create_item(
-            body={'id': 'Doc3',
-                  'prop': 'empty',
-                  'key': 'value2'},
-            pre_trigger_include='t3',
-            no_response=False)
-        self.assertEqual(document_2_2['id'], 'doc3t3')
-
         triggers_3 = list(collection3.scripts.list_triggers())
         self.assertEqual(len(triggers_3), 1)
-        with self.assertRaises(Exception):
-            collection3.create_item(
-                body={'id': 'Docoptype', 'key': 'value2'},
-                post_trigger_include='triggerOpType',
-                no_response=False
-            )
+
+        for option, trigger in (('pre_trigger_include', 't1'), ('post_trigger_include', 'response1')):
+            with self.subTest(option=option), self.assertRaisesRegex(TypeError, option):
+                collection1.create_item({'id': 'doc1', 'key': 'value'}, no_response=False, **{option: trigger})
+        self.assertEqual(list(collection1.read_all_items()), [])
 
         db.delete_container(collection1)
         db.delete_container(collection2)

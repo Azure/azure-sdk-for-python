@@ -26,10 +26,10 @@ import pytest
 from azure.core import MatchConditions
 
 from azure.cosmos import CosmosDict
-from azure.cosmos._backend import _read_request, point_read as point_read_module
-from azure.cosmos._backend._read_request import PreparedRead, binding_partition_key
+from azure.cosmos._backend import _item_request, item_client as item_client_module
+from azure.cosmos._backend._item_request import PreparedRead, binding_partition_key
+from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend.partition_key_input import UNDEFINED_PARTITION_KEY
-from azure.cosmos._backend.point_read import PointReadClient
 from azure.cosmos._backend.request_settings import RequestSettings
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -59,8 +59,8 @@ def point_read_fixture(request, monkeypatch):
     async_mode = request.param
     clock = SimpleNamespace(now=100.0)
     fake_time = SimpleNamespace(monotonic=lambda: clock.now)
-    monkeypatch.setattr(point_read_module, "time", fake_time)
-    monkeypatch.setattr(_read_request, "time", fake_time)
+    monkeypatch.setattr(item_client_module, "time", fake_time)
+    monkeypatch.setattr(_item_request, "time", fake_time)
 
     context = SimpleNamespace(
         clock=clock, status=200, body={"id": "item", "nested": {"values": [1]}}, headers={"etag": '"current"'},
@@ -90,11 +90,11 @@ def point_read_fixture(request, monkeypatch):
         clock.now += context.setup_delay
         return service, context.handle
 
-    client = PointReadClient({})
+    client = ItemOperationClient({})
     client._acquire = Mock(side_effect=acquire)
     connection = SimpleNamespace(
-        default_headers={}, session=None, _point_read_session=None, _container_properties_cache={},
-        point_read_client=client, ReadItem=MagicMock(),
+        default_headers={}, session=None, _item_session=None, _container_properties_cache={},
+        item_client=client, ReadItem=MagicMock(),
     )
     proxy = SimpleNamespace(container_link=_CONTAINER_LINK, client_connection=connection)
 
@@ -413,9 +413,9 @@ def test_request_hedging_setting_reaches_read(point_read, value, expected):
 class _FakeConnection:
     """Stands in for the client's connection so no account is contacted."""
 
-    def __init__(self, *, point_read_client, connection_policy, availability_strategy, **_):
+    def __init__(self, *, item_client, connection_policy, availability_strategy, **_):
         from azure.cosmos._availability_strategy_config import validate_client_hedging_strategy
-        self.point_read_client = point_read_client
+        self.item_client = item_client
         self.connection_policy = connection_policy
         self.given_availability_strategy = availability_strategy
         self.availability_strategy = validate_client_hedging_strategy(availability_strategy)
@@ -446,12 +446,12 @@ def test_client_hedging_setting_reaches_driver(monkeypatch, async_client, value,
 
     client = module.CosmosClient("https://account.local", "a2V5", **kwargs)
     connection = client.client_connection
-    _, ready = connection.point_read_client._acquire(connection, None)
+    _, ready = connection.item_client._acquire(connection, None)
     ready.result(timeout=10)
     config = sent["c"]
     assert (config.hedging_enabled, config.hedging_threshold_ms) == expected
     assert connection.given_availability_strategy == (False if value == "not-set" else value)
-    connection.point_read_client.close()
+    connection.item_client.close()
 
 
 def test_feed_options_reach_read_without_changing_caller_dict(point_read):
@@ -760,7 +760,7 @@ def test_timeout_below_one_second_is_raised_to_one_second(point_read, timeout):
 
 def test_client_default_timeout_below_one_second_is_raised_to_one_second(point_read):
     """The client's default timeout follows the same rule as a per-call timeout."""
-    point_read.connection.point_read_client._default_timeout = 0.5
+    point_read.connection.item_client._default_timeout = 0.5
     assert point_read.call("item", "pk")["id"] == "item"
     assert point_read.prepared.settings.timeout_seconds == 1
     assert point_read.budgets == [1]
@@ -890,7 +890,7 @@ def _prepared(item_id="item", self_link=None, **settings):
 @pytest.mark.parametrize("method", ["read_item", "read_item_async"])
 @pytest.mark.parametrize("self_link,error,message", [
     (_SELF_LINK, TypeError, "_DriverHandle"),
-    (None, ValueError, "item_id is required"),
+    (None, ValueError, "read_item requires an item id or a _self link"),
     ("", ValueError, "target _self"),
     ("dbs/db/colls/c", ValueError, "target _self"),
 ])

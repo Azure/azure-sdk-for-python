@@ -71,7 +71,7 @@ from .._routing.feed_range_continuation import (
 )
 from ..documents import ConnectionPolicy, DatabaseAccount
 from .._constants import _Constants as Constants
-from .._backend.point_read import PointReadClient
+from .._backend.item_client import ItemOperationClient
 from .._query_advisor import get_query_advice_info
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
 from .. import http_constants, exceptions
@@ -94,7 +94,6 @@ from ..partition_key import (
 )
 from ._auth_policy_async import AsyncCosmosBearerTokenCredentialPolicy
 from .._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
-from .._range_partition_resolver import RangePartitionResolver
 from ._read_items_helper_async import ReadItemsHelperAsync
 from .._user_agent_policy import CosmosUserAgentPolicy
 
@@ -141,7 +140,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             availability_strategy: Union[bool, dict[str, Any]] = False,
             availability_strategy_max_concurrency: Optional[int] = None,
             enable_compact_utf8_item_writes: bool = False,
-            point_read_client: Optional[PointReadClient] = None,
+            item_client: Optional[ItemOperationClient] = None,
             **kwargs: Any
     ) -> None:
         """
@@ -167,8 +166,8 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         )
         self.client_id = str(uuid.uuid4())
         self.url_connection = url_connection
-        self.point_read_client = point_read_client or PointReadClient(kwargs)
-        self._point_read_session = _session.Session(url_connection)
+        self.item_client = item_client or ItemOperationClient(kwargs)
+        self._item_session = _session.Session(url_connection)
         self.availability_strategy: Union[CrossRegionHedgingStrategy, None] =\
             validate_client_hedging_strategy(availability_strategy)
         self.availability_strategy_max_concurrency: Optional[int] = availability_strategy_max_concurrency
@@ -188,7 +187,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                     self.resource_tokens[id_] = permission_feed["_token"]
 
         self.connection_policy = connection_policy or ConnectionPolicy()
-        self.partition_resolvers: dict[str, RangePartitionResolver] = {}
         self.__container_properties_cache: dict[str, dict[str, Any]] = {}
         self.default_headers: dict[str, Any] = {
             http_constants.HttpHeaders.CacheControl: "no-cache",
@@ -381,7 +379,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
 
         if user_defined_consistency == documents.ConsistencyLevel.Session:
             # create a Session if the user wants Session consistency
-            self.session = self._point_read_session
+            self.session = self._item_session
         else:
             self.session = None
 
@@ -622,49 +620,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         path = base.GetPathFromLink(database_link, http_constants.ResourceType.Collection)
         database_id = base.GetResourceIdOrFullNameFromLink(database_link)
         return await self.Create(collection, path, http_constants.ResourceType.Collection, database_id, None,
-                                 options, **kwargs)
-
-    async def CreateItem(
-        self,
-        database_or_container_link: str,
-        document: dict[str, Any],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Creates a document in a collection.
-
-        :param str database_or_container_link:
-            The link to the database when using partitioning, otherwise link to the document collection.
-        :param dict document:
-            The Azure Cosmos document to create.
-        :param dict options:
-            The request options for the request.
-        :return:
-            The created Document.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        # Python's default arguments are evaluated once when the function is defined,
-        # not each time the function is called (like it is in say, Ruby). This means
-        # that if you use a mutable default argument and mutate it, you will and have
-        # mutated that object for all future calls to the function as well. So, using
-        # a non-mutable default in this case(None) and assigning an empty dict(mutable)
-        # inside the method For more details on this gotcha, please refer
-        # http://docs.python-guide.org/en/latest/writing/gotchas/
-        if options is None:
-            options = {}
-
-        # We check the link to be document collection link since it can be database
-        # link in case of client side partitioning
-        collection_id, document, path = self._GetContainerIdWithPathForItem(
-            database_or_container_link, document, options
-        )
-
-        if base.IsItemContainerLink(database_or_container_link):
-            options = await self._AddPartitionKey(database_or_container_link, document, options)
-
-        return await self.Create(document, path, http_constants.ResourceType.Document, collection_id, None,
                                  options, **kwargs)
 
     async def CreatePermission(
@@ -922,48 +877,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
 
         path, user_id = self._GetUserIdWithPathForPermission(permission, user_link)
         return await self.Upsert(permission, path, "permissions", user_id, None, options, **kwargs)
-
-    async def UpsertItem(
-        self,
-        database_or_container_link: str,
-        document: dict[str, Any],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Upserts a document in a collection.
-
-        :param str database_or_container_link:
-            The link to the database when using partitioning, otherwise link to the document collection.
-        :param dict document:
-            The Azure Cosmos document to upsert.
-        :param dict options:
-            The request options for the request.
-        :return:
-            The upserted Document.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        # Python's default arguments are evaluated once when the function is defined,
-        # not each time the function is called (like it is in say, Ruby). This means
-        # that if you use a mutable default argument and mutate it, you will and have
-        # mutated that object for all future calls to the function as well. So, using
-        # a non-mutable deafult in this case(None) and assigning an empty dict(mutable)
-        # inside the method For more details on this gotcha, please refer
-        # http://docs.python-guide.org/en/latest/writing/gotchas/
-        if options is None:
-            options = {}
-
-        # We check the link to be document collection link since it can be database
-        # link in case of client side partitioning
-        if base.IsItemContainerLink(database_or_container_link):
-            options = await self._AddPartitionKey(database_or_container_link, document, options)
-
-        collection_id, document, path = self._GetContainerIdWithPathForItem(
-            database_or_container_link, document, options
-        )
-        return await self.Upsert(document, path, http_constants.ResourceType.Document, collection_id, None,
-                                 options, **kwargs)
 
     async def Upsert(
         self,
@@ -1508,99 +1421,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         return await self.Replace(trigger, path, http_constants.ResourceType.Trigger, trigger_id, None,
                                   options, **kwargs)
 
-    async def ReplaceItem(
-        self,
-        document_link: str,
-        new_document: dict[str, Any],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Replaces a document and returns it.
-
-        :param str document_link:
-            The link to the document.
-        :param dict new_document:
-        :param dict options:
-            The request options for the request.
-        :return:
-            The new Document.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        base._validate_resource(new_document)
-        path = base.GetPathFromLink(document_link)
-        document_id = base.GetResourceIdOrFullNameFromLink(document_link)
-
-        # Python's default arguments are evaluated once when the function is defined,
-        # not each time the function is called (like it is in say, Ruby). This means
-        # that if you use a mutable default argument and mutate it, you will and have
-        # mutated that object for all future calls to the function as well. So, using
-        # a non-mutable deafult in this case(None) and assigning an empty dict(mutable)
-        # inside the function so that it remains local For more details on this gotcha,
-        # please refer http://docs.python-guide.org/en/latest/writing/gotchas/
-        if options is None:
-            options = {}
-
-        # Extract the document collection link and add the partition key to options
-        collection_link = base.GetItemContainerLink(document_link)
-        options = await self._AddPartitionKey(collection_link, new_document, options)
-
-        return await self.Replace(new_document, path, http_constants.ResourceType.Document, document_id, None,
-                                  options, **kwargs)
-
-    async def PatchItem(
-        self,
-        document_link: str,
-        operations: list[dict[str, Any]],
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> CosmosDict:
-        """Patches a document and returns it.
-
-        :param str document_link: The link to the document.
-        :param list operations: The operations for the patch request.
-        :param dict options: The request options for the request.
-        :return:
-            The new Document.
-        :rtype:
-            ~azure.cosmos.CosmosDict[str, Any]
-
-        """
-        response_hook = kwargs.pop("response_hook", None)
-        path = base.GetPathFromLink(document_link)
-        document_id = base.GetResourceIdOrFullNameFromLink(document_link)
-        resource_type = http_constants.ResourceType.Document
-
-        if options is None:
-            options = {}
-
-        initial_headers = self.default_headers
-        headers = base.GetHeaders(self, initial_headers, "patch", path, document_id, resource_type,
-                                  documents._OperationType.Patch, options)
-        # Patch will use WriteEndpoint since it uses PUT operation
-        request_params = _request_object.RequestObject(resource_type,
-                                                       documents._OperationType.Patch,
-                                                       headers,
-                                                       options.get("partitionKey", None))
-        request_params.set_excluded_location_from_options(options)
-        await base.set_session_token_header_async(self, headers, path, request_params, options)
-        request_params.set_retry_write(options, self.connection_policy.RetryNonIdempotentWrites)
-        request_params.set_availability_strategy(options, self.availability_strategy)
-        request_params.availability_strategy_max_concurrency = self.availability_strategy_max_concurrency
-        request_data = {}
-        if options.get("filterPredicate"):
-            request_data["condition"] = options.get("filterPredicate")
-        request_data["operations"] = operations
-        result, last_response_headers = await self.__Patch(path, request_params, request_data, headers, **kwargs)
-        self.last_response_headers = last_response_headers
-
-        # update session for request mutates data on server side
-        self._UpdateSessionIfRequired(headers, result, last_response_headers)
-        if response_hook:
-            response_hook(last_response_headers, result)
-        return CosmosDict(result, response_headers=last_response_headers)
-
     async def ReplaceOffer(
         self,
         offer_link: str,
@@ -1738,35 +1558,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             **kwargs
         )
 
-    async def __Patch(
-        self,
-        path: str,
-        request_params: _request_object.RequestObject,
-        request_data: dict[str, Any],
-        req_headers: dict[str, Any],
-        **kwargs: Any
-    ) -> Tuple[dict[str, Any], CaseInsensitiveDict]:
-        """Azure Cosmos 'PATCH' http request.
-
-        :param str path: the url to be used for the request.
-        :param ~azure.cosmos._request_object.RequestObject request_params: the request parameters.
-        :param Union[str, unicode, dict[Any, Any]] request_data: the request body.
-        :param dict[str, Any] req_headers: the request headers.
-        :return: Tuple of (result, headers).
-        :rtype: tuple of (dict, dict)
-        """
-        request = self.pipeline_client.patch(url=path, headers=req_headers)
-        return await asynchronous_request.AsynchronousRequest(
-            client=self,
-            request_params=request_params,
-            global_endpoint_manager=self._global_endpoint_manager,
-            connection_policy=self.connection_policy,
-            pipeline_client=self.pipeline_client,
-            request=request,
-            request_data=request_data,
-            **kwargs
-        )
-
     async def DeleteDatabase(
         self,
         database_link: str,
@@ -1861,30 +1652,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         path = base.GetPathFromLink(collection_link)
         collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
         await self.DeleteResource(path, http_constants.ResourceType.Collection, collection_id, None, options, **kwargs)
-
-    async def DeleteItem(
-        self,
-        document_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> None:
-        """Deletes a document.
-
-        :param str document_link:
-            The link to the document.
-        :param dict options:
-            The request options for the request.
-
-        :rtype:
-            None
-
-        """
-        if options is None:
-            options = {}
-
-        path = base.GetPathFromLink(document_link)
-        document_id = base.GetResourceIdOrFullNameFromLink(document_link)
-        await self.DeleteResource(path, http_constants.ResourceType.Document, document_id, None, options, **kwargs)
 
     async def DeleteUserDefinedFunction(
         self,
@@ -3575,90 +3342,15 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                 not base.IsMasterResource(request_headers[http_constants.HttpHeaders.ThinClientProxyResourceType])):
             # A later read can request Session consistency even if the write used the account default.
             if self.session is None:
-                self._point_read_session.update_session(self, response_result, response_headers)
+                self._item_session.update_session(self, response_result, response_headers)
             elif request_headers.get(http_constants.HttpHeaders.ConsistencyLevel) == documents.ConsistencyLevel.Session:
                 self.session.update_session(self, response_result, response_headers)
-
-    PartitionResolverErrorMessage = (
-            "Couldn't find any partition resolvers for the database link provided. "
-            + "Ensure that the link you used when registering the partition resolvers "
-            + "matches the link provided or you need to register both types of database "
-            + "link(self link as well as ID based link)."
-    )
-
-    # Gets the collection id and path for the document
-    def _GetContainerIdWithPathForItem(self, database_or_container_link, document, options):
-
-        if not database_or_container_link:
-            raise ValueError("database_or_container_link is None or empty.")
-
-        if document is None:
-            raise ValueError("document is None.")
-
-        base._validate_resource(document)
-        document = document.copy()
-        if not document.get("id") and not options.get("disableAutomaticIdGeneration"):
-            document["id"] = base.GenerateGuidId()
-
-        collection_link = database_or_container_link
-
-        if base.IsDatabaseLink(database_or_container_link):
-            partition_resolver = self.GetPartitionResolver(database_or_container_link)
-
-            if partition_resolver is not None:
-                collection_link = partition_resolver.ResolveForCreate(document)
-            else:
-                raise ValueError(CosmosClientConnection.PartitionResolverErrorMessage)
-
-        path = base.GetPathFromLink(collection_link, http_constants.ResourceType.Document)
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-        return collection_id, document, path
 
     def _GetUserIdWithPathForPermission(self, permission, user_link):
         base._validate_resource(permission)
         path = base.GetPathFromLink(user_link, "permissions")
         user_id = base.GetResourceIdOrFullNameFromLink(user_link)
         return path, user_id
-
-    def RegisterPartitionResolver(
-        self,
-        database_link: str,
-        partition_resolver: RangePartitionResolver
-    ) -> None:
-        """Registers the partition resolver associated with the database link
-
-        :param str database_link:
-            Database Self Link or ID based link.
-        :param object partition_resolver:
-            An instance of PartitionResolver.
-
-        :rtype:
-            None
-
-        """
-        if not database_link:
-            raise ValueError("database_link is None or empty.")
-
-        if partition_resolver is None:
-            raise ValueError("partition_resolver is None.")
-
-        self.partition_resolvers = {base.TrimBeginningAndEndingSlashes(database_link): partition_resolver}
-
-    def GetPartitionResolver(self, database_link: str) -> Optional[RangePartitionResolver]:
-        """Gets the partition resolver associated with the database link
-
-        :param str database_link:
-            Database self link or ID based link.
-
-        :return:
-            An instance of PartitionResolver.
-        :rtype: object
-
-        """
-        if not database_link:
-            raise ValueError("database_link is None or empty.")
-
-        return self.partition_resolvers.get(base.TrimBeginningAndEndingSlashes(database_link))
 
     # Adds the partition key to options
     async def _AddPartitionKey(self, collection_link, document, options):

@@ -16,7 +16,9 @@ _HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0,
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, disable_hedging=True,
                      regions=("East US", "West US"), listeners=None):
-    """Serve local regions. A None fault closes the connection after receiving the read, without a reply.
+    """Serve local regions; inject faults only on point reads and item creates.
+
+    A None fault on a read closes the connection after receiving the request, without a reply.
 
     Hedging is turned off with a client option, not an environment variable. The SDK reads environment
     settings once per process, so a variable set by one test would be ignored or would leak into others.
@@ -96,9 +98,23 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, disabl
                 body = item if status == 200 else {"message": "injected read fault"}
             else:
                 status, body = 404, {"message": "unexpected resource"}
+            self._reply(status, body, etag=path.endswith("/pkranges"))
+
+        def do_POST(self):
+            path = self.path.rstrip("/")
+            sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            if path.endswith("/colls/coll/docs"):
+                status = error_code if always_fail or not attempts else 201
+                attempts.append((self.server.region, status))
+                body = sent if status == 201 else {"message": "injected write fault"}
+            else:
+                status, body = 404, {"message": "unexpected resource"}
+            self._reply(status, body)
+
+        def _reply(self, status, body, etag=False):
             payload = json.dumps(body).encode()
             self.send_response(status)
-            if path.endswith("/pkranges"):
+            if etag:
                 self.send_header("ETag", '"1"')
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))

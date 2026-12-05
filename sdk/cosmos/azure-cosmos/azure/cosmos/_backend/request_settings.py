@@ -25,12 +25,16 @@ def validate_utf8_decoding_mode(value: Optional[str]) -> None:
 _TRIGGER_ERROR = "{} is not supported: triggers are excluded from this SDK."
 
 
-def reject_unsupported_header(name: str) -> None:
+def reject_unsupported_header(name: str, *, supports_read_consistency: bool = True) -> None:
     if name.lower() in ("x-ms-consistency-level", "x-ms-cosmos-read-consistency-strategy"):
+        if not supports_read_consistency:
+            raise TypeError(f"Omit {name}; this operation has no per-call replacement.")
         raise TypeError(f"{name} is not supported; use read_consistency_strategy instead.")
     if name.lower() in (
         "x-ms-documentdb-pre-trigger-include",
         "x-ms-documentdb-post-trigger-include",
+        "x-ms-documentdb-pre-trigger-exclude",
+        "x-ms-documentdb-post-trigger-exclude",
     ):
         raise TypeError(_TRIGGER_ERROR.format(name))
 

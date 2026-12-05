@@ -15,7 +15,8 @@ pub(crate) use container_metadata::metadata_error;
 pub use errors::{_DriverResponseError, _DriverTransportError};
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
 pub(crate) use request::{
-    extract_item_operation_inputs, extract_required_item_id, RequestHeadersAndOptions,
+    extract_body_bytes, extract_create_item_id, extract_item_operation_inputs,
+    extract_required_item_id, RequestHeadersAndOptions,
 };
 
 /// Cancels a running task when this guard is dropped, for example when an async

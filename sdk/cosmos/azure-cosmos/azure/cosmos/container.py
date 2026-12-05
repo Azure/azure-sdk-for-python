@@ -283,7 +283,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 :dedent: 0
                 :caption: Get an item from the database and update one of its properties:
         """
-        return self.client_connection.point_read_client.read(
+        return self.client_connection.item_client.read(
             self, item, partition_key, response_hook, etag=etag, match_condition=match_condition,
             session_token=session_token, initial_headers=initial_headers, priority=priority,
             throughput_bucket=throughput_bucket, availability_strategy=availability_strategy,
@@ -1138,15 +1138,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         )
 
         return result
-
     @distributed_trace
     def replace_item(  # pylint:disable=docstring-missing-param
         self,
         item: Union[str, Mapping[str, Any]],
-        body: dict[str, Any],
-        populate_query_metrics: Optional[bool] = None,
-        pre_trigger_include: Optional[str] = None,
-        post_trigger_include: Optional[str] = None,
+        body: Union[Mapping[str, Any], str, bytes, bytearray],
         *,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
@@ -1154,9 +1150,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         **kwargs: Any
     ) -> CosmosDict:
@@ -1166,10 +1160,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param item: The ID (name) or dict representing item to be replaced.
         :type item: Union[str, dict[str, Any]]
-        :param body: A dict representing the item to replace.
-        :type body: dict[str, Any]
-        :param str pre_trigger_include: trigger id to be used as pre operation trigger.
-        :param str post_trigger_include: trigger id to be used as post operation trigger.
+        :param body: A mapping representing the item to replace, or the item already encoded as
+            JSON text in ``str``, ``bytes`` or ``bytearray``.
+        :type body: Union[Mapping[str, Any], str, bytes, bytearray]
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1183,75 +1176,32 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip
             sending response payloads. When not specified explicitly here, the default value will be determined from
             kwargs or when also not specified there from client-level kwargs.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The replace operation failed or the item with
             given id does not exist.
-        :returns: A CosmosDict representing the item after replace went through. The dict will be empty if `no_response`
-            is specified.
+        :raises TypeError: The body is not a mapping or a JSON object encoded as ``str``, ``bytes``
+            or ``bytearray``, or ``retry_write`` (even ``None``) or ``availability_strategy``
+            (even ``None`` or ``False``) was passed.
+        :raises ValueError: An encoded body is not valid JSON or is not a JSON object.
+        :returns: A CosmosDict containing the returned item, or an empty CosmosDict
+            when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        item_link = self._get_document_link(item)
-        if pre_trigger_include is not None:
-            kwargs['pre_trigger_include'] = pre_trigger_include
-        if post_trigger_include is not None:
-            kwargs['post_trigger_include'] = post_trigger_include
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
-        if priority is not None:
-            kwargs['priority'] = priority
-        if etag is not None:
-            kwargs['etag'] = etag
-        if match_condition is not None:
-            kwargs['match_condition'] = match_condition
-        if no_response is not None:
-            kwargs['no_response'] = no_response
-        if retry_write is not None:
-            kwargs[Constants.Kwargs.RETRY_WRITE] = retry_write
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
-        request_options = build_options(kwargs)
-        request_options["disableAutomaticIdGeneration"] = True
-        if populate_query_metrics is not None:
-            warnings.warn(
-                "the populate_query_metrics flag does not apply to this method and will be removed in the future",
-                DeprecationWarning,
-            )
-            request_options["populateQueryMetrics"] = populate_query_metrics
-
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-        result = self.client_connection.ReplaceItem(
-            document_link=item_link,
-            new_document=body,
-            options=request_options,
-            **kwargs)
-        return result
-
+        return self.client_connection.item_client.write(
+            self, "replace_item", response_hook,
+            item=item, body=body, session_token=session_token, initial_headers=initial_headers, etag=etag,
+            match_condition=match_condition, priority=priority, no_response=no_response,
+            throughput_bucket=throughput_bucket, **kwargs,
+        )
     @distributed_trace
     def upsert_item(  # pylint:disable=docstring-missing-param
         self,
-        body: dict[str, Any],
-        populate_query_metrics: Optional[bool]=None,
-        pre_trigger_include: Optional[str] = None,
-        post_trigger_include: Optional[str] = None,
+        body: Mapping[str, Any],
         *,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
@@ -1259,9 +1209,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         **kwargs: Any
     ) -> CosmosDict:
@@ -1271,9 +1219,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         does not already exist, it is inserted.
 
         :param body: A dict-like object representing the item to update or insert.
-        :type body: dict[str, Any]
-        :param str pre_trigger_include: trigger id to be used as pre operation trigger.
-        :param str post_trigger_include: trigger id to be used as post operation trigger.
+        :type body: Mapping[str, Any]
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1287,83 +1233,38 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
+        :raises ValueError: The item has no ``id`` or its ``id`` is an empty string.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item could not be upserted.
-        :returns: A CosmosDict representing the upserted item. The dict will be empty if `no_response` is specified.
+        :raises TypeError: The body is not a mapping, or ``retry_write`` (even ``None``) or
+            ``availability_strategy`` (even ``None`` or ``False``) was passed.
+        :returns: A CosmosDict containing the returned item, or an empty CosmosDict
+            when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        if pre_trigger_include is not None:
-            kwargs['pre_trigger_include'] = pre_trigger_include
-        if post_trigger_include is not None:
-            kwargs['post_trigger_include'] = post_trigger_include
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
-        if priority is not None:
-            kwargs['priority'] = priority
-        if etag is not None:
-            kwargs['etag'] = etag
-        if match_condition is not None:
-            kwargs['match_condition'] = match_condition
-        if no_response is not None:
-            kwargs['no_response'] = no_response
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
-        if retry_write is not None:
-            kwargs[Constants.Kwargs.RETRY_WRITE] = retry_write
-        request_options = build_options(kwargs)
-        request_options["disableAutomaticIdGeneration"] = True
-        if populate_query_metrics is not None:
-            warnings.warn(
-                "the populate_query_metrics flag does not apply to this method and will be removed in the future",
-                DeprecationWarning,
-            )
-            request_options["populateQueryMetrics"] = populate_query_metrics
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-
-        result = self.client_connection.UpsertItem(
-                database_or_container_link=self.container_link,
-                document=body,
-                options=request_options,
-                **kwargs
-            )
-        return result
-
+        return self.client_connection.item_client.write(
+            self, "upsert_item", response_hook,
+            body=body, session_token=session_token, initial_headers=initial_headers, etag=etag,
+            match_condition=match_condition, priority=priority, no_response=no_response,
+            throughput_bucket=throughput_bucket, **kwargs,
+        )
     @distributed_trace
     def create_item(  # pylint:disable=docstring-missing-param
         self,
-        body: dict[str, Any],
-        populate_query_metrics: Optional[bool] = None,
-        pre_trigger_include: Optional[str] = None,
-        post_trigger_include: Optional[str] = None,
-        indexing_directive: Optional[int] = None,
+        body: Mapping[str, Any],
         *,
+        indexing_directive: Optional[int] = None,
         enable_automatic_id_generation: bool = False,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         **kwargs: Any
     ) -> CosmosDict:
@@ -1372,17 +1273,27 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         To update or replace an existing item, use the
         :func:`ContainerProxy.upsert_item` method.
 
+        Only ``body`` may be positional. The caller's body is not modified.
+        ``populate_query_metrics`` is rejected even when supplied as ``None``.
+        ``etag`` and ``match_condition`` are rejected unless they are ``None``,
+        which counts as not set. Automatically generated IDs are available
+        in the returned item when a response body is requested.
+
+        Options that belong to other operations, such as ``filter_predicate`` or
+        ``max_item_count``, raise ``TypeError`` before any request is sent. This
+        also applies to the same options passed in an options dictionary or as headers.
+
         :param body: A dict-like object representing the item to create.
-        :type body: dict[str, Any]
-        :param str pre_trigger_include: trigger id to be used as pre operation trigger.
-        :param str post_trigger_include: trigger id to be used as post operation trigger.
-        :param indexing_directive: Enumerates the possible values to indicate whether the document should
+        :type body: Mapping[str, Any]
+        :keyword indexing_directive: Enumerates the possible values to indicate whether the document should
             be omitted from indexing. Possible values include: 0 for Default, 1 for Exclude, or 2 for Include.
-        :type indexing_directive: Union[int, ~azure.cosmos.documents.IndexingDirective]
+        :paramtype indexing_directive: Union[int, ~azure.cosmos.documents.IndexingDirective]
         :keyword bool enable_automatic_id_generation: Enable automatic id generation if no id present.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword response_hook: Called once on success with independent header and CosmosDict snapshots.
+            The body is empty with ``no_response=True``; callback exceptions propagate without replay.
+            Must be synchronous; async functions and async callable objects are rejected before dispatch.
         :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
@@ -1390,72 +1301,28 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Item with the given ID already exists.
-        :returns: A CosmosDict representing the new item. The dict will be empty if `no_response` is specified.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :raises TypeError: A retired keyword, invalid body type, non-string ID, or non-callable or async
+            response hook was supplied, or an unsupported retry setting, connection timeout,
+            or write-hedging strategy was supplied.
+        :raises ValueError: The ID, JSON body, or timeout is invalid.
+        :raises ~azure.cosmos.exceptions.CosmosResourceExistsError: The ID already exists in the logical partition.
+        :returns: A CosmosDict containing the returned item, or an empty CosmosDict
+            when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        etag = kwargs.get('etag')
-        if etag is not None:
-            warnings.warn(
-                "The 'etag' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-        match_condition = kwargs.get('match_condition')
-        if match_condition is not None:
-            warnings.warn(
-                "The 'match_condition' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                DeprecationWarning)
-
-        if pre_trigger_include is not None:
-            kwargs['pre_trigger_include'] = pre_trigger_include
-        if post_trigger_include is not None:
-            kwargs['post_trigger_include'] = post_trigger_include
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
-        if priority is not None:
-            kwargs['priority'] = priority
-        if no_response is not None:
-            kwargs['no_response'] = no_response
-        if retry_write is not None:
-            kwargs[Constants.Kwargs.RETRY_WRITE] = retry_write
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
-        request_options = build_options(kwargs)
-        request_options["disableAutomaticIdGeneration"] = not enable_automatic_id_generation
-        if populate_query_metrics:
-            warnings.warn(
-                "the populate_query_metrics flag does not apply to this method and will be removed in the future",
-                DeprecationWarning,
-            )
-            request_options["populateQueryMetrics"] = populate_query_metrics
-        if indexing_directive is not None:
-            request_options["indexingDirective"] = indexing_directive
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-        result = self.client_connection.CreateItem(
-                database_or_container_link=self.container_link, document=body, options=request_options, **kwargs)
-        return result
-
+        return self.client_connection.item_client.write(
+            self, "create_item", response_hook,
+            body=body, indexing_directive=indexing_directive,
+            enable_automatic_id_generation=enable_automatic_id_generation, session_token=session_token,
+            initial_headers=initial_headers, priority=priority, no_response=no_response,
+            throughput_bucket=throughput_bucket, **kwargs,
+        )
     @distributed_trace
     def patch_item(
         self,
@@ -1464,36 +1331,32 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         patch_operations: list[dict[str, Any]],
         *,
         filter_predicate: Optional[str] = None,
-        pre_trigger_include: Optional[str] = None,
-        post_trigger_include: Optional[str] = None,
         session_token: Optional[str] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         **kwargs: Any
     ) -> CosmosDict:
         """ Patches the specified item with the provided operations if it
          exists in the container.
 
+        ``etag`` with ``match_condition`` checks (If-Match) and ``filter_predicate``
+        are supported. An If-None-Match condition raises ``TypeError``.
+        One ``timeout`` covers the whole operation. The response hook gets its own
+        copies of the headers and body, and it runs once, only after success.
+
         If the item does not already exist in the container, an exception is raised.
 
         :param item: The ID (name) or dict representing item to be patched.
         :type item: Union[str, dict[str, Any]]
-        :param partition_key: The partition key of the object to patch. If the partition key is set to None,
-            it will try to patch an item with a partition key value of null. To learn more about using partition keys,
-            see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Partition key of the item to patch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :param patch_operations: The list of patch operations to apply to the item.
         :type patch_operations: list[dict[str, Any]]
         :keyword str filter_predicate: conditional filter to apply to Patch operations.
-        :keyword str pre_trigger_include: trigger id to be used as pre operation trigger.
-        :keyword str post_trigger_include: trigger id to be used as post operation trigger.
         :keyword str session_token: Token for use with Session consistency.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
@@ -1506,61 +1369,27 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
             response payloads. When not specified explicitly here, the default value will be determined from kwargs or
             when also not specified there from client-level kwargs.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The patch operations failed or the item with
             given id does not exist.
-        :returns: A CosmosDict representing the item after the patch operations went through. The dict will be empty
-            if `no_response` is specified.
+        :raises TypeError: ``retry_write`` (even ``None``), or ``availability_strategy`` (even ``None``
+            or ``False``) was passed.
+        :returns: A CosmosDict containing the returned item, or an empty CosmosDict
+            when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
-        if pre_trigger_include is not None:
-            kwargs['pre_trigger_include'] = pre_trigger_include
-        if post_trigger_include is not None:
-            kwargs['post_trigger_include'] = post_trigger_include
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if priority is not None:
-            kwargs['priority'] = priority
-        if etag is not None:
-            kwargs['etag'] = etag
-        if match_condition is not None:
-            kwargs['match_condition'] = match_condition
-        if no_response is not None:
-            kwargs['no_response'] = no_response
-        if retry_write is not None:
-            kwargs[Constants.Kwargs.RETRY_WRITE] = retry_write
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
-        request_options = build_options(kwargs)
-        request_options["disableAutomaticIdGeneration"] = True
-        request_options["partitionKey"] = self._set_partition_key(partition_key)
-        if filter_predicate is not None:
-            request_options["filterPredicate"] = filter_predicate
-
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-        item_link = self._get_document_link(item)
-        result = self.client_connection.PatchItem(
-            document_link=item_link,
-            operations=patch_operations,
-            options=request_options, **kwargs)
-        return result
+        return self.client_connection.item_client.write(
+            self, "patch_item", response_hook,
+            item=item, partition_key=partition_key, patch_operations=patch_operations,
+            filter_predicate=filter_predicate, session_token=session_token, etag=etag,
+            match_condition=match_condition, priority=priority, no_response=no_response,
+            throughput_bucket=throughput_bucket, **kwargs,
+        )
 
     @distributed_trace
     def execute_item_batch(
@@ -1649,24 +1478,18 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         request_options[Constants.ContainerRID] = container_properties["_rid"]
         return self.client_connection.Batch(
             collection_link=self.container_link, batch_operations=batch_operations, options=request_options, **kwargs)
-
     @distributed_trace
     def delete_item(  # pylint:disable=docstring-missing-param
         self,
         item: Union[Mapping[str, Any], str],
         partition_key: PartitionKeyType,
-        populate_query_metrics: Optional[bool] = None,
-        pre_trigger_include: Optional[str] = None,
-        post_trigger_include: Optional[str] = None,
         *,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
-        retry_write: Optional[int] = None,
         throughput_bucket: Optional[int] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
         **kwargs: Any
     ) -> None:
@@ -1676,13 +1499,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param item: The ID (name) or dict representing item to be deleted.
         :type item: Union[str, dict[str, Any]]
-        :param partition_key: Specifies the partition key value for the item. If the partition key is set to None,
-            it will try to delete an item with a partition key value of null. To learn more about using partition keys,
-            see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Partition key of the item to delete. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :param str pre_trigger_include: trigger id to be used as pre operation trigger.
-        :param str post_trigger_include: trigger id to be used as post operation trigger.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1691,59 +1509,27 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int retry_write: Indicates how many times the SDK should automatically retry this write operation, even if
-            the operation is not guaranteed to be idempotent. This should only be enabled if the application can
-            tolerate such risks or has logic to safely detect and handle duplicate operations. Default is None (no retries).
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Can be True (use client config if present, otherwise use default values: threshold_ms=500, threshold_steps_ms=100),
-            False (disable hedging even if client has it enabled),
-            or a dict with keys ``threshold_ms`` and ``threshold_steps_ms`` to override the client's configured availability strategy.
-            If not provided, uses the client's configured strategy.
         :keyword response_hook: A callable invoked with the response metadata.
         :paramtype response_hook: Callable[[Mapping[str, str], None], None]
+        :raises TypeError: An option is not supported for delete, such as ``retry_write`` (even ``None``)
+            or ``availability_strategy`` (even ``None`` or ``False``).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The item wasn't deleted successfully.
         :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The item does not exist in the container.
+        :return: None after the item is deleted.
         :rtype: None
         """
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
-        if etag is not None:
-            kwargs['etag'] = etag
-        if match_condition is not None:
-            kwargs['match_condition'] = match_condition
-        if priority is not None:
-            kwargs['priority'] = priority
-        if retry_write is not None:
-            kwargs[Constants.Kwargs.RETRY_WRITE] = retry_write
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-        if availability_strategy is not None:
-            kwargs["availability_strategy"] = _validate_request_hedging_strategy(availability_strategy)
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
-        request_options = build_options(kwargs)
-        request_options["partitionKey"] = self._set_partition_key(partition_key)
-        if populate_query_metrics is not None:
-            warnings.warn(
-                "the populate_query_metrics flag does not apply to this method and will be removed in the future",
-                DeprecationWarning,
-            )
-            request_options["populateQueryMetrics"] = populate_query_metrics
-        if pre_trigger_include is not None:
-            request_options["preTriggerInclude"] = pre_trigger_include
-        if post_trigger_include is not None:
-            request_options["postTriggerInclude"] = post_trigger_include
-        self._get_properties_with_options(request_options)
-        request_options[Constants.ContainerRID] = self.__get_client_container_caches()[self.container_link]["_rid"]
-        document_link = self._get_document_link(item)
-        self.client_connection.DeleteItem(document_link=document_link, options=request_options, **kwargs)
+        return self.client_connection.item_client.write(
+            self, "delete_item", response_hook,
+            item=item, partition_key=partition_key, session_token=session_token,
+            initial_headers=initial_headers, etag=etag, match_condition=match_condition, priority=priority,
+            throughput_bucket=throughput_bucket, **kwargs,
+        )
 
     @distributed_trace
     def read_offer(self, **kwargs: Any) -> Offer:

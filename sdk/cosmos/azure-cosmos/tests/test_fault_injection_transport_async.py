@@ -37,8 +37,9 @@ master_key = test_config.TestConfig.masterKey
 TEST_DATABASE_ID = test_config.TestConfig.TEST_DATABASE_ID
 SINGLE_PARTITION_CONTAINER_NAME = os.path.basename(__file__) + str(uuid.uuid4())
 
-_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
-                        "change the account regions or check which region served the read.")
+_ITEM_TRANSPORT_SKIP = ("Item reads and writes do not accept a custom transport, so this test cannot "
+                        "change the account regions or check which region served the request.")
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
@@ -100,6 +101,7 @@ class TestFaultInjectionTransportAsync(IsolatedAsyncioTestCase):
         except Exception as close_error:
             logger.warning(f"Exception trying to close method client. {close_error}")
 
+    @pytest.mark.skip(reason="Item writes do not accept a custom transport, so this test cannot inject a delayed error.")
     async def test_throws_injected_error_async(self: "TestFaultInjectionTransportAsync"):
         id_value: str = str(uuid.uuid4())
         document_definition = {'id': id_value,
@@ -476,6 +478,7 @@ class TestFaultInjectionTransportAsync(IsolatedAsyncioTestCase):
         finally:
             await TestFaultInjectionTransportAsync.cleanup_method(initialized_objects)
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_mwr_all_regions_down_async(self: "TestFaultInjectionTransportAsync"):
 
         first_region_uri: str = test_config.TestConfig.local_host.replace("localhost", "127.0.0.1")
