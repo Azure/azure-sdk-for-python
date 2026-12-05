@@ -766,14 +766,9 @@ class PathClient(StorageAccountHostsMixin):
         """
         options = _rename_path_options(rename_source, **kwargs)
         try:
-            response = self._client.path.create(**options)
+            return self._client.path.create(**options)
         except HttpResponseError as error:
             process_storage_error(error)
-        else:
-            for lease in (kwargs.get("source_lease"), kwargs.get("lease")):
-                if isinstance(lease, DataLakeLeaseClient):
-                    lease._update_client(self)  # pylint: disable=protected-access
-            return response
 
     def _get_path_properties(self, **kwargs: Any) -> Union[DirectoryProperties, FileProperties]:
         """Returns all user-defined metadata, standard HTTP properties, and
