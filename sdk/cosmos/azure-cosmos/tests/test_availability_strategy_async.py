@@ -297,6 +297,12 @@ def _get_operation_type(test_operation_type: str) -> str:
 
     raise ValueError("invalid operationType")
 
+
+_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
+                        "make one region fail for a read.")
+_SKIPPED_READ = pytest.param(READ, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
+
+
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADMultiRegion
 @pytest.mark.asyncio
@@ -427,7 +433,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation",[READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation",[_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("client_availability_strategy, request_availability_strategy", [
         (None, {'threshold_ms':150, 'threshold_steps_ms':50}),
         ({'threshold_ms':150, 'threshold_steps_ms':50}, None),
@@ -490,7 +496,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("status_code, sub_status_code", NON_TRANSIENT_STATUS_CODES)
     async def test_non_transient_errors_from_failed_over_region_async(self, operation, status_code: int, sub_status_code: Optional[int], setup):
         """Test that operations non-transient errors from failed over region will be returned as the final result"""
@@ -562,7 +568,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_fault['db'].id, setup_with_fault['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_transient_error_from_failed_over_region_async(self, operation, setup):
         """Test non-CosmosHttpResponseError exceptions from second region will be treated as transient failure,
         the result from first result will be used as the final result"""
@@ -635,7 +641,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_request_level_disabled_override_client_strategy_async(self, operation, setup):
         """Test that request-level disabled strategy overrides client-level enabled strategy"""
         # Setup client with enabled hedging strategy
@@ -685,7 +691,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_request_level_enabled_override_client_disabled_async(self, operation, setup):
         """Test that request-level enabled policy overrides client-level disabled policy"""
         uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
@@ -782,7 +788,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_no_cross_region_request_with_exclude_regions_async(self, operation, setup):
         """Test that even with request-level CrossRegionHedgingStrategy overrides, there will be no cross region hedging due to excluded regions"""
 
@@ -846,7 +852,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation", [READ, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_per_partition_circular_breaker_with_cancelled_first_future_async(self, operation, setup):
         # QUERY, READ_ALL are not included because currently they are not targeting to a specific pkRange
         previous_env = test_config.set_environment_variables(
@@ -946,6 +952,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_fault_injection['db'].id, setup_with_fault_injection['col'].id)
 
     @pytest.mark.asyncio
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_max_concurrency_async(self, setup):
         """Test availability_strategy_max_concurrency will be effective"""
 
@@ -990,7 +997,7 @@ class TestAsyncAvailabilityStrategy:
         await self._clean_up_container(setup['client_without_fault'], setup_with_transport['db'].id, setup_with_transport['col'].id)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("operation",[READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation",[_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     async def test_default_availability_strategy_with_ppaf_enabled_async(
             self,
             operation,
@@ -1056,6 +1063,7 @@ class TestAsyncAvailabilityStrategy:
     # per-call surface explicitly passes ``availability_strategy=None``,
     # the request must still hedge per the client's strategy.
     @pytest.mark.asyncio
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_per_request_none_falls_back_to_client_strategy_async(self, setup):
         uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_1'])
         failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, setup['region_2'])

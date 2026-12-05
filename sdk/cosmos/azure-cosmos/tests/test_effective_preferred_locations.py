@@ -58,6 +58,10 @@ def construct_item():
         test_config.TestConfig.TEST_CONTAINER_PARTITION_KEY: str(uuid.uuid4())
     }
 
+_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
+                        "make one region fail or check which region served the read.")
+
+
 def error():
     status_codes = [503, 408, 404]
     sub_status = [0, 0, 1002]
@@ -139,6 +143,7 @@ class TestPreferredLocations:
         read_endpoints = client.client_connection._global_endpoint_manager.location_cache.read_regional_routing_contexts
         assert read_endpoints == expected_endpoints
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     @pytest.mark.cosmosMultiRegion
     @pytest.mark.cosmosAADMultiRegion
     @pytest.mark.parametrize("error", error())

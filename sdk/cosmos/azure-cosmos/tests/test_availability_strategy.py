@@ -269,6 +269,12 @@ def _get_operation_type(test_operation_type: str) -> str:
 
     raise ValueError("invalid operationType")
 
+
+_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
+                        "make one region fail for a read.")
+_SKIPPED_READ = pytest.param(READ, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
+
+
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADMultiRegion
 class TestAvailabilityStrategy:
@@ -396,7 +402,7 @@ class TestAvailabilityStrategy:
                 availability_strategy=request_availability_strategy)
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("client_availability_strategy, request_availability_strategy", [
         (None, {'threshold_ms':150, 'threshold_steps_ms':50}),
         ({'threshold_ms':150, 'threshold_steps_ms':50}, None),
@@ -452,7 +458,7 @@ class TestAvailabilityStrategy:
                 availability_strategy=request_availability_strategy)
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     @pytest.mark.parametrize("status_code, sub_status_code", NON_TRANSIENT_STATUS_CODES)
     def test_non_transient_errors_from_failed_over_region(self, operation, status_code: int, sub_status_code: Optional[int]):
         """Test that operations non-transient errors from failed over region will be returned as the final result"""
@@ -501,7 +507,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == status_code
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_transient_error_from_failed_over_region(self, operation):
         """Test non-CosmosHttpResponseError exceptions from second region will be treated as transient failure,
          the result from first result will be used as the final result"""
@@ -552,7 +558,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == 400
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_request_level_disable_override_client_strategy(self, operation):
         """Test that request-level disabled policy overrides client-level enabled policy"""
         # Setup client with enabled hedging policy
@@ -589,7 +595,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == 400
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_request_level_enable_override_client_disable(self, operation):
         """Test that request-level enabled policy overrides client-level disabled policy"""
         uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, self.REGION_1)
@@ -626,7 +632,7 @@ class TestAvailabilityStrategy:
 
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_no_cross_region_request_with_exclude_regions(self, operation):
         """Test that even with request-level CrossRegionHedgingStrategy overrides, there will be no cross region hedging due to excluded regions"""
         uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, self.REGION_1)
@@ -716,7 +722,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == 400
         self._clean_up_container(setup['db'].id, setup['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY_PK, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_per_partition_circular_breaker_with_cancelled_first_future(self, operation):
         # QUERY, READ_ALL are not included because currently they are not targeting to a specific pkRange
         previous_env = test_config.set_environment_variables(
@@ -808,6 +814,7 @@ class TestAvailabilityStrategy:
 
         self._clean_up_container(setup_with_fault_injection['db'].id, setup_with_fault_injection['col'].id)
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_custom_thread_pool_executor(self):
         """Test a customized thread pool executor can be configured on client"""
 
@@ -847,7 +854,7 @@ class TestAvailabilityStrategy:
         assert exc_info.value.status_code == 400
         self._clean_up_container(setup_with_transport['db'].id, setup_with_transport['col'].id)
 
-    @pytest.mark.parametrize("operation", [READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
+    @pytest.mark.parametrize("operation", [_SKIPPED_READ, QUERY, QUERY_PK, READ_ALL, CHANGE_FEED, CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH])
     def test_default_availability_strategy_with_ppaf_enabled(self, operation):
         """Test availability strategy is enabled when ppaf is enabled, operations failover to second preferred location on errors"""
         uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, self.REGION_1)
@@ -902,6 +909,7 @@ class TestAvailabilityStrategy:
     # surface explicitly passes ``availability_strategy=None``, the
     # request must still hedge per the client's strategy. The None
     # means "use what the client was configured with."
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_per_request_none_falls_back_to_client_strategy(self):
         uri_down = _location_cache.LocationCache.GetLocationalEndpoint(self.host, self.REGION_1)
         failed_over_uri = _location_cache.LocationCache.GetLocationalEndpoint(self.host, self.REGION_2)

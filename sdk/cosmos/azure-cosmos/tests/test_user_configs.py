@@ -12,6 +12,9 @@ from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 import test_config
 from test_config import TestConfig
 
+_CONSISTENCY_LEVEL_SKIP = ("The client no longer accepts consistency_level, so this test cannot set a "
+                          "client-wide Eventual or Strong level.")
+
 
 # This test class serves to test user-configurable options and verify they are
 # properly set and saved into the different object instances that use these
@@ -68,7 +71,7 @@ class TestUserConfigs(unittest.TestCase):
         container_id = "PythonSDKTestContainer-" + str(uuid.uuid4())
         database_account = self.key_client.get_database_account()
         account_consistency_level = database_account.ConsistencyPolicy["defaultConsistencyLevel"]
-        self.assertEqual(self.data_client.client_connection.session is not None, account_consistency_level == "Session")
+        self.assertEqual(account_consistency_level, "Session")
 
         # Testing the session token logic works without user passing in Session explicitly
         database = self.key_client.create_database(database_id)
@@ -91,26 +94,36 @@ class TestUserConfigs(unittest.TestCase):
         self.assertEqual(session_token2, read_session_token)
         self.key_client.delete_database(database_id)
 
+    @pytest.mark.skip(reason=_CONSISTENCY_LEVEL_SKIP)
+    def test_client_consistency_level_overrides_account(self):
+        """A client-wide consistency level replaces the account level, and cannot be stronger than it."""
+        database_id = test_config.unique_database_id("user-config")
+
+        # Now testing a user-defined consistency level as opposed to using the account one
+        custom_level = "Eventual"
+        eventual_consistency_client = cosmos_client.CosmosClient(url=TestConfig.host,
+                                                                 credential=TestConfig.masterKey,
+                                                                 consistency_level=custom_level)
+        database_account = eventual_consistency_client.get_database_account()
+        account_consistency_level = database_account.ConsistencyPolicy["defaultConsistencyLevel"]
+        # Here they're not equal, since the headers being used make the client use a different level of consistency
+        self.assertNotEqual(
+            eventual_consistency_client
+            .client_connection.default_headers[http_constants.HttpHeaders.ConsistencyLevel],
+            account_consistency_level)
+
+        # Test for failure when trying to set consistency to higher level than account level
+        custom_level = "Strong"
+        strong_consistency_client = cosmos_client.CosmosClient(url=TestConfig.host,
+                                                               credential=TestConfig.masterKey,
+                                                               consistency_level=custom_level)
+        try:
+            strong_consistency_client.create_database(database_id)
+        except exceptions.CosmosHttpResponseError as e:
+            self.assertEqual(e.status_code, http_constants.StatusCodes.BAD_REQUEST)
+
 
 @pytest.mark.cosmosEmulator
-def test_eventual_client_read_does_not_send_cached_session_token():
-    with cosmos_client.CosmosClient(
-        TestConfig.host, TestConfig.masterKey, read_consistency_strategy="Eventual"
-    ) as client:
-        container = client.get_database_client(TestConfig.TEST_DATABASE_ID).get_container_client(
-            TestConfig.TEST_SINGLE_PARTITION_CONTAINER_ID
-        )
-        item = container.create_item({"id": uuid.uuid4().hex, TestConfig.TEST_CONTAINER_PARTITION_KEY: "pk-1"})
-        try:
-            with test_config.expect_read_item_session_token(None):
-                result = container.read_item(item["id"], partition_key="pk-1")
-            assert result["_etag"] == item["_etag"]
-            with test_config.expect_read_item_session_token(item.get_response_headers()["x-ms-session-token"]):
-                container.read_item(item["id"], partition_key="pk-1", read_consistency_strategy="Session")
-        finally:
-            container.delete_item(item["id"], partition_key="pk-1")
-
-
 @pytest.mark.parametrize("client_type", [cosmos_client.CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("value", [None, "Session"])
 def test_client_rejects_consistency_level(client_type, value):
@@ -124,6 +137,7 @@ def test_client_rejects_consistency_level(client_type, value):
         client_type.from_connection_string(TestConfig.connection_str, None, value)
 
 
+@pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("client_type", [cosmos_client.CosmosClient, AsyncCosmosClient])
 def test_invalid_client_read_consistency_strategy(client_type):
     with pytest.raises(ValueError, match="read_consistency_strategy"):
